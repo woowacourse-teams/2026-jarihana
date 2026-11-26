@@ -13,6 +13,7 @@
 | [블루그린 상태 확인](../blue-green-deploy/docs/status.md) | 실행과 저널, 관찰 기준과 지표 최신성 |
 | [블루그린 장애 복구](../blue-green-deploy/docs/recovery.md) | 실패 시 처리, 복구 기한과 수동 조사 |
 | [블루그린 검증](../blue-green-deploy/docs/verification.md) | 배포 스크립트, 계측과 관제 변경 검증 |
+| [CloudFront HSTS 적용 절차](operations/cloudfront-hsts.md) | 응답 헤더 정책 생성, 단계별 max-age, 확인 명령과 되돌리기 |
 | [모니터링·로그 아키텍처](observability/ARCHITECTURE.md) | 수집 경로, 서버 배치, 장애·전환 기준 |
 | [모니터링 실행 가이드](observability/OPERATIONS.md) | Docker Compose 실행, 환경변수, 마운트와 수집 확인 |
 | [Tempo 트레이스 선택 구성](observability/TRACING.md) | 필요할 때 켜는 Java Agent·Alloy·Tempo 연결, 보관·샘플링과 실제 요청 검증 |
