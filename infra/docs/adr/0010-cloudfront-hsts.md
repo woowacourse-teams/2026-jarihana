@@ -2,7 +2,7 @@
 
 상태: 제안(CloudFront 미적용)
 
-날짜: 2026-11-23
+날짜: 2026-11-23 (2026-11-26 개정: `grafana.jarihana.com`의 HTTPS 적용 후 `includeSubDomains`를 포함하도록 결정 2를 바꾸었다)
 
 관련 결정: [백엔드 ADR 0009](../../../backend/docs/adr/0009-aws-deployment-topology.md), [백엔드 ADR 0015](../../../backend/docs/adr/0015-separate-ec2-and-shared-rds.md), [인프라 ADR 0008](0008-shared-realtime-deployment.md)
 
@@ -48,20 +48,32 @@ HSTS 설정만 담은 사용자 정의 response headers policy를 만들고, 운
 | 관리형 정책 `SecurityHeadersPolicy`를 연결 | HSTS 값이 `max-age=31536000`으로 고정되어 짧은 값부터 늘려 갈 수 없다. `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, `X-XSS-Protection`도 함께 붙으므로 HSTS보다 넓은 변경이 된다. |
 | HSTS만 담은 사용자 정의 정책(채택) | 한 곳에서 정적 파일, API와 realtime 응답을 모두 다룬다. 콘솔 설정이라 저장소에서 변경 이력을 추적할 수 없으므로, 적용 기록을 절차 문서에 남긴다. |
 
-## 결정 2. 하위 도메인과 preload는 포함하지 않는다
+## 결정 2. 하위 도메인은 포함하고 preload는 포함하지 않는다
 
 | 항목 | 값 | 이유 |
 | --- | --- | --- |
 | `max-age` | 300초에서 시작하여 31536000초(1년)까지 단계적으로 늘린다 | 문제가 생겼을 때 브라우저에 정책이 남는 기간을 짧게 유지한 채 확인한다 |
-| `includeSubDomains` | 끈다 | `grafana.jarihana.com`이 http로만 응답한다 |
-| `preload` | 끈다 | `includeSubDomains`가 전제이며 되돌리기 어렵다 |
+| `includeSubDomains` | 켠다 | 확인한 모든 하위 도메인이 유효한 인증서로 https를 제공한다(2026-11-26) |
+| `preload` | 끈다 | 등록 후 되돌리기 어렵다. 1년 단계를 마친 뒤 다시 검토한다 |
 | Origin override | 켠다 | 원본이 다른 HSTS 값을 보내더라도 CloudFront의 값을 사용한다 |
 
-**`includeSubDomains`.** 2026-11-23에 확인한 결과 `grafana.jarihana.com`은 CloudFront를 거치지 않고 모니터링 EC2로 직접 연결된다. http 요청에는 Nginx가 `302 /login`으로 응답하였고, https 연결은 실패하였다. `jarihana.com`의 HSTS에 `includeSubDomains`를 넣으면 운영 사이트를 방문한 브라우저는 `grafana.jarihana.com`도 https로만 접속하려 하고, 사용자가 이를 우회할 방법이 없으므로 Grafana에 접속할 수 없게 된다. `includeSubDomains`가 없으면 HSTS는 헤더를 보낸 호스트에만 적용되므로, `jarihana.com`의 정책은 `dev.jarihana.com`과 `grafana.jarihana.com`에 영향을 주지 않는다. `dev.jarihana.com`은 개발 배포판에서 받은 정책을 따로 가진다.
+**`includeSubDomains`.** 이 결정을 처음 작성한 2026-11-23에는 `grafana.jarihana.com`이 CloudFront를 거치지 않고 모니터링 EC2의 Nginx로 직접 연결되었고, http에만 응답하고 https 연결은 실패하였다. 이 상태로 `includeSubDomains`를 켜면 운영 사이트를 방문한 브라우저가 Grafana도 https로만 접속하려 하므로 Grafana에 들어갈 수 없게 된다. 그래서 처음에는 `includeSubDomains`를 끄기로 하였다.
 
-**`preload`.** [hstspreload.org](https://hstspreload.org/)에 등록하려면 `max-age` 1년 이상, `includeSubDomains`와 `preload` 지시어가 모두 필요하다. 목록에서 빠지는 데 수개월이 걸리고 모든 브라우저에서 빠진다는 보장도 없다. 첫 방문 구간을 줄이는 효과는 있지만, Grafana의 TLS 적용과 하위 도메인 전수 확인이 먼저다.
+이후 [PR #715](https://github.com/woowacourse-teams/2026-jarihana/pull/715)로 모니터링 EC2의 Nginx가 Let's Encrypt 인증서를 받아 https를 제공하게 되었다. 2026-11-26 배포 후 확인한 하위 도메인은 다음과 같다.
 
-**Origin override.** Spring Security `HstsHeaderWriter`의 기본값은 `max-age` 1년, `includeSubDomains` 켜짐이다([Javadoc](https://docs.spring.io/spring-security/reference/api/java/org/springframework/security/web/header/writers/HstsHeaderWriter.html)). 지금은 위의 이유로 헤더를 쓰지 않지만, 나중에 `server.forward-headers-strategy`를 켜면 `/api/*` 응답에 Spring의 헤더가 붙는다. Origin override를 끄면 원본 헤더가 우선하므로([AWS 문서](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/understanding-response-headers-policies.html)) `includeSubDomains`가 그대로 브라우저에 전달된다. Origin override를 켜서 HSTS 값의 출처를 CloudFront 하나로 둔다.
+| 호스트 | https를 제공하는 곳 | 인증서 | 갱신 |
+| --- | --- | --- | --- |
+| `jarihana.com` | 운영 CloudFront | ACM(`jarihana.com`), 2027-03-06 만료 | ACM |
+| `dev.jarihana.com` | 개발 CloudFront | ACM(`*.jarihana.com`), 2027-03-06 만료 | ACM |
+| `grafana.jarihana.com` | 모니터링 EC2 Nginx | Let's Encrypt, 2027-02-24 만료 | Nginx ACME 모듈이 80 포트 HTTP-01로 갱신 |
+
+`grafana.jarihana.com`은 http 요청을 경로 그대로 https로 301 리다이렉트하며, `/api/health`만 배포 workflow와 컨테이너 헬스체크를 위해 http로 응답한다. 브라우저는 HSTS로 이 요청도 https로 바꾸지만, workflow의 curl은 HSTS 정보를 쓰지 않으므로 기존 확인에는 영향이 없다. `www`, `api` 같은 이름은 2026-11-23 조회 때 DNS 레코드가 없었다. 가비아 DNS의 전체 레코드 목록은 저장소에서 확인할 수 없으므로 적용 전 [사전 확인](../operations/cloudfront-hsts.md#1-사전-확인)에서 다시 본다.
+
+`includeSubDomains`를 켜면 `jarihana.com`에서 정책을 받은 브라우저는 모든 하위 도메인을 https로만 접속한다. 하위 도메인마다 HSTS 헤더를 따로 보내지 않아도 되고, 처음 접속하는 하위 도메인도 첫 요청부터 https로 나간다. 대신 하위 도메인 하나의 인증서가 만료되면 그 호스트는 우회할 수 없는 접속 장애가 된다.
+
+**`preload`.** [hstspreload.org](https://hstspreload.org/)에 등록하려면 `max-age` 1년 이상, `includeSubDomains`와 `preload` 지시어가 모두 필요하다. 이번 결정으로 `includeSubDomains` 조건은 갖추지만, 목록에서 빠지는 데 수개월이 걸리고 모든 브라우저에서 빠진다는 보장도 없다. 1년 단계까지 문제없이 운영한 뒤 다시 검토한다.
+
+**Origin override.** Spring Security `HstsHeaderWriter`의 기본값은 `max-age` 1년, `includeSubDomains` 켜짐이다([Javadoc](https://docs.spring.io/spring-security/reference/api/java/org/springframework/security/web/header/writers/HstsHeaderWriter.html)). 지금은 위의 이유로 헤더를 쓰지 않지만, 나중에 `server.forward-headers-strategy`를 켜면 `/api/*` 응답에 Spring의 헤더가 붙는다. Origin override를 끄면 원본 헤더가 우선하므로([AWS 문서](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/understanding-response-headers-policies.html)), 짧은 값부터 늘리려던 `max-age` 대신 Spring의 1년 값이 `/api/*` 응답으로 브라우저에 전달된다. Origin override를 켜서 HSTS 값의 출처를 CloudFront 하나로 둔다.
 
 ## 결정 3. 개발 배포판부터 짧은 `max-age`로 시작한다
 
@@ -80,6 +92,7 @@ HSTS 설정만 담은 사용자 정의 response headers policy를 만들고, 운
 
 - 처음 방문하는 요청은 여전히 평문이다.
 - 인증서가 만료되거나 도메인이 맞지 않으면 사용자가 우회할 수 없으므로 곧바로 접속 장애가 된다. 인증서 갱신 방식을 절차 문서의 사전 확인에 포함한다.
+- `includeSubDomains`로 하위 도메인 전체가 이 조건을 따른다. `grafana.jarihana.com`의 인증서는 ACM이 아니라 Nginx ACME 모듈이 갱신하므로, 모니터링 EC2의 80 인바운드와 Nginx가 유지되어야 한다. 앞으로 추가하는 하위 도메인도 처음부터 https를 제공해야 하며, http로만 여는 임시 호스트는 운영 사이트에 들른 브라우저에서 열리지 않는다.
 - `max-age`를 1년으로 올린 뒤에는 http로 되돌리는 데 최대 1년이 걸린다.
 - 콘솔 설정이라 코드 리뷰와 CI로 검증되지 않는다. behavior를 새로 추가할 때 정책 연결을 빠뜨릴 수 있으므로, 절차 문서의 확인 명령으로 점검한다.
 - Cache behavior에는 response headers policy ID를 하나만 지정한다. 이미 다른 정책이 연결된 behavior는 그 정책에 HSTS 설정을 더해야 한다.
@@ -87,6 +100,5 @@ HSTS 설정만 담은 사용자 정의 response headers policy를 만들고, 운
 
 ## 후속 과제
 
-- `grafana.jarihana.com`에 TLS를 적용한다. 지금은 Grafana 로그인도 평문 HTTP로 이루어진다. 적용 후 `includeSubDomains`를 다시 검토한다.
-- DNS의 하위 도메인을 전수 확인한 뒤 preload 등록을 검토한다.
+- `max-age` 1년 단계를 마친 뒤 preload 등록을 검토한다.
 - CloudFront의 behavior와 정책 연결 상태를 저장소 문서 또는 IaC로 기록한다([백엔드 ADR 0009](../../../backend/docs/adr/0009-aws-deployment-topology.md)의 남은 과제와 같다).
