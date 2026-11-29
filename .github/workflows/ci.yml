@@ -42,6 +42,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: 러너 자원 사용률 측정 시작
+        if: github.event_name == 'pull_request'
+        run: |
+          python3 ../.github/scripts/benchmark-runner.py sample </dev/null >"$RUNNER_TEMP/shardpilot-bench.log" 2>&1 &
+
       - name: Java 설정
         id: java
         uses: actions/setup-java@v5
@@ -84,7 +89,10 @@ jobs:
 
       - name: 백엔드 테스트
         if: github.event_name != 'push'
-        run: ./gradlew test --rerun --no-daemon -Pshardpilot.count=4 -Pshardpilot.index=${{ matrix.shard }}
+        run: |
+          date +%s.%N > "$RUNNER_TEMP/shardpilot-bench-start"
+          trap 'date +%s.%N > "$RUNNER_TEMP/shardpilot-bench-end"' EXIT
+          ./gradlew test --rerun --no-daemon --init-script ../.github/scripts/benchmark-timing.gradle -Pshardpilot.count=4 -Pshardpilot.index=${{ matrix.shard }}
 
       - name: 벤치마크 테스트 목록 검증
         if: github.event_name != 'push'
@@ -114,6 +122,12 @@ jobs:
                 os.environ['COMPILE_HIT'] or 'miss', os.environ['DEPENDENCIES_HIT'] or 'miss',
                 os.environ['BASE_SHA'])
           PY
+
+      - name: 러너 자원 사용률 집계
+        if: always() && github.event_name == 'pull_request'
+        env:
+          BENCH_SHARD: ${{ matrix.shard }}
+        run: python3 ../.github/scripts/benchmark-runner.py report
 
   backend-result:
     name: Backend Test
