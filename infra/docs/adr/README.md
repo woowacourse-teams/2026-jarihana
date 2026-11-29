@@ -17,7 +17,7 @@
 | 0007 | [아지트 상태를 별도 Spring 실시간 앱에서 처리한다](0007-clubhouse-realtime-service.md) | 채택 · 로컬 구현·검증, 운영 적용 미확인 | 2026-11-12 | M1·M2 독립 앱, DB 직접 조회, 환경·방 분리와 입장 키 |
 | 0008 | [기존 환경 설정으로 공용 realtime 컨테이너를 배포한다](0008-shared-realtime-deployment.md) | 채택 · 구성 구현, 운영 적용 미확인 | 2026-11-13 | ADR 0007의 배포 상세. 기존 Environment 준비 잡, CloudFront 8080, 복구·관측 |
 | 0009 | [프로젝터 화면 공유는 LiveKit SFU를 사용하고 구현은 보류한다](0009-projector-livekit-direction.md) | 방향 채택 · M3 구현·네트워크 구성 보류 | 2026-11-13 | 초기 P2P·coturn 구상을 변경. 현재 M1·M2 배포에는 미포함 |
-| 0010 | [CloudFront 응답 헤더 정책으로 HSTS를 적용한다](0010-cloudfront-hsts.md) | 제안(CloudFront 미적용) | 2026-11-23 | 신규. 하위 도메인 포함(11-26 개정), preload 제외, max-age 단계적 확대, [적용 절차](../operations/cloudfront-hsts.md) |
+| 0010 | [CloudFront 응답 헤더 정책으로 HSTS를 적용한다](0010-cloudfront-hsts.md) | 채택(2026-11-29 운영, 개발 배포판 `max-age=604800` 적용, 30일 단계 전) | 2026-11-23 | 신규. 하위 도메인 포함(11-26 개정), preload 제외, max-age 단계적 확대, [적용 절차](../operations/cloudfront-hsts.md) |
 
 아지트 논의의 전체 흐름과 HLD는 [아지트 멀티플레이 아키텍처와 결정 이력](../../../docs/clubhouse-realtime-architecture.md)에 있다. ADR 0007~0009의 상태는 설계 선택과 저장소 구현을 구분하며 운영 성공을 뜻하지 않는다. 실행 증거는 [M1·M2 검증 기록](../../realtime/VERIFICATION.md)에서 관리한다.
 

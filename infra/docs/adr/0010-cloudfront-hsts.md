@@ -1,6 +1,6 @@
 # 0010. CloudFront 응답 헤더 정책으로 HSTS를 적용한다
 
-상태: 제안(CloudFront 미적용)
+상태: 채택(2026-11-29 운영과 개발 배포판에 `max-age=604800`(7일) 적용, 30일 단계 전)
 
 날짜: 2026-11-23 (2026-11-26 개정: `grafana.jarihana.com`의 HTTPS 적용 후 `includeSubDomains`를 포함하도록 결정 2를 바꾸었다)
 
@@ -67,7 +67,7 @@ HSTS 설정만 담은 사용자 정의 response headers policy를 만들고, 운
 | `dev.jarihana.com` | 개발 CloudFront | ACM(`*.jarihana.com`), 2027-03-06 만료 | ACM |
 | `grafana.jarihana.com` | 모니터링 EC2 Nginx | Let's Encrypt, 2027-02-24 만료 | Nginx ACME 모듈이 80 포트 HTTP-01로 갱신 |
 
-`grafana.jarihana.com`은 http 요청을 경로 그대로 https로 301 리다이렉트하며, `/api/health`만 배포 workflow와 컨테이너 헬스체크를 위해 http로 응답한다. 브라우저는 HSTS로 이 요청도 https로 바꾸지만, workflow의 curl은 HSTS 정보를 쓰지 않으므로 기존 확인에는 영향이 없다. `www`, `api` 같은 이름은 2026-11-23 조회 때 DNS 레코드가 없었다. 가비아 DNS의 전체 레코드 목록은 저장소에서 확인할 수 없으므로 적용 전 [사전 확인](../operations/cloudfront-hsts.md#1-사전-확인)에서 다시 본다.
+`grafana.jarihana.com`은 http 요청을 경로 그대로 https로 301 리다이렉트하며, `/api/health`만 배포 workflow와 컨테이너 헬스체크를 위해 http로 응답한다. 브라우저는 HSTS로 이 요청도 https로 바꾸지만, workflow의 curl은 HSTS 정보를 쓰지 않으므로 기존 확인에는 영향이 없다. `www`, `api` 같은 이름은 2026-11-23 조회 때 DNS 레코드가 없었다. 가비아 DNS의 전체 레코드 목록은 저장소에서 확인할 수 없으므로 [사전 확인](../operations/cloudfront-hsts.md#1-사전-확인)에서 다시 보았고, 2026-11-26 기준으로 ACM 검증용 CNAME을 제외한 하위 도메인은 위 표의 `dev`, `grafana` 두 개뿐이었다.
 
 `includeSubDomains`를 켜면 `jarihana.com`에서 정책을 받은 브라우저는 모든 하위 도메인을 https로만 접속한다. 하위 도메인마다 HSTS 헤더를 따로 보내지 않아도 되고, 처음 접속하는 하위 도메인도 첫 요청부터 https로 나간다. 대신 하위 도메인 하나의 인증서가 만료되면 그 호스트는 우회할 수 없는 접속 장애가 된다.
 
@@ -96,7 +96,7 @@ HSTS 설정만 담은 사용자 정의 response headers policy를 만들고, 운
 - `max-age`를 1년으로 올린 뒤에는 http로 되돌리는 데 최대 1년이 걸린다.
 - 콘솔 설정이라 코드 리뷰와 CI로 검증되지 않는다. behavior를 새로 추가할 때 정책 연결을 빠뜨릴 수 있으므로, 절차 문서의 확인 명령으로 점검한다.
 - Cache behavior에는 response headers policy ID를 하나만 지정한다. 이미 다른 정책이 연결된 behavior는 그 정책에 HSTS 설정을 더해야 한다.
-- CloudFront가 직접 만든 응답(http 301, 오류 응답)에 정책 헤더가 붙는지는 AWS 문서에 나와 있지 않다. http 301에 붙은 헤더는 브라우저가 어차피 무시하므로 영향이 없고, 오류 응답은 적용 후 확인한다.
+- CloudFront가 직접 만든 응답(http 301, 오류 응답)에 정책 헤더가 붙는지는 AWS 문서에 나와 있지 않다. 2026-11-26 두 배포판에 적용한 뒤 확인한 결과, http 301에는 헤더가 붙지 않았고 원본이 돌려준 400, 401, 403, 404 응답에는 붙었다. http 301에 붙은 헤더는 브라우저가 어차피 무시하므로 영향이 없다.
 
 ## 후속 과제
 

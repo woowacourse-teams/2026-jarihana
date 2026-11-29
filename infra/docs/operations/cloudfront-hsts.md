@@ -4,12 +4,12 @@
 
 ## 적용 대상
 
-| 배포판 | 도메인 | 연결할 behavior |
-| --- | --- | --- |
-| 운영 | `jarihana.com` | 기본(S3), `/api/*`, `/ws/realtime`을 포함한 모든 behavior |
-| 개발 | `dev.jarihana.com` | 모든 behavior |
+| 배포판 | ID | 도메인 | 연결할 behavior(2026-11-26 콘솔 기준) |
+| --- | --- | --- | --- |
+| 운영 | `E1YDHL1SDC4C1C` | `jarihana.com` | `/api/*`, `/images/*`, `/ws/realtime`, 기본(`*`) 4개 |
+| 개발 | `E33XV6JTG8NPYF` | `dev.jarihana.com` | `/api/*`, `/images/groups/*`, `/images/*`, `/ws/realtime/*`, 기본(`*`) 5개 |
 
-운영 배포판 ID는 [CloudFront Function 주석](../../cloudfront/group-share-preview.js) 기준으로 `E1YDHL1SDC4C1C`이다. 개발 배포판 ID는 콘솔에서 확인하여 아래 [적용 기록](#적용-기록)에 남긴다.
+운영 배포판 ID는 [CloudFront Function 주석](../../cloudfront/group-share-preview.js)과 콘솔에서, 개발 배포판 ID는 콘솔에서 확인하였다. behavior를 새로 추가하면 이 표와 정책 연결을 함께 갱신한다.
 
 `grafana.jarihana.com`은 CloudFront를 거치지 않으므로 정책을 연결할 대상은 아니다. 대신 `includeSubDomains` 때문에 `jarihana.com`에서 정책을 받은 브라우저는 이 호스트도 https로만 접속한다. 이 호스트는 모니터링 EC2의 Nginx가 Let's Encrypt 인증서로 https를 제공한다([PR #715](https://github.com/woowacourse-teams/2026-jarihana/pull/715)).
 
@@ -19,7 +19,7 @@
    - Viewer protocol policy: `Redirect HTTP to HTTPS` 또는 `HTTPS only`여야 한다.
    - Response headers policy: 이미 연결된 정책이 있는지 확인한다. behavior에는 정책을 하나만 지정할 수 있으므로, 사용자 정의 정책이 연결되어 있으면 그 정책에 아래 HSTS 설정을 더한다. 관리형 정책이 연결되어 있으면 같은 설정의 사용자 정의 정책을 만들어 HSTS를 더한 뒤 교체한다.
 2. **인증서.** 배포판 General 탭의 Custom SSL certificate가 ACM 인증서인지, 만료일과 자동 갱신 상태(DNS 검증 레코드 유지 여부)를 확인한다. `grafana.jarihana.com`은 Nginx ACME 모듈이 80 포트의 HTTP-01로 갱신하므로, 모니터링 EC2 보안 그룹의 80 인바운드가 열려 있는지도 함께 본다. HSTS를 적용한 뒤에는 인증서 오류를 사용자가 우회할 수 없으므로 곧바로 접속 장애가 된다.
-3. **하위 도메인.** 가비아 DNS의 레코드 목록에서 모든 하위 도메인이 유효한 인증서로 https를 제공하는지 확인한다. 하나라도 http로만 응답하면 그 호스트를 https로 바꾸기 전까지 정책의 `includeSubDomains`를 끄고 진행한다. 2026-11-26 기준으로 `dev.jarihana.com`(개발 CloudFront)과 `grafana.jarihana.com`(Nginx, Let's Encrypt)을 확인하였다.
+3. **하위 도메인.** 가비아 DNS의 레코드 목록에서 모든 하위 도메인이 유효한 인증서로 https를 제공하는지 확인한다. 하나라도 http로만 응답하면 그 호스트를 https로 바꾸기 전까지 정책의 `includeSubDomains`를 끄고 진행한다. 2026-11-26 기준으로 가비아 DNS의 하위 도메인은 ACM 검증용 CNAME을 제외하면 `dev.jarihana.com`(개발 CloudFront)과 `grafana.jarihana.com`(Nginx, Let's Encrypt) 두 개이며, 둘 다 https를 확인하였다.
 4. **적용 전 상태.** [4. 확인](#4-확인)의 명령을 한 번 실행하여 모든 응답에 헤더가 없는 상태를 남긴다.
 
 ## 2. 정책 만들기
@@ -79,7 +79,7 @@ behavior에 정책을 연결하는 방법은 다음과 같다.
 3. 배포판의 모든 behavior에 반복한다.
 4. 배포판의 Last modified가 Deploying에서 날짜로 바뀐 뒤 [4. 확인](#4-확인)을 실행한다.
 
-3단계부터는 정책만 수정한다. 정책을 수정한 뒤에도 두 배포판의 상태가 Deploying에서 날짜로 바뀐 것을 확인하고, 응답의 `max-age` 값이 바뀌었는지 확인 명령으로 점검한다.
+3단계부터는 정책만 수정한다. 2026-11-29 3단계에서는 정책을 수정해도 두 배포판의 Last modified가 바뀌지 않았고 Deploying 상태도 나타나지 않았다. 그러므로 배포판 상태가 아니라 확인 명령의 `max-age` 값으로 반영 여부를 점검한다. 이때는 저장 후 1분 안에 모든 확인 URL에 새 값이 나왔다.
 
 ## 4. 확인
 
@@ -133,3 +133,10 @@ curl -s -o /dev/null -D - http://jarihana.com/ | grep -i -E '^HTTP|^location'
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-11-23 | 적용 전 | 운영, 개발 | 없음 | 없음 | 요크 | 모든 https 응답에 헤더 없음. `grafana.jarihana.com`은 http만 응답 |
 | 2026-11-26 | 사전 확인 | 운영, 개발 | 없음 | 없음 | 요크 | #715 배포 후 `grafana.jarihana.com` https 확인(Let's Encrypt, 2027-02-24 만료). `includeSubDomains`를 켜도록 정책 값 변경 |
+| 2026-11-26 | 사전 확인(콘솔) | 운영, 개발 | 없음 | 없음 | 요크 | 두 배포판 모든 behavior가 `Redirect HTTP to HTTPS`이고 response headers policy가 없음. ACM 인증서 `jarihana.com`(운영)과 `*.jarihana.com`(개발) 모두 2027-03-07 08:59(KST) 만료, 갱신 적격, DNS 검증 CNAME 조회됨. `grafana.jarihana.com`은 80 포트에서 301과 `/api/health` 200 응답. 가비아 DNS 전체 목록은 2단계 전에 확인 |
+| 2026-11-26 | 정책 생성 | 해당 없음 | `a52b6350-b280-4834-9c4a-012d5a275685` | `300` | 요크 | `includeSubDomains` 켬, preload 끔, Origin override 켬, 다른 헤더 없음 |
+| 2026-11-26 | 1 | 개발(`E33XV6JTG8NPYF`) | `a52b6350-b280-4834-9c4a-012d5a275685` | `300` | 요크 | behavior 5개에 연결, 13:17(KST) 배포 완료. `/`, `/groups/1`(200), `/api/`(401), `/api/oauth/github/callback`(400), 없는 파일, `/images/*`, `/images/groups/*`(403), `/ws/realtime/*`(404) 응답 모두 `max-age=300; includeSubDomains`. http 요청은 CloudFront 301 유지(헤더 없음). Chrome에서 `http://dev.jarihana.com/`이 `307`로 바뀌고, 로그인 세션, 아지트 realtime 연결, `grafana.jarihana.com` 접속 정상. GitHub OAuth 로그인 전체 흐름은 다시 실행하지 않음 |
+| 2026-11-26 | 사전 확인(DNS) | 운영 | 없음 | 없음 | 요크 | 가비아 DNS의 하위 도메인은 ACM 검증용 CNAME을 제외하면 `dev`, `grafana` 두 개뿐임 |
+| 2026-11-26 | 2 | 운영(`E1YDHL1SDC4C1C`) | `a52b6350-b280-4834-9c4a-012d5a275685` | `300` | 요크 | 1단계 관찰을 1일 대신 직전 max-age(5분) 이상인 약 10분으로 줄여 진행. behavior 4개에 연결, 13:29(KST) 배포 완료. `/`, `/groups/1`(200), `/api/`(401), `/api/oauth/github/callback`, `/ws/realtime`(400), 없는 파일, `/images/*`(403) 응답 모두 `max-age=300; includeSubDomains`. http 요청은 CloudFront 301 유지. Chrome에서 `http://jarihana.com/`이 `307`로 바뀌고 로그인 세션 정상. Grafana는 자체 HSTS 헤더가 없는데 `http://grafana.jarihana.com/`이 `307`로 바뀌어 `includeSubDomains` 적용을 확인, 화면 정상. 운영 아지트 realtime 접속은 실제 사용자에게 보이므로 확인하지 않음 |
+| 2026-11-29 | 2단계 관찰 | 운영, 개발 | `a52b6350-b280-4834-9c4a-012d5a275685` | `300` | 요크 | 11-26 13:29부터 약 3일 관찰. Grafana의 `[prod]`, `[dev] HTTP 500 오류` 알림 상태 변화 없음. 헬스체크 알림은 11-26 12:30 prod 30초(HSTS 적용 전, Monitoring Deploy 직후)와 13:49 dev 20초(`Backend Development Deploy` 실행 중)뿐. 운영 백엔드 `http_server_requests_seconds_count`의 하루 합계(13:30 기준)는 적용 전 200 응답 2671, 2737, 2211건과 적용 후 2191, 2136, 2178건, 5xx는 적용 전 503 5건과 적용 후 0건. CloudFront 운영 배포판 1주 그래프에서 4xx 오류율 증가 없음, 5xx는 0 근처. 인증서 만료일 변화 없음. Sentry는 조직 멤버 비활성으로 확인하지 못함 |
+| 2026-11-29 | 3 | 운영, 개발 | `a52b6350-b280-4834-9c4a-012d5a275685` | `604800` | 요크 | 16:32(KST) 정책 max-age만 수정. 16:33 확인 시 운영 `/`, `/groups/1`(200), `/api/`(401), `/ws/realtime`(400), 없는 파일, `/images/*`(403)와 개발 `/`, `/api/`, `/images/groups/*`, `/ws/realtime/*` 응답 모두 `max-age=604800; includeSubDomains`. http 요청은 CloudFront 301 유지. 두 배포판 Last modified는 11-26 값 그대로 |
