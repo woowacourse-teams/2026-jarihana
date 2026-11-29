@@ -1,0 +1,12 @@
+// Time the test task including all its forked JVMs, excluding prerequisite tasks.
+gradle.projectsEvaluated {
+    def testTask = gradle.rootProject.tasks.named("test").get()
+    long started = 0
+    testTask.doFirst {
+        started = System.nanoTime()
+        println("BENCH_FORKS " + testTask.maxParallelForks)
+    }
+    testTask.doLast {
+        println("BENCH_TEST_SECONDS " + (System.nanoTime() - started) / 1_000_000_000d)
+    }
+}
