@@ -39,7 +39,7 @@ sed -e "s/@UPSTREAM@/$upstream/g" -e 's/@SLOT@/A/g' \
   "$ROOT/infra/blue-green-deploy/nginx/nginx.conf.template" > "$temporary/nginx.conf"
 docker run --detach --pull=never --name "$nginx" --network "$prefix" \
   -p 127.0.0.1::8080 -p 127.0.0.1::8082 \
-  -v "$temporary/nginx.conf:/etc/nginx/nginx.conf:ro" nginx:1.30.5-alpine >/dev/null
+  -v "$temporary/nginx.conf:/etc/nginx/nginx.conf:ro" nginx:1.30.8-alpine >/dev/null
 public=$(docker port "$nginx" 8080/tcp)
 probe=$(docker port "$nginx" 8082/tcp)
 [[ $public == 127.0.0.1:* && $probe == 127.0.0.1:* ]]
