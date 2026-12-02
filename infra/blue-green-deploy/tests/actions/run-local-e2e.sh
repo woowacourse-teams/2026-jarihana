@@ -10,7 +10,7 @@ BG_E2E_VIRTUAL_OBSERVATION=${BG_E2E_VIRTUAL_OBSERVATION:-true}
 [[ $BG_E2E_USER_TRAFFIC == true || $BG_E2E_USER_TRAFFIC == false ]] || exit 2
 if [[ ${BG_E2E_INNER:-false} != true ]]; then
   [[ -f $ROOT/backend/build/libs/jarihana-0.0.1-SNAPSHOT.jar ]] || { printf 'Build the backend JAR first.\n' >&2; exit 2; }
-  for image in "$JAVA_IMAGE" "$TOOLS_IMAGE" postgres:17 nginx:1.30.5-alpine prom/prometheus:v3.15.0 grafana/alloy:v1.20.1; do docker image inspect "$image" >/dev/null; done
+  for image in "$JAVA_IMAGE" "$TOOLS_IMAGE" postgres:17 nginx:1.30.8-alpine prom/prometheus:v3.15.0 grafana/alloy:v1.20.1; do docker image inspect "$image" >/dev/null; done
   BG_E2E_DIR=$(mktemp -d /private/tmp/jarihana-actions-e2e.XXXXXX)
   BG_E2E_PREFIX=jarihana-actions-e2e-${BG_E2E_DIR##*.}
   evidence="$ROOT/local-plans/blue-green-deployment/artifacts/$BG_E2E_PREFIX"
@@ -137,7 +137,7 @@ B_IP=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}
 sed -e "s/@UPSTREAM@/$A_IP:8080/g" -e 's/@SLOT@/A/g' "$ROOT/infra/blue-green-deploy/nginx/nginx.conf.template" > "$DIR/nginx/current.conf"
 chmod 600 "$DIR/nginx/current.conf"
 docker run -d --name "$PREFIX-nginx" "${label[@]}" --network "$NETWORK" \
-  -v "$DIR/nginx:/etc/nginx/deploy:ro" nginx:1.30.5-alpine nginx -c /etc/nginx/deploy/current.conf -g 'daemon off;' > "$DIR/nginx-id"
+  -v "$DIR/nginx:/etc/nginx/deploy:ro" nginx:1.30.8-alpine nginx -c /etc/nginx/deploy/current.conf -g 'daemon off;' > "$DIR/nginx-id"
 NGINX_IP=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$PREFIX-nginx")
 cat > "$DIR/prometheus.yml" <<EOF
 global:

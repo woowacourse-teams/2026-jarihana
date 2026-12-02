@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../../../.." && pwd)
 DIR=$(mktemp -d /private/tmp/jarihana-actions-acl.XXXXXX)
 PREFIX=jarihana-actions-acl-${DIR##*.}
-IMAGE=nginx:1.30.5-alpine
+IMAGE=nginx:1.30.8-alpine
 cleanup() {
   local status=$?
   trap - EXIT
