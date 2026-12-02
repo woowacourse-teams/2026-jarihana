@@ -3539,7 +3539,7 @@
               },
               "options": {
                 "inlineEditing": false,
-                "panZoom": true,
+                "panZoom": false,
                 "root": {
                   "background": {
                     "color": {
@@ -9501,7 +9501,7 @@
               },
               "options": {
                 "inlineEditing": false,
-                "panZoom": true,
+                "panZoom": false,
                 "root": {
                   "background": {
                     "color": {
