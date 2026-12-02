@@ -39,7 +39,7 @@ Nginx, Prometheus, Loki, Grafana와 호스트 수집 Alloy는
 인터넷 접근이 차단된다고 판단하지 않는다. 이 초기 구성의 수신 API에는 인증·TLS가 없으므로
 인터넷에 공개하지 않는다. 외부망을 통과해야 한다면 먼저 인증·TLS 경로를 추가한다.
 
-이미지는 Nginx `1.30.5-alpine`, Prometheus `v3.15.0`, Loki `3.7.8`, Grafana `13.2.3`, Alloy `v1.20.1`로
+이미지는 Nginx `1.30.8-alpine`, Prometheus `v3.15.0`, Loki `3.7.8`, Grafana `13.2.3`, Alloy `v1.20.1`로
 고정했다. Tempo 선택 구성은 `2.10.8`을 사용한다. 버전을 바꿀 때는 설정 검사와 수집·조회 검증을 다시 수행한다.
 
 ## 1. 모니터링 서버 실행과 자동 배포

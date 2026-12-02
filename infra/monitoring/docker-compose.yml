@@ -8,7 +8,7 @@ x-logging: &local-logging
 
 services:
   nginx:
-    image: nginx:1.30.5-alpine
+    image: nginx:1.30.8-alpine
     ports:
       - "${MONITORING_BIND_ADDRESS:-127.0.0.1}:80:80"
       - "${MONITORING_BIND_ADDRESS:-127.0.0.1}:443:443"
