@@ -24,7 +24,11 @@ concurrency:
 
 jobs:
   backend:
-    name: ${{ github.event_name == 'push' && 'Backend Compile Cache' || 'Backend Test' }}
+    name: ${{ github.event_name == 'push' && 'Backend Compile Cache' || format('Backend Test (group {0})', matrix.shard) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(github.event_name == 'push' && '[1]' || '[1,2,3]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -80,7 +84,18 @@ jobs:
 
       - name: 백엔드 테스트
         if: github.event_name != 'push'
-        run: ./gradlew test --rerun --no-daemon
+        run: ./gradlew test --rerun --no-daemon -Pshardpilot.count=${{ strategy.job-total }} -Pshardpilot.index=${{ matrix.shard }}
+
+  backend-result:
+    name: Backend Test
+    if: ${{ always() && github.event_name != 'push' }}
+    needs: backend
+    runs-on: ubuntu-latest
+    steps:
+      - name: 모든 테스트 그룹 결과 확인
+        env:
+          RESULT: ${{ needs.backend.result }}
+        run: test "$RESULT" = success
 
   frontend:
     if: github.event_name != 'push'
