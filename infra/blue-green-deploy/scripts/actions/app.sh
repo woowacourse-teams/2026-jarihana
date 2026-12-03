@@ -132,9 +132,12 @@ app_wait_drain() {
   done
 }
 app_release() {
+  [[ ${OPERATION:-} != handoff ]] || bg_substep_set 302
   app_command pause
   DRAIN_AUTHORITY=$(app_authority "$SNAPSHOT")
+  [[ ${OPERATION:-} != handoff ]] || bg_substep_set 303
   app_wait_drain
+  [[ ${OPERATION:-} != handoff ]] || bg_substep_set 304
   app_command release
 }
 
@@ -234,6 +237,7 @@ app_release_compose() {
 
 app_prepare() {
   local compose project_directory existing inspected deadline pin
+  bg_substep_set 202
   project_directory="/etc/jarihana-deploy/$ENVIRONMENT"
   RELEASE_COMPOSE_FILE=$(mktemp "$APP_DIR/release-compose.XXXXXX")
   trap 'rm -f -- "$RELEASE_COMPOSE_FILE"' EXIT
@@ -271,8 +275,10 @@ app_prepare() {
     docker rm -- "$(jq -r '.container_id' <<<"$pin")" >/dev/null || bg_die 'Cannot remove normally stopped standby'
   fi
   BOOT_ID=; STOPPED=false
+  bg_substep_set 203
   app_check; timeout 150 "${args[@]}" pull backend >"$APP_DIR/compose.log" 2>&1 || bg_die 'Image pull failed'
   app_check; bg_live; timeout 150 "${args[@]}" up -d --no-build --pull never backend >>"$APP_DIR/compose.log" 2>&1 || bg_die 'Candidate startup uncertain; preserve container'
+  bg_substep_set 204
   deadline=$(( $(bg_now)+600 ))
   while :; do
     app_check
@@ -292,6 +298,7 @@ app_prepare() {
 app_uptime() { local elapsed rest; read -r elapsed rest < /proc/uptime; printf '%s\n' "${elapsed%%.*}"; }
 
 app_observe() {
+  bg_substep_set 702
   OBSERVED_STARTED_AT=$(bg_now)
   local deadline=$(( OBSERVED_STARTED_AT+300 )) expected failures=0 monotonic_start now elapsed drift previous
   monotonic_start=$(app_uptime); previous=$OBSERVED_STARTED_AT
@@ -321,10 +328,10 @@ app_observe() {
 app_run() {
   case "$OPERATION" in
     prepare) app_prepare;;
-    handoff) app_owner; app_command begin; app_command phase HANDOFF; app_release;;
-    activate) app_command activate; app_command phase OBSERVE;;
+    handoff) bg_substep_set 301; app_owner; app_command begin; app_command phase HANDOFF; app_release;;
+    activate) bg_substep_set 602; app_command activate; app_command phase OBSERVE;;
     observe) app_observe;;
-    complete) app_command phase COMPLETE;;
+    complete) bg_substep_set 804; app_command phase COMPLETE;;
     bootstrap) app_background_drained; app_assert '.healthy and (.authority==null or (.authority.owner==null and .authority.status=="UNASSIGNED" and (.authority.phase=="IDLE" or .authority.phase=="COMPLETE")))'
       [[ $(jq -r '.version' <<<"$SNAPSHOT") == "$BG_IMAGE_DIGEST" ]] || bg_die 'Bootstrap image differs'
       app_command begin; app_command phase HANDOFF; app_command activate; app_command phase OBSERVE; app_command phase COMPLETE;;
@@ -335,6 +342,7 @@ app_run() {
         else app_current_owner; if [[ $(jq -r '.authority.phase' <<<"$SNAPSHOT") == OBSERVE ]]; then app_command phase HANDOFF; fi; app_release; fi
       else app_command activate; app_command phase OBSERVE; app_command phase COMPLETE; fi;;
     stop)
+      bg_substep_set 805
       app_deployment; app_assert '.authority.phase=="COMPLETE"'
       app_equal "$(jq -c '.identity' <<<"$SNAPSHOT")" "$(jq -c '.old_status.identity' <<<"$STATE")" || bg_die 'Shutdown app boot differs from handed-off old boot'
       app_equal "$(jq -c '.authority.owner' <<<"$SNAPSHOT")" "$(jq -c '.target_status.identity' <<<"$STATE")" || bg_die 'Shutdown owner differs from observed target boot'
@@ -396,7 +404,10 @@ main() {
   GRANT_ID=$(jq -r '.pending.id' <<<"$STATE"); APP_DEADLINE=$(jq -r '.pending.deadline' <<<"$STATE")
   DEPLOYMENT_ID=$(jq -r '.deployment_id' <<<"$STATE"); BOOT_ID=; STOPPED=false
   if [[ "$OPERATION" != prepare ]]; then app_read; BOOT_ID=$(jq -r '.identity.bootId' <<<"$SNAPSHOT"); fi
+  bg_substep_init "app-$BG_SLOT"
+  trap bg_substep_cleanup EXIT
   app_run
+  bg_substep_set 0
   app_check
   bg_live
   app_result

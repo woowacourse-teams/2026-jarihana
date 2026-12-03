@@ -11,6 +11,10 @@ Nginx EC2의 systemd timer
   -> collect.sh -> deployment.prom
   -> 같은 EC2의 textfile 전용 Alloy
   -> 모니터링 EC2의 사설 Nginx -> Prometheus -> Grafana
+
+계획 앞 4개 원은 모니터링 EC2의 `plan-observer` Actions job이 같은 run의 jobs API를 읽어
+`substeps` textfile에 기록한다. 후속 단계 marker는 Nginx coordinator와 앱 runner가 각자의
+호스트 textfile에 기록하고 Alloy가 Prometheus로 보낸다.
 ```
 
 이 수집기는 앱 A/B의 전체 앱 Alloy, 모니터링 EC2의 호스트 Alloy와 별도다.
@@ -25,17 +29,18 @@ Nginx EC2의 systemd timer
 | 기본 unit | `/etc/systemd/system/jarihana-observability@.timer`, `jarihana-observability@.service` |
 | prod timer override | `/etc/systemd/system/jarihana-observability@prod.timer.d/30-second-interval.conf` |
 | 실행 | `jarihana-coordinator` 계정, `collect.sh prod`, oneshot, 제한 시간 110초 |
-| 수집기 설치 파일 | `/opt/jarihana-observability/infra/monitoring/deployment/`의 `collect.sh`, `journal.sh`, `traffic.sh` |
+| 수집기 설치 파일 | `/opt/jarihana-observability/infra/monitoring/deployment/`의 `collect.sh`, `journal.sh`, `details.sh`, `traffic.sh` |
 | 공통 helper 복사본 | `/opt/jarihana-observability/infra/scripts/deploy/actions/{common,cloud,nginx}.sh` |
 | 입력 | `/etc/jarihana-deploy/prod/coordinator.json`, `/var/lib/jarihana-deploy/prod/state.json`, 로컬 Nginx probe와 access log |
 | 출력 | `/var/lib/jarihana-observability/prod/textfile/deployment.prom` |
+| 세부 실행 marker | `/var/lib/jarihana-observability/substeps/prod-*.prom` |
 | Alloy 설정과 Compose | 수집기 설치 디렉터리의 `config.alloy`, `docker-compose.yml`, `prod.env` |
 | Alloy 컨테이너 | `jarihana-observability-prod-alloy-1`, `grafana/alloy:v1.20.1`, `restart: unless-stopped` |
 | 리소스 한도 | 메모리 128 MiB, CPU 0.5 |
 | 관리 주소 | 호스트 loopback `127.0.0.1:12347`에서 컨테이너의 12345로 연결 |
 | WAL | `jarihana-observability-prod_alloy-data` named volume을 `/var/lib/alloy/data`에 mount |
 
-Alloy는 textfile collector만 활성화한다. 설정과 prod textfile 디렉터리는 read-only mount이며
+Alloy는 textfile collector만 활성화한다. 설정과 textfile 디렉터리는 read-only mount이며
 Docker socket은 mount하지 않는다. 전송 대상은 `PROMETHEUS_REMOTE_WRITE_URL`로 지정한
 사설 monitoring gateway의 `/prometheus/api/v1/write`다. 공개 Grafana 주소를 전송 대상으로 사용하지 않는다.
 
@@ -61,7 +66,10 @@ inactive/dead, 종료 코드 0은 실행 사이의 정상 대기 상태일 수 �
 서비스 종료 결과와 다음 실행, 파일 안의 관측 시각을 함께 확인한다.
 
 수집기 전용 prod 디렉터리는 `jarihana-coordinator` 소유 0750,
-textfile 디렉터리는 0755, 출력 파일은 0644다. `prod.env`는 root 소유 0600으로 유지한다.
+textfile 디렉터리는 0755, 출력 파일은 0644다. `substeps` 디렉터리는 계획 observer가 실행되는
+monitoring runner 소유 0755로 만들고 숫자 marker는 0644로 쓴다. coordinator와 앱 호스트의 같은
+경로도 각 호스트의 해당 runner 소유여야 실행 marker를 기록한다. `.code`, `.owner`, `.lock`은
+runner만 읽고 쓴다. `prod.env`는 root 소유 0600으로 유지한다.
 실행 계정에는 보호된 coordinator 설정과 저널 읽기, 필요한 Docker 조회와
 EC2 DescribeInstances, 사설 monitoring gateway 접근이 필요하다.
 
@@ -174,6 +182,7 @@ systemd 원본은 `infra/monitoring/deployment/systemd/`에서 `/etc/systemd/sys
 이 원본에는 설치기가 없으므로 아래는 관리자 재구성 절차이며 이번 PR에서 실행한 작업은 아니다.
 
 1. 기존 파일, 수집기 상태와 WAL을 보존하고 timer/service의 진행 중 실행 여부를 확인한다.
+   `/var/lib/jarihana-observability/substeps`를 만들고 monitoring Actions runner에 소유권을 준다.
 2. 위 매핑에 따라 수집 스크립트 3개, helper 3개, Alloy/Compose와 systemd 파일을 준비한다.
    설치 디렉터리는 root 소유 0755, 수집 스크립트는 0755, helper와 비밀값 없는 설정은 0644로 유지한다.
 3. 기존 실행 계정과 coordinator 읽기 권한을 확인하고, 위 표의 상태 디렉터리 권한과 root 소유 0600의
