@@ -90,7 +90,11 @@ jobs:
 
           compose=(docker compose --env-file /dev/null --project-name jarihana-monitoring --file docker-compose.yml)
           docker compose version
-          sudo install -d -o "$(id -un)" -g "$(id -gn)" -m 0755 /var/lib/jarihana-observability/substeps
+          substeps_dir=/var/lib/jarihana-observability/substeps
+          if [[ ! -d "${substeps_dir}" || -L "${substeps_dir}" || ! -O "${substeps_dir}" || ! -w "${substeps_dir}" || "$(find "${substeps_dir}" -prune -type d -perm 0755 -print -quit)" != "${substeps_dir}" ]]; then
+            echo "::error::${substeps_dir} must be pre-provisioned as a non-symlink directory owned by the monitoring runner with mode 0755. See infra/docs/observability/CENTRAL-DEPLOYMENT-COLLECTOR.md."
+            exit 1
+          fi
           "${compose[@]}" config --quiet
           "${compose[@]}" pull
 
