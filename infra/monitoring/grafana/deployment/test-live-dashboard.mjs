@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { buildLiveDashboard, liveOutput, detailQuery, wrapSubstepTitle, substepQuery, planObserverActiveQuery, activeStageQuery } from './build-live-dashboard.mjs';
+const detailsScript = fileURLToPath(new URL('../../deployment/details.sh', import.meta.url));
 
 function details(journal, phase, lease = 1) {
-  const result = spawnSync('bash', ['-c', 'source infra/monitoring/deployment/details.sh; observe_details'], { encoding: 'utf8', env: { ...process.env, JOURNAL: JSON.stringify(journal), PHASE: String(phase), LEASE: String(lease), BG_OBSERVABILITY_NOW: '1000' } });
+  const result = spawnSync('bash', ['-c', 'source "$1"; observe_details', 'details-test', detailsScript], { encoding: 'utf8', env: { ...process.env, JOURNAL: JSON.stringify(journal), PHASE: String(phase), LEASE: String(lease), BG_OBSERVABILITY_NOW: '1000' } });
   assert.equal(result.status, 0, result.stderr);
   return JSON.parse(result.stdout);
 }
