@@ -16,3 +16,17 @@ prometheus.remote_write "monitoring" {
     url = sys.env("PROMETHEUS_REMOTE_WRITE_URL")
   }
 }
+
+prometheus.exporter.unix "substeps" {
+  set_collectors = ["textfile"]
+  textfile {
+    directory = "/var/lib/jarihana-observability/substeps"
+  }
+}
+prometheus.scrape "substeps" {
+  job_name = "jarihana-deployment-substeps"
+  targets = prometheus.exporter.unix.substeps.targets
+  scrape_interval = "5s"
+  scrape_timeout = "4s"
+  forward_to = [prometheus.remote_write.monitoring.receiver]
+}

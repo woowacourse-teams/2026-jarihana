@@ -308,9 +308,11 @@ fe_publish_files() {
   fe_check_routes "$manifest"
   # Keep all previous hashed assets. index.html is the last object overwritten.
   fe_transfer publish "$manifest" "$directory"
+  bg_substep_set 503
   fe_public_check "$manifest"
 }
 fe_publish() {
+  bg_substep_set 501
   local FE_CANDIDATE_DIRECTORY
   fe_temp; fe_owned_pointer
   if ! fe_changed; then
@@ -322,6 +324,7 @@ fe_publish() {
   fe_prepare_candidate
   fe_pointer_write "$(jq -c '.pending.status="publishing"' <<<"$FE_POINTER")"
   bg_save "$(jq -c --arg etag "$FE_ETAG" '.frontend.etag=$etag | .frontend.publication_started=true' <<<"$STATE")"
+  bg_substep_set 502
   fe_publish_files "$FE_CANDIDATE_DIRECTORY" "$FE_TEMP/download-manifest.json"
   fe_pointer_write "$(jq -c '.pending.status="published"' <<<"$FE_POINTER")"
   bg_save "$(jq -c --arg etag "$FE_ETAG" --argjson now "$(bg_now)" '.frontend.etag=$etag | .frontend.published=true | .frontend.published_at=$now' <<<"$STATE")"
@@ -339,6 +342,7 @@ fe_observe_check() {
   fe_public_check "$FE_TEMP/critical-manifest.json"
 }
 fe_finalize() {
+  bg_substep_set 803
   fe_temp; fe_owned_pointer
   jq -e '(.frontend.published==true or (.frontend.changed==false and .frontend.pair_ready==true)) and .frontend.recovered==false' <<<"$STATE" >/dev/null || bg_die 'Frontend or backend pair was not verified'
   if fe_changed; then

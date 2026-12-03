@@ -28,6 +28,7 @@ concurrency:
   queue: max
 jobs:
   resolve:
+    name: resolve
     runs-on: ubuntu-24.04-arm
     environment: ${{ inputs.environment }}
     timeout-minutes: 10
@@ -35,9 +36,9 @@ jobs:
       contents: read
       packages: read
     outputs:
-      digest: ${{ steps.image.outputs.digest }}
-      frontend_only: ${{ steps.image.outputs.frontend_only }}
-      backend_only: ${{ steps.image.outputs.backend_only }}
+      digest: ${{ steps.digest.outputs.digest }}
+      frontend_only: ${{ steps.scope.outputs.frontend_only }}
+      backend_only: ${{ steps.scope.outputs.backend_only }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -50,13 +51,11 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - name: 검증된 이미지의 고정 digest 선택
-        id: image
+      - name: 배포 환경과 입력 검증
+        id: guard
         env:
-          INPUT_TAG: ${{ inputs.image_tag }}
           INPUT_FRONTEND_ONLY: ${{ inputs.frontend_only }}
           INPUT_BACKEND_ONLY: ${{ inputs.backend_only }}
-          BEFORE_SHA: ${{ github.event.before }}
           BG_ENVIRONMENT: ${{ inputs.environment }}
           BG_MODE: ${{ inputs.mode }}
           BG_A_RUNNER: ${{ vars[format('BLUE_GREEN_{0}_A_RUNNER', inputs.environment == 'dev' && 'DEV' || 'PROD')] }}
@@ -74,6 +73,9 @@ jobs:
           [[ "$BG_MODE" == deploy || "$BG_MODE" == bootstrap ]]
           [[ "$BG_DEV_AUTO_ENABLED" == true || "$BG_DEV_AUTO_ENABLED" == false ]]
           [[ "$BG_PROD_AUTO_ENABLED" == true || "$BG_PROD_AUTO_ENABLED" == false ]]
+          [[ "$INPUT_FRONTEND_ONLY" != true || "$INPUT_BACKEND_ONLY" != true ]] || {
+            echo '::error::frontend_only와 backend_only는 함께 선택할 수 없습니다.'; exit 1;
+          }
           [[ -n "$BG_A_RUNNER" && -n "$BG_B_RUNNER" && "$BG_A_RUNNER" != "$BG_B_RUNNER" ]] || {
             echo '::error::환경별 A/B runner 라벨을 서로 다른 전용 라벨로 설정해야 합니다.'
             exit 1
@@ -95,11 +97,20 @@ jobs:
               exit 1
             }
           fi
+      - name: 변경 범위 결정
+        id: scope
+        env:
+          INPUT_FRONTEND_ONLY: ${{ inputs.frontend_only }}
+          INPUT_BACKEND_ONLY: ${{ inputs.backend_only }}
+          BEFORE_SHA: ${{ github.event.before }}
+          BG_ENVIRONMENT: ${{ inputs.environment }}
+          BG_MODE: ${{ inputs.mode }}
+        shell: bash
+        working-directory: source
+        run: |
+          set -euo pipefail
           frontend_only=false
           backend_only=false
-          [[ "$INPUT_FRONTEND_ONLY" != true || "$INPUT_BACKEND_ONLY" != true ]] || {
-            echo '::error::frontend_only와 backend_only는 함께 선택할 수 없습니다.'; exit 1;
-          }
           if [[ "$BG_ENVIRONMENT" == prod && "$BG_MODE" == deploy ]]; then
             if [[ "$INPUT_FRONTEND_ONLY" == true ]]; then
               frontend_only=true
@@ -116,7 +127,18 @@ jobs:
           fi
           echo "frontend_only=$frontend_only" >> "$GITHUB_OUTPUT"
           echo "backend_only=$backend_only" >> "$GITHUB_OUTPUT"
-          if [[ "$frontend_only" == true ]]; then
+      - name: 백엔드 이미지 digest 고정
+        id: digest
+        env:
+          INPUT_TAG: ${{ inputs.image_tag }}
+          BG_ENVIRONMENT: ${{ inputs.environment }}
+          BG_MODE: ${{ inputs.mode }}
+          FRONTEND_ONLY: ${{ steps.scope.outputs.frontend_only }}
+        shell: bash
+        working-directory: source
+        run: |
+          set -euo pipefail
+          if [[ "$FRONTEND_ONLY" == true ]]; then
             [[ -z "$INPUT_TAG" ]] || { echo '::error::Frontend-only releases cannot select another backend image'; exit 1; }
             # The coordinator resolves the actual digest from its protected completed journal.
             echo "digest=sha256:$(printf '%064d' 0)" >> "$GITHUB_OUTPUT"
@@ -153,6 +175,7 @@ jobs:
           fi
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
   frontend-build:
+    name: frontend-build
     needs: [resolve]
     if: inputs.environment == 'prod' && inputs.mode == 'deploy' && needs.resolve.outputs.backend_only != 'true'
     uses: ./.github/workflows/frontend-prod-deploy.yml
@@ -173,6 +196,32 @@ jobs:
       frontend_only: ${{ needs.resolve.outputs.frontend_only == 'true' }}
       backend_only: ${{ needs.resolve.outputs.backend_only == 'true' }}
       frontend_artifact_id: ${{ needs.frontend-build.outputs.artifact_id }}
+  plan-observer:
+    name: plan-observer
+    if: inputs.environment == 'prod' && inputs.mode == 'deploy'
+    runs-on: [self-hosted, Linux, ARM64, jarihana-monitoring]
+    environment: ${{ inputs.environment }}
+    continue-on-error: true
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    env:
+      ENVIRONMENT: ${{ inputs.environment }}
+      BG_MODE: ${{ inputs.mode }}
+      BG_CONTROL_REF: ${{ vars.BLUE_GREEN_CONTROL_REF }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ vars.BLUE_GREEN_CONTROL_REF }}
+          persist-credentials: false
+      - name: GitHub Actions 계획 단계 상태를 관측
+        shell: bash
+        run: |
+          script=infra/blue-green-deploy/scripts/actions/plan-observer.sh
+          [[ -f "$script" ]] || { echo '::warning::Optional plan observer is absent from the approved control release'; exit 0; }
+          exec bash "$script"
   queue-guardian:
     name: deployment-queue-guardian
     needs: [resolve]

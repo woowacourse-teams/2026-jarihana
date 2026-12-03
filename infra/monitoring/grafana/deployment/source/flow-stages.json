@@ -1,0 +1,14 @@
+{
+  "reference": "https://jarihana-deploy-guide.reassuringdrive.chatgpt.site/",
+  "scope": "공동 배포 설명, A/B 예시 이름은 기존 앱/후보 앱 역할로 표현",
+  "stages": [
+    {"key":"plan","title":"계획","children":["배포 환경과 입력 검증","변경 범위 결정","백엔드 이미지 digest 고정","프론트 빌드와 산출물 전달","활성 슬롯과 이전 버전 확인","프론트 원본과 배포 상태 준비"]},
+    {"key":"prepare","title":"후보 준비","children":["후보 서버 전원 켜기","후보 서버에서 Compose 검사","이미지 받기와 컨테이너 시작","readiness 반복 확인","후보 API와 지표 확인"]},
+    {"key":"handoff","title":"워커 반납","children":["현재 소유자와 HANDOFF 기록","기존 앱의 새 알림 작업 중단","기존 앱의 진행 작업을 기다림","기존 앱의 워커 권한 반납"]},
+    {"key":"switchApi","title":"API 전환","children":["인계 증거 검증","후보 Nginx 설정 검사","설정 반영과 reload","후보 앱의 실제 응답 확인"]},
+    {"key":"publish","title":"화면 게시","children":["후보 원본과 게시 상태 확인","지원 파일부터 올리기","공개 파일 검증과 게시 기록"]},
+    {"key":"activate","title":"워커 활성화","children":["활성화 허가 발급","후보 앱에 권한 부여하고 OBSERVE 전환","병렬 관측 허가"]},
+    {"key":"observe","title":"5분 관측","children":["HTTP 경로와 지표 관측","후보 앱의 워커 관측","공개 핵심 파일 관측"]},
+    {"key":"seal","title":"확정 / 종료","children":["두 관측 완료 확인","이전 Nginx 연결 종료 확인","프론트 상태와 저널 확정","후보 앱 완료 기록과 기존 앱 종료 허가","기존 앱 정상 종료","이전 EC2 중지"]}
+  ]
+}

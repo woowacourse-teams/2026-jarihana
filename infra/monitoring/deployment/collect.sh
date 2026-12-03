@@ -6,6 +6,7 @@ source "$DIRECTORY/../../scripts/deploy/actions/common.sh"
 source "$DIRECTORY/../../scripts/deploy/actions/cloud.sh"
 source "$DIRECTORY/../../scripts/deploy/actions/nginx.sh"
 source "$DIRECTORY/journal.sh"
+source "$DIRECTORY/details.sh"
 source "$DIRECTORY/traffic.sh"
 ENVIRONMENT=${1:?Usage: collect.sh dev|prod}
 [[ $# == 1 && ( "$ENVIRONMENT" == dev || "$ENVIRONMENT" == prod ) ]] || exit 2
@@ -40,6 +41,7 @@ collect() {
   metric jarihana_deployment_phase "$PHASE"
   metric jarihana_deployment_lease_valid "$LEASE"
   source_result journal "$JOURNAL_OK"
+  observe_details | jq -r --arg env "$ENVIRONMENT" 'to_entries[] | "jarihana_deployment_detail_\(.key){environment=\"\($env)\"} \(.value)"'
   if [[ "$JOURNAL" != null ]]; then
     labels=$(jq -r --arg env "$ENVIRONMENT" '"environment=\"\($env)\",run_id=\"\(.run_id)\",sha=\"\(.sha)\",old=\"\(.old)\",target=\"\(.target)\",mode=\"\(.mode)\""' <<< "$JOURNAL")
     metric jarihana_deployment_info 1 "$labels"

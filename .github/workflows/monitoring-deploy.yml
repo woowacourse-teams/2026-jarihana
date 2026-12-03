@@ -44,7 +44,9 @@ jobs:
         run: node grafana/canvas/build-dashboard.mjs
 
       - name: 배포 관제 대시보드 생성
-        run: node grafana/deployment/build-dashboard.mjs
+        run: |
+          node grafana/deployment/build-dashboard.mjs
+          node grafana/deployment/build-live-dashboard.mjs
 
       - name: Canvas 쿼리 검증
         run: node --test grafana/canvas/test-health.mjs grafana/canvas/test-jdbc-metrics.mjs
@@ -63,7 +65,9 @@ jobs:
 
       - name: 배포 관제 구조 및 파일 프로비저닝 검증
         run: |
-          node --test grafana/deployment/test-dashboard.mjs
+          node --test grafana/deployment/test-dashboard.mjs grafana/deployment/test-live-dashboard.mjs
+          docker pull prom/prometheus:v3.15.0
+          node grafana/deployment/test-substep-queries.mjs
           docker pull grafana/grafana:13.2.3
           node grafana/deployment/test-provisioning.mjs
 
@@ -86,6 +90,11 @@ jobs:
 
           compose=(docker compose --env-file /dev/null --project-name jarihana-monitoring --file docker-compose.yml)
           docker compose version
+          substeps_dir=/var/lib/jarihana-observability/substeps
+          if [[ ! -d "${substeps_dir}" || -L "${substeps_dir}" || ! -O "${substeps_dir}" || ! -w "${substeps_dir}" || "$(find "${substeps_dir}" -prune -type d -perm 0755 -print -quit)" != "${substeps_dir}" ]]; then
+            echo "::error::${substeps_dir} must be pre-provisioned as a non-symlink directory owned by the monitoring runner with mode 0755. See infra/docs/observability/CENTRAL-DEPLOYMENT-COLLECTOR.md."
+            exit 1
+          fi
           "${compose[@]}" config --quiet
           "${compose[@]}" pull
 

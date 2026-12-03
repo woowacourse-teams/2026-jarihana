@@ -608,7 +608,7 @@ class GomokuServerCutoverTest {
             Testcontainers.exposeHostPorts(old.port, candidate.port);
             Path config = writeConfig(directory, old, "old");
             GenericContainer<?> container = new GenericContainer<>(
-                    "nginx:1.30.5-alpine@sha256:0985e772fb9f729e6fa0980da05fca5d9c468e870eed43071545afa9d2e27d94")
+                    "nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3")
                     .withExposedPorts(8080, 8082)
                     .withCopyFileToContainer(MountableFile.forHostPath(config), CURRENT)
                     .withCommand("nginx", "-c", CURRENT, "-g", "daemon off;");

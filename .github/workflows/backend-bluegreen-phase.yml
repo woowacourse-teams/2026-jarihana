@@ -98,7 +98,7 @@ jobs:
           artifact-ids: ${{ inputs.frontend_artifact_id }}
           path: ${{ env.BG_FRONTEND_DIST }}
           merge-multiple: true
-      - name: 배포 저널·실제 상태를 확인하고 단계 실행
+      - name: 배포 저널과 실제 상태를 확인하고 단계 실행
         id: phase
         shell: bash
         run: |
