@@ -310,3 +310,5 @@ bg_output() {
     delimiter="bg-$(bg_uuid)"
     printf '%s<<%s\n%s\n%s\n' "$key" "$delimiter" "$value" "$delimiter" >> "$GITHUB_OUTPUT"
 }
+
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/substeps.sh"

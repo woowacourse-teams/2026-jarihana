@@ -174,6 +174,7 @@ bg_previous_journal() {
 }
 bg_plan() {
   local old target now previous_status=null previous_image=""
+  bg_substep_set 105
   [[ ${BG_FRONTEND_ONLY:-false} != true || ${BG_BACKEND_ONLY:-false} != true ]] || bg_die 'A release cannot be frontend-only and backend-only'
   [[ ${BG_BACKEND_ONLY:-false} != true || ( $ENVIRONMENT == prod && $BG_MODE == deploy ) ]] || bg_die 'Backend-only scope is production deploy only'
   if [[ -e $STATE_FILE ]]; then
@@ -201,7 +202,9 @@ bg_plan() {
   bg_atomic "$STATE_FILE" "$STATE"
   if fe_enabled; then
     bg_issue frontend-stage "$old" PREPARING 1500
+    bg_substep_set 106
     fe_stage
+    bg_substep_set 0
   fi
   if [[ ${BG_FRONTEND_ONLY:-false} == true ]]; then
     fe_enabled || bg_die 'Frontend-only mode is production deploy only'
@@ -212,12 +215,14 @@ bg_plan() {
   else
     [[ $BG_MODE == deploy ]] || bg_die 'Invalid mode'
     bg_issue prepare "$target" PREPARING 1500
+    bg_substep_set 201
     bg_ec2_change start "$target" && bg_ec2_wait "$target" running || bg_die 'Standby start uncertain'
     bg_issue prepare "$target" PREPARING 1500
   fi
   bg_output digest "$BG_IMAGE_DIGEST"; bg_output old "$old"; bg_output target "$target"; bg_output deployment_id "$(jq -r '.deployment_id' <<<"$STATE")"
 }
 bg_grant_handoff() {
+  bg_substep_set 205
   local target deadline
   bg_phase PREPARING; target=$(jq -r '.target' <<<"$STATE")
   bg_accept "$APP_RESULT" prepare "$target" target_status; bg_paused "$APP_RESULT"
@@ -230,6 +235,7 @@ bg_grant_handoff() {
   bg_issue handoff "$(jq -r '.old' <<<"$STATE")" HANDOFF
 }
 bg_switch() {
+  bg_substep_set 401
   bg_phase HANDOFF
   bg_accept "$APP_RESULT" handoff "$(jq -r '.old' <<<"$STATE")" old_status; bg_unassigned "$APP_RESULT"
   if fe_enabled; then
@@ -242,9 +248,11 @@ bg_switch() {
     bg_issue frontend-publish "$(jq -r .target <<<"$STATE")" SWITCHING 1500
     fe_publish
   fi
+  bg_substep_set 601
   bg_issue activate "$(jq -r '.target' <<<"$STATE")" SWITCHING
 }
 bg_grant_observe() {
+  bg_substep_set 603
   bg_phase SWITCHING
   if fe_enabled && fe_changed; then
     jq -e '.frontend.published==true and .frontend.finalized==false' <<<"$STATE" >/dev/null || bg_die 'Frontend must be published before observation'
@@ -254,6 +262,7 @@ bg_grant_observe() {
 }
 bg_uptime() { local elapsed rest; read -r elapsed rest < /proc/uptime; printf '%s\n' "${elapsed%%.*}"; }
 bg_observe() {
+  bg_substep_set 701
   local start last now elapsed failures=0 status jobs jobs_checked_at=-15 frontend_checked_at=-30
   local monotonic_start
   bg_phase OBSERVING
@@ -283,7 +292,9 @@ bg_observe() {
       jobs_checked_at=$elapsed
     fi
     if fe_enabled && fe_changed && (( elapsed-frontend_checked_at>=30 )); then
+      bg_substep_set 703
       fe_observe_check
+      bg_substep_set 701
       frontend_checked_at=$elapsed
     fi
     bg_touch
@@ -294,6 +305,7 @@ bg_observe() {
   if fe_enabled && fe_changed; then rm -rf -- "$FE_TEMP"; fi
 }
 bg_seal() {
+  bg_substep_set 801
   APP_RESULT=${TARGET_RESULT:-${APP_RESULT:-}}
   local deadline
   bg_phase OBSERVING
@@ -309,6 +321,7 @@ bg_seal() {
   if fe_enabled && fe_changed; then
     jq -e '.target_status.observed_started_at>=.frontend.published_at' <<<"$STATE" >/dev/null || bg_die 'Worker observation started before frontend publication'
   fi
+  bg_substep_set 802
   deadline=$(( $(bg_now)+300 ))
   while ! bg_drained "$(jq -c '.drain_ticket' <<<"$STATE")"; do
     bg_target_ready || bg_die 'Target failed during drain'
@@ -320,12 +333,14 @@ bg_seal() {
     bg_poll_touch; sleep 5
   done
   bg_target_ready || bg_die 'Target is not healthy before seal'
+  bg_substep_set 803
   if fe_enabled; then fe_finalize; fi
   bg_save "$(jq -c '.sealed=true | .phase="SEALED"' <<<"$STATE")"
   bg_issue complete "$(jq -r '.target' <<<"$STATE")" SEALED
   bg_output cleanup_deferred false
 }
 bg_grant_stop() {
+  bg_substep_set 804
   bg_phase SEALED
   bg_accept "$APP_RESULT" complete "$(jq -r '.target' <<<"$STATE")" target_status; bg_owner "$APP_RESULT" COMPLETE
   bg_issue stop "$(jq -r '.old' <<<"$STATE")" SEALED
@@ -336,6 +351,7 @@ bg_stop() {
   bg_accept "$APP_RESULT" stop "$old" old_status; bg_paused "$APP_RESULT"
   jq -e '.activity.httpInFlight==0 and .activity.backgroundInFlight==0 and .activity.backgroundDrained==true' <<<"$APP_RESULT" >/dev/null || bg_die 'Old app activity remains'
   bg_target_ready || bg_die 'Target health unknown before EC2 stop'
+  bg_substep_set 806
   bg_ec2_change stop "$old" || bg_die 'Old EC2 stop uncertain'
   bg_save "$(jq -c '.pending=null' <<<"$STATE")"
   bg_ec2_wait "$old" stopped || bg_die 'Old EC2 stop uncertain'
@@ -443,7 +459,8 @@ main() {
   [[ ! -e $STATE_FILE.lock && ! -L $STATE_FILE.lock ]] || bg_owned_file "$STATE_FILE.lock"
   exec 9>"$STATE_FILE.lock"
   bg_lock "$command" || return 0
-  trap 'code=$?; if (( code!=0 )); then bg_attention "Coordinator phase failed; inspect preserved intent" || true; fi' EXIT
+  [[ $command == watchdog ]] || bg_substep_init coordinator
+  trap 'code=$?; bg_substep_cleanup; if (( code!=0 )); then bg_attention "Coordinator phase failed; inspect preserved intent" || true; fi' EXIT
   if [[ $command != plan && $command != watchdog ]]; then bg_load; fi
   case "$command" in
     plan) bg_plan;; grant-handoff) bg_grant_handoff;; switch) bg_switch;; grant-observe) bg_grant_observe;;
@@ -453,6 +470,7 @@ main() {
     finish-bootstrap) bg_finish_bootstrap;; interrupt) bg_attention 'Workflow interrupted; inspect both hosts';;
     watchdog) bg_watchdog;; *) bg_die 'Unknown coordinator operation';;
   esac
+  bg_substep_set 0
   [[ -n ${STATE:-} ]] && bg_output result "$STATE"
   return 0
 }

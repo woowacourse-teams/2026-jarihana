@@ -385,3 +385,18 @@ loki.write "monitoring" {
 		url = sys.env("LOKI_PUSH_URL")
 	}
 }
+
+// Execution markers from the dedicated deployment account. No application management API is exposed.
+prometheus.exporter.unix "deployment_substeps" {
+	set_collectors = ["textfile"]
+	textfile {
+		directory = "/host/root/var/lib/jarihana-observability/substeps"
+	}
+}
+prometheus.scrape "deployment_substeps" {
+	job_name = "jarihana-deployment-substeps"
+	targets = prometheus.exporter.unix.deployment_substeps.targets
+	scrape_interval = "5s"
+	scrape_timeout = "4s"
+	forward_to = [prometheus.remote_write.monitoring.receiver]
+}

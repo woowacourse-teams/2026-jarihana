@@ -7,13 +7,23 @@ trap 'rm -rf "$TEST_DIR"' EXIT
 extract() {
   awk -v marker="$2" '
     /^        run: \|-?$/ { capture=1; block=""; matched=0; next }
-    capture && /^          / { line=substr($0,11); block=block line "\n"; if(index(line,marker)) matched=1; next }
+    capture && (/^          / || $0=="") { line=substr($0,11); block=block line "\n"; if(index(line,marker)) matched=1; next }
     capture { if(matched) { printf "%s",block; count++ }; capture=0 }
     END { if(capture && matched) { printf "%s",block; count++ }; if(count!=1) exit 1 }
   ' "$1" >"$3"
 }
 extract "$ROOT/.github/workflows/backend-prod-deploy.yml" '"$ENABLED" != true' "$TEST_DIR/enabled.sh"
-extract "$ROOT/.github/workflows/backend-bluegreen-deploy.yml" 'frontend_only=false' "$TEST_DIR/resolve.sh"
+extract "$ROOT/.github/workflows/backend-bluegreen-deploy.yml" '[[ "$GITHUB_REPOSITORY" ==' "$TEST_DIR/guard.sh"
+extract "$ROOT/.github/workflows/backend-bluegreen-deploy.yml" 'frontend_only=false' "$TEST_DIR/scope.sh"
+extract "$ROOT/.github/workflows/backend-bluegreen-deploy.yml" 'docker pull "${image}:${tag}"' "$TEST_DIR/digest.sh"
+run_resolve() {
+  (cd "$TEST_DIR/source" && bash "$TEST_DIR/guard.sh" && bash "$TEST_DIR/scope.sh") || return $?
+  local key value frontend_only=false
+  while IFS='=' read -r key value; do
+    [[ $key != frontend_only ]] || frontend_only=$value
+  done < "$GITHUB_OUTPUT"
+  (cd "$TEST_DIR/source" && FRONTEND_ONLY=$frontend_only bash "$TEST_DIR/digest.sh")
+}
 export GITHUB_EVENT_NAME=push MODE=deploy ENABLED=false
 if bash "$TEST_DIR/enabled.sh" >"$TEST_DIR/off.log" 2>&1; then exit 1; fi
 grep -q '::error::' "$TEST_DIR/off.log"
@@ -120,16 +130,16 @@ export BG_ENVIRONMENT=prod BG_MODE=deploy BG_A_RUNNER=prod-A BG_B_RUNNER=prod-B
 export BG_DEV_AUTO_ENABLED=false BG_PROD_AUTO_ENABLED=true RDS_URL=rds.example INPUT_TAG='' INPUT_FRONTEND_ONLY=true INPUT_BACKEND_ONLY=false BEFORE_SHA=''
 export GITHUB_OUTPUT="$TEST_DIR/output" GITHUB_SHA=2222222222222222222222222222222222222222
 export CHECKOUT_SHA=1111111111111111111111111111111111111111
-if (cd "$TEST_DIR/source" && bash "$TEST_DIR/resolve.sh") >"$TEST_DIR/wrong-sha.log" 2>&1; then exit 1; fi
+if run_resolve >"$TEST_DIR/wrong-sha.log" 2>&1; then exit 1; fi
 [[ ! -e $DOCKER_TRACE ]]
 echo 'PASS release-workflow mismatched_checkout_rejected_before_mutation'
 unset CHECKOUT_SHA
-(cd "$TEST_DIR/source" && bash "$TEST_DIR/resolve.sh")
+run_resolve
 grep -qx frontend_only=true "$GITHUB_OUTPUT"
 [[ ! -e $DOCKER_TRACE ]]
 echo 'PASS release-workflow frontend_only_does_not_resolve_source_backend'
 INPUT_BACKEND_ONLY=true
-if (cd "$TEST_DIR/source" && bash "$TEST_DIR/resolve.sh") >"$TEST_DIR/conflict.log" 2>&1; then exit 1; fi
+if run_resolve >"$TEST_DIR/conflict.log" 2>&1; then exit 1; fi
 [[ ! -e $DOCKER_TRACE ]]
 echo 'PASS release-workflow conflicting_scopes_rejected_before_mutation'
 INPUT_FRONTEND_ONLY=false INPUT_BACKEND_ONLY=false BEFORE_SHA=1111111111111111111111111111111111111111
@@ -138,7 +148,7 @@ export CHANGE_SCOPE=backend
 for scope in backend frontend both infra; do
   export CHANGE_SCOPE=$scope
   : >"$GITHUB_OUTPUT"
-  (cd "$TEST_DIR/source" && bash "$TEST_DIR/resolve.sh")
+  run_resolve
   case $scope in
     backend) grep -qx backend_only=true "$GITHUB_OUTPUT"; grep -qx frontend_only=false "$GITHUB_OUTPUT";;
     frontend) grep -qx frontend_only=true "$GITHUB_OUTPUT"; grep -qx backend_only=false "$GITHUB_OUTPUT";;
@@ -151,26 +161,26 @@ REAL_COMPOSE_FIXTURE=$RELEASE_COMPOSE_FIXTURE
 printf 'services: [\n' >"$TEST_DIR/invalid-compose.yml"
 export RELEASE_COMPOSE_FIXTURE="$TEST_DIR/invalid-compose.yml"
 : >"$DOCKER_TRACE"
-if (cd "$TEST_DIR/source" && bash "$TEST_DIR/resolve.sh") >"$TEST_DIR/invalid-compose.log" 2>&1; then exit 1; fi
+if run_resolve >"$TEST_DIR/invalid-compose.log" 2>&1; then exit 1; fi
 grep -q 'Release Compose syntax or model is invalid' "$TEST_DIR/invalid-compose.log"
 ! grep -q '^pull ' "$DOCKER_TRACE"
 echo 'PASS release-workflow invalid_compose_rejected_before_image_pull_or_plan'
 export RELEASE_COMPOSE_FIXTURE=$REAL_COMPOSE_FIXTURE
 BG_ENVIRONMENT=dev GITHUB_REF=refs/heads/develop BG_PROD_AUTO_ENABLED=false INPUT_TAG=''
 : >"$DOCKER_TRACE"
-(cd "$TEST_DIR/source" && bash "$TEST_DIR/resolve.sh")
+run_resolve
 grep -q '^compose .*config --no-interpolate' "$DOCKER_TRACE"
 echo 'PASS release-workflow development_deploy_checks_compose'
 BG_ENVIRONMENT=prod GITHUB_REF=refs/heads/main BG_PROD_AUTO_ENABLED=true
 BG_MODE=bootstrap GITHUB_EVENT_NAME=workflow_dispatch INPUT_TAG=1111111111111111111111111111111111111111
 : >"$DOCKER_TRACE"
-(cd "$TEST_DIR/source" && bash "$TEST_DIR/resolve.sh")
+run_resolve
 ! grep -q '^compose ' "$DOCKER_TRACE"
 echo 'PASS release-workflow bootstrap_keeps_existing_container_contract'
 BG_MODE=deploy GITHUB_EVENT_NAME=push
 BEFORE_SHA=''
 INPUT_FRONTEND_ONLY=false INPUT_TAG=1111111111111111111111111111111111111111
-if (cd "$TEST_DIR/source" && bash "$TEST_DIR/resolve.sh") >"$TEST_DIR/mismatch.log" 2>&1; then exit 1; fi
+if run_resolve >"$TEST_DIR/mismatch.log" 2>&1; then exit 1; fi
 grep -q 'must match the caller backend tree' "$TEST_DIR/mismatch.log"
 echo 'PASS release-workflow manual_backend_tag_mismatch_rejected'
 

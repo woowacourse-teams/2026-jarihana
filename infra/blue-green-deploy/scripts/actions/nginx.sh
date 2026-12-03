@@ -70,12 +70,14 @@ bg_switch_http() {
   mkdir -p "$directory/generations"
   bg_owned_directory "$directory/generations"
   (set -o noclobber; printf '%s\n' "$content" > "$directory/generations/$generation") || return 1
+  [[ $rescue == true ]] || bg_substep_set 402
   timeout 10 docker exec "$(bg_nginx_container)" nginx -t -c "/etc/nginx/deploy/generations/$generation" || return 1
   bg_guard
   if [[ $rescue != true ]]; then
     bg_save "$(jq -c --argjson ticket "$ticket" '.switched=true | .drain_ticket=$ticket' <<<"$STATE")"
   fi
-  if ! { bg_publish_config "$content" && bg_reload && bg_await_route "$slot"; }; then
+  [[ $rescue == true ]] || bg_substep_set 403
+  if ! { bg_publish_config "$content" && bg_reload && { [[ $rescue == true ]] || bg_substep_set 404; bg_await_route "$slot"; }; }; then
     if [[ $rescue != true ]]; then bg_publish_config "$previous" && bg_reload && bg_await_route "$previous_slot" || return 1; fi
     return 1
   fi

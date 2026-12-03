@@ -55,3 +55,18 @@ prometheus.scrape "alloy" {
 
 	forward_to = [prometheus.remote_write.monitoring.receiver]
 }
+
+prometheus.exporter.unix "deployment_substeps" {
+	set_collectors = ["textfile"]
+	textfile {
+		directory = "/host/root/var/lib/jarihana-observability/substeps"
+	}
+}
+
+prometheus.scrape "deployment_substeps" {
+	job_name        = "jarihana-deployment-substeps"
+	scrape_interval = "5s"
+	scrape_timeout  = "4s"
+	targets         = prometheus.exporter.unix.deployment_substeps.targets
+	forward_to      = [prometheus.remote_write.monitoring.receiver]
+}
