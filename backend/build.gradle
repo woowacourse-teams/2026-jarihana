@@ -69,6 +69,9 @@ tasks.withType(Test).configureEach {
 tasks.named('test') {
 	shardPilot {
 		enabled = providers.gradleProperty('shardpilot.count').isPresent()
+		if (providers.gradleProperty('hashTestShards').orNull != 'true') {
+			durationsFile = layout.projectDirectory.file('ci/test-durations.tsv')
+		}
 	}
 	// 로컬 기본값은 1이고, CI에서 워커 수를 지정한다.
 	maxParallelForks = providers.gradleProperty('testForks').map { it.toInteger() }.getOrElse(1)
@@ -80,6 +83,14 @@ tasks.named('test') {
 	}
 	// 함께 보관하는 통합 테스트 컨텍스트와 커넥션 풀의 수를 제한한다.
 	systemProperty 'spring.test.context.cache.maxSize', '8'
+}
+
+// Generate a candidate timing snapshot from the reports of one complete CI run.
+tasks.named('test', Test).get().shardPilot.history {
+	reports.setFrom(layout.buildDirectory.dir('shard-history-input'))
+	pruning = io.github.sjacek.shardpilot.ShardHistoryOptions.Pruning.DISABLED
+	minimumSeconds = 0.001
+	precision = 3
 }
 
 // Two application JVMs share PostgreSQL; proxy scenarios also run the deployment Nginx template.

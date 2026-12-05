@@ -1,25 +1,22 @@
 name: CI
+run-name: Shard timing ${{ inputs.round }} ${{ inputs.strategy }}
 
 on:
-  pull_request:
-    branches:
-      - develop
-      - main
-  push:
-    branches: [develop, main]
-    paths:
-      - backend/src/**/*.java
-      - backend/**/*.gradle*
-      - backend/gradle/**
-      - backend/gradle.properties
-      - .github/workflows/ci.yml
   workflow_dispatch:
+    inputs:
+      strategy:
+        type: choice
+        options: [hash, duration]
+        required: true
+      round:
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: shard-timing-${{ github.ref }}-${{ inputs.round }}-${{ inputs.strategy }}
   cancel-in-progress: true
 
 jobs:
@@ -32,7 +29,7 @@ jobs:
       contents: read
       actions: read
     outputs:
-      shards: ${{ steps.plan.outputs.shards }}
+      shards: ${{ steps.fixed.outputs.shards }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,6 +45,9 @@ jobs:
           ORG_RUNNER_LIMIT: ${{ vars.CI_ORG_RUNNER_LIMIT || '20' }}
           MAX_BACKEND_RUNNERS: '5'
         run: ruby .github/scripts/ci-runner-plan.rb
+      - id: fixed
+        name: 실험 러너 5대 고정
+        run: echo 'shards=[1,2,3,4,5]' >> "$GITHUB_OUTPUT"
 
   backend:
     needs: runner-plan
@@ -61,6 +61,7 @@ jobs:
     timeout-minutes: 15
     env:
       ORG_GRADLE_PROJECT_testForks: "2"
+      ORG_GRADLE_PROJECT_hashTestShards: ${{ inputs.strategy == 'hash' && 'true' || 'false' }}
 
     defaults:
       run:
@@ -112,7 +113,28 @@ jobs:
 
       - name: 백엔드 테스트
         if: github.event_name != 'push'
-        run: ./gradlew test --rerun --no-daemon -Pshardpilot.count=${{ strategy.job-total }} -Pshardpilot.index=${{ matrix.shard }}
+        env:
+          STRATEGY: ${{ inputs.strategy }}
+          ROUND: ${{ inputs.round }}
+          JAVA_HIT: ${{ steps.java.outputs.cache-hit }}
+          COMPILE_HIT: ${{ steps.compile-cache.outputs.cache-hit }}
+        run: |
+          echo "Benchmark cache java=$JAVA_HIT compile=$COMPILE_HIT"
+          if [[ "$ROUND" != seed* ]]; then
+            test "$JAVA_HIT" = true && test "$COMPILE_HIT" = true || exit 1
+          fi
+          if [[ "$STRATEGY" == duration ]]; then
+            test -s ci/test-durations.tsv
+            sha256sum ci/test-durations.tsv
+          fi
+          ./gradlew test --rerun --no-daemon -Pshardpilot.count=${{ strategy.job-total }} -Pshardpilot.index=${{ matrix.shard }}
+      - run: python3 ../.github/scripts/shard-timing-report.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shard-history-${{ matrix.shard }}
+          path: backend/build/shard-history-report/TEST-*.xml
+          if-no-files-found: error
+          retention-days: 7
 
   backend-result:
     name: Backend Test
