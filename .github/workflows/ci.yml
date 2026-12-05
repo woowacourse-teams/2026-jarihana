@@ -114,6 +114,18 @@ jobs:
         if: github.event_name != 'push'
         run: ./gradlew test --rerun --no-daemon -Pshardpilot.count=${{ strategy.job-total }} -Pshardpilot.index=${{ matrix.shard }}
 
+      - name: 테스트 클래스별 JUnit 시간 기록
+        if: github.event_name != 'push'
+        run: python3 ../.github/scripts/shard-timing-report.py
+      - name: 다음 시간표에 사용할 그룹별 결과 보관
+        if: github.event_name != 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: shard-history-${{ matrix.shard }}
+          path: backend/build/shard-history-report/TEST-*.xml
+          if-no-files-found: error
+          retention-days: 7
+
   backend-result:
     name: Backend Test
     if: ${{ always() && github.event_name != 'push' }}
