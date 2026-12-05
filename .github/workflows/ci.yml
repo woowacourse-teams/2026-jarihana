@@ -1,72 +1,29 @@
 name: CI
-
-run-name: JPA5 ${{ inputs.round }} ${{ inputs.mode }}
+run-name: Same-runner JPA lazy crossover (5 groups, 6 rounds)
 on:
   workflow_dispatch:
-    inputs:
-      mode:
-        type: choice
-        required: true
-        options: [baseline, lazy]
-      round:
-        type: string
-        required: true
 
 permissions:
   contents: read
 
-concurrency:
-  group: jpa-five-${{ github.run_id }}
-  cancel-in-progress: true
-
 jobs:
-  runner-plan:
-    name: CI Runner Plan
-    if: github.event_name != 'push'
+  paired:
+    name: Group ${{ matrix.shard }} - round ${{ matrix.round }}
     runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      shards: '[1,2,3,4,5]'
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          sparse-checkout: |
-            .github/scripts
-            .github/workflows
-      - run: ruby .github/scripts/ci-runner-plan-test.rb
-      - id: plan
-        name: 공개 저장소 사용량으로 테스트 러너 배정
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          ORG_RUNNER_LIMIT: ${{ vars.CI_ORG_RUNNER_LIMIT || '20' }}
-          MAX_BACKEND_RUNNERS: '5'
-        run: ruby .github/scripts/ci-runner-plan.rb
-
-  backend:
-    needs: runner-plan
-    if: ${{ !cancelled() && (github.event_name == 'push' || needs.runner-plan.result == 'success') }}
-    name: ${{ github.event_name == 'push' && 'Backend Compile Cache' || format('Backend Test (group {0})', matrix.shard) }}
+    timeout-minutes: 18
     strategy:
       fail-fast: false
+      max-parallel: 15
       matrix:
-        shard: ${{ fromJSON(github.event_name == 'push' && '[1]' || needs.runner-plan.outputs.shards) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+        round: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5]
     env:
-      ORG_GRADLE_PROJECT_testForks: "2"
-      JPA_BENCH_MODE: ${{ inputs.mode }}
-
-    defaults:
-      run:
-        working-directory: backend
-
+      ORG_GRADLE_PROJECT_testForks: '2'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Java 설정
         id: java
@@ -84,7 +41,7 @@ jobs:
       # buildOutputCleanup의 기록이 빠지면 Gradle이 복원한 클래스를 오래된 출력으로 삭제한다.
       - name: Java 증분 컴파일 캐시
         id: compile-cache
-        uses: actions/cache@v5
+        uses: actions/cache/restore@v5
         env:
           COMPILE_ENV: ${{ runner.os }}-${{ runner.arch }}-${{ github.workspace }}-corretto-${{ steps.java.outputs.version }}
           BUILD_CONFIG: ${{ hashFiles('backend/**/*.gradle*', 'backend/gradle/**', 'backend/gradle.properties') }}
@@ -99,99 +56,19 @@ jobs:
           key: java-compile-v1-${{ env.COMPILE_ENV }}-${{ env.BUILD_CONFIG }}-${{ hashFiles('backend/src/**/*.java') }}
           restore-keys: java-compile-v1-${{ env.COMPILE_ENV }}-${{ env.BUILD_CONFIG }}-
 
-      # 의존성 캐시가 비었으면 테스트 실행에만 쓰이는 라이브러리까지 내려받는다.
-      - name: 기준 브랜치의 컴파일 결과와 테스트 의존성 준비
-        if: github.event_name == 'push' && steps.java.outputs.cache-hit != 'true'
-        run: ./gradlew test --test-dry-run --no-daemon
 
-      - name: 기준 브랜치의 컴파일 결과 갱신
-        if: github.event_name == 'push' && steps.java.outputs.cache-hit == 'true' && steps.compile-cache.outputs.cache-hit != 'true'
-        run: ./gradlew testClasses --no-daemon
-
-      - name: 백엔드 테스트
-        if: github.event_name != 'push'
-        run: ./gradlew test --rerun --no-daemon -Pshardpilot.count=${{ strategy.job-total }} -Pshardpilot.index=${{ matrix.shard }} --init-script ../.github/jpa-five/mode.gradle
-
-      - name: Verify the shard results
+      - name: Run both modes with the same cache snapshot
+        working-directory: backend
         env:
           JAVA_HIT: ${{ steps.java.outputs.cache-hit }}
           COMPILE_HIT: ${{ steps.compile-cache.outputs.cache-hit }}
-        run: |
-          echo "JPA_CACHE java=${JAVA_HIT:-false} compile=${COMPILE_HIT:-false}"
-          python3 ../.github/jpa-five/evidence.py "$JPA_BENCH_MODE" "${{ matrix.shard }}"
+          BENCH_GROUP: ${{ matrix.shard }}
+          BENCH_ROUND: ${{ matrix.round }}
+        run: python3 ../.github/jpa-five/same_runner.py
 
-
-  backend-result:
-    name: Backend Test
-    if: ${{ always() && github.event_name != 'push' }}
-    needs: [runner-plan, backend]
-    runs-on: ubuntu-latest
-    steps:
-      - name: 모든 테스트 그룹 결과 확인
-        env:
-          PLAN: ${{ needs.runner-plan.result }}
-          RESULT: ${{ needs.backend.result }}
-        run: test "$PLAN" = success && test "$RESULT" = success
-
-  frontend:
-    if: github.event_name != 'push'
-    name: Frontend ${{ matrix.check }}
-    strategy:
-      fail-fast: false
-      matrix:
-        check: [Verify, E2E]
-    runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.check == 'E2E' && 25 || 20 }}
-
-    defaults:
-      run:
-        working-directory: frontend
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Node.js 설정
-        uses: actions/setup-node@v4
+      - uses: actions/upload-artifact@v4
         with:
-          node-version-file: frontend/.node-version
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: 의존성 설치
-        run: npm ci
-
-      - name: 정적 검사
-        if: matrix.check == 'Verify'
-        run: npm run lint
-
-      - name: 테스트
-        if: matrix.check == 'Verify'
-        run: npm test -- --ci
-
-      - name: 빌드
-        if: matrix.check == 'Verify'
-        env:
-          APP_GITHUB_CLIENT_ID: ci-client
-          APP_GITHUB_REDIRECT_URI: http://127.0.0.1:5173/api/oauth/github/callback
-          APP_OAUTH_COOKIE_NAME: oauthState
-          DISABLE_REACT_DEVTOOLS: "1"
-        run: npm run build
-
-      - name: Playwright Chromium 설치
-        if: matrix.check == 'E2E'
-        run: npx playwright install --with-deps chromium
-
-      - name: 핵심 E2E
-        if: matrix.check == 'E2E'
-        run: npm run test:e2e:core
-
-      - name: E2E 결과 업로드
-        if: ${{ !cancelled() && matrix.check == 'E2E' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: frontend-e2e-results
-          path: |
-            frontend/playwright-report
-            frontend/test-results/e2e
-          if-no-files-found: ignore
+          name: pair-${{ matrix.shard }}-${{ matrix.round }}
+          path: ${{ runner.temp }}/pair-result/*.json
+          if-no-files-found: error
+          retention-days: 30
