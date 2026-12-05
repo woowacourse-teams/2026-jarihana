@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(github.event_name == 'push' && '[1]' || '[1,2,3]') }}
+        shard: ${{ fromJSON(github.event_name == 'push' && '[1]' || '[1,2,3,4,5]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
