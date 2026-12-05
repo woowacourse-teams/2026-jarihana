@@ -23,12 +23,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  runner-plan:
+    name: CI Runner Plan
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts
+            .github/workflows
+      - run: ruby .github/scripts/ci-runner-plan-test.rb
+      - id: plan
+        name: 공개 저장소 사용량으로 테스트 러너 배정
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ORG_RUNNER_LIMIT: ${{ vars.CI_ORG_RUNNER_LIMIT || '20' }}
+          MAX_BACKEND_RUNNERS: '5'
+        run: ruby .github/scripts/ci-runner-plan.rb
+
   backend:
+    needs: runner-plan
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.runner-plan.result == 'success') }}
     name: ${{ github.event_name == 'push' && 'Backend Compile Cache' || format('Backend Test (group {0})', matrix.shard) }}
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(github.event_name == 'push' && '[1]' || '[1,2,3,4,5]') }}
+        shard: ${{ fromJSON(github.event_name == 'push' && '[1]' || needs.runner-plan.outputs.shards) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -89,19 +117,24 @@ jobs:
   backend-result:
     name: Backend Test
     if: ${{ always() && github.event_name != 'push' }}
-    needs: backend
+    needs: [runner-plan, backend]
     runs-on: ubuntu-latest
     steps:
       - name: 모든 테스트 그룹 결과 확인
         env:
+          PLAN: ${{ needs.runner-plan.result }}
           RESULT: ${{ needs.backend.result }}
-        run: test "$RESULT" = success
+        run: test "$PLAN" = success && test "$RESULT" = success
 
   frontend:
     if: github.event_name != 'push'
-    name: Frontend Verify
+    name: Frontend ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [Verify, E2E]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: ${{ matrix.check == 'E2E' && 25 || 20 }}
 
     defaults:
       run:
@@ -122,12 +155,15 @@ jobs:
         run: npm ci
 
       - name: 정적 검사
+        if: matrix.check == 'Verify'
         run: npm run lint
 
       - name: 테스트
+        if: matrix.check == 'Verify'
         run: npm test -- --ci
 
       - name: 빌드
+        if: matrix.check == 'Verify'
         env:
           APP_GITHUB_CLIENT_ID: ci-client
           APP_GITHUB_REDIRECT_URI: http://127.0.0.1:5173/api/oauth/github/callback
@@ -135,38 +171,16 @@ jobs:
           DISABLE_REACT_DEVTOOLS: "1"
         run: npm run build
 
-  frontend-e2e:
-    if: github.event_name != 'push'
-    name: Frontend E2E
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-
-    defaults:
-      run:
-        working-directory: frontend
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Node.js 설정
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: frontend/.node-version
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: 의존성 설치
-        run: npm ci
-
       - name: Playwright Chromium 설치
+        if: matrix.check == 'E2E'
         run: npx playwright install --with-deps chromium
 
       - name: 핵심 E2E
+        if: matrix.check == 'E2E'
         run: npm run test:e2e:core
 
       - name: E2E 결과 업로드
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.check == 'E2E' }}
         uses: actions/upload-artifact@v4
         with:
           name: frontend-e2e-results
