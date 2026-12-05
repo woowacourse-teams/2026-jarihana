@@ -1,0 +1,9 @@
+gradle.projectsEvaluated {
+    def mode = System.getenv('JPA_BENCH_MODE')
+    if (!(mode in ['baseline', 'lazy'])) {
+        throw new GradleException('Expected baseline or lazy')
+    }
+    gradle.rootProject.tasks.named('test') {
+        systemProperty 'spring.data.jpa.repositories.bootstrap-mode', mode == 'lazy' ? 'lazy' : 'default'
+    }
+}
