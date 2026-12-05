@@ -1,0 +1,198 @@
+diff --git a/backend/build.gradle b/backend/build.gradle
+index 7cf9fc15..b3600792 100644
+--- a/backend/build.gradle
++++ b/backend/build.gradle
+@@ -3 +2,0 @@ plugins {
+-	id 'io.github.sjacek.shardpilot' version '0.6.0'
+@@ -70,5 +68,0 @@ tasks.named('test') {
+-	shardPilot {
+-		enabled = providers.gradleProperty('shardpilot.count').isPresent()
+-	}
+-	// 로컬 기본값은 1이고, CI에서 워커 수를 지정한다.
+-	maxParallelForks = providers.gradleProperty('testForks').map { it.toInteger() }.getOrElse(1)
+diff --git a/backend/src/test/java/com/project/jarihana/group/calendar/GroupCalendarMigrationTest.java b/backend/src/test/java/com/project/jarihana/group/calendar/GroupCalendarMigrationTest.java
+index c01b1393..d1ef2405 100644
+--- a/backend/src/test/java/com/project/jarihana/group/calendar/GroupCalendarMigrationTest.java
++++ b/backend/src/test/java/com/project/jarihana/group/calendar/GroupCalendarMigrationTest.java
+@@ -3 +2,0 @@ package com.project.jarihana.group.calendar;
+-import com.project.jarihana.support.WorkerPostgres;
+@@ -8,0 +8 @@ import java.nio.file.Path;
++import java.sql.DriverManager;
+@@ -21,3 +21,2 @@ class GroupCalendarMigrationTest {
+-        try (var database = WorkerPostgres.createDatabase("group_calendar_migration_test");
+-                var connection = database.dataSource().getConnection();
+-                var statement = connection.createStatement()) {
++        String url = "jdbc:tc:postgresql:17:///group_calendar_migration_test";
++        try (var connection = DriverManager.getConnection(url); var statement = connection.createStatement()) {
+diff --git a/backend/src/test/java/com/project/jarihana/groupmember/query/repository/JpaGroupMemberListRepositoryTest.java b/backend/src/test/java/com/project/jarihana/groupmember/query/repository/JpaGroupMemberListRepositoryTest.java
+index 1a6d498e..f5d580ef 100644
+--- a/backend/src/test/java/com/project/jarihana/groupmember/query/repository/JpaGroupMemberListRepositoryTest.java
++++ b/backend/src/test/java/com/project/jarihana/groupmember/query/repository/JpaGroupMemberListRepositoryTest.java
+@@ -19 +18,0 @@ import org.springframework.context.annotation.Import;
+-import org.springframework.test.context.jdbc.Sql;
+@@ -32 +30,0 @@ import static org.assertj.core.api.Assertions.assertThat;
+-@Sql(scripts = "/sql/truncate.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+diff --git a/backend/src/test/java/com/project/jarihana/image/ImageLifecycleMigrationTest.java b/backend/src/test/java/com/project/jarihana/image/ImageLifecycleMigrationTest.java
+index 9daab3a0..2a297eef 100644
+--- a/backend/src/test/java/com/project/jarihana/image/ImageLifecycleMigrationTest.java
++++ b/backend/src/test/java/com/project/jarihana/image/ImageLifecycleMigrationTest.java
+@@ -5 +4,0 @@ import static org.assertj.core.api.Assertions.assertThat;
+-import com.project.jarihana.support.WorkerPostgres;
+@@ -8,0 +8 @@ import java.sql.Connection;
++import java.sql.DriverManager;
+@@ -20,3 +20,2 @@ class ImageLifecycleMigrationTest {
+-        try (var database = WorkerPostgres.createDatabase("image_lifecycle_migration_test");
+-                var connection = database.dataSource().getConnection();
+-                var statement = connection.createStatement()) {
++        String url = "jdbc:tc:postgresql:17:///image_lifecycle_migration_test";
++        try (var connection = DriverManager.getConnection(url); var statement = connection.createStatement()) {
+diff --git a/backend/src/test/java/com/project/jarihana/member/command/repository/CrewRosterImportScriptTest.java b/backend/src/test/java/com/project/jarihana/member/command/repository/CrewRosterImportScriptTest.java
+index 65da1064..09fba40f 100644
+--- a/backend/src/test/java/com/project/jarihana/member/command/repository/CrewRosterImportScriptTest.java
++++ b/backend/src/test/java/com/project/jarihana/member/command/repository/CrewRosterImportScriptTest.java
+@@ -3 +2,0 @@ package com.project.jarihana.member.command.repository;
+-import com.project.jarihana.support.WorkerPostgres;
+@@ -5 +4 @@ import org.flywaydb.core.Flyway;
+-import org.junit.jupiter.api.AutoClose;
++import org.junit.jupiter.api.AfterAll;
+@@ -10,0 +10 @@ import org.springframework.jdbc.core.JdbcTemplate;
++import org.springframework.jdbc.datasource.DriverManagerDataSource;
+@@ -11,0 +12 @@ import org.testcontainers.containers.Container.ExecResult;
++import org.testcontainers.postgresql.PostgreSQLContainer;
+@@ -26,0 +28 @@ class CrewRosterImportScriptTest {
++    private static final PostgreSQLContainer DATABASE = new PostgreSQLContainer("postgres:17");
+@@ -28,2 +29,0 @@ class CrewRosterImportScriptTest {
+-    @AutoClose
+-    private static WorkerPostgres.Database database;
+@@ -33,4 +33,5 @@ class CrewRosterImportScriptTest {
+-    static void prepareDatabase() throws Exception {
+-        database = WorkerPostgres.createDatabase("crew_roster_import_test");
+-        var container = database.container();
+-        var dataSource = database.dataSource();
++    static void startDatabase() {
++        DATABASE.start();
++        DriverManagerDataSource dataSource = new DriverManagerDataSource(
++                DATABASE.getJdbcUrl(), DATABASE.getUsername(), DATABASE.getPassword()
++        );
+@@ -39 +40 @@ class CrewRosterImportScriptTest {
+-        container.copyFileToContainer(
++        DATABASE.copyFileToContainer(
+@@ -43 +44 @@ class CrewRosterImportScriptTest {
+-        container.copyFileToContainer(
++        DATABASE.copyFileToContainer(
+@@ -46 +47 @@ class CrewRosterImportScriptTest {
+-        container.copyFileToContainer(
++        DATABASE.copyFileToContainer(
+@@ -50,0 +52,5 @@ class CrewRosterImportScriptTest {
++    @AfterAll
++    static void stopDatabase() {
++        DATABASE.stop();
++    }
++
+@@ -191 +197 @@ class CrewRosterImportScriptTest {
+-                database.container().getUsername(), database.name(), SCRIPT_IN_CONTAINER, csvInContainer
++                DATABASE.getUsername(), DATABASE.getDatabaseName(), SCRIPT_IN_CONTAINER, csvInContainer
+@@ -193 +199 @@ class CrewRosterImportScriptTest {
+-        return database.container().execInContainer("sh", "-c", command);
++        return DATABASE.execInContainer("sh", "-c", command);
+diff --git a/backend/src/test/java/com/project/jarihana/support/WorkerPostgres.java b/backend/src/test/java/com/project/jarihana/support/WorkerPostgres.java
+deleted file mode 100644
+index c6b1606b..00000000
+--- a/backend/src/test/java/com/project/jarihana/support/WorkerPostgres.java
++++ /dev/null
+@@ -1,47 +0,0 @@
+-package com.project.jarihana.support;
+-
+-import java.sql.SQLException;
+-import java.util.Map;
+-import org.postgresql.ds.PGSimpleDataSource;
+-import org.testcontainers.postgresql.PostgreSQLContainer;
+-
+-public final class WorkerPostgres {
+-    private WorkerPostgres() {}
+-
+-    // Gradle 워커 JVM마다 최초 DB 접근 시 한 번만 시작한다. JVM 종료 시 Testcontainers가 정리한다.
+-    private static class Server {
+-        static final PostgreSQLContainer INSTANCE = new PostgreSQLContainer("postgres:17")
+-                .withDatabaseName("jarihana_test")
+-                .withTmpFs(Map.of("/var/lib/postgresql/data", "rw"));
+-        static {
+-            INSTANCE.start();
+-        }
+-    }
+-
+-    static PostgreSQLContainer container() {
+-        return Server.INSTANCE;
+-    }
+-
+-    public static Database createDatabase(String name) throws SQLException {
+-        var server = container();
+-        var dataSource = new PGSimpleDataSource();
+-        dataSource.setURL(server.getJdbcUrl());
+-        dataSource.setDatabaseName(name);
+-        dataSource.setUser(server.getUsername());
+-        dataSource.setPassword(server.getPassword());
+-        try (var admin = server.createConnection(""); var statement = admin.createStatement()) {
+-            statement.execute("CREATE DATABASE " + statement.enquoteIdentifier(name, true));
+-        }
+-        return new Database(name, server, dataSource);
+-    }
+-
+-    public record Database(String name, PostgreSQLContainer container, PGSimpleDataSource dataSource)
+-            implements AutoCloseable {
+-        @Override
+-        public void close() throws SQLException {
+-            try (var admin = container.createConnection(""); var statement = admin.createStatement()) {
+-                statement.execute("DROP DATABASE " + statement.enquoteIdentifier(name, true));
+-            }
+-        }
+-    }
+-}
+diff --git a/backend/src/test/java/com/project/jarihana/support/WorkerPostgresProperties.java b/backend/src/test/java/com/project/jarihana/support/WorkerPostgresProperties.java
+deleted file mode 100644
+index d75d3e1d..00000000
+--- a/backend/src/test/java/com/project/jarihana/support/WorkerPostgresProperties.java
++++ /dev/null
+@@ -1,26 +0,0 @@
+-package com.project.jarihana.support;
+-
+-import org.springframework.context.ApplicationContextInitializer;
+-import org.springframework.context.ConfigurableApplicationContext;
+-import org.springframework.core.env.PropertySource;
+-
+-public final class WorkerPostgresProperties implements ApplicationContextInitializer<ConfigurableApplicationContext> {
+-    @Override
+-    public void initialize(ConfigurableApplicationContext context) {
+-        var environment = context.getEnvironment();
+-        if (environment.containsProperty("spring.datasource.url")) {
+-            return;
+-        }
+-        environment.getPropertySources().addLast(new PropertySource<>("workerPostgres") {
+-            @Override
+-            public Object getProperty(String name) {
+-                return switch (name) {
+-                    case "spring.datasource.url" -> WorkerPostgres.container().getJdbcUrl();
+-                    case "spring.datasource.username" -> WorkerPostgres.container().getUsername();
+-                    case "spring.datasource.password" -> WorkerPostgres.container().getPassword();
+-                    default -> null;
+-                };
+-            }
+-        });
+-    }
+-}
+diff --git a/backend/src/test/resources/META-INF/spring.factories b/backend/src/test/resources/META-INF/spring.factories
+deleted file mode 100644
+index a9e50e66..00000000
+--- a/backend/src/test/resources/META-INF/spring.factories
++++ /dev/null
+@@ -1 +0,0 @@
+-org.springframework.context.ApplicationContextInitializer=com.project.jarihana.support.WorkerPostgresProperties
+diff --git a/backend/src/test/resources/application.yaml b/backend/src/test/resources/application.yaml
+index afb64f1c..27dcaa42 100644
+--- a/backend/src/test/resources/application.yaml
++++ b/backend/src/test/resources/application.yaml
+@@ -17 +17,3 @@ spring:
+-    # URL을 지정하지 않으면 WorkerPostgresProperties가 워커의 jarihana_test 연결을 제공한다.
++    # Testcontainers가 운영과 같은 postgres:17 컨테이너를 띄우고, 같은 URL을 쓰는 Spring 컨텍스트가 함께 쓴다.
++    # TC_DAEMON=true는 커넥션이 모두 닫혀도 JVM이 끝날 때까지 컨테이너를 유지한다.
++    url: jdbc:tc:postgresql:17:///jarihana_test?TC_DAEMON=true
