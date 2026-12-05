@@ -25,26 +25,9 @@ jobs:
     if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 3
-    permissions:
-      contents: read
-      actions: read
     outputs:
       shards: ${{ steps.fixed.outputs.shards }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          sparse-checkout: |
-            .github/scripts
-            .github/workflows
-      - run: ruby .github/scripts/ci-runner-plan-test.rb
-      - id: plan
-        name: 공개 저장소 사용량으로 테스트 러너 배정
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          ORG_RUNNER_LIMIT: ${{ vars.CI_ORG_RUNNER_LIMIT || '20' }}
-          MAX_BACKEND_RUNNERS: '5'
-        run: ruby .github/scripts/ci-runner-plan.rb
       - id: fixed
         name: 실험 러너 5대 고정
         run: echo 'shards=[1,2,3,4,5]' >> "$GITHUB_OUTPUT"
