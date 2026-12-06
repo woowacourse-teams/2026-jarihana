@@ -8,42 +8,36 @@
 
 ## 배경
 
-프론트엔드는 경로만으로 요청의 목적지를 구분할 수 있도록 API를 `/api/...`로 호출한다. `/groups`는
-SPA 경로이고 `/api/groups`는 데이터 요청 경로다. 그러나 컨트롤러에는 `/api` 없이 경로가 매핑되어
-있었다.
+프론트엔드는 화면과 API 요청을 경로로 구분한다. `/groups`는 SPA 화면 경로이고,
+`/api/groups`처럼 `/api/...`로 시작하는 경로는 데이터 요청에 사용한다. 당시 컨트롤러에는
+`/api`를 뺀 경로를 등록했다.
 
 ```java
 @RequestMapping("/groups")          // GroupQueryController
 @RequestMapping("/oauth/github")    // GithubOAuthCommandController
 ```
 
-브라우저가 전송하는 요청 경로와 백엔드가 인식하는 경로가 다르므로, 중간 계층에서 `/api`를 제거해야
-했다. 그러나 어느 계층이 이 작업을 담당하는지는 명확하게 정해져 있지 않았다.
-
-로컬 환경에서는 webpack에 설정한 개발 서버 프록시가 이 작업을 담당했다.
+브라우저가 보낸 경로를 컨트롤러에 연결하려면 중간에서 `/api`를 제거해야 했다. 어느 계층에서
+할지는 정하지 않았고, 로컬에서는 Webpack 개발 서버 프록시가 접두사를 제거했다.
 
 ```js
 { context: ["/api"], pathRewrite: { "^/api": "" }, target: "http://localhost:8080" }
 ```
 
-운영 환경에는 이 프록시가 없다. 배포된 프론트엔드는 정적 파일이며, 요청 경로에 따라 목적지를
-선택하는 역할은 CloudFront가 담당한다. 그러나 CloudFront의 동작은 요청을 어느 오리진(origin)으로
-전달할지만 결정할 뿐, 요청 경로는 변경하지 않는다. 따라서 `/api/groups`가 그대로 백엔드에
-도착했고, `SecurityConfig`의 매처와 일치하지 않아 마지막 `anyRequest().authenticated()` 조건이
-적용되었다.
+운영에서는 CloudFront가 경로에 따라 정적 파일 서버나 백엔드로 요청을 전달한다. 이 구성에서는
+CloudFront가 요청 경로를 바꾸지 않아 백엔드에 `/api/groups`가 그대로 도착했다. 이 경로는
+`SecurityConfig`의 공개 경로 규칙과 맞지 않아 마지막 `anyRequest().authenticated()` 조건이
+적용됐다.
 
 ```text
 https://jarihana.com/api/groups            401
 https://jarihana.com/api/zzz-nonexistent   401
 ```
 
-`GET /groups`는 `PUBLIC_GET_PATHS`에 포함되어 있으므로 인증 없이 200 응답을 반환해야 한다. 그러나
-존재하지 않는 경로와 동일하게 401 응답을 반환했다. 이는 인증이 아니라 경로 매핑에 문제가 있음을
-의미한다. Spring Security는 컨트롤러를 찾기 전에 인가 여부를 먼저 판단하므로, 매핑이 없는 경로도
-404가 아닌 401을 반환했다. 이 때문에 원인을 파악하는 데 시간이 오래 걸렸다.
-
-정리하면 `/api` 접두사를 제거하는 규칙이 로컬 환경에만 있고 운영 환경에는 없었다. 두 환경의 구성이
-일치하지 않았기 때문에 로컬에서만 요청이 정상적으로 처리되었다.
+`GET /groups`는 `PUBLIC_GET_PATHS`에 포함되어 있어 인증 없이 200을 반환해야 한다. 운영에서는
+실제 경로와 존재하지 않는 경로 모두 401을 반환했다. Spring Security가 컨트롤러를 찾기 전에 인가를
+판단하므로, 매핑할 경로가 없는 요청도 먼저 401로 거부됐다. 이 때문에 경로 매핑 문제임을 파악하는 데
+시간이 걸렸다. 로컬에서만 요청이 성공한 이유는 개발 서버 프록시가 `/api`를 떼어 줬기 때문이다.
 
 ## 결정
 

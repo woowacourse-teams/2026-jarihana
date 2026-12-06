@@ -1,23 +1,21 @@
-# ADR 0004. GitHub OAuth 인가 시작의 소유와 state 검증
+# ADR 0004. GitHub OAuth 인가를 시작하는 주체와 state 검증 방식
 
 - 상태: 채택
 - 날짜: 2026-08-20
 - 관련 문서: [ADR 0001](0001-github-oauth-authentication.md), [ADR 0002](0002-access-token-cookie.md),
   [보안과 개인정보](../conventions/security.md), [API 엔드포인트 설계](../context/api/endpoints/README.md)
 - 이 문서는 ADR 0001 결정 2의 `state` 보관 방식을 대체한다.
-- 개정: 2026-08-20. 최초 채택본은 인가 시작을 **백엔드**가 소유한다고 정했으나, 그 결정은
-  회의에서 이미 백엔드 인가 시작 엔드포인트를 두지 않기로 했다는 사실을 모른 채 내려졌다.
-  결론을 뒤집고 `state` 검증 방식을 새로 정한다.
-- 개정: 2026-09-02. 후속 작업 세 항목을 모두 닫는다. 명세 갱신과 `state` 쿠키 합의는 구현으로
-  끝났고, 상위 도메인 공유 여부는 [ADR 0009](0009-aws-deployment-topology.md)의 단일 오리진
-  구성 때문에 물을 필요가 없어졌다.
+- 2026-08-20 개정. 최초 채택본은 백엔드가 인가를 시작하는 것으로 정했다. 팀 회의에서
+  프론트엔드가 직접 시작하기로 한 결정을 반영해 인가 시작 주체와 `state` 검증 방식을 다시 정했다.
+- 2026-09-02 개정. 명세와 `state` 쿠키 설정을 갱신했다. [백엔드 ADR 0009](0009-aws-deployment-topology.md)에서
+  단일 오리진 구성을 채택해 상위 도메인 공유 여부를 확인할 필요가 없어졌다. 이로써 후속 작업 세 항목을 모두 마쳤다.
 
 ## 배경
 
-팀 회의에서 `GET /api/oauth/github/authorization`을 두지 않기로 했다. 프론트엔드가 GitHub의
-authorize URL로 직접 보내면 되므로 백엔드에 엔드포인트를 둘 이유가 없다는 결론이었다.
+팀 회의에서 프론트엔드가 브라우저를 GitHub 인가 URL로 직접 보내기로 했다. 그에 따라 백엔드의
+`GET /api/oauth/github/authorization`은 두지 않기로 했다.
 
-저장소는 이 결정을 반영하지 못한 상태다.
+당시 저장소에는 백엔드가 인가를 시작한다는 전제가 남아 있었다.
 
 - 기존 설계 문서(`docs/context/api/`)에 그 엔드포인트가 전체 목록과 상세 명세,
   `OAUTH_CONFIGURATION_ERROR`까지 남아 있다.
@@ -25,8 +23,7 @@ authorize URL로 직접 보내면 되므로 백엔드에 엔드포인트를 둘 
   사용한다"고 규정한다.
 - 콜백 명세는 `state`를 필수 쿼리 파라미터로 요구한다.
 
-콜백 구현도 그 전제를 따라 세션에서 `state`를 읽는다. 그런데 세션에 `state`를 쓰는 코드는 한 곳도
-없다. 콜백은 읽고 지우기만 한다.
+당시 콜백 구현은 세션에서 `state`를 읽고 지웠다. 세션에 `state`를 저장하는 코드는 없었다.
 
 ```text
 GithubOAuthCommandController   session.getAttribute(OAUTH_STATE)      읽기
@@ -34,22 +31,22 @@ GithubOAuthCommandController   session.removeAttribute(OAUTH_STATE)   삭제
 쓰는 곳                         없음
 ```
 
-그래서 실제 브라우저 흐름에서는 `consumeIssuedState()`가 항상 `null`을 돌려주고 콜백이 무조건
-`OAUTH_STATE_INVALID` 400으로 끝난다. **지금 이 서비스는 GitHub 로그인이 한 번도 성공할 수 없다.**
-기존 인수 테스트는 세션에 `state`를 직접 심고 콜백을 호출하므로 이 공백이 드러나지 않았다.
+실제 브라우저에서 로그인하면 `consumeIssuedState()`는 항상 `null`을 반환했다. 콜백은
+`OAUTH_STATE_INVALID`(400)로 끝났으므로 GitHub 로그인이 성공할 수 없었다. 기존 인수 테스트는
+세션에 `state`를 직접 넣은 뒤 콜백을 호출했기 때문에 이 문제를 발견하지 못했다.
 
-인가 시작을 프론트엔드가 소유하기로 한 이상, `state`를 어디에 두고 누가 검증할지 다시 정해야 한다.
+프론트엔드가 인가를 시작할 때 `state`를 어디에 저장하고 누가 검증할지 정해야 했다.
 
 ## 결정
 
-1. 인가 시작은 프론트엔드가 소유한다. 백엔드는 인가 시작 엔드포인트를 두지 않는다.
+1. 프론트엔드가 인가를 시작한다. 백엔드는 인가 시작 엔드포인트를 두지 않는다.
    ADR 0001 결정 2와 명세의 `GET /api/oauth/github/authorization` 항목은 무효다.
 2. `state`는 프론트엔드가 요청마다 새로 생성한다.
-3. 프론트엔드는 같은 값을 **쿠키와 authorize URL의 `state` 쿼리 양쪽**에 싣는다.
+3. 프론트엔드는 같은 값을 **쿠키와 GitHub 인가 URL의 `state` 쿼리**에 각각 넣는다.
 4. 백엔드 콜백은 쿼리 `state`와 쿠키 값을 `MessageDigest.isEqual`로 대조한다. 대조 후 쿠키를
    만료시켜 1회만 쓰이게 한다. 값이 없거나 다르면 `OAUTH_STATE_INVALID`(400)로 응답한다.
-5. 쿠키 이름은 서버 설정으로 관리하고 프론트엔드와 합의한 값을 쓴다. 프론트엔드 JavaScript가
-   심어야 하므로 `HttpOnly`를 적용하지 않는다.
+5. 쿠키 이름은 프론트엔드와 합의한 값을 서버 설정에서 관리한다. 프론트엔드 JavaScript가 쿠키를
+   설정할 수 있도록 `HttpOnly`를 적용하지 않는다.
 
 ## 왜 double submit인가
 
@@ -73,14 +70,12 @@ GithubOAuthCommandController   session.removeAttribute(OAUTH_STATE)   삭제
 4. 콜백이 3의 값과 1에서 보관한 값을 대조한다
 ```
 
-콜백은 3번이다. 콜백이 `state`를 만들면 자기가 방금 만든 값을 자기가 검증하게 되어 위조 방지
-효과가 사라진다. 그래서 생성 주체는 반드시 콜백 바깥에 있어야 하고, 백엔드 엔드포인트를 두지
-않기로 한 이상 그 자리는 프론트엔드다.
+콜백은 3번 단계에서 `state`를 받는다. 이때 새 값도 함께 만들면 콜백 이전에 로그인을 시작했는지
+확인할 수 없다. 백엔드에 인가 시작 엔드포인트를 두지 않으므로 프론트엔드가 콜백 전에 값을 만든다.
 
-같은 이유로 `POST /api/members`가 이 역할을 대신할 수 없다. 그것은 콜백 **이후**에 가입 세션의
-`githubId`로 `Member`를 만드는 엔드포인트이고, `state`는 콜백 **이전**에 만들어져야 한다.
-"GitHub 인증 후 우리 회원인지 판단"하는 로직은 이미 콜백의 `findByGithubId`에 있다. `state`는
-그 신원 판단과 다른 층위로, "이 콜백 요청이 우리가 시작한 로그인에서 왔는가"를 확인한다.
+`POST /api/members`는 콜백이 끝난 뒤 가입 세션의 `githubId`로 `Member`를 만드는 엔드포인트다.
+`state`가 필요한 시점은 그보다 앞선 인가 시작 단계다. 콜백은 `state`로 서비스에서 시작한
+로그인인지 확인하고, `findByGithubId`로 GitHub 인증을 마친 사용자가 기존 회원인지 확인한다.
 
 ## 검토한 대안
 
