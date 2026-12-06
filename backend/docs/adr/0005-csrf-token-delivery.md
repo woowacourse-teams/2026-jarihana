@@ -6,34 +6,30 @@
   [보안과 개인정보](../conventions/security.md), [API 공통 설계](../context/api/common-contract.md)
 - 이 문서는 [ADR 0002](0002-access-token-cookie.md)가 후속 작업으로 남긴
   "CSRF 토큰 저장소와 프론트엔드 전달 방식"을 정한다.
-- 개정: 2026-08-27. 최초 채택본은 쿠키 이름과 `HttpOnly` 여부만 정하고 **경로를 정하지 않았다.**
-  [ADR 0007](0007-api-prefix-backend-context-path.md)이 백엔드에 context-path를 주면서 그 빈틈이
-  드러나 모든 변경 요청이 403으로 막혔다. 결정 6으로 경로를 명시한다.
-- 개정: 2026-08-27. 후속 작업의 CORS 항목은 [ADR 0009](0009-aws-deployment-topology.md)가
-  단일 오리진 구성을 확정하면서 닫혔다.
-- 개정: 2026-11-26. 최초 채택본은 `Secure`를 정하지 않아 Spring Security 기본값인 요청의
-  `isSecure()`를 따랐고, HTTPS를 앞단에서 끝내는 운영과 dev에서 `XSRF-TOKEN`이 `Secure` 없이
-  내려갔다. 결정 7로 `Secure`를 설정에 묶는다.
+- 2026-08-27 개정. 최초 채택본에는 쿠키 이름과 `HttpOnly` 여부만 적었다.
+  [백엔드 ADR 0007](0007-api-prefix-backend-context-path.md)에 따라 백엔드에 context-path를
+  설정하자 모든 상태 변경 요청이 403으로 거부됐다. 결정 6에 쿠키 경로를 추가했다.
+- 2026-08-27 개정. [백엔드 ADR 0009](0009-aws-deployment-topology.md)에서 단일 오리진 구성을
+  확정해 CORS 관련 후속 작업을 마쳤다.
+- 2026-11-26 개정. 처음에는 `Secure`를 명시하지 않아 Spring Security가 요청의 `isSecure()` 값을
+  따랐다. HTTPS가 앞단에서 끝나는 운영과 dev에서는 `XSRF-TOKEN`이 `Secure` 없이 내려갔다.
+  결정 7에 쿠키의 `Secure`를 환경 설정에 맞추는 방식을 추가했다.
 
 ## 배경
 
-[ADR 0002](0002-access-token-cookie.md)가 Access Token을 쿠키로 전달하기로 하면서
-상태를 변경하는 요청에 CSRF 토큰이
-필요해졌다. 브라우저가 쿠키를 자동으로 실어 보내므로 요청이 우리 프론트엔드에서 시작됐는지
-확인할 다른 수단이 있어야 한다. 그 토큰을 어디에 담고 프론트엔드에 어떻게 건넬지는 정하지
-못한 채 후속 작업으로 남겼다.
+[백엔드 ADR 0002](0002-access-token-cookie.md)에서 Access Token을 쿠키로 전달하기로 했다.
+브라우저는 쿠키를 자동으로 보내므로 상태를 바꾸는 요청이 서비스의 프론트엔드에서 시작됐는지
+확인할 CSRF 토큰이 필요하다. 토큰을 어디에 저장하고 어떻게 전달할지는 후속 작업으로 남아 있었다.
 
-`POST /api/members`를 구현하면서 이 결정을 더 미룰 수 없게 됐다. 정하지 않으면 이 엔드포인트를
-호출할 수 있는 클라이언트가 존재하지 않는다.
+`POST /api/members`를 구현하려면 프론트엔드가 CSRF 토큰을 받아 이 요청에 포함할 수 있어야 했다.
 
-Spring Security의 기본 구성은 CSRF 토큰을 **지연 생성**한다. 토큰을 읽는 지점이 있을 때만
-발급하고 저장한다. 서버가 화면을 렌더링하는 애플리케이션에서는 폼에 토큰을 심는 순간이 그
-지점이 된다. 그런데 이 프로젝트는 JSON만 주고받는 API이고 프론트엔드가 화면을 그리므로 토큰을
-읽는 지점이 어디에도 없다. 결과적으로 토큰이 한 번도 발급되지 않고, 프론트엔드가 토큰을 얻을
-방법이 없어 모든 상태 변경 요청이 403으로 막힌다.
+Spring Security는 기본적으로 CSRF 토큰을 처음 읽을 때 발급하고 저장한다. 서버가 화면을 그리는
+앱에서는 폼에 토큰을 넣을 때 토큰을 읽는다. 자리하나에서는 서버가 JSON만 보내고 프론트엔드가
+화면을 그린다. 서버가 토큰을 읽을 일이 없으므로 기본 구성에서는 토큰을 발급하지 않는다.
+프론트엔드가 토큰을 받지 못하면 상태 변경 요청은 모두 403으로 거부된다.
 
-기본 저장소인 `HttpSessionCsrfTokenRepository`도 같은 문제를 겪는다. 토큰이 세션 안에만 있어
-브라우저의 JavaScript가 읽을 수 없다.
+기본 저장소인 `HttpSessionCsrfTokenRepository`는 토큰을 세션에만 보관한다. 브라우저에서
+실행되는 JavaScript는 그 값을 읽을 수 없다.
 
 ## 결정
 
@@ -51,12 +47,12 @@ Spring Security의 기본 구성은 CSRF 토큰을 **지연 생성**한다. 토�
 6. `XSRF-TOKEN` 쿠키의 경로는 사이트 루트 `/`로 **명시한다**(2026-08-27 추가).
    `CookieCsrfTokenRepository.setCookiePath("/")`를 적용한다.
 
-경로를 지정하지 않으면 Spring Security가 context-path를 쿠키 경로로 쓴다.
-[ADR 0007](0007-api-prefix-backend-context-path.md)이 `server.servlet.context-path: /api`를 준
-뒤로 쿠키가 `Path=/api`로 내려갔고, 루트 경로에서 뜨는 프론트엔드 문서는 `document.cookie`로 그
-쿠키를 읽지 못한다. 토큰을 읽지 못하면 `X-XSRF-TOKEN` 헤더를 채울 수 없고, 결정 4에 따라 모든
-변경 요청이 403 `ACCESS_DENIED`로 거부된다. Access Token 쿠키는 [ADR 0002](0002-access-token-cookie.md)가
-처음부터 경로를 `/`로 못 박아 두어 이 문제를 겪지 않았다.
+경로를 지정하지 않으면 Spring Security는 context-path를 쿠키 경로로 쓴다.
+[백엔드 ADR 0007](0007-api-prefix-backend-context-path.md)에 따라 `server.servlet.context-path: /api`를
+설정한 뒤 쿠키에는 `Path=/api`가 붙었다. 루트 경로의 프론트엔드에서 `document.cookie`로 그 값을
+읽을 수 없었고, `X-XSRF-TOKEN` 헤더에 토큰을 담지 못했다. 결정 4에 따라 모든 변경 요청은
+403 `ACCESS_DENIED`로 거부됐다. Access Token 쿠키는
+[백엔드 ADR 0002](0002-access-token-cookie.md)에서 처음부터 경로를 `/`로 정했다.
 
 7. `XSRF-TOKEN` 쿠키의 `Secure`는 자격 증명 쿠키와 같은 `jarihana.auth.cookie.secure` 설정을
    따른다(2026-11-26 추가). `CookieCsrfTokenRepository.setCookieCustomizer`로 지정한다. 운영과 dev는

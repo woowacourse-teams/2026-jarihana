@@ -18,22 +18,22 @@
           AppHeader 라벨을 "개발 계정으로 시작"으로 교체
 ```
 
-근거는 "로컬에서 OAuth 테스트를 제대로 할 수 없다"였다. 2026-08-24에 그 전제가 사실인지 직접
-확인해 봤고, 사실이 아니었다.
+이 우회 방식은 로컬에서 OAuth를 검증하기 어렵다는 전제로 도입했다. 2026-08-24에 직접 확인한
+결과, 로컬에서도 GitHub 로그인 흐름을 실행할 수 있었다.
 
 ### 1. 로컬 OAuth는 동작한다
 
-GitHub 토큰 엔드포인트에 가짜 인가 코드와 redirect_uri를 함께 보내면, redirect_uri 검증을
-통과했는지가 오류 코드로 갈린다.
+GitHub 토큰 엔드포인트에 유효하지 않은 인가 코드와 redirect_uri를 함께 보냈다. 반환된 오류
+코드로 redirect_uri 검증을 통과했는지 확인했다.
 
 ```text
 redirect_uri=http://localhost:5173/api/oauth/github/callback  ->  bad_verification_code
 redirect_uri=http://localhost:5173/oauth/github/callback      ->  redirect_uri_mismatch
 ```
 
-`bad_verification_code`는 우리가 넣은 가짜 코드 때문에 나는 오류다. 즉 redirect_uri 검증은 이미
-통과했다는 뜻이다. 콜백이 컨트롤러까지 도달하는 것도 확인했고, 실제 브라우저 로그인이 가입
-세션(`signup.githubId`)을 만드는 데까지 성공했다.
+`bad_verification_code`는 redirect_uri 검증을 통과한 뒤 인가 코드에서 실패했다는 뜻이다.
+콜백이 컨트롤러에 도착하는 것과 실제 브라우저 로그인에서 가입 세션(`signup.githubId`)이
+생성되는 것까지 확인했다.
 
 > 이 검증 시점에는 개발 서버 프록시가 `pathRewrite`로 `/api` 접두사를 떼서 컨트롤러에 넘겼다.
 > 같은 날 이후 백엔드가 `context-path: /api`로 접두사를 직접 받게 바뀌어 프록시는 경로를 그대로
@@ -42,10 +42,9 @@ redirect_uri=http://localhost:5173/oauth/github/callback      ->  redirect_uri_m
 
 ### 2. GitHub App이라 callback URL을 여러 개 둘 수 있다
 
-client id가 `Iv23li`로 시작하는 GitHub App이다. GitHub App은 callback URL을 최대 10개까지
-등록할 수 있어 운영 주소와 로컬 주소가 나란히 존재할 수 있다. OAuth App이었다면 callback URL이
-하나뿐이라 운영과 로컬을 동시에 둘 수 없고, 그런 상황이라면 우회로에도 근거가 생긴다. 이
-프로젝트는 거기에 해당하지 않는다.
+이 프로젝트의 클라이언트 ID는 `Iv23li`로 시작하므로 GitHub App을 사용한다. GitHub App에는
+콜백 URL을 최대 10개까지 등록할 수 있어 운영 주소와 로컬 주소를 함께 쓸 수 있다. 콜백 URL을
+하나만 등록할 수 있는 OAuth App이었다면 로컬 인증 우회를 고려할 이유가 있었을 것이다.
 
 ### 3. 유일한 사용처가 개발 빌드의 로그인 버튼이었다
 
@@ -59,9 +58,8 @@ client id가 `Iv23li`로 시작하는 GitHub App이다. GitHub App은 callback U
 - 백엔드 인수 테스트는 `GithubOAuthClientStub`을 쓴다. 필터를 쓰는 것은 자기 자신의 단위
   테스트뿐이었다.
 
-결국 이 우회로를 실제로 쓰는 것은 사람뿐이었고, 정작 그 사람은 자기가 무엇을 건너뛰고 있는지
-알기 어려웠다. 라벨이 "개발 계정으로 시작"이라, 눌렀을 때 GitHub로 넘어가지 않는 것이 원래
-그런 동작처럼 보였기 때문이다.
+실제로 이 우회 방식에 의존한 것은 수동 개발 흐름이었다. 버튼 이름이 "개발 계정으로 시작"이라
+GitHub로 이동하지 않는 동작이 정상으로 보였고, 개발자는 OAuth를 건너뛰었는지 알아차리기 어려웠다.
 
 ### 4. 한 번 켜지면 꺼지지 않고, 켜져 있으면 로그인을 깨뜨린다
 
@@ -72,9 +70,9 @@ client id가 `Iv23li`로 시작하는 GitHub App이다. GitHub App은 callback U
 세션 쿠키 + 개발 헤더  401  UNAUTHENTICATED
 ```
 
-필터가 `member-id: 1`로 인증을 통과시키는데, 그 회원이 없으면 조회가 실패한다. 게다가
-`MemberQueryService.findMyProfile`이 `memberId` 분기를 먼저 타므로, 멀쩡한 가입 세션이 있어도
-그 분기까지 가보지도 못하고 묻힌다.
+필터는 `member-id: 1`을 사용해 인증을 통과시킨다. 해당 회원이 없으면 내 정보 조회가 실패한다.
+`MemberQueryService.findMyProfile`은 `memberId`로 먼저 조회하므로 유효한 가입 세션이 있어도
+확인하기 전에 실패한다.
 
 플래그는 스스로 꺼지지도 않는다. `disableDevelopmentLogin()`은 `sessionExpiredHandler`에서만
 호출되는데, 부트스트랩은 `refreshOnce`를 건너뛰고 `client.refresh()`를 직접 부르는 데다 `getMe`도
