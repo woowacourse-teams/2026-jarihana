@@ -179,6 +179,34 @@ class RoomLayoutTest {
     }
 
     @Test
+    void freestandingScreenHasAWalkableCurvedPlinthAndASolidFrame() {
+        var blueprint = TestBlueprints.runtime("17:startrack");
+        var layout = catalog.read(1, 1, blueprint.defaultRoom(), blueprint, TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);
+        var plaza = new Vec3(0, 0, -7.5);
+        var presenter = new Vec3(0, 0.22, -9.45);
+        assertThat(layout.pathAllowed(plaza, presenter, false)).isTrue();
+        assertThat(layout.pathAllowed(presenter, plaza, false)).isTrue();
+        for (int side : List.of(-1, 1)) {
+            var corner = new Vec3(side * 4.4, 0, -8.5);
+            assertThat(layout.floorAt(corner)).isZero();
+            assertThat(layout.pathAllowed(corner, presenter, false)).isTrue();
+            assertThat(layout.pathAllowed(presenter, corner, false)).isTrue();
+        }
+        var behind = new Vec3(0, 0, -10.7);
+        assertThat(layout.valid(behind, false)).isTrue();
+        assertThat(layout.pathAllowed(presenter, behind, false)).isFalse();
+        assertThat(layout.valid(new Vec3(0, 1, -10.08), true)).isFalse();
+        assertThat(layout.valid(new Vec3(4.55, 0.22, -10.08), false)).isFalse();
+        assertThat(layout.valid(new Vec3(4.65, 0.22, -10.08), false)).isTrue();
+        assertThat(layout.valid(new Vec3(12, 0, -2), false)).as("presenter counter").isFalse();
+
+        var previous = TestBlueprints.runtime("16:startrack");
+        var oldLayout = catalog.read(1, 1, previous.defaultRoom(), previous, TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);
+        assertThat(oldLayout.floorAt(presenter)).isZero();
+        assertThat(oldLayout.valid(new Vec3(0, 0, presenter.z()), false)).isFalse();
+    }
+
+    @Test
     void bothCurvedStairsReachAllThreeRowsAndEachRowFaceAllowsAJumpUpOrAWalkDown() {
         var blueprint = TestBlueprints.runtime("16:startrack");
         var layout = catalog.read(1, 1, blueprint.defaultRoom(), blueprint, TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);

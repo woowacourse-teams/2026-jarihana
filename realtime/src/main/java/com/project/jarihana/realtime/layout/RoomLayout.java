@@ -42,6 +42,14 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
         double base = inside(mezzanine, point.x(), point.z()) && point.y() >= mezzanine.path("height").asDouble() - 0.2
                 ? mezzanine.path("height").asDouble() : 0;
         double platform = 0;
+        if (base == 0) {
+            for (JsonNode area : geometry.path("facilityWalk")) {
+                if (ScreenPlinth.isFreestanding(area) && ScreenPlinth.supports(area, point)) {
+                    platform = ScreenPlinth.HEIGHT;
+                    break;
+                }
+            }
+        }
         for (RoomAsset asset : assets.values()) {
             if (asset.platformHeight() <= 0 || Math.abs(asset.position().y() - base) > 0.1) continue;
             if (asset.footprint().intersects(point, 0)) {
@@ -87,6 +95,10 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
         }
         if (!elevated || floor < 2.5) {
             for (JsonNode area : geometry.path("facilityWalk")) {
+                if (ScreenPlinth.isFreestanding(area)) {
+                    if (ScreenPlinth.hitsFrame(area, point)) return false;
+                    continue;
+                }
                 if (point.x() + 0.3 > area.path("minX").asDouble() && point.x() - 0.3 < area.path("maxX").asDouble() &&
                         point.z() + 0.3 > area.path("minZ").asDouble() && point.z() - 0.3 < area.path("maxZ").asDouble()) return false;
             }

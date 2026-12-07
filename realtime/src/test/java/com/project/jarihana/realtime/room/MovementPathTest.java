@@ -96,6 +96,25 @@ class MovementPathTest {
     }
 
     @Test
+    void walkingPacketsCanCrossThePresentationPlinthLipInBothDirections() {
+        var blueprint = TestBlueprints.runtime("17:startrack");
+        var layout = new LayoutCatalog().read(1, 1, blueprint.defaultRoom(), blueprint,
+                TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);
+        var plaza = new Vec3(0, 0, -8.17);
+        var deck = new Vec3(0, 0.22, -8.27);
+        var room = new RoomState("7", new RoomLayout(1, 1, layout.assets(), layout.geometry(), plaza, layout.itemRules()), 10, 100);
+        room.join(TestRooms.admission("1"), "a", 1000);
+        var ascent = payload(List.of(point(plaza), point(deck)));
+        ascent.put("locomotion", "walking");
+        assertThat(room.move("1", "a", 1, ascent, 1500)).isTrue();
+        assertThat(room.participants().getFirst().position()).isEqualTo(deck);
+        var descent = payload(List.of(point(deck), point(plaza)));
+        descent.put("locomotion", "walking");
+        assertThat(room.move("1", "a", 2, descent, 2000)).isTrue();
+        assertThat(room.participants().getFirst().position()).isEqualTo(plaza);
+    }
+
+    @Test
     void halfSecondOfNormalWalkingCanExceedOldOnePointFiveMeterCap() throws Exception {
         var room = room();
         assertThat(room.move("1", "a", 1, payload(path(new Vec3(-1, 0, 0), new Vec3(-1, 0, 1.7))), 1500)).isTrue();

@@ -1,6 +1,7 @@
 import { PLAYER, boundsForBox, contains, facilityBounds, getRoomLayout, overlaps } from "./roomLayout";
 import { assetType, footprint, isMounted, isUnderlay, placedItemElevation } from "./roomState";
 
+import { onScreenPlinth, screenPlinthProfile } from "./startrackScreenPlinth";
 import { touchesHandrail } from "./roomHandrails";
 import { furnitureFootprint, footprintContains, footprintsOverlap } from "./curvedFootprint";
 
@@ -27,18 +28,27 @@ function collisionContext(room) {
       obstacles.push({ bounds, bottom, top: bottom + (type?.height || 1.7) * (item.scaleY || 1) });
     }
   }
-  const context = { layout: getRoomLayout(room), platforms, obstacles, facilities: facilityBounds(room) };
+  let deck;
+  const facilities = facilityBounds(room).map(area => {
+    if (area.id !== "screen-plinth") return area;
+    const profile = screenPlinthProfile(area);
+    if (!profile.freestanding) return area;
+    deck = profile;
+    return boundsForBox({ x: deck.centerX, z: deck.originZ + deck.frameZ, width: deck.screenWidth, depth: deck.frameDepth });
+  });
+  const context = { layout: getRoomLayout(room), platforms, obstacles, facilities, deck };
   collisionContexts.set(room, context);
   return context;
 }
 
-function floorHeight(position, { layout, platforms }) {
+function floorHeight(position, { layout, platforms, deck }) {
   if (layout.stairs && contains(layout.stairs, pointBounds(position))) return stairHeight(layout.stairs, position.z);
   const upper = layout.mezzanine && (position.y || 0) >= layout.mezzanine.height - 0.2 &&
     contains(layout.mezzanine, pointBounds(position));
   const base = upper ? layout.mezzanine.height : 0;
+  const deckHeight = !upper && deck && onScreenPlinth(position, deck) ? deck.height : 0;
   const platformHeight = platforms.reduce((height, platform) => platform.level === (upper ? 1 : 0) &&
-    footprintContains(platform.bounds, pointBounds(position)) ? Math.max(height, platform.height) : height, 0);
+    footprintContains(platform.bounds, pointBounds(position)) ? Math.max(height, platform.height) : height, deckHeight);
   return base + platformHeight;
 }
 

@@ -16,8 +16,34 @@ describe("walkable clubhouse", () => {
     const center = moveWalker(front, { x: -front.x, z: 0 }, room);
     expect(center.x).toBeCloseTo(0);
     expect(roomZoneAt(center.x, center.z, room)).toBe("스타트렉 발표 광장");
-    const plinth = plan.geometry.facilityWalk.find(area => area.id === "screen-plinth");
-    expect(isWalkablePosition({ x: 0, z: (plinth.minZ + plinth.maxZ) / 2 }, room)).toBe(false);
+    const presenter = moveWalker(center, { x: 0, z: -9.25 - center.z }, room);
+    expect(presenter).toEqual({ x: expect.closeTo(0), y: .22, z: expect.closeTo(-9.25) });
+  });
+
+  test("a presenter can cross the curved lip, walk across the screen and return to the plaza", () => {
+    const plan = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack", 17);
+    const room = createInitialRoom("startrack", { blueprint: plan });
+    const corner = { x: 4.3, y: 0, z: -8.3 };
+    expect(isWalkablePosition(corner, room)).toBe(true);
+    const presenter = moveWalker(corner, { x: 0, z: -1.1 }, room);
+    expect(presenter).toEqual({ x: 4.3, y: .22, z: expect.closeTo(-9.4) });
+    const across = moveWalker(presenter, { x: -7.6, z: 0 }, room);
+    expect(across).toEqual({ x: expect.closeTo(-3.3), y: .22, z: expect.closeTo(-9.4) });
+    const stopped = moveWalker(across, { x: 0, z: -2 }, room);
+    expect(stopped.z).toBeGreaterThanOrEqual(-9.705);
+    expect(stopped.z).toBeLessThan(-9.55);
+    const exit = moveWalker(stopped, { x: 0, z: -7.8 - stopped.z }, room);
+    expect(exit).toEqual({ x: expect.closeTo(-3.3), y: 0, z: expect.closeTo(-7.8) });
+  });
+
+  test("the earlier wall-mounted screen keeps its reserved footprint", () => {
+    const plan = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack", 16);
+    const room = createInitialRoom("startrack", { blueprint: plan });
+    const stop = moveWalker({ x: 0, y: 0, z: -7.5 }, { x: 0, z: -2 }, room);
+    expect(stop.y).toBe(0);
+    const area = plan.geometry.facilityWalk.find(entry => entry.id === "screen-plinth");
+    expect(stop.z).toBeGreaterThanOrEqual(area.maxZ + PLAYER.radius);
+    expect(stop.z).toBeLessThan(area.maxZ + PLAYER.radius + 0.15);
   });
 
   test.each([[12, -10.4], [12, 10.4], [13, -10.4], [13, 10.4]])("Star Track v%i flight at x=%s connects every deck to the plaza", (version, x) => {
