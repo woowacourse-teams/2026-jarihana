@@ -254,12 +254,13 @@ function addScreen(root, bounds, box) {
   plinth.name = "screen-plinth";
   plinth.castShadow = plinth.receiveShadow = true;
   display.add(plinth);
-  const width = 5.25, height = 2.98, centerY = 0.29 + height / 2;
+  const width = 6.3;
+  const activeWidth = width - 0.08, activeHeight = activeWidth * 9 / 16;
+  const height = activeHeight + 0.08, centerY = 0.29 + height / 2;
   for (const x of [-1.87, 1.87]) box("display-foot", 0.16, 0.07, 0.3, "#596264", x, 0.255, 0.39, display);
   box("display-frame", width, height, 0.14, "#333a3e", 0, centerY, 0.38, display);
   const slide = presentationSlide();
-  const activeWidth = width - 0.08;
-  const pixels = new THREE.Mesh(new THREE.PlaneGeometry(activeWidth, activeWidth * 9 / 16),
+  const pixels = new THREE.Mesh(new THREE.PlaneGeometry(activeWidth, activeHeight),
     new THREE.MeshBasicMaterial({ color: slide ? "#ffffff" : "#1c302e", map: slide, toneMapped: false }));
   pixels.name = "presentation-screen";
   pixels.position.set(0, centerY, 0.451);
