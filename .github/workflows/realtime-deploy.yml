@@ -266,8 +266,15 @@ jobs:
           config_dir="$state_dir/config/${config_hash%% *}"
           mkdir -p -- "$config_dir"
           for config_file in "${config_files[@]}"; do
+            config_mode=600
+            if [[ "$config_file" == livekit-ec2.yaml ]]; then
+              # LiveKit drops all capabilities and must read this secret-free bind mount.
+              config_mode=644
+            fi
             if ! cmp -s -- "$source_dir/$config_file" "$config_dir/$config_file"; then
-              install -m 600 -- "$source_dir/$config_file" "$config_dir/$config_file"
+              install -m "$config_mode" -- "$source_dir/$config_file" "$config_dir/$config_file"
+            elif [[ $(stat -c '%a' -- "$config_dir/$config_file") != "$config_mode" ]]; then
+              chmod "$config_mode" -- "$config_dir/$config_file"
             fi
           done
 
