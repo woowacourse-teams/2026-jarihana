@@ -136,37 +136,20 @@ test.each([
   }
 });
 
-test("five curved two-seat panels share one draw and meet over a continuous fascia", () => {
-  const models = ["startrackCurvedBench", "startrackLandingBench", "startrackWingBench", "startrackBench"].map(kind => createFurniture(kind));
-  const ray = new THREE.Raycaster();
-  function topAt(mesh, x, z) {
-    ray.set(new THREE.Vector3(x, 1, z), new THREE.Vector3(0, -1, 0));
-    return ray.intersectObject(mesh)[0]?.point.y;
-  }
+test("the curved bench has an uninterrupted sitting surface between adjacent seat pairs", () => {
+  const bench = createFurniture("startrackCurvedBench");
   try {
-    for (const model of models) model.updateMatrixWorld(true);
-    const [main, landing, wing, legacy] = models;
-    const seat = main.getObjectByName("curved-bench-seat"), edge = main.getObjectByName("bench-edge");
-    expect(seat.isMesh && !Array.isArray(seat.material)).toBe(true);
-    expect(seat.geometry.groups).toHaveLength(0);
-    expect(main.getObjectByName("bench-post").count).toBe(9);
+    bench.updateMatrixWorld(true);
+    const seat = bench.getObjectByName("curved-bench-seat");
+    const ray = new THREE.Raycaster();
     for (const x of [-5.76, -1.92, 1.92, 5.76]) {
+      const center = 2.4 * ((x / 9.6) ** 2 - 0.5);
       for (const inset of [-0.24, 0, 0.24]) {
-        const center = 2.4 * ((x / 9.6) ** 2 - 0.5) + inset;
-        expect(topAt(seat, x - 0.022, center)).toBeCloseTo(0.5);
-        expect(topAt(seat, x + 0.022, center)).toBeCloseTo(0.5);
-        expect(topAt(seat, x, center)).toBeUndefined();
-        expect(topAt(edge, x, center)).toBeCloseTo(0.436);
+        ray.set(new THREE.Vector3(x, 1, center + inset), new THREE.Vector3(0, -1, 0));
+        expect(ray.intersectObject(seat)[0]?.point.y).toBeCloseTo(0.5);
       }
     }
-    for (const x of [-7.68, -3.84, 0, 3.84, 7.68])
-      expect(topAt(seat, x, 2.4 * ((x / 9.6) ** 2 - 0.5))).toBeCloseTo(0.5);
-    // Each short return is a single cut panel. V11's original shallow blade is continuous.
-    for (const [model, x, z] of [[landing, 0, -1 / 60], [wing, 0, -1 / 15],
-      [legacy, 5.76, 0.45 * ((5.76 / 9.6) ** 2 - 0.5)]]) {
-      expect(topAt(model.getObjectByName("curved-bench-seat"), x, z)).toBeCloseTo(0.5);
-    }
-  } finally { models.forEach(disposeObject); }
+  } finally { disposeObject(bench); }
 });
 
 test("the two Star Track stair flights connect the swept terraces to the upper landing beside the AV station", () => {

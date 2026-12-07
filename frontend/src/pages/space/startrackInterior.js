@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { curveCenterAt, curveProfile } from "../../features/group-space/curveProfile";
 import { createSurfaceMaterial } from "./architecturalMaterials";
 import { createReferenceFurnishing } from "./referenceFurnishings";
@@ -22,7 +21,7 @@ function rowSection(halfSpan, vertexX, curvature, supports) {
   // Only the centerline is needed here. Each seat, fascia and stringer has its own depth.
   const profile = curveProfile(2 * halfSpan, 0, curvature * halfSpan ** 2, vertexX);
   return {
-    halfSpan, vertexX, curvature, supports, spanZ: profile.spanZ,
+    halfSpan, supports, spanZ: profile.spanZ,
     centerAt: x => curveCenterAt(profile, x),
     slopeAt: x => 2 * profile.coefficient * (x - profile.mid)
   };
@@ -58,27 +57,6 @@ function curvedBoard(depth, section, height, offset = 0, bevel = 0) {
   return board.scale(2 * halfSpan / extent.x, 1, (depth + spanZ) / extent.z);
 }
 
-// Cut the same curved seat blank to length for each pair of seats and the two
-// shorter returns. Its continuous fascia underneath shows through the 3 mm joints.
-function seatPanels(section) {
-  const span = 2 * section.halfSpan;
-  const count = Math.ceil(span / 3.84);
-  if (count === 1) return curvedBoard(0.70, section, 0.064, 0, 0.012);
-  const panels = [];
-  for (let i = 0; i < count; i++) {
-    const start = -section.halfSpan + i * span / count + (i === 0 ? 0 : 0.0015);
-    const end = -section.halfSpan + (i + 1) * span / count - (i === count - 1 ? 0 : 0.0015);
-    const midpoint = (start + end) / 2;
-    const panel = rowSection((end - start) / 2, section.vertexX - midpoint, section.curvature);
-    const geometry = curvedBoard(0.70, panel, 0.064, 0, 0.012);
-    geometry.translate(midpoint, 0, section.centerAt(midpoint) - panel.centerAt(0));
-    panels.push(geometry);
-  }
-  const top = mergeGeometries(panels);
-  for (const panel of panels) panel.dispose();
-  return top;
-}
-
 export function createStartrackBench(kit, color) {
   const section = gallerySections[kit.group.name];
   const swept = kit.group.name !== "startrackBench";
@@ -88,7 +66,7 @@ export function createStartrackBench(kit, color) {
   const finish = swept ? new THREE.MeshPhysicalMaterial({ color: tint, roughness: 0.43,
     clearcoat: 0.42, clearcoatRoughness: 0.28 }) : kit.material(tint, 0.38);
   if (swept) finish.userData.receivesWindowLight = true;
-  const seat = new THREE.Mesh(swept ? seatPanels(section) : curvedBoard(0.70, section, 0.064), finish);
+  const seat = new THREE.Mesh(curvedBoard(0.70, section, 0.064, 0, swept ? 0.012 : 0), finish);
   seat.position.y = 0.436;
   seat.castShadow = seat.receiveShadow = true;
   kit.group.add(seat);
