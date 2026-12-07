@@ -1,0 +1,13 @@
+diff --git a/backend/build.gradle b/backend/build.gradle
+index 7cf9fc15..1b407e6b 100644
+--- a/backend/build.gradle
++++ b/backend/build.gradle
+@@ -74,0 +75 @@ tasks.named('test') {
++	systemProperty 'spring.data.jpa.repositories.bootstrap-mode', 'lazy'
+diff --git a/backend/src/test/java/com/project/jarihana/JarihanaApplicationTests.java b/backend/src/test/java/com/project/jarihana/JarihanaApplicationTests.java
+index f765e381..ee93ec09 100644
+--- a/backend/src/test/java/com/project/jarihana/JarihanaApplicationTests.java
++++ b/backend/src/test/java/com/project/jarihana/JarihanaApplicationTests.java
+@@ -6 +6 @@ import org.springframework.boot.test.context.SpringBootTest;
+-@SpringBootTest
++@SpringBootTest(properties = "spring.data.jpa.repositories.bootstrap-mode=default")
