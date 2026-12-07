@@ -64,10 +64,10 @@ test.each([
     })).toBe(true);
     expect(screen.geometry.parameters.width / screen.geometry.parameters.height).toBeCloseTo(16 / 9);
     const frame = new THREE.Box3().setFromObject(shell.getObjectByName("display-frame"));
-    expect(frame.max.x - frame.min.x).toBeCloseTo(6.3);
+    expect(frame.max.x - frame.min.x).toBeCloseTo(8.6);
     expect(frame.max.y - frame.min.y).toBeCloseTo(screen.geometry.parameters.height + 0.08);
-    expect(frame.min.x).toBeGreaterThan(plinth.min.x);
-    expect(frame.max.x).toBeLessThan(plinth.max.x);
+    expect(frame.max.z).toBeLessThan(plinth.min.z);
+    expect(frame.max.y).toBeLessThan(new THREE.Box3().setFromObject(shell.getObjectByName("header-flange")).min.y);
     expect(frame.min.y).toBeCloseTo(0.29);
     expect(shell.getObjectByName("roller-blind")).toBeDefined();
     expect(shell.getObjectByName("building-entrance")).toBeUndefined();

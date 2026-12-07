@@ -239,7 +239,7 @@ function addScreen(root, bounds, box) {
   display.position.set((bounds.minX + bounds.maxX) / 2, 0, bounds.minZ + 0.025);
   root.add(display);
 
-  // The low D-shaped plinth ends just in front of the screen.
+  // The low D-shaped plinth stays on its published floor footprint.
   const plan = new THREE.Shape();
   const halfSpan = (bounds.maxX - bounds.minX) / 2 - 0.12;
   const nose = bounds.maxZ - bounds.minZ - 0.56;
@@ -254,17 +254,17 @@ function addScreen(root, bounds, box) {
   plinth.name = "screen-plinth";
   plinth.castShadow = plinth.receiveShadow = true;
   display.add(plinth);
-  const width = 6.3;
+  const wall = root.getObjectByName("startrack-back-wall-construction");
+  const width = 8.6;
   const activeWidth = width - 0.08, activeHeight = activeWidth * 9 / 16;
   const height = activeHeight + 0.08, centerY = 0.29 + height / 2;
-  for (const x of [-1.87, 1.87]) box("display-foot", 0.16, 0.07, 0.3, "#596264", x, 0.255, 0.39, display);
-  box("display-frame", width, height, 0.14, "#333a3e", 0, centerY, 0.38, display);
+  const frame = box("display-frame", width, height, 0.14, "#333a3e", 0, centerY, 0.19, wall);
   const slide = presentationSlide();
   const pixels = new THREE.Mesh(new THREE.PlaneGeometry(activeWidth, activeHeight),
     new THREE.MeshBasicMaterial({ color: slide ? "#ffffff" : "#1c302e", map: slide, toneMapped: false }));
   pixels.name = "presentation-screen";
-  pixels.position.set(0, centerY, 0.451);
-  display.add(pixels);
+  pixels.position.z = 0.071;
+  frame.add(pixels);
 }
 
 function addConcretePiers(parent, name, points, radius, height, walkthroughOnly = false) {
