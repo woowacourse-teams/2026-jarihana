@@ -8,7 +8,7 @@ const EAT_POSE = { rightArm: -1.68052, rightElbow: -0.51371, rightSpread: -0.460
 const DRINK_POSE = { rightArm: -1.19627, rightElbow: -0.87650, rightSpread: -0.55297 };
 
 export function drawClubhouseAvatar(characters, index, appearance, position, scale, yaw,
-  { seated, locomotion, stride, held, lift, consume = 0, greeting, time, motion }) {
+  { seated, locomotion, stride, held, lift, consume = 0, greeting, time, motion }, headTop) {
   const running = motion?.running ?? Number(locomotion === "running");
   const jumping = motion?.jumping ?? Number(locomotion === "jumping");
   const consumePose = held === "cookie" ? EAT_POSE : DRINK_POSE;
@@ -32,7 +32,7 @@ export function drawClubhouseAvatar(characters, index, appearance, position, sca
         rightSpread: MathUtils.lerp(MathUtils.lerp(CARRY_POSE.rightSpread, -0.45, lift), consumePose.rightSpread, consume),
       }),
     }),
-  }, yaw);
+  }, yaw, null, headTop);
 }
 
 export function placeAvatarProp(prop, hands, held, scale) {

@@ -89,6 +89,33 @@ test("a saved avatar joins the current walk, moves with it and hides in first pe
   }
 });
 
+test("my speech follows the current avatar, stays out of first person and disappears on expiry", () => {
+  const { scene, walk } = setup();
+  const sprite = new THREE.Sprite();
+  const makeSprite = jest.fn(() => sprite);
+  try {
+    walk.update("thirdPerson", "#536bd6");
+    walk.setSpeech({ memberName: "나", content: "반가워요" }, makeSprite);
+    const anchor = sprite.parent;
+    expect(anchor.parent).toBe(scene.getObjectByName("mascot"));
+    expect(anchor.position.y).toBeCloseTo(1.69 + 0.045);
+    walk.setPlayerAppearance({ ...AVATAR_BASIC_APPEARANCE, face: "round", hair: "bald", hat: "none" });
+    expect(anchor.parent).toBe(scene.getObjectByName("player-avatar"));
+    const baldHeight = anchor.position.y;
+    expect(baldHeight).toBeCloseTo(0.82 * (0.78 + 0.91 + 1.13 * 0.32) + 0.045);
+    walk.setPlayerAppearance({ ...AVATAR_BASIC_APPEARANCE, face: "round", hair: "bald", hat: "beanie" });
+    expect(anchor.position.y - baldHeight).toBeCloseTo(0.82 * 1.13 * (0.59 - 0.32));
+    walk.update("firstPerson", "#536bd6");
+    expect(anchor.parent.visible).toBe(false);
+    walk.setSpeech({ memberName: "나", content: "반가워요" }, makeSprite);
+    expect(makeSprite).toHaveBeenCalledTimes(1);
+    walk.setSpeech(undefined, makeSprite);
+    expect(sprite.parent).toBeNull();
+  } finally {
+    walk.dispose();
+  }
+});
+
 test("applying a new architecture revision in the same theme returns the walker to the entrance", () => {
   const scene = new THREE.Scene();
   const container = document.createElement("div");

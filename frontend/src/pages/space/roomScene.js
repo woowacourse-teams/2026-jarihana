@@ -14,6 +14,7 @@ import { createRoomCeilingLighting } from "./roomCeilingLighting";
 import { advanceClubhouseSign, updateClubhouseSign } from "./clubhouseExterior";
 import { applyBakedFurnitureOcclusion, applyBakedWallOcclusion } from "./roomBakedOcclusion";
 import { createRemotePlayers } from "./roomRemotePlayers.js";
+import { placeSpeechAboveHead, speechSprite } from "./roomSpeech.js";
 import { seatedAvatarPlacement } from "./seatedAvatar.js";
 import { createWalkthrough } from "./roomWalkthrough";
 import { geometryVersion, getRoomLayout, ROOM_BLUEPRINT } from "./roomLayout";
@@ -91,32 +92,6 @@ function commonFunctionMarker(asset, height) {
   return marker;
 }
 
-function speechSprite(message) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 300;
-  const context = canvas.getContext("2d");
-  context.fillStyle = "#fffaf2";
-  context.beginPath();
-  context.roundRect(8, 8, 496, 264, 24);
-  context.fill();
-  context.beginPath();
-  context.moveTo(232, 270); context.lineTo(256, 298); context.lineTo(280, 270); context.fill();
-  context.textAlign = "left";
-  context.fillStyle = "#775b9b";
-  context.font = '600 24px "Noto Sans KR", sans-serif';
-  context.fillText(`${Array.from(message.memberName || "모임원").slice(0, 16).join("")} · 방금 한 말`, 28, 46, 456);
-  context.fillStyle = "#3f3734";
-  context.font = '500 30px "Noto Sans KR", sans-serif';
-  const characters = Array.from(message.content);
-  for (let line = 0; line < 4; line += 1) context.fillText(characters.slice(line * 15, (line + 1) * 15).join(""), 28, 94 + line * 48, 456);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthWrite: false, toneMapped: false }));
-  sprite.scale.set(5.4, 5.4 * 300 / 512, 1);
-  sprite.position.y = 3.1;
-  return sprite;
-}
 
 export function createRoomScene(container, callbacks) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "default" });
@@ -803,6 +778,8 @@ export function createRoomScene(container, callbacks) {
 
   function rebuildSpeech() {
     [...speechLayer.children].forEach((child) => { speechLayer.remove(child); disposeObject(child); });
+    const selfId = realtime?.store.getState().selfId;
+    walkthrough.setSpeech(selfId && speechMessages.find((message) => String(message.memberId) === selfId), speechSprite);
     if (realtime) remotePlayers.setSpeech(speechMessages, speechSprite);
     if (!room || !speechMessages.length || realtime) return;
     const layout = getRoomLayout(room);
@@ -820,8 +797,10 @@ export function createRoomScene(container, callbacks) {
       const character = createMascot({ color: ["#8067b1", "#73a18a", "#c39260"][seed % 3] });
       character.name = `recent-speaker-${message.memberId}`;
       character.position.set(position.x, position.y, position.z);
-      character.add(speechSprite(message));
+      const bubble = speechSprite(message, true);
+      character.add(bubble);
       speechLayer.add(character);
+      placeSpeechAboveHead(bubble);
     });
     speechLayer.visible = floorView !== "mezzanine" || walkthrough.active();
   }
