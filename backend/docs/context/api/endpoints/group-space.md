@@ -91,7 +91,7 @@ API 재시작이나 배치 재저장 없이 이후 조회에 반영된다. 운�
 테마의 기본 도면을 보낸다. 모임장이 템플릿 전체를 다시 선택하면 현재 기본 참조와
 전체 교체 배치를 `replaceLayout: true`로 전송한다. 도면 선택 이후 기본 버전이 바뀌면
 409로 거절한다. 참조가 없는 구 클라이언트는 기존 도면과 문서 버전이 일치하는 방만
-저장할 수 있다. 새 좌석 동작이나 에셋 종류는 도면 발행만으로 추가되지 않는다.
+편집할 수 있다. 참조 없이 처음 저장할 때는 구버전 호환 목록에 있는 조합만 당시 도면을 사용하고, 그 밖의 테마는 현재 기본 도면을 사용한다. 새 좌석 동작이나 에셋 종류는 도면 발행만으로 추가되지 않는다.
 성공하면 GET과 동일한 envelope를 반환하고 revision을 1 증가시킨다.
 `updatedAt`은 기존 공통 계약의 Asia/Seoul LocalDateTime 문자열이다.
 
@@ -105,9 +105,9 @@ API 재시작이나 배치 재저장 없이 이후 조회에 반영된다. 운�
 
 | 필드 | 제한 |
 | --- | --- |
-| version | 정수 8~12. v12는 복층 기본 아지트(`lounge`) 전용 |
+| version | 정수 8~12. 선택한 도면의 `defaultRoom.version`과 같아야 한다. 초기 배치가 없는 구버전 도면은 도면 버전을 사용한다. |
 | name | 공백만으로 구성되지 않은 30자 이하 문자열 |
-| template | 방 문서 버전에서 지원하는 테마 키. 기본 도면으로 시작할 때는 응답의 `defaultRoom.template`과 `defaultRoom.version`을 함께 사용한다. |
+| template | 선택한 도면의 `blueprintRef.templateKey`와 같은 테마 키 |
 | theme | blue, sage, rose, wood, chalk, walnut, rehearsal, studio, gallery (추가 3종은 v9 이상) |
 | avatarColor | #536bd6, #c991ba, #7b9b6d, #d99559 |
 | accentColor, matColor | avatarColor 색상 또는 #7d8b9d |
@@ -118,7 +118,7 @@ API 재시작이나 배치 재저장 없이 이후 조회에 반영된다. 운�
 | items[].id / title / note | 각각 1~80자 / 최대40자 / 최대500자 |
 | items[].x, z | 유한한 수, -64~64 (정확한 배치 가능 여부는 클라이언트 검증) |
 | items[].rotation | 정수 0~3 |
-| items[].level | 생략 또는 0. 해당 테마와 문서 버전이 복층 배치를 지원할 때만 1 허용 |
+| items[].level | 생략 또는 0. 도면에 `geometry.mezzanine`이 있을 때만 1 허용 |
 | items[].color | 생략 또는 #RRGGBB |
 | items[].link | memory에만 허용, 빈 문자열 또는 사용자정보 없는 HTTP(S) 절대 URL, 최대1,000자 |
 | 전체 문서 | 공백을 제거한 JSON UTF-8 바이트 기준 2,097,152바이트 이하 |

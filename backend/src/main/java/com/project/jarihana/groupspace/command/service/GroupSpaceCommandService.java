@@ -49,10 +49,8 @@ public class GroupSpaceCommandService {
         ObjectNode room = (ObjectNode) blueprint.defaultRoom().deepCopy();
         room.put("name", roomName(group.getName()));
         List<FurnitureType> catalog = furniture.findAll();
-        var fixedItems = blueprint.fixedItemsById();
-        retainPlaceableItems(room, catalog, fixedItems.keySet());
-        String roomJson = validator.validateAndSerialize(room, null, catalog, fixedItems);
-        validateLevels(room, blueprint);
+        retainPlaceableItems(room, catalog, blueprint.fixedItemsById().keySet());
+        String roomJson = validator.validateAndSerialize(room, null, catalog, blueprint);
         spaces.saveAndFlush(GroupSpace.create(group, roomJson, blueprint.ref(), now));
     }
 
@@ -106,23 +104,12 @@ public class GroupSpaceCommandService {
         JsonNode previousRoom = current == null ? null : validator.readRoom(current.getRoomJson());
         var blueprint = selectBlueprint(current, previousRoom, command);
         String roomJson = validator.validateAndSerialize(command.room(), previousRoom,
-                furniture.findAll(), blueprint.fixedItemsById());
-        validateLevels(command.room(), blueprint);
+                furniture.findAll(), blueprint);
         GroupSpace saved = spaces.saveAndFlush(current == null
                 ? GroupSpace.create(group, roomJson, blueprint.ref(), LocalDateTime.now(clock))
                 : current.replaceRoom(roomJson, blueprint.ref()));
         return new SaveGroupSpaceResult(command.room(), saved.getRevision(), true, saved.getUpdatedAt(),
                 blueprint.ref(), blueprint.geometry(), blueprint.spawn());
-    }
-
-    private static void validateLevels(JsonNode room, SpaceBlueprint blueprint) {
-        if (!blueprint.geometry().hasNonNull("mezzanine")) {
-            for (var item : room.path("items")) {
-                if (item.path("level").asInt(0) == 1) {
-                    throw new BusinessException(ErrorCode.INVALID_PARAMETER, "단층 도면에 2층 가구를 배치할 수 없습니다.");
-                }
-            }
-        }
     }
 
     private SpaceBlueprint selectBlueprint(GroupSpace current, JsonNode previousRoom, SaveGroupSpaceCommand command) {
@@ -139,19 +126,16 @@ public class GroupSpaceCommandService {
             if (!selected.ref().equals(requested)) {
                 throw new BusinessException(ErrorCode.GROUP_SPACE_CONFLICT, "기본 도면이 변경되었습니다. 다시 선택해 주세요.");
             }
-            requireCurrentDocument(historical);
             return selected;
         }
         if (requested == null) {
             if (current != null && !current.blueprintRef().equals(BlueprintRef.historical(previousRoom))) {
                 throw new BusinessException(ErrorCode.GROUP_SPACE_CONFLICT, "현재 도면을 지원하는 편집기로 다시 열어 주세요.");
             }
-            if ("startrack".equals(historical.templateKey())
-                    && (current == null || !current.blueprintRef().templateKey().equals(historical.templateKey()))) {
-                requireCurrentDocument(historical);
-                return blueprints.getDefault(historical.templateKey());
+            if (current != null && current.blueprintRef().equals(historical)) {
+                return blueprints.get(current.blueprintRef());
             }
-            return blueprints.get(historical);
+            return blueprints.getForUnpinnedDocument(historical);
         }
         if (!current.blueprintRef().equals(requested)) {
             throw new BusinessException(ErrorCode.GROUP_SPACE_CONFLICT, "저장한 방의 도면을 변경할 수 없습니다.");
@@ -160,12 +144,5 @@ public class GroupSpaceCommandService {
             throw new BusinessException(ErrorCode.INVALID_PARAMETER, "배치를 편집할 때 방 문서 버전을 유지해 주세요.");
         }
         return blueprints.get(requested);
-    }
-
-    private static void requireCurrentDocument(BlueprintRef historical) {
-        int version = historical.templateKey().equals("lounge") ? 12 : 11;
-        if (historical.version() != version) {
-            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "현재 편집기에서 방을 다시 만들어 주세요.");
-        }
     }
 }

@@ -480,6 +480,59 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
     }
 
     @Test
+    @DisplayName("DB에 등록한 새 테마로 모임을 생성하고 도면에 지정한 문서 버전과 복층 배치를 저장한다")
+    void createsAndEditsClubhouseWithNewlyPublishedTemplate() {
+        // Given
+        jdbc.update("""
+                INSERT INTO space_blueprint (template_key, blueprint_version, geometry_schema_version, geometry)
+                SELECT 'atrium-fixture', 1, geometry_schema_version, geometry
+                FROM space_blueprint WHERE template_key = 'lounge' AND blueprint_version = 12
+                ON CONFLICT DO NOTHING
+                """);
+        jdbc.update("""
+                INSERT INTO space_blueprint_runtime (template_key, blueprint_version, spawn, default_room)
+                SELECT 'atrium-fixture', 1, spawn, jsonb_set(default_room, '{template}', '"atrium-fixture"')
+                FROM space_blueprint_runtime WHERE template_key = 'lounge' AND blueprint_version = 12
+                ON CONFLICT DO NOTHING
+                """);
+        jdbc.update("INSERT INTO space_blueprint_default VALUES ('atrium-fixture', 1)");
+        try {
+            // When
+            int groupId = request(leader).body("""
+                    {"type":"CLUB","name":"아트리움 모임","introduction":"아지트 소개","meetingType":"ONLINE",
+                     "clubhouseTemplateKey":"atrium-fixture"}
+                    """).post("/groups").then().statusCode(201).extract().path("data.id");
+
+            // Then
+            String created = request(leader).get("/groups/{id}/space", groupId).then().statusCode(200)
+                    .body("data.blueprintRef.templateKey", equalTo("atrium-fixture"))
+                    .body("data.blueprintRef.version", equalTo(1))
+                    .body("data.room.version", equalTo(12))
+                    .body("data.room.items.level", hasItems(1))
+                    .extract().asString();
+            var space = mapper.readTree(created).get("data");
+            ObjectNode room = (ObjectNode) space.get("room");
+            room.put("notice", "2층에서 만나요");
+            ObjectNode edit = mapper.createObjectNode().put("expectedRevision", 1);
+            edit.set("blueprintRef", space.get("blueprintRef"));
+            edit.set("room", room);
+            request(leader).body(edit.toString()).put("/groups/{id}/space", groupId).then().statusCode(200)
+                    .body("data.room.notice", equalTo("2층에서 만나요"));
+
+            save(leader, room.toString(), 0).then().statusCode(200)
+                    .body("data.blueprintRef.version", equalTo(1));
+            edit.put("replaceLayout", true);
+            room.put("version", 11);
+            request(leader).body(edit.toString()).put(path()).then().statusCode(400);
+            room.put("version", 12);
+            request(leader).body(edit.toString()).put(path()).then().statusCode(200)
+                    .body("data.revision", equalTo(2));
+        } finally {
+            jdbc.update("DELETE FROM space_blueprint_default WHERE template_key = 'atrium-fixture'");
+        }
+    }
+
+    @Test
     @DisplayName("모임장의 명시적인 전체 교체만 도면을 바꾸고 일반 편집은 발행 버전을 유지한다")
     void replacementUsesDefaultAndOrdinarySaveKeepsExactPublishedVersion() {
         // Given

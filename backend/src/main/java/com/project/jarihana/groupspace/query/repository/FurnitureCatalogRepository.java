@@ -17,10 +17,10 @@ public class FurnitureCatalogRepository {
 
     public List<FurnitureType> findAll() {
         return jdbc.sql("""
-                SELECT kind, min_room_version, placeable, definition
+                SELECT kind, min_room_version, placeable, blueprint_only, definition
                 FROM space_furniture_catalog ORDER BY display_order
                 """).query((row, index) -> new FurnitureType(row.getString("kind"),
-                        row.getInt("min_room_version"), row.getBoolean("placeable"),
+                        row.getInt("min_room_version"), row.getBoolean("placeable"), row.getBoolean("blueprint_only"),
                         (ObjectNode) mapper.readTree(row.getString("definition")))).list();
     }
 

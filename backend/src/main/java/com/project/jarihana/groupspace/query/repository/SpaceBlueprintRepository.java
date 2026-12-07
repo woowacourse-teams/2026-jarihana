@@ -34,6 +34,14 @@ public class SpaceBlueprintRepository {
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_PARAMETER, "요청한 도면 버전이 없습니다."));
     }
 
+    public SpaceBlueprint getForUnpinnedDocument(BlueprintRef historical) {
+        boolean legacy = jdbc.sql("""
+                SELECT EXISTS (SELECT FROM space_blueprint_legacy_document
+                               WHERE template_key = ? AND blueprint_version = ?)
+                """).params(historical.templateKey(), historical.version()).query(Boolean.class).single();
+        return legacy ? get(historical) : getDefault(historical.templateKey());
+    }
+
     public SpaceBlueprint getDefault(String templateKey) {
         int version = jdbc.sql("SELECT blueprint_version FROM space_blueprint_default WHERE template_key = ?")
                 .param(templateKey).query(Integer.class).optional()
