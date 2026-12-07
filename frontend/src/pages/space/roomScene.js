@@ -93,28 +93,30 @@ function commonFunctionMarker(asset, height) {
 
 function speechSprite(message) {
   const canvas = document.createElement("canvas");
+  const characters = Array.from(message.content);
+  const lines = Math.ceil(characters.length / 15);
   canvas.width = 512;
-  canvas.height = 300;
+  canvas.height = 108 + 48 * (lines - 1) + 28;
   const context = canvas.getContext("2d");
   context.fillStyle = "#fffaf2";
   context.beginPath();
-  context.roundRect(8, 8, 496, 264, 24);
+  context.roundRect(8, 8, 496, canvas.height - 36, 24);
   context.fill();
   context.beginPath();
-  context.moveTo(232, 270); context.lineTo(256, 298); context.lineTo(280, 270); context.fill();
+  context.moveTo(232, canvas.height - 30); context.lineTo(256, canvas.height - 2); context.lineTo(280, canvas.height - 30); context.fill();
   context.textAlign = "left";
   context.fillStyle = "#775b9b";
   context.font = '600 24px "Noto Sans KR", sans-serif';
   context.fillText(`${Array.from(message.memberName || "모임원").slice(0, 16).join("")} · 방금 한 말`, 28, 46, 456);
   context.fillStyle = "#3f3734";
   context.font = '500 30px "Noto Sans KR", sans-serif';
-  const characters = Array.from(message.content);
-  for (let line = 0; line < 4; line += 1) context.fillText(characters.slice(line * 15, (line + 1) * 15).join(""), 28, 94 + line * 48, 456);
+  for (let line = 0; line < lines; line += 1) context.fillText(characters.slice(line * 15, (line + 1) * 15).join(""), 28, 94 + line * 48, 456);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthWrite: false, toneMapped: false }));
-  sprite.scale.set(5.4, 5.4 * 300 / 512, 1);
-  sprite.position.y = 3.1;
+  sprite.center.set(0.5, 0);
+  sprite.scale.set(3, 3 * canvas.height / canvas.width, 1);
+  sprite.position.y = 2.3;
   return sprite;
 }
 
@@ -803,6 +805,8 @@ export function createRoomScene(container, callbacks) {
 
   function rebuildSpeech() {
     [...speechLayer.children].forEach((child) => { speechLayer.remove(child); disposeObject(child); });
+    const selfId = realtime?.store.getState().selfId;
+    walkthrough.setSpeech(selfId && speechMessages.find((message) => String(message.memberId) === selfId), speechSprite);
     if (realtime) remotePlayers.setSpeech(speechMessages, speechSprite);
     if (!room || !speechMessages.length || realtime) return;
     const layout = getRoomLayout(room);

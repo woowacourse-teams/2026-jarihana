@@ -4,7 +4,9 @@ const INTERPOLATION_DELAY_MS = 150;
 
 export function createRoomStore({ now = () => performance.now() } = {}) {
   let state = EMPTY;
-  let status = Object.freeze({ status: "idle", error: null, layoutRevision: null });
+  let status = Object.freeze({ status: "idle", error: null, layoutRevision: null, roomChat: false });
+  let chat = [];
+  const chatListeners = new Set();
   let clockOffset = 0;
   let clockTime = null;
   let clockLocalTime = 0;
@@ -21,10 +23,10 @@ export function createRoomStore({ now = () => performance.now() } = {}) {
   const listeners = new Set();
   const statusListeners = new Set();
   const samples = new Map();
-  function setStatus(next, error = null) {
+  function setStatus(next, error = null, roomChat = status.roomChat) {
     const revision = state.layoutRevision ?? null;
-    if (status.status === next && status.error === error && status.layoutRevision === revision) return;
-    status = Object.freeze({ status: next, error, layoutRevision: revision });
+    if (status.status === next && status.error === error && status.layoutRevision === revision && status.roomChat === roomChat) return;
+    status = Object.freeze({ status: next, error, layoutRevision: revision, roomChat });
     statusListeners.forEach((listener) => listener());
   }
   function notify() { listeners.forEach((listener) => listener(state)); }
@@ -64,7 +66,7 @@ export function createRoomStore({ now = () => performance.now() } = {}) {
       serverNow(receivedAt);
       clockOffset += (message.serverTime - receivedAt - clockOffset) * 0.1;
     }
-    setStatus("connected");
+    setStatus("connected", null, snapshot ? message.roomChat === true : status.roomChat);
     notify();
     return "applied";
   }
@@ -81,10 +83,27 @@ export function createRoomStore({ now = () => performance.now() } = {}) {
       position: Object.fromEntries(["x", "y", "z"].map((axis) => [axis, before.position[axis] + (after.position[axis] - before.position[axis]) * alpha])) };
   }
   return {
-    getState: () => state, getStatus: () => status, serverNow,
+    getState: () => state, getStatus: () => status, getChat: () => chat, serverNow,
+    subscribeChat(listener) { chatListeners.add(listener); return () => chatListeners.delete(listener); },
+    receiveChat(message, receivedAt) {
+      if (!status.roomChat || (status.status !== "connected" && status.status !== "syncing") ||
+        message.roomId !== state.roomId || message.roomEpoch !== state.roomEpoch ||
+        message.connectionGeneration !== state.connectionGeneration) return false;
+      const { messageId, senderId, displayName, text } = message;
+      chat = [...chat, { messageId, senderId, displayName, text, receivedAt }];
+      chatListeners.forEach((listener) => listener());
+      return true;
+    },
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     subscribeStatus(listener) { statusListeners.add(listener); return () => statusListeners.delete(listener); },
     setStatus, apply, interpolate, refresh: notify,
-    clear(next = "idle") { state = EMPTY; samples.clear(); clockTime = null; clockOffset = 0; setStatus(next); notify(); }
+    clear(next = "idle") {
+      state = EMPTY; samples.clear(); clockTime = null; clockOffset = 0;
+      if (chat.length) {
+        chat = [];
+        chatListeners.forEach((listener) => listener());
+      }
+      setStatus(next, null, false); notify();
+    }
   };
 }

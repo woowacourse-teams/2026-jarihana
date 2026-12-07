@@ -26,7 +26,7 @@ async function setup() {
 }
 test("auth goes in first frame; movement sequence survives a same-session resync", async () => {
   const { socket } = await setup();
-  expect(socket.sent[0]).toEqual({ type: "AUTH_JOIN", protocolVersion: 1, token: "ticket", seatRefs: true });
+  expect(socket.sent[0]).toEqual({ type: "AUTH_JOIN", protocolVersion: 1, token: "ticket", seatRefs: true, roomChat: true });
   connection.move({ x: 0, y: 0, z: 0, yaw: 0, locomotion: "idle" }, true);
   socket.receive(snapshot());
   connection.move({ x: 1, y: 0, z: 0, yaw: 0, locomotion: "walking" }, true);
@@ -146,4 +146,69 @@ test("a closed socket cannot apply late state while waiting for retry", async ()
   socket.close(); socket.receive(snapshot({ frameSeq: 100 }));
   expect(store.getStatus().status).toBe("reconnecting");
   expect(store.getState().frameSeq).toBe(1);
+});
+
+const chat = (extra = {}) => ({
+  ...snapshot(), type: "ROOM_CHAT", messageId: "msg-1", senderId: "2", displayName: "두리", text: "안녕!", ...extra
+});
+
+test("chat is negotiated per socket, received only from its room and confirmed by the sender's echo", async () => {
+  const { socket, store } = await setup();
+  await expect(connection.sendChat("안녕")).rejects.toMatchObject({ code: "CHAT_UNAVAILABLE" });
+  socket.receive(snapshot({ roomChat: true }));
+  socket.receive(snapshot({ type: "ROOM_STATE", controlSeq: 2 }));
+  const chatChanged = jest.fn();
+  const sceneChanged = jest.fn();
+  store.subscribeChat(chatChanged);
+  store.subscribe(sceneChanged);
+  const sent = connection.sendChat(" 안녕! ");
+  const { commandId } = socket.sent.at(-1);
+  expect(socket.sent.at(-1)).toMatchObject({ type: "CHAT_SEND", commandId, roomEpoch: "epoch",
+    connectionGeneration: "generation", layoutRevision: 1, payload: { text: "안녕!" } });
+  socket.receive(chat({ roomId: "43" }));
+  socket.receive(chat({ roomEpoch: "old" }));
+  socket.receive(chat({ connectionGeneration: "old" }));
+  expect(store.getChat()).toEqual([]);
+  socket.receive(chat());
+  socket.receive(chat({ senderId: "1", messageId: "msg-2", commandId }));
+  await expect(sent).resolves.toMatchObject({ type: "ROOM_CHAT", commandId });
+  expect(store.getChat()).toEqual([
+    { senderId: "2", messageId: "msg-1", displayName: "두리", text: "안녕!", receivedAt: expect.any(Number) },
+    { senderId: "1", messageId: "msg-2", displayName: "두리", text: "안녕!", receivedAt: expect.any(Number) }
+  ]);
+  expect(chatChanged).toHaveBeenCalledTimes(2);
+  expect(sceneChanged).not.toHaveBeenCalled();
+});
+
+test("invalid chat and rate limiting do not interrupt the room", async () => {
+  const { socket, store } = await setup();
+  socket.receive(snapshot({ roomChat: true }));
+  for (const invalid of [" ", "첫째\n둘째", "가".repeat(201)]) {
+    await expect(connection.sendChat(invalid)).rejects.toMatchObject({ code: "CHAT_INVALID_TEXT" });
+  }
+  expect(socket.sent.filter((message) => message.type === "CHAT_SEND")).toHaveLength(0);
+  const sent = connection.sendChat("안녕!");
+  socket.receive({ type: "COMMAND_RESULT", commandId: socket.sent.at(-1).commandId, success: false, code: "CHAT_RATE_LIMITED" });
+  await expect(sent).rejects.toMatchObject({ code: "CHAT_RATE_LIMITED" });
+  expect(store.getChat()).toEqual([]);
+  expect(connection.ready()).toBe(true);
+});
+
+test("chat survives a reconnect without replay and is cleared when the visit ends", async () => {
+  const { socket, store } = await setup();
+  socket.receive(snapshot({ roomChat: true }));
+  socket.receive(chat());
+  const messages = store.getChat();
+  const rejected = expect(connection.sendChat("연결 중")).rejects.toMatchObject({ code: "DISCONNECTED" });
+  socket.close();
+  await rejected;
+  socket.receive(chat({ messageId: "late" }));
+  jest.advanceTimersByTime(500); await flush();
+  const next = Socket.instances[1];
+  next.open(); next.receive(snapshot({ roomChat: true, connectionGeneration: "new" }));
+  expect(store.getChat()).toBe(messages);
+  expect(next.sent.some((message) => message.type === "CHAT_SEND")).toBe(false);
+  connection.stop();
+  expect(store.getChat()).toEqual([]);
+  expect(store.getStatus().roomChat).toBe(false);
 });

@@ -61,6 +61,14 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
   let disposed = false;
   const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   function remove(map, id) { const entry = map.get(id); if (entry) disposeObject(entry.model); map.delete(id); }
+  function updateSpeech(memberId, player) {
+    const message = speechMessages.find((entry) => String(entry.memberId) === memberId);
+    if (message?.content === player.speech?.content && message?.memberName === player.speech?.memberName) return;
+    if (player.bubble) disposeObject(player.bubble);
+    player.speech = message;
+    player.bubble = message ? makeSpeech(message) : null;
+    if (player.bubble) player.model.add(player.bubble);
+  }
   function refresh() {
     if (!store) return;
     const state = store.getState();
@@ -83,9 +91,8 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
       const held = consumption?.item.kind ?? itemMap.get(actor.heldItemId)?.kind ?? null;
       const greeting = actor.emote?.expiresAt > store.serverNow();
       const heldRemaining = itemMap.get(actor.heldItemId)?.remaining ?? 1;
-      const speech = speechMessages.find((message) => String(message.memberId) === actor.memberId);
       const personalized = Boolean(actor.avatarAppearance);
-      const appearance = JSON.stringify([actor.avatarColor, actor.avatarAppearance, actor.displayName, Boolean(actor.seat), held, !personalized && greeting, speech]);
+      const appearance = JSON.stringify([actor.avatarColor, actor.avatarAppearance, actor.displayName, Boolean(actor.seat), held, !personalized && greeting]);
       if (players.get(actor.memberId)?.appearance === appearance) continue;
       const previous = players.get(actor.memberId);
       const cupLift = previous?.held === held && previous.seated === Boolean(actor.seat) ? previous.cupLift : createCupLift();
@@ -97,7 +104,6 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
       model.name = `remote-player-${actor.memberId}`;
       const label = nameLabel(actor.displayName);
       if (label) model.add(label);
-      if (speech && makeSpeech) model.add(makeSpeech(speech));
       const prop = held ? createWalkProp(held, actor.avatarColor) : null;
       if (prop) {
         prop.traverse((object) => prepareAvatarMaterial(object.material));
@@ -109,7 +115,9 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
         if (liquid) liquid.position.y = 0.04 + heldRemaining * 0.112;
         (personalized ? model : model.getObjectByName("mascot-held-anchor")).add(prop);
       }
-      layer.add(model); players.set(actor.memberId, { model, appearance, prop, held, seated: Boolean(actor.seat), cupLift, locomotionBlend: previous?.locomotionBlend ?? createLocomotionBlend() });
+      const player = { model, appearance, prop, held, seated: Boolean(actor.seat), cupLift, locomotionBlend: previous?.locomotionBlend ?? createLocomotionBlend() };
+      updateSpeech(actor.memberId, player);
+      layer.add(model); players.set(actor.memberId, player);
     }
     previousState = state;
     const avatarCount = visiblePlayers.filter((actor) => actor.avatarAppearance).length;
@@ -222,7 +230,11 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
     if (active && !frame) frame = requestAnimationFrame(animate);
   }
   return {
-    setSpeech(messages, factory) { speechMessages = messages; makeSpeech = factory; refresh(); },
+    setSpeech(messages, factory) {
+      speechMessages = messages;
+      makeSpeech = factory;
+      for (const [memberId, player] of players) updateSpeech(memberId, player);
+    },
     setVisible(value) { layer.visible = value; },
     setStore(next) {
       if (store !== next) { previousState = undefined; consumptions.clear(); }

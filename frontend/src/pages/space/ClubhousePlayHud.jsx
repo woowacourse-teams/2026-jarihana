@@ -3,6 +3,7 @@ import {
   Camera, CircleHelp, Eye, Image, Lightbulb, LightbulbOff, Megaphone, Menu, MessageCircle, Music, Paintbrush, Volume2, VolumeX
 } from "lucide-react";
 import { Modal } from "../../shared/ui/Overlay.jsx";
+import { RoomChat } from "./RoomChat.jsx";
 import { ROOM_LIGHT_TOGGLE_ACTION } from "./clubhouseInteractions.js";
 import "./clubhouse-play-hud.css";
 
@@ -44,9 +45,12 @@ function IntroHelp() {
 
 export default function ClubhousePlayHud({
   view, onViewChange, onOpenFeature, canChat, unreadCount, onDecorate,
-  muted, onToggleMuted, generalLighting, onToggleLighting, inputBlocked, onOverlayChange, ready = true
+  muted, onToggleMuted, generalLighting, onToggleLighting, inputBlocked, onOverlayChange, ready = true,
+  roomMessages, sendRoomChat, roomConnected
 }) {
   const [overlay, setOverlay] = useState(null);
+  const roomChatOpen = overlay === "roomChat";
+  if (roomChatOpen && (!roomMessages || inputBlocked)) setOverlay(null);
   const menuId = useId();
   const settingsId = useId();
   const menuButton = useRef(null);
@@ -150,13 +154,18 @@ export default function ClubhousePlayHud({
       </button>
     </div>
 
-    {canChat && <div className="clubhouse-play-hud__group clubhouse-play-hud__chat">
+    <div className="clubhouse-play-hud__chat">
+      {roomMessages && !inputBlocked && (!overlayOpen || roomChatOpen) && <RoomChat
+        messages={roomMessages} sendChat={sendRoomChat} connected={roomConnected} open={roomChatOpen}
+        onOpen={() => setOverlay("roomChat")} onClose={() => setOverlay(null)} />}
+      {canChat && !roomChatOpen && <div className="clubhouse-play-hud__group">
       <button type="button" aria-haspopup="dialog" aria-label={hasUnread ? `채팅, 읽지 않은 메시지 ${unreadCount}개` : "채팅"}
         data-ph-capture-attribute-action="group_chat_open" onClick={() => onOpenFeature("chat")}>
         <MessageCircle size={19} aria-hidden="true" />채팅
         {hasUnread && <span className="clubhouse-play-hud__unread" aria-hidden="true">{unreadCount > 99 ? "99+" : unreadCount}</span>}
       </button>
-    </div>}
+      </div>}
+    </div>
 
     {ready && !inputBlocked && !overlayOpen && <IntroHelp />}
 
@@ -164,7 +173,8 @@ export default function ClubhousePlayHud({
       description="1인칭과 3인칭 모두 같은 조작으로 아지트를 둘러볼 수 있어요.">
       <dl className="clubhouse-play-help">
         <dt>이동</dt><dd><span className="clubhouse-play-hud__keyboard-copy">WASD로 걷기 · Shift를 누른 채 달리기 · Space로 점프</span><span className="clubhouse-play-hud__touch-copy">방향 버튼으로 걷고 점프 버튼을 눌러요.</span></dd>
-        <dt>둘러보기</dt><dd><span className="clubhouse-play-hud__keyboard-copy">마우스를 움직여요. Esc로 포인터를 풀고, Enter를 누르면 다시 둘러볼 수 있어요.</span><span className="clubhouse-play-hud__touch-copy">공간 화면을 밀어 시선을 돌려요.</span></dd>
+        <dt>둘러보기</dt><dd><span className="clubhouse-play-hud__keyboard-copy">마우스를 움직여요. Esc로 포인터를 풀고, 공간을 클릭해 다시 둘러보세요.</span><span className="clubhouse-play-hud__touch-copy">공간 화면을 밀어 시선을 돌려요.</span></dd>
+        {roomMessages && <><dt>아지트 대화</dt><dd>Enter로 입력·전송하고 Esc로 접어요. 터치 화면에서는 아지트 대화 버튼을 누르세요.</dd></>}
         <dt>상호작용</dt><dd><span className="clubhouse-play-hud__keyboard-copy">대상 가까이에서 바라보고 E · 숫자키로 행동 선택 · R로 소품 내려놓기</span><span className="clubhouse-play-hud__touch-copy">가까이에서 대상을 바라보고 화면에 나타나는 행동을 눌러요.</span></dd>
         <dt>손에 든 물건</dt><dd><span className="clubhouse-play-hud__keyboard-copy">마우스 왼쪽 클릭으로 먹기 · 마시기 · 사진 찍기. 화면의 좌클릭 안내도 누를 수 있어요.</span><span className="clubhouse-play-hud__touch-copy">화면에 나타나는 먹기 · 마시기 · 사진 찍기 버튼을 눌러요.</span></dd>
       </dl>

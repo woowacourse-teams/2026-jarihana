@@ -32,6 +32,8 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   let pitch = 0;
   let view = "perspective";
   let avatar;
+  const speechAnchor = new THREE.Group();
+  let selfSpeech;
   let avatarColor;
   let mascotKey;
   let customAvatar;
@@ -475,11 +477,13 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     updateWalkPropAppearance(prop, appearance, avatarColor);
     const nextMascotKey = appearance ? null : [avatarColor, Boolean(seated), visualHeld, greeting].join(":");
     if (!avatar || mascotKey !== nextMascotKey) {
+      speechAnchor.removeFromParent();
       disposeAvatar();
       avatar = appearance ? new THREE.Group() : createMascot({ color: avatarColor, pose: seated ? "seated" : greeting ? "greeting" : "standing", held: visualHeld });
       if (appearance) avatar.name = "player-avatar";
       else avatar.traverse((object) => prepareAvatarMaterial(object.material));
       mascotKey = nextMascotKey;
+      avatar.add(speechAnchor);
       scene.add(avatar);
     }
     avatar.position.set(location.x, (location.y || 0) + jumpHeight, location.z);
@@ -776,6 +780,12 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   return {
     camera, active,
     isMoving: hasMotion,
+    setSpeech(message, makeSprite) {
+      if (message?.content === selfSpeech?.content && message?.memberName === selfSpeech?.memberName) return;
+      for (const child of [...speechAnchor.children]) disposeObject(child);
+      selfSpeech = message;
+      if (message) speechAnchor.add(makeSprite(message));
+    },
     setRealtime(value) {
       if (realtime !== value) movementPath.length = 0;
       if (realtime !== value) { consumption = null; consuming = false; previousState = undefined; }
@@ -1001,6 +1011,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       document.removeEventListener("pointerlockerror", handlePointerLockError);
       document.removeEventListener("mousemove", onMouseLook);
       document.removeEventListener("visibilitychange", visibility);
+      disposeObject(speechAnchor);
       disposeAvatar();
       if (targetOutline) disposeObject(targetOutline);
     }

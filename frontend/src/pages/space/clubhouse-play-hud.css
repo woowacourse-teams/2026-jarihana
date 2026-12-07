@@ -64,6 +64,48 @@
   position: absolute;
   bottom: var(--clubhouse-hud-bottom);
   left: var(--clubhouse-hud-left);
+  display: flex;
+  align-items: end;
+  gap: var(--clubhouse-tool-gap);
+  max-width: calc(100% - var(--clubhouse-hud-left) - var(--clubhouse-hud-right));
+}
+
+.room-chat { color: white; font-size: 14px; line-height: 1.45; }
+.room-chat button, .room-chat input { pointer-events: auto; font: inherit; }
+.room-chat button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 0 10px; min-height: var(--clubhouse-action-size); border: 0; border-radius: 10px;
+  background: var(--studio-panel); color: var(--studio-ink); cursor: pointer;
+}
+.room-chat button:disabled { opacity: .55; cursor: default; }
+.room-chat__toggle { box-shadow: var(--studio-shadow); }
+.room-chat__toggle kbd { color: var(--studio-muted); font: inherit; font-size: 11px; }
+.room-chat__log { overflow-wrap: anywhere; }
+.room-chat__log p { margin: 0; padding: 2px 8px; }
+.room-chat__log strong::after { content: " ·"; }
+.room-chat:not(.room-chat--open) .room-chat__log {
+  position: absolute; left: 0; bottom: calc(100% + var(--clubhouse-tool-gap));
+  width: min(21rem, 42vw); pointer-events: none;
+}
+.room-chat:not(.room-chat--open) .room-chat__log p {
+  display: table; max-width: 100%; margin-top: 2px; border-radius: 4px;
+  background: rgb(18 25 30 / 82%);
+}
+.room-chat--open {
+  position: relative; z-index: 2; width: min(24rem, 82vw);
+  padding: 10px; border-radius: 12px; background: rgb(18 25 30 / 95%); pointer-events: auto;
+}
+.room-chat--open .room-chat__log { max-height: min(30dvh, 14rem); overflow-y: auto; overscroll-behavior: contain; }
+.room-chat__hint, .room-chat [role="alert"] { margin: 5px 4px; font-size: 12px; }
+.room-chat form { display: flex; align-items: center; gap: 4px; }
+.room-chat input {
+  min-width: 0; flex: 1; height: 38px; padding: 0 8px; border: 0;
+  border-radius: 6px; background: white; color: #171b20;
+}
+.room-chat form button { min-width: 40px; min-height: 40px; }
+@media (pointer: coarse) {
+  .room-chat__toggle kbd { display: none; }
+  .room-chat:not(.room-chat--open) .room-chat__log { bottom: calc(100% + 10rem); }
 }
 
 .clubhouse-play-hud__unread {
