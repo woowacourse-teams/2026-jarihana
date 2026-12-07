@@ -224,6 +224,17 @@ async function migratePortableItems(environment) {
   assert.equal(sql(furnitureQuery, databaseName), before);
 }
 
+async function migrateProjectScreen(environment) {
+  const { databaseName } = environments[environment];
+  const migration = await readMigration("project_screen_sharing.sql");
+  const otherFurniture = "SELECT kind, definition FROM space_furniture_catalog WHERE kind <> 'projectScreen' ORDER BY kind;";
+  const before = sql(otherFurniture, databaseName);
+  sql(`BEGIN; ${migration} COMMIT;`, databaseName);
+  assert.equal(sql(otherFurniture, databaseName), before);
+  assert.equal(sql("SELECT definition #> '{interaction,capabilities}' ? 'screenShare' FROM space_furniture_catalog WHERE kind = 'projectScreen';",
+    databaseName).trim(), "t");
+}
+
 function startServer(extraArgs = [], jar = candidateJar) {
   const environmentSettings = {};
   for (const [environment, { databaseName, reader, password, tokenKey, port }] of Object.entries(environments)) {
@@ -599,6 +610,7 @@ try {
   await migratePortableItems("dev");
   const changeNotifications = await readMigration("space_change_notifications.sql");
   sql(`BEGIN; ${changeNotifications} COMMIT;`, environments.dev.databaseName);
+  await migrateProjectScreen("dev");
   assert.notEqual(await checkRuntime(), 0, "Both databases must have the room runtime schema and catalog");
   if (previousDev) {
     assert.equal(previousServer.exitCode, null);
@@ -610,6 +622,7 @@ try {
   await migrateFurnitureInteractions("prod");
   await migratePortableItems("prod");
   sql(`BEGIN; ${changeNotifications} COMMIT;`, environments.prod.databaseName);
+  await migrateProjectScreen("prod");
   if (previousUrl) {
     for (const environment of Object.keys(environments)) {
       const cold = await connect(previousUrl, "101", "12", { environment });

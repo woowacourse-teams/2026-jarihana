@@ -157,6 +157,7 @@
   font: inherit;
 }
 .space-studio__interaction-menu, .space-studio__interaction-poses { min-width: 0; max-width: 100%; }
+.space-studio__interaction-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; }
 .space-studio__interaction-choices { display: flex; justify-content: center; gap: 5px; }
 .space-studio__interaction-choices > button { min-width: 0; overflow-wrap: anywhere; }
 .space-studio__interaction :is(.space-studio__interaction-choices > button, .space-studio__interaction-prompt):is(:focus-visible, :hover) {

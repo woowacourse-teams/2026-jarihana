@@ -1,6 +1,6 @@
 .space-studio.space-studio--overlay,
 .group-clubhouse,
-.ui-dialog:is(.clubhouse-content-dialog, .clubhouse-play-help-dialog),
+.ui-dialog:is(.clubhouse-content-dialog, .clubhouse-play-help-dialog, .screen-share-settings),
 body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo)) .group-music {
   --studio-ink: #233633;
   --studio-muted: #394b47;
@@ -15,7 +15,8 @@ body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo)) 
   --studio-glass-filter: blur(18px) saturate(135%);
 }
 
-.space-studio.space-studio--overlay {
+.space-studio.space-studio--overlay,
+.ui-dialog.screen-share-settings {
   --studio-accent-soft: #d7e7e1;
   --studio-panel: #f6f9fa;
   --studio-panel-inset: #ffffff;

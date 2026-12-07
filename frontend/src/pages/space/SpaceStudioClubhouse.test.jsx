@@ -8,7 +8,8 @@ let sceneProps;
 const mockOpenMusic = jest.fn();
 let mockRealtimeStatus = { status: "connected" };
 const mockSharedCommand = jest.fn().mockResolvedValue({ success: true });
-jest.mock("../../features/group-space/realtime/useRoomRealtime.js", () => ({ useRoomRealtime: () => ({ runtime: { connection: { command: mockSharedCommand } }, status: mockRealtimeStatus }) }));
+const mockRuntime = { connection: { command: mockSharedCommand } };
+jest.mock("../../features/group-space/realtime/useRoomRealtime.js", () => ({ useRoomRealtime: () => ({ runtime: mockRuntime, status: mockRealtimeStatus }) }));
 jest.mock("react-router", () => ({ Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a> }), { virtual: true });
 jest.mock("../../features/group-music/index.js", () => ({ useGroupMusic: () => ({ openMusic: mockOpenMusic }) }));
 jest.mock("./RoomCanvas", () => ({ RoomCanvas: (props) => { sceneProps = props; return <div data-testid="room-scene" />; } }));
@@ -73,6 +74,23 @@ test("common objects open their matching feature without entering decoration", (
   act(() => sceneProps.onSelect(sceneProps.room.items.find((item) => item.kind === "musicConsole").id));
   expect(mockOpenMusic).toHaveBeenCalledTimes(1);
   expect(sceneProps.editable).toBe(false);
+});
+
+test("members can open the projector, keep its information panel, and leave other displays unchanged", () => {
+  const props = options();
+  const room = createInitialRoom("study");
+  const projector = room.items.find(item => item.kind === "projectScreen");
+  const display = room.items.find(item => item.kind === "whiteboard");
+  const clubhouse = { ...props.clubhouse, canShareScreen: true };
+  render(<SpaceStudioPage {...props} initialRoom={room} memberId="1" clubhouse={clubhouse} />);
+  act(() => sceneProps.onSelect(projector.id));
+  expect(screen.getByRole("dialog", { name: "발표 스크린" })).toBeInTheDocument();
+  expect(sceneProps.walkInputBlocked).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "모임 정보 보기" }));
+  expect(clubhouse.onOpenFeature).toHaveBeenLastCalledWith("info", projector);
+  expect(screen.queryByRole("dialog", { name: "발표 스크린" })).not.toBeInTheDocument();
+  act(() => sceneProps.onSelect(display.id));
+  expect(clubhouse.onOpenFeature).toHaveBeenLastCalledWith("info", display);
 });
 
 test("the common collection repairs a saved room in one undoable edit", () => {

@@ -26,6 +26,7 @@ public final class RoomState {
     private final Map<String, MoveBudget> movementBudgets = new LinkedHashMap<>();
     private final InteractionService interactions = new InteractionService();
     private RoomLayout layout;
+    private ScreenShare screenShare;
     private long controlSeq;
     private long frameSeq;
 
@@ -151,6 +152,7 @@ public final class RoomState {
 
     public Map<String, Object> snapshot(String type, String memberId, String generation, long now, boolean seatRefs) {
         Map<String, Object> result = context(type, memberId, generation, now);
+        result.put("screenShare", screenShare == null ? null : screenShare.snapshot());
         result.put("catalogGeneration", layout.catalogGeneration());
         result.put("participants", participants.values().stream()
                 .map(actor -> ParticipantView.snapshot(actor, layout, seatRefs)).toList());
@@ -179,6 +181,13 @@ public final class RoomState {
         result.put("participants", participants.values().stream()
                 .map(actor -> ParticipantView.movement(actor, layout, seatRefs)).toList());
         return result;
+    }
+
+    public ScreenShare screenShare() { return screenShare; }
+
+    public void setScreenShare(ScreenShare value) {
+        screenShare = value;
+        controlSeq++;
     }
 
     public void put(ParticipantState participant) { participants.put(participant.memberId(), participant); }

@@ -25,6 +25,7 @@ const context = {
   frameSeq: z.number().int().nonnegative(), serverTime: z.number().finite()
 };
 const state = z.object({ ...context, type: z.enum(["ROOM_SNAPSHOT", "ROOM_STATE"]), selfId: id,
+  screenShare: z.object({ assetId: id, shareId: id, presenterMemberId: id, status: z.enum(["PREPARING", "LIVE"]) }).nullish(),
   catalogGeneration: z.number().int().nonnegative().optional(),
   participants: z.array(participant).max(200), items: z.array(item).max(2000),
   assets: z.record(id, z.object({ open: z.boolean().optional(), on: z.boolean().optional(), wateredAt: z.number().optional(),
@@ -37,6 +38,9 @@ const control = z.object({ type: z.enum(["PONG", "ROOM_CLOSED"]), code: z.string
 const serverMessage = z.union([state, frame, result, error, control]);
 
 const MESSAGES = {
+  SCREEN_SHARE_BUSY: "이미 진행 중인 발표가 있어요.", SCREEN_SHARE_FORBIDDEN: "화면 공유를 사용할 권한이 없어요.",
+  SCREEN_SHARE_NOT_FOUND: "이 발표는 이미 끝났어요.", SCREEN_SHARE_NOT_LIVE: "발표자가 화면을 준비하고 있어요.",
+  SCREEN_SHARE_UNAVAILABLE: "화면 공유 서버를 사용할 수 없어요. 잠시 뒤 다시 시도해 주세요.",
   TOO_FAR: "물건에 조금 더 가까이 가 주세요.", OCCUPIED: "다른 모임원이 앉아 있는 자리예요.",
   HANDS_FULL: "손에 든 물건을 먼저 내려놓아 주세요.", STORAGE_CLOSED: "문을 먼저 열어 주세요.",
   STORAGE_EMPTY: "남아 있는 물건이 없어요.", SURFACE_FULL: "선반에 이미 물건이 있어요.",
