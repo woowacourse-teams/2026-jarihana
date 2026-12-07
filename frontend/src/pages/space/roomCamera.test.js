@@ -60,6 +60,11 @@ test("the Star Track orbit reveals all three rows across the screen", () => {
 test.each([1.7, .65])("Star Track group detail looks at the seated members from the screen at aspect %s", aspect => {
   const layout = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack").geometry;
   const camera = framedFront("startrack", aspect, layout);
+  const screen = layout.facilityWalk.find(area => area.id === "screen-plinth");
+  expect(camera.position.z).toBeGreaterThan(screen.maxZ);
+  const overview = new THREE.PerspectiveCamera();
+  frameGrandstandCamera(overview, layout, aspect, DEFAULT_ROOM_ZOOM);
+  expect(camera.fov).toBeLessThan(overview.fov);
   const direction = camera.getWorldDirection(new THREE.Vector3());
   expect(direction.z).toBeGreaterThan(.9);
   for (const [z, y] of [[.45, .42], [2.3, 1.47], [4.15, 2.52]]) {

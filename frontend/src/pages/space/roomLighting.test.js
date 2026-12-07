@@ -283,7 +283,11 @@ test("plaza sky reflections and window light follow local conditions independent
     illuminate("dusk", "clear");
     expect(window.emissive.r).toBeGreaterThan(window.emissive.b);
     const dusk = materials.map(material => material.emissiveIntensity);
+    const indoorFill = shaderFor("floor-slab").uniforms.roomFill;
+    illuminate("night", "clear");
+    expect(indoorFill.value.r).toBe(0);
     illuminate("night", "clear", true);
+    expect(indoorFill.value.r).toBeGreaterThan(2.5);
     expect(strip.emissiveIntensity).toBeGreaterThan(0);
     materials.forEach((material, index) => {
       expect(material.emissiveIntensity).toBeLessThan(dusk[index]);
