@@ -15,6 +15,10 @@ import * as registrationHooks from "../../../src/features/registration/index.js"
 const mockNavigate = jest.fn();
 let mockLocation = { pathname: "/groups/41", search: "", state: null };
 
+jest.mock("../../../src/features/group-space/hooks.js", () => ({
+  ...jest.requireActual("../../../src/features/group-space/hooks.js"),
+  useSpaceTemplates: () => ({ data: require("../../fixtures/clubhouse-seeds.cjs").themeCards })
+}));
 jest.mock("../../../src/pages/groups/GroupClubhouse.jsx", () => ({
   __esModule: true,
   default: ({ auth, children, group, groupId, onSavedLayout, setup }) => <>

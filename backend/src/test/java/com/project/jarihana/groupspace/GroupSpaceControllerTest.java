@@ -474,6 +474,8 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
         jdbc.update("INSERT INTO space_blueprint_default VALUES ('future-schema', 1) ON CONFLICT DO NOTHING");
         try {
             given().get("/group-spaces/blueprints/future-schema/default").then().statusCode(400);
+            given().get("/group-spaces/blueprints").then().statusCode(200)
+                    .body("data.templates.id", not(hasItems("future-schema")));
         } finally {
             jdbc.update("DELETE FROM space_blueprint_default WHERE template_key='future-schema'");
         }
@@ -485,7 +487,7 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
         // Given
         jdbc.update("""
                 INSERT INTO space_blueprint (template_key, blueprint_version, geometry_schema_version, geometry)
-                SELECT 'atrium-fixture', 1, geometry_schema_version, geometry
+                SELECT 'atrium-fixture', 1, geometry_schema_version, geometry || '{"displayName":"아트리움"}'::jsonb
                 FROM space_blueprint WHERE template_key = 'lounge' AND blueprint_version = 12
                 ON CONFLICT DO NOTHING
                 """);
@@ -498,6 +500,22 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
         jdbc.update("INSERT INTO space_blueprint_default VALUES ('atrium-fixture', 1)");
         try {
             // When
+            given().get("/group-spaces/blueprints").then().statusCode(200)
+                    .body("data.templates[0].id", equalTo("lounge"))
+                    .body("data.templates[-1].id", equalTo("atrium-fixture"))
+                    .body("data.templates[-1].name", equalTo("아트리움"))
+                    .body("data.templates[-1].imageUrl", nullValue())
+                    .body("data.templates.find { it.id == 'startrack' }.imageUrl",
+                            equalTo("/clubhouse-themes/startrack.webp"));
+            jdbc.update("""
+                    UPDATE space_blueprint_default
+                    SET display_name = '새로운 아트리움', image_url = '/maps/atrium.webp', display_order = 0
+                    WHERE template_key = 'atrium-fixture'
+                    """);
+            given().get("/group-spaces/blueprints").then().statusCode(200)
+                    .body("data.templates[0].id", equalTo("atrium-fixture"))
+                    .body("data.templates[0].name", equalTo("새로운 아트리움"))
+                    .body("data.templates[0].imageUrl", equalTo("/maps/atrium.webp"));
             int groupId = request(leader).body("""
                     {"type":"CLUB","name":"아트리움 모임","introduction":"아지트 소개","meetingType":"ONLINE",
                      "clubhouseTemplateKey":"atrium-fixture"}
@@ -547,7 +565,8 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
                 ON CONFLICT DO NOTHING
                 """, published);
         jdbc.update("""
-                INSERT INTO space_blueprint_runtime SELECT template_key, ?, spawn, default_room
+                INSERT INTO space_blueprint_runtime SELECT template_key, ?, spawn,
+                       jsonb_set(default_room, '{atmosphere,ambient}', '31')
                 FROM space_blueprint_runtime WHERE template_key = 'lounge' AND blueprint_version = 12
                 ON CONFLICT DO NOTHING
                 """, published);
@@ -569,8 +588,11 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
             save(leader, replacement.toString(), 2).then().statusCode(409);
             body.put("expectedRevision", 2).put("replaceLayout", false);
             request(leader).body(body.toString()).put(path()).then().statusCode(200)
-                    .body("data.revision", equalTo(3)).body("data.blueprintRef.version", equalTo(published));
-            request(member).get(path()).then().statusCode(200).body("data.blueprintRef.version", equalTo(published));
+                    .body("data.revision", equalTo(3)).body("data.blueprintRef.version", equalTo(published))
+                    .body("data.defaultAtmosphere.ambient", equalTo(31));
+            request(member).get(path()).then().statusCode(200)
+                    .body("data.blueprintRef.version", equalTo(published))
+                    .body("data.defaultAtmosphere.ambient", equalTo(31));
         } finally {
             jdbc.update("UPDATE space_blueprint_default SET blueprint_version=12 WHERE template_key='lounge'");
         }

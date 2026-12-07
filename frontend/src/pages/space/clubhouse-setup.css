@@ -63,12 +63,19 @@
   position: relative;
 }
 
+.clubhouse-setup__card .clubhouse-setup__placeholder,
 .clubhouse-setup__card img {
   background: #fcebea;
   display: block;
   height: clamp(8rem, 17vw, 11rem);
   object-fit: contain;
   width: 100%;
+}
+
+.clubhouse-setup__card .clubhouse-setup__placeholder {
+  align-items: center;
+  display: flex;
+  justify-content: center;
 }
 
 .clubhouse-setup__card span {
@@ -118,6 +125,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .clubhouse-setup__card .clubhouse-setup__placeholder,
   .clubhouse-setup__card img {
     aspect-ratio: 1.3;
     height: auto;

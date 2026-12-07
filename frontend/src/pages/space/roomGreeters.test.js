@@ -1,11 +1,11 @@
-import { blueprint } from "../../../tests/fixtures/clubhouse-seeds.cjs";
+import { blueprint, templateKeys } from "../../../tests/fixtures/clubhouse-seeds.cjs";
 import { Matrix4, Vector3 } from "three";
 import { getRoomLayout, roomSpawn } from "./roomLayout";
 import { createRoomGreeters, placeYardGreeters } from "./roomGreeters";
 import { isWalkablePosition } from "./roomNavigation";
-import { createInitialRoom, ROOM_TEMPLATES } from "./roomState";
+import { createInitialRoom } from "./roomState";
 
-it.each(ROOM_TEMPLATES.map(({ id }) => id))("puts a small %s roster on the diorama yard and leaves the entry clear", (template) => {
+it.each(templateKeys)("puts a small %s roster on the diorama yard and leaves the entry clear", (template) => {
   const room = createInitialRoom(template, { blueprint: blueprint(template) });
   const { building } = getRoomLayout(room);
   const greeters = placeYardGreeters(room, [7, 8, 9]);

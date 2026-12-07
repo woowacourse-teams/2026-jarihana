@@ -95,4 +95,7 @@ function blueprint(templateKey, version = latestBlueprintVersion[templateKey] ??
   };
 }
 
-module.exports = { spaceCatalog, furnitureCatalog, portableItems, blueprint };
+const templateKeys = [...new Set([...defaults, startrackRoom].map(room => room.template))];
+const themeCards = JSON.parse(sql("space_blueprint_theme_cards.sql").split("$theme_cards$")[1]);
+
+module.exports = { themeCards, templateKeys, spaceCatalog, furnitureCatalog, portableItems, blueprint };

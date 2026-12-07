@@ -15,9 +15,9 @@ function defaultOutfit(memberId) {
 
 export function placeYardGreeters(room, memberIds) {
   if (!memberIds.length) return [];
-  const { building, island } = getRoomLayout(room);
+  const { building, island, entrance } = getRoomLayout(room);
   const spawn = roomSpawn(room);
-  const yard = island.entrance;
+  const yard = island?.entrance ?? entrance;
   const display = getDioramaBounds(building);
   let positions = [];
   for (let scale = 1; scale >= 0.24; scale *= 0.75) {

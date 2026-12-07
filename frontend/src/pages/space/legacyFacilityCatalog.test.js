@@ -1,7 +1,8 @@
+import { templateKeys } from "../../../tests/fixtures/clubhouse-seeds.cjs";
 import { furnitureType } from "../../features/group-space/furnitureCatalog.js";
 import * as THREE from "three";
 import backendCatalog from "../../../../backend/src/test/resources/group-space-v9-catalog.json";
-import { CATALOG, ROOM_TEMPLATES } from "./roomState";
+import { CATALOG } from "./roomState";
 import { createFurniture, createRoomShell, disposeObject } from "./roomModels";
 import { LEGACY_FACILITY_KINDS, createLegacyFacilityItems } from "./legacyFacilityCatalog";
 
@@ -62,5 +63,5 @@ test("frontend catalog retains every reusable kind and template accepted by serv
   expect(backendCatalog.kinds).toHaveLength(93);
   expect(backendCatalog.templates).toHaveLength(7);
   expect(CATALOG.map(({ kind }) => kind).sort()).toEqual(expect.arrayContaining([...backendCatalog.kinds].sort()));
-  expect(ROOM_TEMPLATES.map(({ id }) => id).sort()).toEqual([...backendCatalog.templates, "startrack"].sort());
+  expect(templateKeys).toEqual(expect.arrayContaining(backendCatalog.templates));
 });

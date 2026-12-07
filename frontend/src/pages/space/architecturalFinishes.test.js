@@ -3,7 +3,7 @@ import { createSurfaceMaterial } from "./architecturalMaterials";
 import { finishArchitecture } from "./architecturalFinishes";
 import { createFurniture, createRoomShell, disposeObject } from "./roomModels";
 import { getRoomLayout, PLAYER } from "./roomLayout";
-import { createInitialRoom, canPlace, ROOM_TEMPLATES } from "./roomState";
+import { createInitialRoom, canPlace } from "./roomState";
 import { resolveSurface, TEMPLATE_SURFACES, resolveFloorProfile } from "./surfaceCatalog";
 import { setSurfaceColor } from "./woodSurfaceMaps";
 
@@ -17,7 +17,7 @@ test.each(["climbing", "boardgame", "dining", "band", "study", "photo"])("%s has
 });
 
 test("themes resolve their own surfaces and explicit choices override either surface independently", () => {
-  expect(new Set(Object.values(TEMPLATE_SURFACES).map(({ floor, wall }) => `${floor}/${wall}`)).size).toBe(ROOM_TEMPLATES.length);
+  expect(new Set(Object.values(TEMPLATE_SURFACES).map(({ floor, wall }) => `${floor}/${wall}`)).size).toBe(Object.keys(TEMPLATE_SURFACES).length);
   expect(resolveSurface("startrack", "floor")).toBe("concrete");
   expect(resolveSurface("startrack", "wall")).toBe("plaster");
   expect(resolveSurface("climbing", "floor")).toBe("stone");

@@ -1,7 +1,8 @@
 import { canAddFurniture, capabilitiesFor, furnitureType } from "../../features/group-space/furnitureCatalog.js";
 import { useQuery } from "@tanstack/react-query";
 import { fetchDefaultSpaceBlueprint } from "../../features/group-space/api.js";
-import { useFurnitureCatalog } from "../../features/group-space/hooks.js";
+import { ThemeCatalogStatus, ThemePreview } from "./ClubhouseThemePicker.jsx";
+import { useFurnitureCatalog, useSpaceTemplates } from "../../features/group-space/hooks.js";
 import { Button, ErrorState, Skeleton } from "../../shared/ui/index.js";
 import { useRoomRealtime } from "../../features/group-space/realtime/useRoomRealtime.js";
 import { RoomPhotoDialog } from "./RoomPhotoDialog.jsx";
@@ -9,9 +10,9 @@ import { RoomConnectionToast } from "./RoomConnectionToast.jsx";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
-  Eye, EyeOff, Menu, ChevronDown, Camera, Code2, Search, Armchair, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpFromLine, BookOpen, Box,
-  Check, ChevronRight, Dices, ExternalLink, Flower2, Grid2X2, House, Image, LampFloor, Lightbulb, LightbulbOff, List, Maximize, Mountain,
-  LayoutDashboard, Minus, MousePointer2, Music, Plus, Presentation, Redo2, RotateCcw, RotateCw, Save, Users,
+  Eye, EyeOff, Menu, ChevronDown, Camera, Search, Armchair, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpFromLine, BookOpen, Box,
+  Check, ChevronRight, Dices, ExternalLink, Flower2, Grid2X2, House, Image, LampFloor, Lightbulb, LightbulbOff, List, Maximize,
+  LayoutDashboard, Minus, MousePointer2, Music, Plus, Redo2, RotateCcw, RotateCw, Save, Users,
   Sofa, Sun, Trash2, Undo2, UserRound, Utensils, X
 } from "lucide-react";
 
@@ -28,11 +29,11 @@ import { DEFAULT_ROOM_ZOOM, scaleRoomZoom } from "./roomCameraZoom";
 import { useGroupMusic } from "../../features/group-music/index.js";
 import {
   ACCENT_COLORS, ATMOSPHERE_PRESETS, AVATAR_COLORS, CATALOG, DEFAULT_ATMOSPHERE, FOOD_OPTIONS,
-  MAX_ITEMS, ROOM_TEMPLATES, TEMPLATE_ATMOSPHERES, THEMES,
+  MAX_ITEMS, TEMPLATE_ATMOSPHERES, THEMES,
   applyRoomTemplate, canPlace, createInitialRoom, findOpenPosition, historyReducer,
   isFixedMapItem, isSafeRecordLink, loadRoom, readSavedRoom, restoreCommonFunctionAssets, sameRoom, saveRoom, snapPosition, validateRoom
 } from "./roomState";
-import { geometryVersion, getRoomLayout, ROOM_BLUEPRINT } from "./roomLayout";
+import { geometryVersion, getRoomLayout, roomArchitectureStyle, ROOM_BLUEPRINT } from "./roomLayout";
 import { featureForRoomItem, ROOM_LIGHT_SWITCH_ID, ROOM_LIGHT_TOGGLE_ACTION } from "./clubhouseInteractions";
 import { COMMON_FUNCTION_ASSETS, commonAssetStatus, commonFunctionForItem } from "./commonFunctionAssets";
 import { prepareRoomPhoto } from "./roomPhoto";
@@ -50,7 +51,9 @@ const CATEGORIES = [
 ];
 const ITEM_ICONS = { activityBoard: Image, clubDashboard: LayoutDashboard, sofa: Sofa, armchair: Armchair, table: Box, bookshelf: BookOpen,
   plant: Flower2, rug: Grid2X2, stool: Box, memory: Image, bench: Sofa, startrackBench: Sofa, beanbag: Armchair, diningTable: Utensils, gameTable: Dices, gameShelf: BookOpen, gameChair: Armchair, floorLamp: LampFloor, roundChair: Armchair, clubSofa: Sofa, gameCredenza: BookOpen, loungeRug: Grid2X2, musicConsole: Music };
-const TEMPLATE_ICONS = { lounge: Sofa, climbing: Mountain, dining: Utensils, band: Music, boardgame: Dices, study: Code2, photo: Camera, startrack: Presentation };
+const COMMON_COLLECTIONS = new Map([
+  ["essentials", "공통 기능"], ["common", "가구·조명"], ["props", "상판·선반 소품"], ["architecture", "벽·천장 장식"]
+]);
 const FUNCTION_ICONS = { dashboard: LayoutDashboard, activities: Image, music: Music };
 const COLOR_NAMES = ["파란 후드", "라일락 후드", "초록 후드", "살구 후드"];
 const ATMOSPHERE_RANGES = [
@@ -225,7 +228,8 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
   const [studioView, setView] = useState("perspective");
   const viewBeforeExterior = useRef("perspective");
   const [playView, setPlayView] = useState("firstPerson");
-  const hasGrandstand = history.present.template === "startrack";
+  const architectureStyle = roomArchitectureStyle(history.present);
+  const hasGrandstand = architectureStyle === "startrack";
   const availableStudioView = studioView === "grandstand" && !hasGrandstand ? "perspective" : studioView;
   const view = playMode ? playView : availableStudioView;
   const [previousPreview, setPreviousPreview] = useState(webPreview);
@@ -273,9 +277,10 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
   const showUnconfiguredRoom = sharedRoom && layoutRevision === 0 && (webPreview || playMode) && room === savedRoom;
   const visibleRoom = shared || showUnconfiguredRoom ? sharedRoom ?? pendingLayout ?? savedRoom : room;
   const onPreviewSeats = clubhouse?.onPreviewSeats;
+  const previewGrandstand = roomArchitectureStyle(visibleRoom) === "startrack";
   useEffect(() => {
-    onPreviewSeats?.(webPreview && visibleRoom.template === "startrack" ? grandstandSeatCount(visibleRoom.items) : 0);
-  }, [onPreviewSeats, webPreview, visibleRoom.template, visibleRoom.items, catalogData]);
+    onPreviewSeats?.(webPreview && previewGrandstand ? grandstandSeatCount(visibleRoom.items) : 0);
+  }, [onPreviewSeats, webPreview, previewGrandstand, visibleRoom.items, catalogData]);
   const announcementText = clubhouse?.announcementText;
   const defaultOutdoorMode = groupContext ? "live" : "custom";
   const outdoors = visibleRoom.atmosphere.outdoors ?? { ...DEFAULT_OUTDOORS, mode: defaultOutdoorMode };
@@ -294,13 +299,24 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
   const backgroundStyle = outdoorLight ? "sky" : visibleRoom.atmosphere.backgroundStyle;
   useEffect(() => { onBackdropChange?.(backgroundColor, backgroundStyle, outdoorLight); },
     [onBackdropChange, backgroundColor, backgroundStyle, outdoorLight]);
-  const climbing = room.template === "climbing";
+  const climbing = architectureStyle === "climbing";
   const layout = getRoomLayout(room);
   const hasMezzanine = Boolean(layout.mezzanine);
   const upperFloorName = layout.upperName || "중층 라운지";
   const activeFloorView = hasMezzanine ? floorView : "all";
   const activePlacementArea = !hasMezzanine && placementArea === "mezzanine" ? "building" : placementArea;
-  const template = ROOM_TEMPLATES.find((entry) => entry.id === room.template) || ROOM_TEMPLATES[0];
+  const themeCatalog = useSpaceTemplates(canEdit);
+  const templates = themeCatalog.isError ? [] : themeCatalog.data ?? [];
+  const selectedTemplateAvailable = templates.some(({ id }) => id === pendingTemplate);
+  const activeTemplate = templates.find(({ id }) => id === room.template);
+  const templateName = activeTemplate?.name || layout.displayName || room.template;
+  const collections = new Map(COMMON_COLLECTIONS);
+  if (category === "furniture") {
+    const available = new Set(CATALOG.filter(item => item.category === "furniture" && canAddFurniture(item.kind, room.version))
+      .map(item => item.collection || "common"));
+    for (const { id, name } of templates) if (available.has(id)) collections.set(id, name);
+    for (const id of available) if (!collections.has(id)) collections.set(id, id);
+  }
   const surfaceTheme = THEMES.find((entry) => entry.id === room.theme) || THEMES[0];
   const editableItems = room.items.filter((item) => !isFixedMapItem(room, item.id));
   const selected = editableItems.find((item) => item.id === selectedId);
@@ -563,7 +579,7 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
 
   async function applyTemplate() {
     cancelPhotoRequest();
-    if (loadingBlueprint) return;
+    if (loadingBlueprint || !selectedTemplateAvailable) return;
     try {
       let blueprint;
       if (onLoadBlueprint) {
@@ -858,7 +874,7 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
             onClick={() => setView(view === "top" ? "perspective" : "top")}>위에서 보기</button>}
           {!clubhouse && generalLightButton}
         </nav>;
-  const floorControls = interior && hasMezzanine && (!clubhouse || canEdit || cameraOpen) && <section className="space-studio__floors" aria-label={`${template.name} 공간 정보와 층 선택`}>
+  const floorControls = interior && hasMezzanine && (!clubhouse || canEdit || cameraOpen) && <section className="space-studio__floors" aria-label={`${templateName} 공간 정보와 층 선택`}>
           <div className="space-studio__floor-info">
             <strong>{layout.displayName}</strong>
             <span>층고 {layout.building.height}m · {(layout.building.maxX - layout.building.minX) * (layout.building.maxZ - layout.building.minZ)}m²</span>
@@ -1119,20 +1135,20 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
           </div>
           <p className="space-studio__panel-intro">취미에 맞는 시설과 구조에<br />우리 모임의 자리를 더해 보세요.</p>
           <div className="space-studio__templates" aria-label="취미별 기본 공간">
-            {ROOM_TEMPLATES.map((entry) => {
-              const Icon = TEMPLATE_ICONS[entry.id] || House;
-              return <button key={entry.id} type="button" className={`space-studio__template space-studio__template--${entry.id}`}
+            <ThemeCatalogStatus catalog={themeCatalog} />
+            {templates.map((entry) => (
+              <button key={entry.id} type="button" className="space-studio__template"
                 aria-label={entry.name} disabled={loadingBlueprint} aria-pressed={pendingTemplate === entry.id}
                 data-ph-capture-attribute-action="space_template_select" onClick={() => setPendingTemplate(entry.id)}>
-                <span className="space-studio__template-icon"><Icon aria-hidden="true" size={30} /></span>
-                <span className="space-studio__template-copy"><strong>{entry.name}</strong><span>{entry.description}</span><small>{entry.facility}</small></span>
+                <span className="space-studio__template-icon"><ThemePreview imageUrl={entry.imageUrl} /></span>
+                <span className="space-studio__template-copy"><strong>{entry.name}</strong>{entry.description && <span>{entry.description}</span>}{entry.facility && <small>{entry.facility}</small>}</span>
                 {pendingTemplate === entry.id && <Check aria-hidden="true" size={18} />}
-              </button>;
-            })}
+              </button>
+            ))}
           </div>
-          <p className="space-studio__template-notice">{TEMPLATE_ATMOSPHERES[pendingTemplate] ? "구조·가구·배경·조명이 테마에 맞게 바뀝니다." : "구조와 가구가 테마에 맞게 바뀝니다."} 이름·사진·추억은 유지하며, 실행 취소로 되돌릴 수 있어요.</p>
+          <p className="space-studio__template-notice">선택한 도면의 기본 배치를 적용합니다. 이름·사진·추억은 유지하며, 실행 취소로 되돌릴 수 있어요.</p>
           <button className="space-button space-button--primary space-studio__apply" type="button"
-            data-ph-capture-attribute-action="space_template_apply" disabled={loadingBlueprint} onClick={applyTemplate}>이 아지트로 꾸미기</button>
+            data-ph-capture-attribute-action="space_template_apply" disabled={loadingBlueprint || !selectedTemplateAvailable} onClick={applyTemplate}>이 아지트로 꾸미기</button>
           <small className="space-studio__panel-note">동아리와 스터디에 어울리는 테마를 골라 보세요.</small>
         </aside>}
 
@@ -1156,11 +1172,11 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
                 data-ph-capture-attribute-action="space_notice_change" onChange={(event) => changeRoom({ ...room, notice: event.target.value })} />
               <small className="space-studio__panel-note">100자 이내 · 공간을 저장하면 모임 대시보드에 반영돼요.</small>
             </>}
-          <ColorChoices label={room.template === "climbing" ? "홀드 색상" : "모임 색상"} value={room.accentColor}
+          <ColorChoices label={architectureStyle === "climbing" ? "홀드 색상" : "모임 색상"} value={room.accentColor}
             action="space_accent_color_change" onChange={(accentColor) => changeRoom({ ...room, accentColor })} />
-          {room.template === "climbing" && <ColorChoices label="매트 색상" value={room.matColor}
+          {architectureStyle === "climbing" && <ColorChoices label="매트 색상" value={room.matColor}
             action="space_mat_color_change" onChange={(matColor) => changeRoom({ ...room, matColor })} />}
-          {room.template === "dining" && <fieldset className="space-studio__food-options"><legend>식탁 위 음식 소품</legend>
+          {architectureStyle === "dining" && <fieldset className="space-studio__food-options"><legend>식탁 위 음식 소품</legend>
             {FOOD_OPTIONS.map((food) => <button type="button" key={food.id} aria-pressed={room.food === food.id}
               data-ph-capture-attribute-action="space_food_change" onClick={() => changeRoom({ ...room, food: food.id })}>{food.name}</button>)}
           </fieldset>}
@@ -1237,7 +1253,8 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
           <SurfaceControls atmosphere={room.atmosphere} surfaceTheme={surfaceTheme} onChange={changeAtmosphere}
             onStart={startAtmosphereGesture} onPreview={previewAtmosphere} onCommit={commitAtmosphereGesture} />
           <button className="space-button space-studio__apply" type="button" data-ph-capture-attribute-action="space_atmosphere_reset"
-            onClick={() => changeAtmosphere({ ...(TEMPLATE_ATMOSPHERES[room.template] || DEFAULT_ATMOSPHERE), outdoors: undefined })}>분위기 기본값으로</button>
+            onClick={() => changeAtmosphere({ ...DEFAULT_ATMOSPHERE, outdoors: undefined,
+              ...(room[ROOM_BLUEPRINT]?.defaultAtmosphere ?? room[ROOM_BLUEPRINT]?.defaultRoom?.atmosphere ?? TEMPLATE_ATMOSPHERES[architectureStyle]) })}>분위기 기본값으로</button>
           <small className="space-studio__panel-note">배경과 조명도 상단의 저장을 누르면 함께 남아요.</small>
         </aside>}
 
@@ -1319,8 +1336,7 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
               data-ph-capture-attribute-action="space_asset_search" onChange={(event) => setAssetSearch(event.target.value)} />
           </label>
           <div role="group" aria-label="에셋 모음" className="space-studio__asset-collections">
-            {[["all", "전체"], ["essentials", "공통 기능"], ["common", "가구·조명"], ["props", "상판·선반 소품"], ["architecture", "벽·천장 장식"], ["climbing", "클라이밍"], ["boardgame", "보드게임"],
-              ["dining", "맛집"], ["band", "밴드"], ["study", "개발"], ["photo", "사진"], ["startrack", "스타트렉"]].map(([id, label]) =>
+            {[["all", "전체"], ...collections].map(([id, label]) =>
               <button key={id} type="button" aria-pressed={assetCollection === id}
                 data-ph-capture-attribute-action="space_asset_collection" onClick={() => setAssetCollection(id)}>{label}</button>)}
           </div>
@@ -1353,10 +1369,7 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
             </button>
           ))}
           {(category === "personal" || category === "clubhouse") && <div className="space-studio__room-summary">
-            <span className={`space-studio__summary-icon space-studio__template--${room.template}`}>
-              {room.template === "climbing" ? <Mountain aria-hidden="true" size={28} /> : room.template === "dining" ?
-                <Utensils aria-hidden="true" size={28} /> : room.template === "band" ? <Music aria-hidden="true" size={28} /> : room.template === "boardgame" ? <Dices aria-hidden="true" size={28} /> : <Sofa aria-hidden="true" size={28} />}
-            </span><div><strong>{template.name}</strong><p>{category === "clubhouse" ? "취미에 맞춘 구조와 기본 가구" : "이름과 사진으로 우리답게 꾸며요"}</p></div>
+            <span className="space-studio__summary-icon"><ThemePreview imageUrl={activeTemplate?.imageUrl} /></span><div><strong>{templateName}</strong><p>{category === "clubhouse" ? "취미에 맞춘 구조와 기본 가구" : "이름과 사진으로 우리답게 꾸며요"}</p></div>
           </div>}
           {category === "atmosphere" && <div className="space-studio__room-summary">
             <span className="space-studio__summary-icon"><Sun aria-hidden="true" size={28} /></span>

@@ -1,4 +1,4 @@
-import { blueprint } from "../../../tests/fixtures/clubhouse-seeds.cjs";
+import { blueprint, templateKeys } from "../../../tests/fixtures/clubhouse-seeds.cjs";
 import previousRooms from './fixtures/rooms-v9.json';
 import { localToWorld, transformAttachedItems } from './assetCustomization';
 import { footprintContains, footprintsOverlap, furnitureFootprint } from "./curvedFootprint";
@@ -6,7 +6,7 @@ import { walkFloorHeight } from "./roomNavigation";
 import { bindRoomBlueprint, boundsForBox, getRoomLayout, PLAYER, ROOM_BLUEPRINT, roomSpawn, roomZoneAt } from "./roomLayout";
 import { createLegacyFacilityItems } from "./legacyFacilityCatalog";
 import {
-  ATMOSPHERE_PRESETS, TEMPLATE_ATMOSPHERES, CATALOG, DEFAULT_ATMOSPHERE, MAX_ITEMS, MAX_PHOTO_LENGTH, ROOM_TEMPLATES, STORAGE_KEY, applyRoomTemplate, canPlace,
+  ATMOSPHERE_PRESETS, TEMPLATE_ATMOSPHERES, CATALOG, DEFAULT_ATMOSPHERE, MAX_ITEMS, MAX_PHOTO_LENGTH, STORAGE_KEY, applyRoomTemplate, canPlace,
   createInitialRoom, findOpenPosition, footprint, historyReducer, isFixedMapItem, isSafeRecordLink,
   loadRoom, readSavedRoom, saveRoom, snapPosition, validateRoom
 } from "./roomState";
@@ -55,6 +55,30 @@ describe("space placement", () => {
     expect(roomSpawn(reopened.room)).toEqual({ x: 2, z: 7 });
     expect(reopened.room.version).toBe(11);
     expect(reopened.room.items).toEqual(room.items);
+  });
+
+  test("switches to a DB-only blueprint, saves it locally and reopens it independently of later defaults", () => {
+    const loft = blueprint("lounge", 12);
+    const published = {
+      ...loft, blueprintRef: { templateKey: "atrium-fixture", version: 1 },
+      defaultRoom: { ...loft.defaultRoom, template: "atrium-fixture",
+        atmosphere: { ...loft.defaultRoom.atmosphere, ambient: 43 } }
+    };
+    const room = applyRoomTemplate(createInitialRoom(), published.blueprintRef.templateKey, published);
+    expect(room.version).toBe(12);
+    expect(room.atmosphere.ambient).toBe(43);
+    expect(room.items.some(item => item.level === 1)).toBe(true);
+    expect(getRoomLayout(room)).toBe(published.geometry);
+    expect(validateRoom({ ...room, template: "mismatched" })).toBeNull();
+    expect(validateRoom({ ...room, version: 11 })).toBeNull();
+    expect(validateRoom({ ...room, [ROOM_BLUEPRINT]: undefined })).toBeNull();
+    const storage = { getItem: jest.fn(), setItem: jest.fn() };
+    saveRoom(storage, { ...room, name: "새 아트리움", atmosphere: { ...room.atmosphere, ambient: 91 } }, room);
+    storage.getItem.mockReturnValue(storage.setItem.mock.calls[0][1]);
+    const reopened = loadRoom(storage, loft);
+    expect(reopened.warning).toBe("");
+    expect(reopened.room).toMatchObject({ template: "atrium-fixture", version: 12, name: "새 아트리움", atmosphere: { ambient: 91 } });
+    expect(reopened.room[ROOM_BLUEPRINT]).toMatchObject({ blueprintRef: published.blueprintRef, defaultAtmosphere: { ambient: 43 } });
   });
 
   test("loading an old v11 preset moves only its default outdoor turntable", () => {
@@ -144,7 +168,7 @@ describe("hobby clubhouse templates", () => {
     expect(validateRoom(room)).toEqual(room);
   });
 
-  test.each(ROOM_TEMPLATES.map(({ id }) => id))("%s starts furnished, valid and without invented memories", (id) => {
+  test.each(templateKeys)("%s starts furnished, valid and without invented memories", (id) => {
     const room = createInitialRoom(id, { blueprint: blueprint(id) });
     expect(room.items.filter(entry => !canPlace(entry, room.items, room))).toEqual([]);
     expect(validateRoom(room)).toEqual(room);
@@ -835,7 +859,7 @@ test.each(["dining", "band"])("legacy %s retains a visible editable board for it
 });
 
 describe("expanded island preserves the original entrance", () => {
-  test.each(ROOM_TEMPLATES.map(({ id }) => id))("%s can save furniture on every side of its lawn without changing existing items or settings", (template) => {
+  test.each(templateKeys)("%s can save furniture on every side of its lawn without changing existing items or settings", (template) => {
     const original = createInitialRoom(template, { blueprint: blueprint(template) });
     const { building, island } = getRoomLayout(original);
     const outdoor = [
@@ -854,7 +878,7 @@ describe("expanded island preserves the original entrance", () => {
     const reopened = loadRoom(storage);
     expect(reopened.warning).toBe("");
     const { blueprintRef, geometry, spawn } = room[ROOM_BLUEPRINT];
-    expect(reopened.room).toEqual({ ...room, [ROOM_BLUEPRINT]: { blueprintRef, geometry, spawn } });
+    expect(reopened.room).toEqual({ ...room, [ROOM_BLUEPRINT]: { blueprintRef, geometry, spawn, defaultAtmosphere: original.atmosphere } });
     expect(room.items.slice(0, original.items.length)).toEqual(original.items);
     // The same coordinates were outside v8's compact entrance and remain invalid as old input.
     expect(validateRoom({ ...original, [ROOM_BLUEPRINT]: undefined, version: 8, items: [outdoor[0]] })).toBeNull();

@@ -1,3 +1,4 @@
+import { TEMPLATE_SURFACES } from "./surfaceCatalog";
 import { getIslandLayout } from "./islandLayout";
 import { CURRENT_LAYOUTS } from "./themeLayouts";
 import { REFERENCE_LAYOUTS } from "./referenceArchitecture";
@@ -299,7 +300,7 @@ export const BOARDGAME = Object.freeze({
 export const ROOM_BLUEPRINT = Symbol("roomBlueprint");
 
 export function initialRoomDocument(template, { blueprint } = {}) {
-  if (!blueprint?.defaultRoom || blueprint.defaultRoom.template !== template) throw new Error("도면의 초기 배치를 불러오지 못했어요.");
+  if (!blueprint?.defaultRoom || blueprint.blueprintRef?.templateKey !== template || blueprint.defaultRoom.template !== template) throw new Error("도면의 초기 배치를 불러오지 못했어요.");
   return blueprint.defaultRoom;
 }
 
@@ -309,6 +310,12 @@ export function roomSpawn(room) {
 
 export function bindRoomBlueprint(room, blueprint) {
   return blueprint && room ? { ...room, [ROOM_BLUEPRINT]: blueprint } : room;
+}
+
+// Published maps can reuse an existing visual style independently of their template key.
+export function roomArchitectureStyle(room) {
+  const style = room?.[ROOM_BLUEPRINT]?.geometry?.architectureStyle ?? room?.template ?? "lounge";
+  return Object.hasOwn(TEMPLATE_SURFACES, style) ? style : "generic";
 }
 
 export function geometryVersion(room) {

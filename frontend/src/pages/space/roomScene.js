@@ -16,7 +16,7 @@ import { applyBakedFurnitureOcclusion, applyBakedWallOcclusion } from "./roomBak
 import { createRemotePlayers } from "./roomRemotePlayers.js";
 import { seatedAvatarPlacement } from "./seatedAvatar.js";
 import { createWalkthrough } from "./roomWalkthrough";
-import { geometryVersion, getRoomLayout, ROOM_BLUEPRINT } from "./roomLayout";
+import { geometryVersion, getRoomLayout, roomArchitectureStyle, ROOM_BLUEPRINT } from "./roomLayout";
 import { getDioramaBounds } from "./islandLayout";
 import { createIslandHorizon } from "./islandHorizon";
 import { createRoomSkyBackdrop, frameRoomBackdrop } from "./roomSkyBackdrop";
@@ -445,12 +445,12 @@ export function createRoomScene(container, callbacks) {
     const layout = getRoomLayout(room);
     const aspect = width / height;
     const framingZoom = canUseStudioCamera() ? zoom / (1 + studioWideAngle * 0.0035) : zoom;
-    const center = frameRoomCamera(camera, { layout, template: room?.template, view, floorView, aspect, zoom: framingZoom, focusBuilding });
+    const center = frameRoomCamera(camera, { layout, template: roomArchitectureStyle(room), view, floorView, aspect, zoom: framingZoom, focusBuilding });
     cameraControls.frame(center);
     if (view === "grandstand") frameGrandstandCamera(grandstandCamera, layout, aspect, zoom);
     if (view === "front") {
       if (!previewNavigating) {
-        previewLens = frameRoomFrontCamera(previewCamera, { layout, template: room?.template, aspect });
+        previewLens = frameRoomFrontCamera(previewCamera, { layout, template: roomArchitectureStyle(room), aspect });
         previewLook.setFromQuaternion(previewCamera.quaternion);
       }
       setRoomFrontLens(previewCamera, previewLens, aspect, previewWideAngle);
@@ -644,7 +644,7 @@ export function createRoomScene(container, callbacks) {
     gardenChanges.clear();
     if (shell) { scene.remove(shell); disposeObject(shell); }
     const colors = surfaceColors(nextRoom);
-    if (nextRoom.template === "startrack" && !startrackReflections) {
+    if (roomArchitectureStyle(nextRoom) === "startrack" && !startrackReflections) {
       const studio = new RoomEnvironment();
       const reflections = new THREE.PMREMGenerator(renderer);
       try {
@@ -666,8 +666,8 @@ export function createRoomScene(container, callbacks) {
   }
 
   function revealIsland(amount) {
-    if (!islandGround) return;
     const layout = getRoomLayout(room);
+    if (!islandGround || !layout.island) return;
     const lawn = layout.island.surface;
     const base = getDioramaBounds(layout.building);
     const scaleX = THREE.MathUtils.lerp((base.maxX - base.minX) / (lawn.maxX - lawn.minX), 1, amount);
@@ -846,7 +846,7 @@ export function createRoomScene(container, callbacks) {
       greetingLayer = null;
     }
     if (!room || realtime || !greetingMembers.length) return;
-    greetingLayer = createRoomGreeters(room, greetingMembers, presentedFrontage && room.template === "startrack");
+    greetingLayer = createRoomGreeters(room, greetingMembers, presentedFrontage && roomArchitectureStyle(room) === "startrack");
     scene.add(greetingLayer);
     updateGreetingVisibility();
   }
@@ -986,7 +986,7 @@ export function createRoomScene(container, callbacks) {
       let object = objects.get(item.id);
       const soft = ["sofa", "armchair", "beanbag", "gameChair", "roundChair", "clubSofa"].includes(item.kind);
       const seatIndex = [...item.id].reduce((sum, character) => sum + character.charCodeAt(0), 0);
-      const palette = room.template === "boardgame" ? ["#456277", "#b4674d", "#7b8861", "#b99a59", "#bc803f", "#556d85"] : ["#888784", "#b29b80", "#697989"];
+      const palette = roomArchitectureStyle(room) === "boardgame" ? ["#456277", "#b4674d", "#7b8861", "#b99a59", "#bc803f", "#556d85"] : ["#888784", "#b29b80", "#697989"];
       const color = soft ? room.accentColor === ACCENT_COLORS[0].value
         ? item.color || (item.kind === "sofa" || item.kind === "clubSofa" ? palette[0] : palette[seatIndex % palette.length]) : item.color || room.accentColor : item.color;
       let elevation = itemElevations.get(item.id);
@@ -1074,11 +1074,11 @@ export function createRoomScene(container, callbacks) {
   }
 
   function updatePresentation(frontage, walking, interactive) {
-    const greeterPoseChanged = room.template === "startrack" && presentedFrontage !== frontage;
+    const greeterPoseChanged = roomArchitectureStyle(room) === "startrack" && presentedFrontage !== frontage;
     presentedFrontage = frontage;
     if (greeterPoseChanged) rebuildGreetings();
     const showExterior = frontage ? callbacks.showPreviewExterior?.() !== false : walking || view === "exterior";
-    const indoorPreview = frontage && room.template === "startrack" && showExterior;
+    const indoorPreview = frontage && roomArchitectureStyle(room) === "startrack" && showExterior;
     horizon.group.visible = (!frontage || indoorPreview) && Boolean(getRoomLayout(room).island);
     horizon.setEdgeFade(frontage && !indoorPreview);
     if (showExterior !== presentedExterior) {
@@ -1096,7 +1096,7 @@ export function createRoomScene(container, callbacks) {
       else if (object.userData.overhead) object.visible = walking || floorView === "all";
       else if (object.userData.mezzanine) object.visible = walking || floorView !== "ground";
     });
-    const display = frontage && room.template !== "startrack" ? getDioramaBounds(getRoomLayout(room)) : null;
+    const display = frontage && roomArchitectureStyle(room) !== "startrack" ? getDioramaBounds(getRoomLayout(room)) : null;
     room.items.forEach((item) => {
       const object = objects.get(item.id);
       const size = footprint(item);
@@ -1118,8 +1118,8 @@ export function createRoomScene(container, callbacks) {
     const atmosphereKey = JSON.stringify([atmosphere, presentedFrontage, outdoorLight, generalLighting]);
     if (force || lastAtmosphere !== atmosphereKey) {
       const { building, terrace } = getRoomLayout(room);
-      updateLighting(outdoorLight ? { ...atmosphere, outdoorLight } : atmosphere, scene, presentedFrontage, room.template,
-        { generalLighting, building, terrace, metalReflections: room.template === "startrack" ? startrackReflections?.texture : undefined });
+      updateLighting(outdoorLight ? { ...atmosphere, outdoorLight } : atmosphere, scene, presentedFrontage, roomArchitectureStyle(room),
+        { generalLighting, building, terrace, metalReflections: roomArchitectureStyle(room) === "startrack" ? startrackReflections?.texture : undefined });
       skyOrb.update(outdoorLight, outdoorLightSource.position, presentedFrontage);
       renderer.shadowMap.needsUpdate = true;
       lastAtmosphere = atmosphereKey;

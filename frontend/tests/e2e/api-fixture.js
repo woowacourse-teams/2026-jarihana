@@ -473,6 +473,7 @@ export async function installApiFixture(pageInstance, options = {}) {
     if (match(path, "/groups/:groupId/space") && method === "GET") {
       return json(route, success({ ...seeds.blueprint("lounge", 11), room: null, revision: 0, canEdit: state.auth === "authenticated", updatedAt: null }));
     }
+    if (path === "/group-spaces/blueprints" && method === "GET") return json(route, success({ templates: seeds.themeCards }));
     if (match(path, "/group-spaces/blueprints/:templateKey/default") && method === "GET") {
       return json(route, success(seeds.blueprint(path.split("/")[3])));
     }

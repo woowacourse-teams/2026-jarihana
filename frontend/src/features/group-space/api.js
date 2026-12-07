@@ -30,8 +30,20 @@ const geometrySchema = z.object({
 }).passthrough().refine((geometry) => !geometry.mezzanine || (geometry.stairs && geometry.mezzaninePaths && geometry.pillars && geometry.railings && geometry.stairRails));
 const spawnSchema = z.object({ x: z.number(), z: z.number() });
 const initialRoomSchema = z.object({ template: z.string(), version: z.number().int(), items: z.array(z.object({}).passthrough()) }).passthrough();
-export const pinnedBlueprintSchema = z.object({ blueprintRef: blueprintRefSchema, geometry: geometrySchema, spawn: spawnSchema });
+const defaultAtmosphere = z.record(z.string(), z.unknown()).nullish();
+export const pinnedBlueprintSchema = z.object({ blueprintRef: blueprintRefSchema, geometry: geometrySchema, spawn: spawnSchema, defaultAtmosphere });
 const blueprintSchema = pinnedBlueprintSchema.extend({ defaultRoom: initialRoomSchema }).refine(blueprint => blueprint.blueprintRef.templateKey === blueprint.defaultRoom.template);
+
+const themeCardsSchema = z.object({
+  templates: z.array(z.object({
+    id: z.string().min(1).max(32), name: z.string().min(1),
+    description: z.string(), facility: z.string(), imageUrl: z.string().min(1).nullish()
+  }))
+});
+
+export function fetchSpaceTemplates(signal) {
+  return apiRequest("group-spaces/blueprints", { schema: themeCardsSchema, signal, cache: "no-cache" });
+}
 
 export function fetchDefaultSpaceBlueprint(templateKey) {
   return apiRequest(`group-spaces/blueprints/${encodeURIComponent(templateKey)}/default`, { schema: blueprintSchema });
@@ -84,15 +96,15 @@ export function fetchFurnitureCatalog(signal) {
 
 export const groupSpaceSchema = z.object({
   blueprintRef: blueprintRefSchema.nullish(), geometry: geometrySchema.nullish(),
-  spawn: spawnSchema.nullish(), defaultRoom: initialRoomSchema.nullish(),
+  spawn: spawnSchema.nullish(), defaultRoom: initialRoomSchema.nullish(), defaultAtmosphere,
   room: z.record(z.string(), z.unknown()).nullable(),
   revision: z.number().int().nonnegative(),
   canEdit: z.boolean(),
   updatedAt: localDateTimeSchema.nullable()
 }).refine((space) => (space.room !== null || space.revision === 0) &&
   Boolean(space.blueprintRef) === Boolean(space.geometry) && Boolean(space.blueprintRef) === Boolean(space.spawn) &&
-  (space.room !== null || (space.defaultRoom?.template === "lounge" && space.blueprintRef?.templateKey === "lounge")) &&
-  (!space.blueprintRef || space.blueprintRef.templateKey === (space.room?.template ?? "lounge")));
+  (space.room !== null || Boolean(space.defaultRoom && space.blueprintRef)) &&
+  (!space.blueprintRef || space.blueprintRef.templateKey === ((space.room ?? space.defaultRoom)?.template ?? "lounge")));
 
 export function fetchGroupSpace(groupId) {
   return apiRequest(`groups/${groupId}/space`, { schema: groupSpaceSchema });

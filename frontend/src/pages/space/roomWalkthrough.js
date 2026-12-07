@@ -2,7 +2,7 @@ import { createLocomotionBlend, sampleLocomotion } from "./locomotionBlend.js";
 import * as THREE from "three";
 import { readAvatarAppearance } from "../../../public/sparring-arena/src/avatar-appearance.js";
 import { createWalkingCharacters } from "../../../public/sparring-arena/src/walking-characters.js";
-import { geometryVersion, getRoomLayout, PLAYER, roomSpawn, roomZoneAt } from "./roomLayout";
+import { geometryVersion, getRoomLayout, PLAYER, roomArchitectureStyle, roomSpawn, roomZoneAt } from "./roomLayout";
 import { isWalkablePosition, moveWalker, walkFloorHeight, WALK_STEP_HEIGHT } from "./roomNavigation";
 import { animateMascot, createMascot, createWalkProp, disposeObject, poseMascotGrip, updateWalkPropAppearance } from "./roomModels";
 import { drawClubhouseAvatar, placeAvatarProp } from "./clubhouseAvatar.js";
@@ -423,7 +423,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     if (jumpHeight || jumpVelocity) return;
     if (realtime && seated) { sharedCommand({ action: "STAND" }); return; }
     stand();
-    jumpVelocity = getRoom().template === "startrack" ? STARTRACK_JUMP_SPEED : JUMP_SPEED;
+    jumpVelocity = roomArchitectureStyle(getRoom()) === "startrack" ? STARTRACK_JUMP_SPEED : JUMP_SPEED;
     if (!frame) frame = requestAnimationFrame(tick);
   }
 

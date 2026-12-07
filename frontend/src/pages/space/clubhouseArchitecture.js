@@ -26,7 +26,7 @@ export function createClubhouseArchitecture(layout, { template, floorColor, wall
   const { building: b, mezzanine: m, stairs: s } = layout;
   const width = b.maxX - b.minX;
   const depth = b.maxZ - b.minZ;
-  const timber = { startrack: "#a4aba9", band: "#34323a", study: "#c7d0d2", photo: "#6c716e", boardgame: "#88613e", dining: "#b3946c", climbing: "#6c777b" }[template];
+  const timber = { startrack: "#a4aba9", band: "#34323a", study: "#c7d0d2", photo: "#6c716e", boardgame: "#88613e", dining: "#b3946c", climbing: "#6c777b" }[template] ?? "#a88e71";
   const metal = template === "startrack" || template === "study" ? "#9ba8ad" : template === "climbing" ? "#4b6067" : "#393b40";
   function floor(area, y, parent) {
     const slab = box("floor-slab", area.maxX - area.minX, 0.24, area.maxZ - area.minZ, floorColor,
@@ -85,7 +85,7 @@ export function createClubhouseArchitecture(layout, { template, floorColor, wall
   }
   for (const rail of layout.railings || []) {
     const alongX = rail.width > rail.depth;
-    const step = { climbing: 1.8, band: 1.6, study: 1.8, photo: 1.3, dining: 0.32, boardgame: 0.48 }[template];
+    const step = { climbing: 1.8, band: 1.6, study: 1.8, photo: 1.3, dining: 0.32, boardgame: 0.48 }[template] ?? 1.4;
     const count = Math.ceil(Math.max(rail.width, rail.depth) / step);
     for (let i = 0; i <= count; i++) {
       const x = rail.x + (rail.width > rail.depth ? rail.width * (i / count - 0.5) : 0);

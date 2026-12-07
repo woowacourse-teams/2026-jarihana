@@ -7,6 +7,10 @@ import { prepareRoomPhoto } from "./roomPhoto";
 
 let sceneProps;
 const mockOpenMusic = jest.fn();
+jest.mock("../../features/group-space/hooks.js", () => ({
+  ...jest.requireActual("../../features/group-space/hooks.js"),
+  useSpaceTemplates: () => ({ data: require("../../../tests/fixtures/clubhouse-seeds.cjs").themeCards })
+}));
 jest.mock("react-router", () => ({
   Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a>,
   MemoryRouter: ({ children }) => children

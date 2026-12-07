@@ -109,7 +109,7 @@ public class GroupSpaceCommandService {
                 ? GroupSpace.create(group, roomJson, blueprint.ref(), LocalDateTime.now(clock))
                 : current.replaceRoom(roomJson, blueprint.ref()));
         return new SaveGroupSpaceResult(command.room(), saved.getRevision(), true, saved.getUpdatedAt(),
-                blueprint.ref(), blueprint.geometry(), blueprint.spawn());
+                blueprint.ref(), blueprint.geometry(), blueprint.spawn(), blueprint.defaultAtmosphere());
     }
 
     private SpaceBlueprint selectBlueprint(GroupSpace current, JsonNode previousRoom, SaveGroupSpaceCommand command) {

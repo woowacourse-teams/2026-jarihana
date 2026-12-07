@@ -13,7 +13,7 @@ import { createClubhouseArchitecture } from "./clubhouseArchitecture";
 import * as THREE from "three";
 import { furnitureType } from "../../features/group-space/furnitureCatalog.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { CLIMBING, BOARDGAME, geometryVersion, getRoomLayout } from "./roomLayout";
+import { CLIMBING, BOARDGAME, geometryVersion, getRoomLayout, roomArchitectureStyle, ROOM_BLUEPRINT } from "./roomLayout";
 import { createBoardgameFurniture, createBoardgameShell, createBoardgameFacility } from "./boardgameModels";
 import { createBuildingContext } from "./roomBuilding";
 import { CLIMBING_WALL_INNER_FACE } from "./themeArchitecture";
@@ -1311,15 +1311,18 @@ function createLegacyFacility(kind, { color, panelBacking } = {}) {
 
 export function createRoomShell(options = {}) {
   const layout = getRoomLayout(options);
-  const shell = createRoomShellBase(options, layout);
-  return finishArchitecture(shell, options.template ?? "lounge", layout, options.atmosphere, options.onSurfaceReady);
+  const style = roomArchitectureStyle(options);
+  const shell = createRoomShellBase({ ...options, template: style }, layout);
+  return finishArchitecture(shell, style, layout, options.atmosphere, options.onSurfaceReady);
 }
 
 function createRoomShellBase({
   floorColor = "#cfa77c", wallColor = "#f1dfc3", template = "lounge",
-  accentColor = "#536bd6", atmosphere = {}
+  accentColor = "#536bd6", atmosphere = {}, [ROOM_BLUEPRINT]: blueprint
 } = {}, layout) {
-  if (["dining", "band", "study", "photo", "climbing", "boardgame", "startrack"].includes(template)) return createClubhouseArchitecture(layout, { template, floorColor, wallColor, atmosphere });
+  if (template !== "lounge" && (blueprint || template !== "generic")) {
+    return createClubhouseArchitecture(layout, { template, floorColor, wallColor, atmosphere });
+  }
   if (template === "climbing") return createClimbingShell({ floorColor, wallColor });
   const kit = modelKit("room-shell");
   if (template === "boardgame") {

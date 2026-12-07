@@ -1,9 +1,9 @@
-import { blueprint } from "../../../tests/fixtures/clubhouse-seeds.cjs";
+import { blueprint, templateKeys } from "../../../tests/fixtures/clubhouse-seeds.cjs";
 import { COMMON_FUNCTION_ASSETS, commonAssetStatus } from "./commonFunctionAssets";
 import { featureForRoomItem } from "./clubhouseInteractions";
-import { applyRoomTemplate, canPlace, createInitialRoom, MAX_ITEMS, restoreCommonFunctionAssets, ROOM_TEMPLATES, validateRoom } from "./roomState";
+import { applyRoomTemplate, canPlace, createInitialRoom, MAX_ITEMS, restoreCommonFunctionAssets, validateRoom } from "./roomState";
 
-test.each(ROOM_TEMPLATES.map(({ id }) => id))("%s starts with the same functional entrances in valid walkable placements", (template) => {
+test.each(templateKeys)("%s starts with the same functional entrances in valid walkable placements", (template) => {
   const room = createInitialRoom(template, { blueprint: blueprint(template) });
   expect(validateRoom(room)).toEqual(room);
   for (const status of commonAssetStatus(room.items)) {

@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import { apiRequest, createApiClient } from "../../shared/api/index.js";
-import { fetchDefaultSpaceBlueprint, fetchFurnitureCatalog, fetchGroupSpace, MAX_SPACE_BYTES, saveGroupSpace } from "./api.js";
+import { fetchDefaultSpaceBlueprint, fetchFurnitureCatalog, fetchGroupSpace, fetchSpaceTemplates, MAX_SPACE_BYTES, saveGroupSpace } from "./api.js";
 
 jest.mock("../../shared/api/index.js", () => ({
   ...jest.requireActual("../../shared/api/index.js"), apiRequest: jest.fn()
@@ -40,6 +40,13 @@ test("PUT sends room and expectedRevision with CSRF and validates the saved resp
   expect(request.credentials).toBe("include");
   expect(request.headers.get("X-XSRF-TOKEN")).toBe("space+token");
   expect(sentBody).toEqual({ room, expectedRevision: 2 });
+});
+
+test("the theme list accepts published keys and optional card images without loading geometry", async () => {
+  const catalog = { templates: [{ id: "new-map", name: "새 도면", description: "", facility: "", imageUrl: null }] };
+  wire.mockResolvedValueOnce(reply(catalog));
+  expect(await fetchSpaceTemplates()).toEqual(catalog);
+  expect(wire.mock.calls[0][0].url).toBe("https://app.test/api/group-spaces/blueprints");
 });
 
 test("default geometry is read separately and PUT sends only its reference", async () => {

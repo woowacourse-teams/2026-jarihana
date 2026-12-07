@@ -1,11 +1,29 @@
 import * as THREE from "three";
 import { climbingPanelBacking, createFurniture, createRoomShell, disposeObject } from "./roomModels";
 import seatModelAnchors from "./seatModelAnchors.json";
-import { blueprint } from "../../../tests/fixtures/clubhouse-seeds.cjs";
+import { blueprint, templateKeys } from "../../../tests/fixtures/clubhouse-seeds.cjs";
 import { curveCenterAt } from "../../features/group-space/curveProfile";
 import { furnitureFootprint } from "./curvedFootprint";
 import { boundsForBox, contains, getRoomLayout } from "./roomLayout";
-import { CATALOG, ROOM_TEMPLATES, assetType, canPlace, createInitialRoom, footprint, validateRoom, placedItemElevation } from "./roomState";
+import { CATALOG, assetType, canPlace, createInitialRoom, footprint, validateRoom, placedItemElevation } from "./roomState";
+
+test.each([[undefined, "generic"], ["study", "study"]])("a new blueprint renders its own geometry with architecture style %s", (architectureStyle, expectedStyle) => {
+  const source = blueprint("study");
+  const plan = {
+    ...source,
+    blueprintRef: { templateKey: "atrium", version: 1 },
+    geometry: { ...source.geometry, architectureStyle },
+    defaultRoom: { ...source.defaultRoom, template: "atrium" }
+  };
+  const shell = createRoomShell(createInitialRoom("atrium", { blueprint: plan }));
+  try {
+    expect(shell.getObjectByName(`${expectedStyle}-building`)).toBeDefined();
+    const floor = shell.getObjectByName("floor-slab");
+    expect(floor.geometry.parameters.width).toBeCloseTo(plan.geometry.building.maxX - plan.geometry.building.minX);
+    expect(shell.getObjectByName("rail-baluster")).toBeDefined();
+    expect(Boolean(shell.getObjectByName("study-glass-balustrade"))).toBe(architectureStyle === "study");
+  } finally { disposeObject(shell); }
+});
 
 test("band ceiling absorbers use their own editable model and survive a room round trip", () => {
   const room = createInitialRoom("band");
@@ -32,7 +50,7 @@ test("the music console fits its placement footprint and every template has an a
     expect(size.x).toBeLessThanOrEqual(catalog.width + 0.001);
     expect(size.z).toBeLessThanOrEqual(catalog.depth);
     expect(model.getObjectByName("music-console-vinyl")).toBeDefined();
-    for (const { id } of ROOM_TEMPLATES) {
+    for (const id of templateKeys) {
       const room = createInitialRoom(id, { blueprint: blueprint(id) });
       const consoles = room.items.filter((item) => item.kind === "musicConsole");
       expect(consoles).toHaveLength(1);
