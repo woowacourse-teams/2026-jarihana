@@ -41,6 +41,7 @@ test("a leader can walk, open chat and panels, and return to the same view from 
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto(`/groups/${group.id}`);
   const header = page.locator(".app-header");
+  const headerBlur = () => header.evaluate((element) => getComputedStyle(element, "::before").backdropFilter);
   const canvas = page.locator(".group-clubhouse .room-canvas");
   const visit = page.getByRole("button", { name: "놀러가기" });
   await expect(visit).toBeVisible({ timeout: 90_000 });
@@ -55,16 +56,16 @@ test("a leader can walk, open chat and panels, and return to the same view from 
   const back = page.getByRole("button", { name: "웹 상세로 돌아가기" });
   const edit = page.getByRole("button", { name: "꾸미기", exact: true });
   await expect(settings).toBeVisible();
-  await expect(header).toHaveCSS("backdrop-filter", /blur\(12px\)/);
+  await expect.poll(headerBlur).toMatch(/blur\(12px\)/);
   await expect(header).not.toHaveCSS("background-color", detailHeaderBackground);
   const immersiveCanvasBox = await canvas.boundingBox();
   expect(immersiveCanvasBox.y).toBe(0);
   await page.keyboard.press("Escape");
-  await expect(header).toHaveCSS("backdrop-filter", "none");
+  await expect.poll(headerBlur).toBe("none");
   await expect(header).toHaveCSS("background-color", detailHeaderBackground);
   expect(await canvas.boundingBox()).toEqual(immersiveCanvasBox);
   await page.getByRole("button", { name: "마우스로 둘러보기" }).click();
-  await expect(header).toHaveCSS("backdrop-filter", /blur\(12px\)/);
+  await expect.poll(headerBlur).toMatch(/blur\(12px\)/);
   await page.keyboard.press("Escape");
   await expect(header).toHaveCSS("background-color", detailHeaderBackground);
   await expect(firstPerson).toBeHidden();
@@ -96,7 +97,8 @@ test("a leader can walk, open chat and panels, and return to the same view from 
   await expect(page.locator(".room-canvas__reticle")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "시점 도구 펼치기" })).toHaveCount(0);
 
-  await page.getByRole("button", { name: /채팅, 읽지 않은 메시지 1개/ }).click();
+  await menu.click();
+  await page.getByRole("navigation", { name: "아지트 메뉴" }).getByRole("button", { name: "모임 채팅, 읽지 않은 메시지 1개" }).click();
   const chat = page.getByRole("dialog", { name: "모임 채팅" });
   const composer = chat.getByRole("textbox", { name: "메시지" });
   await composer.pressSequentially("wasd123er ");
@@ -119,7 +121,7 @@ test("a leader can walk, open chat and panels, and return to the same view from 
   await page.getByRole("button", { name: "음악 패널 접기" }).click();
   await expect(page.getByRole("region", { name: "다음 곡" })).toHaveCount(0);
   await expect(settings).toHaveAttribute("aria-expanded", "false");
-  await helpButton.click();
+  await helpButton.press("Enter");
   const help = page.getByRole("dialog", { name: "조작 도움말" });
   await expect(help).toBeVisible();
   await help.getByRole("button", { name: "닫기" }).click();

@@ -70,8 +70,16 @@ test("아지트 대화를 Enter로 주고받고 새로고침한 참가자만 빈
     await say(guest, "안녕하세요");
     await expect(chatLog(page)).toContainText("하나 안녕하세요");
     await expect.poll(() => page.evaluate(() => window.drawnRoomSpeech)).toContain("안녕하세요");
-    await page.getByRole("button", { name: /아지트 대화/ }).click();
-    await page.getByRole("textbox", { name: "아지트 대화 입력" }).press("Escape");
+    const lastMessage = chatLog(page).locator("p").last();
+    const foldedBounds = await lastMessage.boundingBox();
+    const hint = page.getByRole("button", { name: "아지트 대화 열기" });
+    await expect(hint).toHaveText(/Enter로 대화/);
+    await hint.click();
+    const input = page.getByRole("textbox", { name: "아지트 대화 입력" });
+    await expect(input).toBeFocused();
+    await expect(input).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    expect(await lastMessage.boundingBox()).toEqual(foldedBounds);
+    await input.press("Escape");
     await expect(chatLog(page)).toContainText("먼저 도착했어요");
     await page.reload();
     await expect(page.getByRole("button", { name: /아지트 대화/ })).toBeVisible({ timeout: 60000 });

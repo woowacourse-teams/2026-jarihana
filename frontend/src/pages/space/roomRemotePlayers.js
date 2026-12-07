@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { portableDefinition } from "../../features/group-space/furnitureCatalog.js";
 import { createWalkingCharacters } from "../../../public/sparring-arena/src/walking-characters.js";
 import { drawClubhouseAvatar, placeAvatarProp } from "./clubhouseAvatar.js";
+import { placeSpeechAboveHead } from "./roomSpeech.js";
 import { localToWorld } from "./assetCustomization.js";
 import { getRoomLayout } from "./roomLayout.js";
 import { animateMascot, createMascot, createWalkProp, disposeObject, poseMascotGrip, walkPropBaseOffset } from "./roomModels.js";
@@ -49,6 +50,7 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
   const players = new Map();
   const objects = new Map();
   const consumptions = new Map();
+  const headTop = new THREE.Vector3();
   let previousState;
   let characters;
   let avatarCapacity = 0;
@@ -67,7 +69,12 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
     if (player.bubble) disposeObject(player.bubble);
     player.speech = message;
     player.bubble = message ? makeSpeech(message) : null;
-    if (player.bubble) player.model.add(player.bubble);
+    if (player.label) player.label.visible = !player.bubble;
+    if (player.bubble) {
+      player.bubble.visible = false;
+      player.model.add(player.bubble);
+      if (!frame) frame = requestAnimationFrame(animate);
+    }
   }
   function refresh() {
     if (!store) return;
@@ -115,7 +122,7 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
         if (liquid) liquid.position.y = 0.04 + heldRemaining * 0.112;
         (personalized ? model : model.getObjectByName("mascot-held-anchor")).add(prop);
       }
-      const player = { model, appearance, prop, held, seated: Boolean(actor.seat), cupLift, locomotionBlend: previous?.locomotionBlend ?? createLocomotionBlend() };
+      const player = { model, appearance, prop, held, label, seated: Boolean(actor.seat), cupLift, locomotionBlend: previous?.locomotionBlend ?? createLocomotionBlend() };
       updateSpeech(actor.memberId, player);
       layer.add(model); players.set(actor.memberId, player);
     }
@@ -187,11 +194,15 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
           entry.model.position, entry.model.scale.x, entry.model.rotation.y, {
             seated: Boolean(actor.seat), locomotion, stride: moving ? Math.sin(phase) : 0,
             held: entry.held, lift: amount, consume: eating.lift, greeting, time: serverNow, motion,
-          });
+          }, entry.bubble ? headTop : null);
         if (entry.prop) placeAvatarProp(entry.prop, hands, entry.held, entry.model.scale.x);
       } else {
         animateMascot(entry.model, locomotion, serverNow, motion);
         if (entry.prop) poseMascotGrip(entry.model, entry.held, Boolean(actor.seat), amount, eating.lift);
+      }
+      if (entry.bubble) {
+        placeSpeechAboveHead(entry.bubble, actor.avatarAppearance ? headTop : null);
+        entry.bubble.visible = true;
       }
       if (entry.prop) {
         entry.prop.visible = !eating.active || eating.visible;

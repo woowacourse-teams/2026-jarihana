@@ -7,7 +7,6 @@
 .clubhouse-play-hud,
 .space-studio__scene-ui > .clubhouse-play-hud { pointer-events: none; }
 
-.clubhouse-play-hud__group,
 .clubhouse-play-hud__intro-card {
   display: flex;
   align-items: center;
@@ -19,30 +18,6 @@
   box-shadow: var(--studio-shadow);
   color: var(--studio-ink);
 }
-
-.clubhouse-play-hud__group { pointer-events: auto; }
-
-.clubhouse-play-hud__group button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: calc(var(--clubhouse-action-size) - 6px);
-  padding: 0 10px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--studio-muted);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.clubhouse-play-hud__group button:hover { background: var(--studio-accent-soft); color: var(--studio-ink); }
-.clubhouse-play-hud__group button:focus-visible { outline: 2px solid var(--studio-ink); outline-offset: -3px; }
-.clubhouse-play-hud__group button svg { flex: 0 0 auto; }
 
 .space-studio--clubhouse-play .clubhouse-play-hud .clubhouse-play-hud__decorate {
   position: absolute;
@@ -64,51 +39,100 @@
   position: absolute;
   bottom: var(--clubhouse-hud-bottom);
   left: var(--clubhouse-hud-left);
-  display: flex;
-  align-items: end;
-  gap: var(--clubhouse-tool-gap);
   max-width: calc(100% - var(--clubhouse-hud-left) - var(--clubhouse-hud-right));
 }
 
-.room-chat { color: white; font-size: 14px; line-height: 1.45; }
-.room-chat button, .room-chat input { pointer-events: auto; font: inherit; }
-.room-chat button {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 0 10px; min-height: var(--clubhouse-action-size); border: 0; border-radius: 10px;
-  background: var(--studio-panel); color: var(--studio-ink); cursor: pointer;
-}
-.room-chat button:disabled { opacity: .55; cursor: default; }
-.room-chat__toggle { box-shadow: var(--studio-shadow); }
-.room-chat__toggle kbd { color: var(--studio-muted); font: inherit; font-size: 11px; }
-.room-chat__log { overflow-wrap: anywhere; }
-.room-chat__log p { margin: 0; padding: 2px 8px; }
-.room-chat__log strong::after { content: " ·"; }
-.room-chat:not(.room-chat--open) .room-chat__log {
-  position: absolute; left: 0; bottom: calc(100% + var(--clubhouse-tool-gap));
-  width: min(21rem, 42vw); pointer-events: none;
-}
-.room-chat:not(.room-chat--open) .room-chat__log p {
-  display: table; max-width: 100%; margin-top: 2px; border-radius: 4px;
-  background: rgb(18 25 30 / 82%);
-}
-.room-chat--open {
-  position: relative; z-index: 2; width: min(24rem, 82vw);
-  padding: 10px; border-radius: 12px; background: rgb(18 25 30 / 95%); pointer-events: auto;
-}
-.room-chat--open .room-chat__log { max-height: min(30dvh, 14rem); overflow-y: auto; overscroll-behavior: contain; }
-.room-chat__hint, .room-chat [role="alert"] { margin: 5px 4px; font-size: 12px; }
-.room-chat form { display: flex; align-items: center; gap: 4px; }
-.room-chat input {
-  min-width: 0; flex: 1; height: 38px; padding: 0 8px; border: 0;
-  border-radius: 6px; background: white; color: #171b20;
-}
-.room-chat form button { min-width: 40px; min-height: 40px; }
-@media (pointer: coarse) {
-  .room-chat__toggle kbd { display: none; }
-  .room-chat:not(.room-chat--open) .room-chat__log { bottom: calc(100% + 10rem); }
+.room-chat {
+  --chat-surface: rgb(34 46 44 / 35%);
+  --chat-text-shadow: 0 1px 2px rgb(12 22 20 / 95%), 0 0 2px rgb(12 22 20 / 80%);
+  position: relative;
+  width: min(17rem, 60vw);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.4;
 }
 
+.room-chat__log {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(100% + 3px);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.room-chat__log p, .room-chat [role="status"], .room-chat [role="alert"] {
+  width: fit-content;
+  max-width: 100%;
+  margin: 2px 0 0;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--chat-surface);
+  text-shadow: var(--chat-text-shadow);
+}
+.room-chat__log strong::after { content: " ·"; }
+.room-chat--open .room-chat__log {
+  max-height: min(28dvh, 12rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+}
+
+.room-chat button, .room-chat form input {
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-shadow: var(--chat-text-shadow);
+  pointer-events: auto;
+}
+.room-chat button { cursor: pointer; }
+.room-chat button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.room-chat .room-chat__toggle {
+  min-height: 30px;
+  padding: 0 4px;
+  font-size: 12px;
+}
+.room-chat__toggle kbd { font: inherit; font-weight: 650; }
+.room-chat form {
+  display: flex;
+  align-items: center;
+  padding-inline: 6px 2px;
+  border-radius: 4px;
+  background: var(--chat-surface);
+  pointer-events: auto;
+}
+.room-chat form:focus-within { box-shadow: inset 0 -1px rgb(255 255 255 / 65%); }
+.room-chat form input { min-width: 0; min-height: 30px; height: 30px; flex: 1; padding: 0; border-radius: 0; }
+.room-chat form input:focus-visible { outline: none; }
+.room-chat form input::placeholder { color: inherit; opacity: .9; }
+.room-chat form button {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+}
+.room-chat form button svg { filter: drop-shadow(0 1px 1px #25332f); }
+.room-chat form button:disabled { background: transparent; color: inherit; opacity: .5; cursor: default; }
+.room-chat [role="status"], .room-chat [role="alert"] { font-size: 12px; }
+
+@media (pointer: coarse) {
+  .clubhouse-play-hud__chat {
+    left: calc(var(--clubhouse-hud-left) + 10rem);
+    bottom: calc(var(--clubhouse-hud-bottom) + var(--clubhouse-action-size) + var(--clubhouse-tool-gap));
+  }
+  .room-chat { width: min(17rem, calc(100vw - var(--clubhouse-hud-left) - 10rem - var(--clubhouse-hud-right))); }
+  .room-chat .room-chat__toggle, .room-chat form input, .room-chat form button { min-height: 44px; }
+  .room-chat form button { min-width: 44px; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .room-chat { --chat-surface: #35433f; }
+}
+
+.clubhouse-play-hud__group-chat { position: relative; }
 .clubhouse-play-hud__unread {
+  position: absolute;
+  top: 1px;
+  right: 1px;
   display: inline-grid;
   place-items: center;
   min-width: 19px;
@@ -138,10 +162,6 @@
 .clubhouse-play-help { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px 16px; margin: 0; }
 .clubhouse-play-help dt { font-weight: 700; }
 .clubhouse-play-help dd { margin: 0; color: var(--color-muted-ink); }
-
-@media (max-width: 767px) {
-  .clubhouse-play-hud__group button { gap: 5px; padding-inline: 8px; font-size: 13px; }
-}
 
 @media (hover: none), (pointer: coarse) {
   .clubhouse-play-hud__touch-copy { display: inline; }

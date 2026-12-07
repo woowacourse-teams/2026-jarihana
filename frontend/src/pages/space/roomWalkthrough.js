@@ -6,6 +6,7 @@ import { geometryVersion, getRoomLayout, PLAYER, roomSpawn, roomZoneAt } from ".
 import { isWalkablePosition, moveWalker, walkFloorHeight } from "./roomNavigation";
 import { animateMascot, createMascot, createWalkProp, disposeObject, poseMascotGrip, updateWalkPropAppearance } from "./roomModels";
 import { drawClubhouseAvatar, placeAvatarProp } from "./clubhouseAvatar.js";
+import { placeSpeechAboveHead } from "./roomSpeech.js";
 import { createCupLift, cupLiftAmount, isCup } from "./cupLift.js";
 import { fitSeatedAvatar } from "./seatedAvatar.js";
 import { consumptionFrame, detectHeldConsumption } from "./heldConsumption.js";
@@ -33,6 +34,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   let view = "perspective";
   let avatar;
   const speechAnchor = new THREE.Group();
+  const headTop = new THREE.Vector3();
   let selfSpeech;
   let avatarColor;
   let mascotKey;
@@ -538,7 +540,10 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       }
       hands = drawClubhouseAvatar(customAvatar, 0, appearance, avatarOrigin, 1, 0, {
         seated: Boolean(seated), locomotion, stride, held: visualHeld, lift, consume: eating.lift, greeting, time, motion,
-      });
+      }, selfSpeech ? headTop : null);
+    }
+    if (selfSpeech && avatar.visible) {
+      placeSpeechAboveHead(speechAnchor, appearance ? headTop : null);
     }
     if (prop) {
       firstPersonGrip.visible = view === "firstPerson";
@@ -784,7 +789,10 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       if (message?.content === selfSpeech?.content && message?.memberName === selfSpeech?.memberName) return;
       for (const child of [...speechAnchor.children]) disposeObject(child);
       selfSpeech = message;
-      if (message) speechAnchor.add(makeSprite(message));
+      if (message) {
+        speechAnchor.add(makeSprite(message));
+        syncCamera();
+      }
     },
     setRealtime(value) {
       if (realtime !== value) movementPath.length = 0;

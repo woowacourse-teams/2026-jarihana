@@ -117,6 +117,12 @@ export default function ClubhousePlayHud({
         <button type="button" aria-label="재생목록" title="재생목록" data-ph-capture-attribute-action="space_music_open" onClick={() => openFeature("music")}>
           <Music size={22} aria-hidden="true" /><span>목록</span>
         </button>
+        {canChat && <button type="button" className="clubhouse-play-hud__group-chat" aria-haspopup="dialog"
+          aria-label={hasUnread ? `모임 채팅, 읽지 않은 메시지 ${unreadCount}개` : "모임 채팅"}
+          data-ph-capture-attribute-action="group_chat_open" onClick={() => openFeature("chat")}>
+          <MessageCircle size={22} aria-hidden="true" /><span>모임 채팅</span>
+          {hasUnread && <span className="clubhouse-play-hud__unread" aria-hidden="true">{unreadCount > 99 ? "99+" : unreadCount}</span>}
+        </button>}
       </nav>
     </div>
 
@@ -158,13 +164,6 @@ export default function ClubhousePlayHud({
       {roomMessages && !inputBlocked && (!overlayOpen || roomChatOpen) && <RoomChat
         messages={roomMessages} sendChat={sendRoomChat} connected={roomConnected} open={roomChatOpen}
         onOpen={() => setOverlay("roomChat")} onClose={() => setOverlay(null)} />}
-      {canChat && !roomChatOpen && <div className="clubhouse-play-hud__group">
-      <button type="button" aria-haspopup="dialog" aria-label={hasUnread ? `채팅, 읽지 않은 메시지 ${unreadCount}개` : "채팅"}
-        data-ph-capture-attribute-action="group_chat_open" onClick={() => onOpenFeature("chat")}>
-        <MessageCircle size={19} aria-hidden="true" />채팅
-        {hasUnread && <span className="clubhouse-play-hud__unread" aria-hidden="true">{unreadCount > 99 ? "99+" : unreadCount}</span>}
-      </button>
-      </div>}
     </div>
 
     {ready && !inputBlocked && !overlayOpen && <IntroHelp />}
@@ -174,7 +173,7 @@ export default function ClubhousePlayHud({
       <dl className="clubhouse-play-help">
         <dt>이동</dt><dd><span className="clubhouse-play-hud__keyboard-copy">WASD로 걷기 · Shift를 누른 채 달리기 · Space로 점프</span><span className="clubhouse-play-hud__touch-copy">방향 버튼으로 걷고 점프 버튼을 눌러요.</span></dd>
         <dt>둘러보기</dt><dd><span className="clubhouse-play-hud__keyboard-copy">마우스를 움직여요. Esc로 포인터를 풀고, 공간을 클릭해 다시 둘러보세요.</span><span className="clubhouse-play-hud__touch-copy">공간 화면을 밀어 시선을 돌려요.</span></dd>
-        {roomMessages && <><dt>아지트 대화</dt><dd>Enter로 입력·전송하고 Esc로 접어요. 터치 화면에서는 아지트 대화 버튼을 누르세요.</dd></>}
+        {roomMessages && <><dt>아지트 대화</dt><dd>Enter로 입력·전송하고 Esc로 접어요. 터치 화면에서는 왼쪽 아래 대화 안내를 탭하세요. 새로고침하거나 나가면 내역이 사라져요.</dd></>}
         <dt>상호작용</dt><dd><span className="clubhouse-play-hud__keyboard-copy">대상 가까이에서 바라보고 E · 숫자키로 행동 선택 · R로 소품 내려놓기</span><span className="clubhouse-play-hud__touch-copy">가까이에서 대상을 바라보고 화면에 나타나는 행동을 눌러요.</span></dd>
         <dt>손에 든 물건</dt><dd><span className="clubhouse-play-hud__keyboard-copy">마우스 왼쪽 클릭으로 먹기 · 마시기 · 사진 찍기. 화면의 좌클릭 안내도 누를 수 있어요.</span><span className="clubhouse-play-hud__touch-copy">화면에 나타나는 먹기 · 마시기 · 사진 찍기 버튼을 눌러요.</span></dd>
       </dl>

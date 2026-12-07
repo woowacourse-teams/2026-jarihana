@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { MessageCircle, Send, X } from "lucide-react";
+import { CornerDownLeft, X } from "lucide-react";
 import { ROOM_CHAT_MAX_LENGTH } from "../../features/group-space/realtime/protocol.js";
 
 export function RoomChat({ messages, sendChat, connected, open, onOpen, onClose }) {
@@ -70,7 +70,7 @@ export function RoomChat({ messages, sendChat, connected, open, onOpen, onClose 
       {visible.map((message) => <p key={message.messageId}><strong>{message.displayName}</strong> {message.text}</p>)}
     </div>
     {open ? <>
-      <p className="room-chat__hint">{connected ? "새로고침하거나 나가면 대화가 사라져요." : "아지트에 다시 연결하는 중이에요."}</p>
+      {!connected && <p role="status">아지트에 다시 연결하는 중이에요.</p>}
       <form onSubmit={submit} data-ph-capture-attribute-action="space_chat_send">
         <input ref={input} aria-label="아지트 대화 입력" placeholder="한마디 남기기" maxLength={ROOM_CHAT_MAX_LENGTH}
           autoComplete="off" enterKeyHint="send" value={draft} readOnly={sending}
@@ -85,13 +85,15 @@ export function RoomChat({ messages, sendChat, connected, open, onOpen, onClose 
             if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); }
           }} />
         <button type="submit" disabled={!connected || sending || !draft.trim()} aria-label="보내기"
-          data-ph-capture-attribute-action="space_chat_send"><Send size={17} aria-hidden="true" /></button>
+          data-ph-capture-attribute-action="space_chat_send"><CornerDownLeft size={15} aria-hidden="true" /></button>
         <button type="button" aria-label="아지트 대화 접기" data-ph-capture-attribute-action="space_chat_close"
-          onClick={close}><X size={17} aria-hidden="true" /></button>
+          onClick={close}><X size={14} aria-hidden="true" /></button>
       </form>
       {error && <p role="alert">{error}</p>}
-    </> : <button type="button" className="room-chat__toggle" data-ph-capture-attribute-action="space_chat_open" onClick={onOpen}>
-      <MessageCircle size={16} aria-hidden="true" />아지트 대화 <kbd>Enter</kbd>
+    </> : <button type="button" className="room-chat__toggle" aria-label="아지트 대화 열기" aria-keyshortcuts="Enter"
+      data-ph-capture-attribute-action="space_chat_open" onClick={onOpen}>
+      <span className="clubhouse-play-hud__keyboard-copy"><kbd>Enter</kbd>로 대화</span>
+      <span className="clubhouse-play-hud__touch-copy">탭하여 대화</span>
     </button>}
   </section>;
 }
