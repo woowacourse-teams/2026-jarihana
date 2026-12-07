@@ -4,7 +4,7 @@
 
 날짜: 2026-11-13
 
-관련 결정: [인프라 ADR 0007](0007-clubhouse-realtime-service.md), [공통 아키텍처 문서](../../../docs/clubhouse-realtime-architecture.md)
+관련 결정: [인프라 ADR 0007](0007-clubhouse-realtime-service.md), [공통 아키텍처 문서](../../../realtime/docs/clubhouse-realtime-architecture.md)
 
 ## 배경
 

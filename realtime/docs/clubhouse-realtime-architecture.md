@@ -4,18 +4,18 @@
 
 이 문서는 아지트 멀티플레이를 논의하며 선택한 구조, 선택을 바꾼 이유와 감수하는 비용을 기록한다. 2026-11-11의 초기 프로젝터 계획 이후 요청과 현재 작업 트리의 코드를 대조했다. 초기 제안과 최종 선택이 다른 항목은 아래 변경 이력에 구분했다. 비용과 재검토 조건은 현재 구조에 대한 평가이며, 모두가 처음부터 선택 이유였다는 뜻은 아니다.
 
-M1·M2는 로컬 구현과 검증 기록이 있다. M3 프로젝터 화면 공유에서 Spring realtime은 모임 권한과 점유를 관리하고 LiveKit SFU는 화면 영상을 전달한다. 2026-12-07에 로컬 구현과 기존 realtime EC2의 선택 배포 설정을 추가했다. AWS 미디어 경로 적용과 운영 시청 품질은 확인이 남아 있다. [검증 기록](../infra/realtime/VERIFICATION.md) · [LiveKit 배포 절차](../infra/realtime/README.md#공용-ec2에서-화면-공유-켜기)
+M1·M2는 로컬 구현과 검증 기록이 있다. M3 프로젝터 화면 공유에서 Spring realtime은 모임 권한과 점유를 관리하고 LiveKit SFU는 화면 영상을 전달한다. 2026-12-07에 로컬 구현과 기존 realtime EC2의 선택 배포 설정을 추가했다. AWS 미디어 경로 적용과 운영 시청 품질은 확인이 남아 있다. [검증 기록](../../infra/realtime/VERIFICATION.md) · [LiveKit 배포 절차](../../infra/realtime/README.md#공용-ec2에서-화면-공유-켜기)
 
 ## 문서 지도
 
 | 문서 | 기록하는 결정 |
 | --- | --- |
-| [인프라 ADR 0007](../infra/docs/adr/0007-clubhouse-realtime-service.md) | 독립 Spring 앱, DB 직접 조회, 환경·방 분리, 입장 토큰, 방 메모리 |
-| [인프라 ADR 0008](../infra/docs/adr/0008-shared-realtime-deployment.md) | 공용 컨테이너, CloudFront·8080, 기존 Environment 값 재사용, 배포·복구·모니터링 |
-| [인프라 ADR 0009](../infra/docs/adr/0009-projector-livekit-direction.md) | P2P·TURN 검토 후 LiveKit SFU 선택, 시그널링·영상 경로, 남은 네트워크 결정 |
+| [인프라 ADR 0007](../../infra/docs/adr/0007-clubhouse-realtime-service.md) | 독립 Spring 앱, DB 직접 조회, 환경·방 분리, 입장 토큰, 방 메모리 |
+| [인프라 ADR 0008](../../infra/docs/adr/0008-shared-realtime-deployment.md) | 공용 컨테이너, CloudFront·8080, 기존 Environment 값 재사용, 배포·복구·모니터링 |
+| [인프라 ADR 0009](../../infra/docs/adr/0009-projector-livekit-direction.md) | P2P·TURN 검토 후 LiveKit SFU 선택, 시그널링·영상 경로, 남은 네트워크 결정 |
 | [실시간 v1 계약](clubhouse-realtime-contract-v1.md) | 메시지·상태·오류·카탈로그의 통신 규격 |
-| [프론트 런타임](../frontend/docs/group-space-realtime.md) | 연결·배치 갱신·원격 캐릭터·상호작용 표시 |
-| [배포 실행 가이드](../infra/realtime/README.md) | 실제 변수 이름, 러너·DB·CloudFront 준비와 실행 순서 |
+| [프론트 런타임](../../frontend/docs/group-space-realtime.md) | 연결·배치 갱신·원격 캐릭터·상호작용 표시 |
+| [배포 실행 가이드](../../infra/realtime/README.md) | 실제 변수 이름, 러너·DB·CloudFront 준비와 실행 순서 |
 
 ## 현재 HLD
 
@@ -38,7 +38,7 @@ flowchart LR
     A --> M[기존 Prometheus · Loki · Grafana]
 ```
 
-그림의 API 연결은 업무 책임을 나타낸다. 기존 API의 상세 배포 경로는 [인프라 ADR 0005](../infra/docs/adr/0005-nginx-ec2-blue-green-deployment.md)를 따른다. 새 realtime 배포에는 Nginx가 없으며, 기존 API 인프라의 Nginx를 제거하는 결정은 아니다.
+그림의 API 연결은 업무 책임을 나타낸다. 기존 API의 상세 배포 경로는 [인프라 ADR 0005](../../infra/docs/adr/0005-nginx-ec2-blue-green-deployment.md)를 따른다. 새 realtime 배포에는 Nginx가 없으며, 기존 API 인프라의 Nginx를 제거하는 결정은 아니다.
 
 ### 패키지와 소유권
 
@@ -55,7 +55,7 @@ realtime/                           독립 Java 21 / Spring Boot / Gradle 앱
 frontend/src/features/group-space/realtime/
                                     입장권 요청, 연결, 상태 저장, 보간
 frontend/src/pages/space/            장면·입력·가구·아바타 표시
-docs/clubhouse-realtime-contract-v1.md
+realtime/docs/clubhouse-realtime-contract-v1.md
                                     실시간 메시지와 동작 규격
 infra/realtime/                     Docker Compose, Alloy, 검증 도구
 .github/workflows/realtime-deploy.yml
@@ -151,7 +151,7 @@ WHERE template_key = 'lounge' AND blueprint_version = 12;
 | 물건을 꺼낸 원본 가구가 삭제됨 | 이미 손에 든 물건은 유지 | 가구 수명과 꺼낸 물건 수명을 구분함 |
 | 제조 중인 기계 이동·삭제 | 작업을 취소하고 컵은 보존 | 진행 시간은 이어받지 않음 |
 
-“예전 위치에서 누른 앉기도 허용하자”는 중간 논의 뒤에 “거절하도록 하자”는 요청이 있어 최종 정책은 거절로 정했다. 앉아 있는 사람을 가구와 함께 이동시키는 정책은 채택하지 않았다. 구현 근거는 [배치 조정](../realtime/src/main/java/com/project/jarihana/realtime/room/domain/LayoutReconciliation.java)과 [실시간 v1 계약](clubhouse-realtime-contract-v1.md)에 있다.
+“예전 위치에서 누른 앉기도 허용하자”는 중간 논의 뒤에 “거절하도록 하자”는 요청이 있어 최종 정책은 거절로 정했다. 앉아 있는 사람을 가구와 함께 이동시키는 정책은 채택하지 않았다. 구현 근거는 [배치 조정](../src/main/java/com/project/jarihana/realtime/room/domain/LayoutReconciliation.java)과 [실시간 v1 계약](clubhouse-realtime-contract-v1.md)에 있다.
 
 ### 개인 아바타와 동작
 
@@ -159,7 +159,7 @@ WHERE template_key = 'lounge' AND blueprint_version = 12;
 
 가구 크기를 바꿔도 앉은 캐릭터가 파묻히지 않도록 좌석의 높이·폭·깊이에 맞춰 표시 자세를 보정한다. 필요한 경우 착석 중 아바타 표시 크기도 줄인다. 서버의 좌석 판정과 화면의 자세 보정은 각각 관리하며, 임의의 모든 에셋이 검증됐다는 의미는 아니다. 컵은 고정된 월드 좌표 대신 손 위치를 따라가게 하고, 내 화면과 상대 화면이 같은 컵 들기 동작을 사용한다.
 
-실내 조명은 개인 아바타 재질에도 적용한다. 밤의 실내 보조광과 조명 스위치를 함께 반영하되 관절 애니메이션용 셰이더 처리를 유지한다. 외형·재질·가구를 추가할 때는 단위 검증 외에 내 화면과 상대 화면의 착석·손 물건·야간 표시 확인이 필요하다. 관련 구현은 [아바타 구성](../frontend/src/pages/space/clubhouseAvatar.js), [착석 보정](../frontend/src/pages/space/seatedAvatar.js), [컵 동작](../frontend/src/pages/space/cupLift.js), [방 조명](../frontend/src/pages/space/roomLighting.js)이다.
+실내 조명은 개인 아바타 재질에도 적용한다. 밤의 실내 보조광과 조명 스위치를 함께 반영하되 관절 애니메이션용 셰이더 처리를 유지한다. 외형·재질·가구를 추가할 때는 단위 검증 외에 내 화면과 상대 화면의 착석·손 물건·야간 표시 확인이 필요하다. 관련 구현은 [아바타 구성](../../frontend/src/pages/space/clubhouseAvatar.js), [착석 보정](../../frontend/src/pages/space/seatedAvatar.js), [컵 동작](../../frontend/src/pages/space/cupLift.js), [방 조명](../../frontend/src/pages/space/roomLighting.js)이다.
 
 ### 재접속과 이동 거절
 
@@ -167,7 +167,7 @@ WHERE template_key = 'lounge' AND blueprint_version = 12;
 
 명시적 퇴장은 좌석·손 물건을 즉시 정리하고 비정상 끊김에는 재접속 유예를 둔다. 같은 사용자가 새로 접속하면 이전 연결을 교체한다. 따라서 같은 로그인 세션의 탭 두 개를 두 사람으로 취급하지 않는다.
 
-`INVALID_MOVEMENT`는 서버의 이동 검증 거절이다. 연결된 상태에서 이 오류나 `LAYOUT_MISMATCH`를 받으면 연결을 유지하고 뒤따르는 스냅샷으로 위치·배치를 보정한다. 오류를 받자마자 소켓을 닫아 복구 스냅샷을 놓치던 동작을 수정했다. 이 처리는 잘못된 이동을 허용하는 변경이 아니며, 사용자가 겪은 모든 간헐적 거절의 원인을 규명했다는 뜻도 아니다. [연결 복구 구현](../frontend/src/features/group-space/realtime/connection.js)
+`INVALID_MOVEMENT`는 서버의 이동 검증 거절이다. 연결된 상태에서 이 오류나 `LAYOUT_MISMATCH`를 받으면 연결을 유지하고 뒤따르는 스냅샷으로 위치·배치를 보정한다. 오류를 받자마자 소켓을 닫아 복구 스냅샷을 놓치던 동작을 수정했다. 이 처리는 잘못된 이동을 허용하는 변경이 아니며, 사용자가 겪은 모든 간헐적 거절의 원인을 규명했다는 뜻도 아니다. [연결 복구 구현](../../frontend/src/features/group-space/realtime/connection.js)
 
 로컬의 서로 다른 프론트 포트는 두 사용자 화면을 확인하기 위한 테스트 구성이다. 실제 서비스가 사용자마다 별도 프론트 서버를 요구하지 않는다. HTTP 계정 응답을 대체한 로컬 fixture 검증과 실제 두 계정의 로그인·운영 WSS 검증은 구분한다.
 
@@ -199,4 +199,4 @@ WHERE template_key = 'lounge' AND blueprint_version = 12;
 - 확장·가용성: 한 EC2·프로세스의 한계와 재시작 초기화를 수용했다. 설정의 인원·CPU·메모리 상한은 검증된 수용량이 아니다. 실제 동시 방·사용자 수를 정해 측정하고 필요하면 환경별 서버와 방 소유권 분산을 결정한다.
 - AWS 미디어 도메인과 네트워크 설정을 적용한 뒤 외부망에서 연결 품질, 공용 EC2의 자원 사용량과 동시 시청 수용량을 측정해야 한다. UDP와 TCP로도 연결할 수 없는 사용자 네트워크를 지원하려면 TURN을 검토해야 한다. 로컬에서 구현한 60초 입장 토큰과 준비 제한, 중단·정리 조건은 [실시간 계약](clubhouse-realtime-contract-v1.md#프로젝터-화면-공유)을 따른다.
 
-운영·부하 검증의 결과가 나오면 결정 자체와 실행 결과를 구분해 이 문서와 [검증 기록](../infra/realtime/VERIFICATION.md)을 갱신한다.
+운영·부하 검증의 결과가 나오면 결정 자체와 실행 결과를 구분해 이 문서와 [검증 기록](../../infra/realtime/VERIFICATION.md)을 갱신한다.

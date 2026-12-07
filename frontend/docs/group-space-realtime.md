@@ -2,7 +2,7 @@
 
 `features/group-space/realtime/`는 입장권 요청, WebSocket 연결, 상태 검증, 재연결과 원격 위치 보간을 담당한다. 기존 `/groups/:groupId` 아지트에서 이용 모드로 들어갈 때 연결하며 웹 미리보기와 꾸미기는 로컬 편집 상태를 유지한다.
 
-서버·DB·배포의 HLD와 가구·개인 아바타의 결정 이유는 [공통 아키텍처 문서](../../docs/clubhouse-realtime-architecture.md)에 있다. 입장권 자체는 기존 backend가 발급하며 이 프론트 모듈은 발급 API를 호출한다.
+서버·DB·배포의 HLD와 가구·개인 아바타의 결정 이유는 [공통 아키텍처 문서](../../realtime/docs/clubhouse-realtime-architecture.md)에 있다. 입장권 자체는 기존 backend가 발급하며 이 프론트 모듈은 발급 API를 호출한다.
 
 ## 상태와 배치
 
