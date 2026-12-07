@@ -72,8 +72,8 @@ class RoomRuntimeTest {
     void eachPeerReceivesItsSeatFormatAcrossBroadcastResyncAndMovement() throws Exception {
         List<JsonNode> legacyMessages = new ArrayList<>(), modernMessages = new ArrayList<>();
         Peer legacy = peer("legacy", legacyMessages), modern = peer("modern", "2", modernMessages);
-        assertThat(modern.beginAuth(true)).isTrue();
-        assertThat(modern.beginAuth(false)).isFalse();
+        assertThat(modern.beginAuth(true, false)).isTrue();
+        assertThat(modern.beginAuth(false, false)).isFalse();
         RoomRuntime room = runtime(Runnable::run, () -> {});
         room.join(legacy, TestRooms.admission("1"), TestRooms.layout(1, 0));
         room.join(modern, TestRooms.admission("2"), TestRooms.layout(1, 0));
@@ -122,6 +122,79 @@ class RoomRuntimeTest {
         move.put("layoutRevision", 0);
         move.put("moveSeq", 1);
         return move;
+    }
+
+    @Test
+    void chatReachesSupportingPeersWithTheirOwnContextAndNeverReplays() throws Exception {
+        var senderMessages = new ArrayList<JsonNode>();
+        var listenerMessages = new ArrayList<JsonNode>();
+        var legacyMessages = new ArrayList<JsonNode>();
+        var room = runtime(Runnable::run, () -> {});
+        Peer sender = peer("sender", senderMessages);
+        Peer listener = peer("listener", "2", listenerMessages);
+        sender.beginAuth(true, true);
+        listener.beginAuth(true, true);
+        room.join(sender, TestRooms.admission("1"), TestRooms.layout(1, 0));
+        room.join(listener, TestRooms.admission("2"), TestRooms.layout(1, 0));
+        room.join(peer("legacy", "3", legacyMessages), TestRooms.admission("3"), TestRooms.layout(1, 0));
+        assertThat(senderMessages.getFirst().path("roomChat").asBoolean()).isTrue();
+        assertThat(legacyMessages.getFirst().has("roomChat")).isFalse();
+
+        int legacyCount = legacyMessages.size();
+        var request = chat(senderMessages.getFirst(), "one", " 안녕 ");
+        request.put("senderId", "3");
+        request.put("displayName", "다른 사람");
+        room.message(sender, request);
+        var own = senderMessages.getLast();
+        var heard = listenerMessages.getLast();
+        assertThat(own.path("commandId").asString()).isEqualTo("one");
+        assertThat(heard.has("commandId")).isFalse();
+        assertThat(heard.path("type").asString()).isEqualTo("ROOM_CHAT");
+        assertThat(heard.path("connectionGeneration").asString()).isEqualTo(listener.generation());
+        assertThat(heard.path("messageId").asString()).isNotBlank().isEqualTo(own.path("messageId").asString());
+        assertThat(heard.path("senderId").asString()).isEqualTo("1");
+        assertThat(heard.path("displayName").asString()).isEqualTo("사용자 1");
+        assertThat(heard.path("text").asString()).isEqualTo("안녕");
+        assertThat(legacyMessages).hasSize(legacyCount);
+
+        var rejoinedMessages = new ArrayList<JsonNode>();
+        Peer rejoined = peer("rejoined", "2", rejoinedMessages);
+        rejoined.beginAuth(true, true);
+        room.join(rejoined, TestRooms.admission("2"), TestRooms.layout(1, 0));
+        room.message(rejoined, context(rejoinedMessages.getFirst(), "RESYNC"));
+        assertThat(rejoinedMessages).noneMatch(event -> event.toString().contains("안녕"));
+    }
+
+    @Test
+    void chatRejectsInvalidTextAndRapidRepeatsWithoutClosingRoom() throws Exception {
+        var events = new ArrayList<JsonNode>();
+        Peer sender = peer("sender", events);
+        sender.beginAuth(true, true);
+        var room = runtime(Runnable::run, () -> {});
+        room.join(sender, TestRooms.admission("1"), TestRooms.layout(1, 0));
+        var initial = events.getFirst();
+        for (String invalid : List.of(" ", "두\n줄", "두\u2028줄", "🙂".repeat(101), "\u00a0")) {
+            room.message(sender, chat(initial, "invalid", invalid));
+            assertThat(events.getLast().path("type").asString()).isEqualTo("COMMAND_RESULT");
+            assertThat(events.getLast().path("commandId").asString()).isEqualTo("invalid");
+            assertThat(events.getLast().path("code").asString()).isEqualTo("CHAT_INVALID_TEXT");
+        }
+        room.message(sender, chat(initial, "first", "🙂".repeat(100)));
+        assertThat(events.getLast().path("type").asString()).isEqualTo("ROOM_CHAT");
+        String firstId = events.getLast().path("messageId").asString();
+        room.message(sender, chat(initial, "fast", "너무 빠름"));
+        assertThat(events.getLast().path("code").asString()).isEqualTo("CHAT_RATE_LIMITED");
+        clock.set(1500);
+        room.message(sender, chat(initial, "next", "다시 보내기"));
+        assertThat(events.getLast().path("messageId").asString()).isNotBlank().isNotEqualTo(firstId);
+        assertThat(sender.isClosed()).isFalse();
+    }
+
+    private Map<String, Object> chat(JsonNode snapshot, String commandId, String text) {
+        var request = context(snapshot, "CHAT_SEND");
+        request.put("commandId", commandId);
+        request.put("payload", Map.of("text", text));
+        return request;
     }
 
     @Test

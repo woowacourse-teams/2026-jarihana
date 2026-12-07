@@ -27,6 +27,8 @@ public final class Peer {
     private volatile long disconnectedAt;
     private volatile Identity identity;
     private volatile boolean seatRefs;
+    private volatile boolean roomChat;
+    private long nextChatAt;
     private volatile boolean joined;
     private long rateWindow;
     private int messages;
@@ -47,11 +49,19 @@ public final class Peer {
         return ++messages <= 60;
     }
 
-    public boolean beginAuth(boolean seatRefs) {
+    public boolean beginAuth(boolean seatRefs, boolean roomChat) {
         if (!authenticating.compareAndSet(false, true)) return false;
         this.seatRefs = seatRefs;
+        this.roomChat = roomChat;
         return true;
     }
+    public boolean supportsRoomChat() { return roomChat; }
+    public boolean allowChat(long now) {
+        if (now < nextChatAt) return false;
+        nextChatAt = now + 500;
+        return true;
+    }
+
     public void identify(Identity value) { identity = value; }
     public void joined() {
         joined = true;

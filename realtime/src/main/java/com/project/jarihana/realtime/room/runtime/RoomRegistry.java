@@ -113,7 +113,9 @@ public final class RoomRegistry {
                 if (Values.number(message, "protocolVersion") != 1) throw new RuleViolation("PROTOCOL_MISMATCH");
                 Object seatFlag = message.getOrDefault("seatRefs", false);
                 if (!(seatFlag instanceof Boolean seatRefs)) throw new RuleViolation("INVALID_MESSAGE");
-                if (!peer.beginAuth(seatRefs)) throw new RuleViolation("ALREADY_AUTHENTICATED");
+                Object chatFlag = message.getOrDefault("roomChat", false);
+                if (!(chatFlag instanceof Boolean roomChat)) throw new RuleViolation("INVALID_MESSAGE");
+                if (!peer.beginAuth(seatRefs, roomChat)) throw new RuleViolation("ALREADY_AUTHENTICATED");
                 Object raw = message.get("token");
                 if (!(raw instanceof String token) || token.length() > 4096) throw new RuleViolation("INVALID_TOKEN");
                 submit(() -> authenticate(peer, token), () -> reject(peer, "OVERLOADED"));

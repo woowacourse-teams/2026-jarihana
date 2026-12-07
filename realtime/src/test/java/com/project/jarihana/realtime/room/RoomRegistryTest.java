@@ -35,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class RoomRegistryTest {
@@ -103,6 +104,32 @@ class RoomRegistryTest {
         assertThat(metrics.get("realtime.active.players").tag("environment", "dev").gauge().value()).isZero();
         assertThat(metrics.get("realtime.active.rooms").tag("environment", "dev").gauge().value()).isZero();
         assertThat(metrics.get("realtime.active.players").tag("environment", "prod").gauge().value()).isEqualTo(1);
+    }
+
+    @Test
+    void admittedChatConnectionsInDifferentGroupsDoNotShareMessages() throws Exception {
+        when(roomReads.admission(RealtimeEnvironment.DEV, "8", "1")).thenReturn(
+                new Admission("8", "1", "visitor", "#536bd6", null, "GUEST", 1, null, BlueprintRef.UNSAVED_ROOM));
+        Capture first = socket("room7"), second = socket("room8");
+        registry.open(first.socket);
+        registry.open(second.socket);
+        registry.message("room7", Map.of("type", "AUTH_JOIN", "protocolVersion", 1, "token", token(), "roomChat", true));
+        String otherToken = token(RealtimeEnvironment.DEV, TestSettings.DEV_TOKEN_KEY, "8");
+        registry.message("room8", Map.of("type", "AUTH_JOIN", "protocolVersion", 1, "token", otherToken, "roomChat", true));
+        assertThat(first.snapshot.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(second.snapshot.await(5, TimeUnit.SECONDS)).isTrue();
+
+        JsonNode visitor = second.joined.get();
+        assertThat(visitor.path("roomChat").asBoolean()).isTrue();
+        registry.message("room8", Map.of("type", "CHAT_SEND", "commandId", "hello", "roomId", "7",
+                "roomEpoch", visitor.path("roomEpoch").asString(), "connectionGeneration", visitor.path("connectionGeneration").asString(),
+                "layoutRevision", 1, "payload", Map.of("text", "다른 아지트")));
+        assertThat(second.chat.await(5, TimeUnit.SECONDS)).isTrue();
+        JsonNode member = first.joined.get();
+        registry.message("room7", Map.of("type", "PING", "roomEpoch", member.path("roomEpoch").asString(),
+                "connectionGeneration", member.path("connectionGeneration").asString()));
+        assertThat(first.pong.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(first.chat.getCount()).isOne();
     }
 
     @Test
@@ -187,8 +214,12 @@ class RoomRegistryTest {
     }
 
     private String token(RealtimeEnvironment environment, String secret) {
+        return token(environment, secret, "7");
+    }
+
+    private String token(RealtimeEnvironment environment, String secret, String roomId) {
         var key = Keys.hmacShaKeyFor(Base64.getUrlDecoder().decode(secret));
-        return Jwts.builder().issuer(environment.issuer()).audience().add("jarihana-realtime").and().subject("1").claim("roomId", "7")
+        return Jwts.builder().issuer(environment.issuer()).audience().add("jarihana-realtime").and().subject("1").claim("roomId", roomId)
                 .id(UUID.randomUUID().toString()).issuedAt(new Date(1000)).expiration(new Date(61000)).signWith(key, Jwts.SIG.HS256).compact();
     }
 
@@ -197,7 +228,11 @@ class RoomRegistryTest {
         when(capture.socket.getId()).thenReturn(id); when(capture.socket.isOpen()).thenReturn(true);
         doAnswer(invocation -> {
             var value = mapper.readTree(((TextMessage) invocation.getArgument(0)).getPayload());
-            if (value.path("type").asString().equals("ROOM_SNAPSHOT")) capture.snapshot.countDown();
+            switch (value.path("type").asString()) {
+                case "ROOM_SNAPSHOT" -> { capture.joined.set(value); capture.snapshot.countDown(); }
+                case "ROOM_CHAT" -> capture.chat.countDown();
+                case "PONG" -> capture.pong.countDown();
+            }
             return null;
         }).when(capture.socket).sendMessage(any());
         doAnswer(invocation -> { capture.status.set(invocation.getArgument(0)); capture.closed.countDown(); return null; }).when(capture.socket).close(any());
@@ -207,6 +242,8 @@ class RoomRegistryTest {
     private static final class Capture {
         private final WebSocketSession socket;
         private final CountDownLatch snapshot = new CountDownLatch(1), closed = new CountDownLatch(1);
+        private final CountDownLatch chat = new CountDownLatch(1), pong = new CountDownLatch(1);
+        private final AtomicReference<JsonNode> joined = new AtomicReference<>();
         private final AtomicReference<CloseStatus> status = new AtomicReference<>();
         private Capture(WebSocketSession socket) { this.socket = socket; }
     }

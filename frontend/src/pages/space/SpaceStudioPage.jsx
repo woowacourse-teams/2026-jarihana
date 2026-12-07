@@ -34,7 +34,7 @@ import {
   isSafeRecordLink, loadRoom, readSavedRoom, restoreCommonFunctionAssets, sameRoom, saveRoom, snapPosition, validateRoom
 } from "./roomState";
 import { geometryVersion, getRoomLayout, ROOM_BLUEPRINT } from "./roomLayout";
-import { featureForRoomItem, ROOM_LIGHT_SWITCH_ID, ROOM_LIGHT_TOGGLE_ACTION } from "./clubhouseInteractions";
+import { featureForRoomItem, ROOM_LIGHT_SWITCH_ID, ROOM_LIGHT_TOGGLE_ACTION, SPEECH_DURATION_MS } from "./clubhouseInteractions";
 import { COMMON_FUNCTION_ASSETS, commonAssetStatus, commonFunctionForItem } from "./commonFunctionAssets";
 import { prepareRoomPhoto } from "./roomPhoto";
 import "./studio-hud-theme.css";
@@ -192,7 +192,7 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
   const playMode = Boolean(clubhouse && !webPreview && !canEdit);
   const Root = clubhouse ? "section" : "main";
   const sharedRequested = Boolean(groupContext && !webPreview && !canEdit);
-  const { runtime: roomRealtime, status: realtimeStatus } = useRoomRealtime({ groupId: groupContext?.id, memberId, enabled: sharedRequested,
+  const { runtime: roomRealtime, status: realtimeStatus, messages: roomMessages } = useRoomRealtime({ groupId: groupContext?.id, memberId, enabled: sharedRequested,
     layoutRevision, onLayoutChange, onCatalogChange });
   const shared = sharedRequested && realtimeStatus.error?.code !== "REALTIME_DISABLED";
   const mediaRuntime = shared && playMode ? roomRealtime : null;
@@ -201,6 +201,18 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
     [shared, roomRealtime, canPresent]);
   const { controller, media, share } = useScreenShare(mediaRuntime);
   const [projector, setProjector] = useState(null);
+  const roomChatEnabled = Boolean(playMode && shared && realtimeStatus.roomChat);
+  const groupSpeech = clubhouse?.speechMessages;
+  const speechMessages = useMemo(() => {
+    if (!roomChatEnabled || !roomMessages.length) return groupSpeech;
+    const latest = roomMessages.at(-1).receivedAt;
+    const start = roomMessages.findLastIndex((message) => latest - message.receivedAt >= SPEECH_DURATION_MS) + 1;
+    const roomSpeech = roomMessages.slice(start).map((message) => ({
+      memberId: message.senderId, memberName: message.displayName, content: message.text,
+      expiresAt: message.receivedAt + SPEECH_DURATION_MS
+    }));
+    return [...(groupSpeech ?? []), ...roomSpeech].sort((a, b) => a.expiresAt - b.expiresAt);
+  }, [groupSpeech, roomChatEnabled, roomMessages]);
   const canToggleLighting = !shared || capabilitiesFor(ROOM_LIGHT_SWITCH_ID).capabilities.includes("switchable");
   const [capturedPhoto, setCapturedPhoto] = useState(null);
   const { openMusic } = useGroupMusic();
@@ -1021,16 +1033,18 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
             const screen = canvasRoom.items.find(item => item.id === share.assetId);
             if (screen) setProjector({ assetId: screen.id, controller });
           } : undefined}
-          avatarAppearance={clubhouse?.avatarAppearance} activityExhibit={clubhouse?.activityExhibit} speechMessages={clubhouse?.speechMessages} greetingMembers={clubhouse?.greetingMembers} cameraFlight={clubhouse?.cameraFlight}
+          avatarAppearance={clubhouse?.avatarAppearance} activityExhibit={clubhouse?.activityExhibit} speechMessages={speechMessages} roomChatEnabled={roomChatEnabled} greetingMembers={clubhouse?.greetingMembers} cameraFlight={clubhouse?.cameraFlight}
           generalLighting={generalLighting} onTemplateTransition={setTemplateSwitching} />
 
-        {playMode && !clubhouse.cameraFlight && <ClubhousePlayHud
+        {playMode && !clubhouse.cameraFlight && <ClubhousePlayHud key={`${groupContext?.id}:${memberId}`}
           view={playView} onViewChange={changeView} onOpenFeature={clubhouse.onOpenFeature}
           canChat={clubhouse.canChat} unreadCount={clubhouse.unreadCount}
+          roomMessages={roomChatEnabled ? roomMessages : undefined} sendRoomChat={roomRealtime.connection.sendChat}
+          roomConnected={realtimeStatus.status === "connected"}
           onDecorate={editPermission && clubhouse.canDecorate !== false ? toggleClubhouseMode : undefined}
           muted={clubhouse.muted} onToggleMuted={clubhouse.toggleMuted}
           generalLighting={generalLighting} onToggleLighting={canToggleLighting ? toggleGeneralLighting : undefined}
-          inputBlocked={clubhouse.inputBlocked} onOverlayChange={setPlayOverlayOpen} ready={sceneReady} />}
+          inputBlocked={Boolean(clubhouse.inputBlocked || clubhouse.orientationBlocked || capturedPhoto || openProjector || media.phase === "selecting")} onOverlayChange={setPlayOverlayOpen} ready={sceneReady} />}
 
         <div className="space-studio__scene-ui" id="space-hud-scene" hidden={hudHidden || webPreview || playMode}>
         {clubhouse && canEdit && <section className="space-studio__view-tools" aria-label="View 도구">

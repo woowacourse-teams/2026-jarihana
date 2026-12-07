@@ -52,6 +52,16 @@ payload는 action에 필요한 `assetId`, `shareId`, `slot`, `itemId`, `kind`, `
 
 `RESYNC`는 전체 스냅샷을 요청한다. `PING`/`PONG`은 연결 확인용이다. 재접속 시 미확정 COMMAND를 자동 재전송하지 않는다.
 
+### 아지트 대화
+
+클라이언트는 `AUTH_JOIN`에 `roomChat: true`를 보내고 `ROOM_SNAPSHOT`에서 같은 값을 받으면 채팅을 사용할 수 있다.
+입장한 회원과 방문자는 `CHAT_SEND`에 현재 방의 연결 정보, `commandId`, `payload.text`를 담아 보낸다.
+서버는 공백뿐인 본문, 여러 줄, UTF-16 기준 200자를 넘는 본문을 거절한다. 한 연결에서 발언 사이에는 최소 500ms를 둔다.
+승인한 발언은 같은 방에서 이 기능을 지원하는 현재 접속자에게 `ROOM_CHAT`으로 전달한다.
+이벤트에는 수신자의 연결 정보와 서버가 정한 `messageId`, `senderId`, `displayName`, `text`가 들어간다.
+발신자에게는 자신의 `commandId`를 함께 보내며, 거절은 해당 ID의 실패 `COMMAND_RESULT`로 알린다.
+브라우저는 이번 입장에서 받은 대화만 탭 메모리에 보관한다. DB와 방 스냅샷에는 본문을 저장하지 않으며, 재접속 중 놓친 발언은 다시 전달하지 않는다.
+
 화면 이탈·아지트 변경처럼 의도한 퇴장은 WebSocket close `1000 / LEAVE`로 구분한다. 해당 연결 세대의 좌석·손 물건·생산을 즉시 정리한다. 비정상 연결 종료에는 기본 5초 재접속 유예를 적용한다.
 
 ## 서버 상태

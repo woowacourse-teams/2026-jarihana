@@ -61,7 +61,6 @@ body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo)) 
 .space-studio--clubhouse[data-mode="decorate"] .space-studio__history,
 .space-studio__clubhouse-toolbar > .group-detail-web__navigation,
 .space-studio--clubhouse .space-studio__walk-dock > div,
-.clubhouse-play-hud__group,
 .clubhouse-play-hud__intro-card,
 .group-clubhouse__expand,
 .group-clubhouse__collapse,

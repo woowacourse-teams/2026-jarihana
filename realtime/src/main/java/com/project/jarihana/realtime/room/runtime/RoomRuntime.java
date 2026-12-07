@@ -13,6 +13,7 @@ import com.project.jarihana.realtime.transport.websocket.Peer;
 import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -141,6 +142,16 @@ public final class RoomRuntime {
                 peer.send(state.context("PONG", memberId, peer.generation(), clock.millis()), false, clock.millis());
                 return;
             }
+            if (type.equals("CHAT_SEND")) {
+                String chatId = Values.text(message, "commandId");
+                if (chatId.codePoints().anyMatch(RoomRuntime::isInvalidChatCharacter)) throw new RuleViolation("INVALID_MESSAGE");
+                try {
+                    sendChat(peer, actor, chatId, message.get("payload"));
+                } catch (RuleViolation error) {
+                    peer.send(commandResult(peer, chatId, false, error.code()), false, clock.millis());
+                }
+                return;
+            }
             if (type.equals("COMMAND")) {
                 commandId = Values.text(message, "commandId");
                 CachedResult previous = results.get(memberId).get(commandId);
@@ -181,13 +192,49 @@ public final class RoomRuntime {
         }
     }
 
-    private void result(Peer peer, String commandId, boolean success, String code, Map<String, Object> data) {
+    private void sendChat(Peer sender, ParticipantState actor, String commandId, Object payload) {
+        if (!sender.supportsRoomChat()) throw new RuleViolation("CHAT_UNAVAILABLE");
+        if (!(payload instanceof Map<?, ?> fields) || !(fields.get("text") instanceof String text)
+                || text.length() > 200
+                || text.codePoints().allMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c) || c == 0xfeff)
+                || text.codePoints().anyMatch(RoomRuntime::isInvalidChatCharacter)) {
+            throw new RuleViolation("CHAT_INVALID_TEXT");
+        }
+        long now = clock.millis();
+        if (!sender.allowChat(now)) throw new RuleViolation("CHAT_RATE_LIMITED");
+        String messageId = UUID.randomUUID().toString();
+        String content = text.strip();
+        for (Peer recipient : peers.values()) {
+            if (recipient.isClosed() || !recipient.supportsRoomChat()) continue;
+            Map<String, Object> event = state.context("ROOM_CHAT", recipient.identity().memberId(), recipient.generation(), now);
+            event.put("messageId", messageId);
+            event.put("senderId", actor.memberId());
+            event.put("displayName", actor.displayName());
+            event.put("text", content);
+            if (recipient == sender) event.put("commandId", commandId);
+            recipient.send(event, false, now);
+        }
+    }
+
+    private static boolean isInvalidChatCharacter(int codePoint) {
+        return switch (Character.getType(codePoint)) {
+            case Character.CONTROL, Character.SURROGATE, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR -> true;
+            default -> false;
+        };
+    }
+
+    private Map<String, Object> commandResult(Peer peer, String commandId, boolean success, String code) {
         Map<String, Object> result = state.context("COMMAND_RESULT", peer.identity().memberId(), peer.generation(), clock.millis());
-        if (!data.isEmpty()) result.put("data", data);
         result.put("commandId", commandId);
         result.put("success", success);
         result.put("code", code);
         result.put("message", code);
+        return result;
+    }
+
+    private void result(Peer peer, String commandId, boolean success, String code, Map<String, Object> data) {
+        Map<String, Object> result = commandResult(peer, commandId, success, code);
+        if (!data.isEmpty()) result.put("data", data);
         LinkedHashMap<String, CachedResult> cache = results.get(peer.identity().memberId());
         if (cache != null) {
             cache.entrySet().removeIf(entry -> entry.getValue().expiresAt() <= clock.millis());
@@ -258,7 +305,9 @@ public final class RoomRuntime {
     }
 
     private void snapshot(Peer peer, String type, long now) {
-        peer.send(state.snapshot(type, peer.identity().memberId(), peer.generation(), now, peer.seatRefs()), false, now);
+        Map<String, Object> snapshot = state.snapshot(type, peer.identity().memberId(), peer.generation(), now, peer.seatRefs());
+        if (type.equals("ROOM_SNAPSHOT") && peer.supportsRoomChat()) snapshot.put("roomChat", true);
+        peer.send(snapshot, false, now);
     }
 
     private void control(Runnable action) {
