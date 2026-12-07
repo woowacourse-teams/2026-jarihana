@@ -1,3 +1,4 @@
+import { AVATAR_BASIC_APPEARANCE } from "../../public/sparring-arena/src/avatar-appearance.js";
 import { apiRequest } from "../../src/shared/api/index.js";
 import { closeRecruitment, createRecruitment } from "../../src/features/recruitment/index.js";
 import {
@@ -76,10 +77,10 @@ describe("domain API adapters", () => {
     );
   });
 
-  it("keeps member signup out of the access-token refresh path", async () => {
-    // Given
-    const values = { crewName: "자리" };
-
+  it.each([
+    { crewName: "자리" },
+    { crewName: "자리", appearance: AVATAR_BASIC_APPEARANCE }
+  ])("sends the signup payload without refreshing an access token: %o", async (values) => {
     // When
     await signupMember(values);
 
@@ -93,7 +94,7 @@ describe("domain API adapters", () => {
   it.each([
     { crewName: "자리", memberType: "CREW", generation: 8, course: "FRONTEND" },
     { crewName: "도담", memberType: "BOOTCAMP", field: "BACKEND" }
-  ])("sends only the nickname because the crew roster decides the member type: %o", (values) => {
+  ])("rejects member type and course fields decided by the crew roster: %o", (values) => {
     // When
     const signup = () => signupMember(values);
 

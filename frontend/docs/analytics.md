@@ -74,14 +74,15 @@ DB 테이블·스키마는 추가하지 않는다.
 
 ## 회원가입 UI의 고정 식별자
 
-가입 화면은 닉네임 한 단계만 묻는다. 우아한테크코스 크루 여부와 기수, 과정은 서버가 GitHub 계정을 크루 명단과 대조해 정하므로 화면에서 고르는 동작이 없다. 닉네임 같은 입력값은 action에 넣지 않는다.
+가입 화면에서 닉네임과 첫 아바타를 함께 정한다. 우아한테크코스 크루 여부와 기수, 과정은 서버가 GitHub 계정을 크루 명단과 대조해 정하므로 화면에서 고르는 동작이 없다. 닉네임 같은 입력값은 action에 넣지 않는다.
 
 | 동작 | action |
 | --- | --- |
 | 닉네임 입력 | `signup_name_input` |
-| 가입 완료하기, 확인, 확인 창 닫기와 취소 | `signup_submit`, `signup_confirm`, `signup_confirmation_dismiss` |
+| 가입 양식 제출, 가입하고 입장하기 버튼 | `signup_submit`, `signup_confirm` |
+| 가입 화면 나가기 | `signup_exit` |
 
-가입 성공은 기존처럼 회원 생성 응답 뒤 `signup_completed`로 따로 기록한다. 이전 단계형 가입 화면의 `signup_member_type_select`, `signup_step_back`, `signup_step_next`, `signup_bootcamp_*`, `signup_crew_verification_start`, `signup_field_select`, `signup_job_select`, `signup_career_select`, `signup_course_select`, `signup_generation_select`, `signup_company_*`는 더 이상 수집되지 않는다. 이전 기간 데이터를 볼 때만 쓴다.
+가입 성공은 기존처럼 회원 생성 응답 뒤 `signup_completed`로 따로 기록한다. 확인 창의 `signup_confirmation_dismiss`와 이전 단계형 가입 화면의 `signup_member_type_select`, `signup_step_back`, `signup_step_next`, `signup_bootcamp_*`, `signup_crew_verification_start`, `signup_field_select`, `signup_job_select`, `signup_career_select`, `signup_course_select`, `signup_generation_select`, `signup_company_*`는 더 이상 수집되지 않는다. 이전 기간 데이터를 볼 때만 쓴다.
 
 ## 자유게시판 모임 제안
 

@@ -11,7 +11,7 @@ function props() {
 test("closing the projector while automatic viewing connects leaves the subscription running", () => {
   const p = props();
   const { rerender } = render(<ProjectorDialog {...p} />);
-  expect(screen.getByRole("status")).toHaveTextContent("시청만 가능");
+  expect(screen.getByRole("status")).toHaveTextContent("진행 중인 발표가 없어요.");
   expect(screen.queryByRole("button", { name: "발표 시작" })).not.toBeInTheDocument();
   rerender(<ProjectorDialog {...p} share={{ ...share, status: "PREPARING" }} />);
   expect(screen.queryByRole("button", { name: "발표 시청" })).not.toBeInTheDocument();

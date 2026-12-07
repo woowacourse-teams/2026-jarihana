@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -384,6 +385,10 @@ class RoomRuntimeTest {
         room.screenShareEvent(firstId, "1", "track_unpublished");
         assertThat(observed.getLast().path("screenShare").path("presenterMemberId").asString()).isEqualTo("2");
         assertThat(observed.getLast().path("screenShare").path("shareId").asString()).isNotEqualTo(firstId);
+        String secondId = observed.getLast().path("screenShare").path("shareId").asString();
+        room.updateRole(viewer, "GUEST");
+        assertThat(own.getLast().path("screenShare").isNull()).isTrue();
+        verify(media).close(RealtimeEnvironment.DEV, "7", secondId);
     }
 
     @Test
@@ -417,7 +422,7 @@ class RoomRuntimeTest {
     }
 
     @Test
-    void screenSharingEnforcesRolesRemovesRevokedViewersAndCleansUpReservationsAndDeletedAssets() throws Exception {
+    void guestsWatchButCannotPresentAndLeavingRevokesTheirMediaAccess() throws Exception {
         RoomLayout layout = screenLayout();
         List<JsonNode> own = new ArrayList<>(), observed = new ArrayList<>();
         Peer presenter = peer("first", own), viewer = peer("second", "2", observed);
@@ -437,19 +442,27 @@ class RoomRuntimeTest {
 
         room.message(presenter, command(own.getFirst(), "real", start));
         String active = own.getLast().path("screenShare").path("shareId").asString();
-        room.screenShareEvent(active, "1", "track_published");
         Map<String, Object> watch = Map.of("action", "WATCH_SCREEN_SHARE", "shareId", active);
-        room.message(viewer, command(observed.getFirst(), "not-member", watch));
+        room.message(viewer, command(observed.getFirst(), "before-live", watch));
+        assertThat(lastResult(observed).path("code").asString()).isEqualTo("SCREEN_SHARE_NOT_LIVE");
+        room.screenShareEvent(active, "1", "track_published");
+        room.message(viewer, command(observed.getFirst(), "guest-stop", Map.of("action", "STOP_SCREEN_SHARE", "shareId", active)));
         assertThat(lastResult(observed).path("code").asString()).isEqualTo("SCREEN_SHARE_FORBIDDEN");
-        room.updateRole(viewer, "MEMBER");
         var watchRequest = command(observed.getFirst(), "allowed", watch);
         room.message(viewer, watchRequest);
+        assertThat(lastResult(observed).path("data").path("token").asString()).isEqualTo("test-token-2");
+        room.updateRole(viewer, "MEMBER");
         room.updateRole(viewer, "GUEST");
-        verify(media).remove(RealtimeEnvironment.DEV, "7", active, "2");
         room.message(viewer, watchRequest);
-        assertThat(lastResult(observed).path("data").isMissingNode()).isTrue();
+        assertThat(lastResult(observed).path("data").path("token").asString()).isEqualTo("test-token-2");
+        verify(media).grant(RealtimeEnvironment.DEV, "7", active, "2", false);
+        verify(media, never()).remove(RealtimeEnvironment.DEV, "7", active, "2");
+
+        room.leave(viewer);
+        verify(media).remove(RealtimeEnvironment.DEV, "7", active, "2");
+        assertThat(own.getLast().path("screenShare").path("status").asString()).isEqualTo("LIVE");
         room.layout(TestRooms.layout(2, 0));
-        assertThat(observed.getLast().path("screenShare").isNull()).isTrue();
+        assertThat(own.getLast().path("screenShare").isNull()).isTrue();
         verify(media).close(RealtimeEnvironment.DEV, "7", active);
     }
 

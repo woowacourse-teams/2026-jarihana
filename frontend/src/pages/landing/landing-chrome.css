@@ -39,23 +39,12 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
-  gap: var(--space-10) var(--space-16);
+  gap: var(--space-2) var(--space-6);
 }
 .landing-footer .landing-footer__menus {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-8) var(--space-16);
-}
-.landing-footer .landing-footer__menu {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-.landing-footer .landing-footer__menu-title {
-  margin: 0 0 var(--space-2);
-  color: var(--color-ink);
-  font-size: var(--text-label);
-  font-weight: var(--font-weight-bold);
+  gap: 0 var(--space-4);
 }
 .landing-footer .landing-footer__about p {
   margin: 0 0 var(--space-2);
@@ -66,7 +55,7 @@
 }
 .landing-footer .landing-footer__about small {
   display: block;
-  margin-top: var(--space-10);
+  margin-top: var(--space-1);
 }
 .landing-footer .landing-footer__brand {
   display: flex;
