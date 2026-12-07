@@ -1,4 +1,4 @@
-import { Box3, Vector3 } from "three";
+import { Box3, Ray, Vector3 } from "three";
 import { featureForRoomItem, ROOM_LIGHT_SWITCH_ID, ROOM_LIGHT_TOGGLE_ACTION } from "./clubhouseInteractions";
 import { boundsForBox, getRoomLayout, PLAYER } from "./roomLayout";
 import { isWalkablePosition, moveWalker } from "./roomNavigation";
@@ -86,6 +86,47 @@ function withinInteractionHeight(target, y) {
     Math.abs(target.floor - target.platformHeight - y) <= 0.01;
 }
 
+function wallBlocks(room, sight, distanceSquared) {
+  // Use the room plan for occlusion so walking never has to raycast the furnished scene.
+  if (!wallBounds.has(room)) {
+    wallBounds.set(room, getRoomLayout(room).walls.map((wall) => {
+      const { minX, maxX, minZ, maxZ } = boundsForBox(wall);
+      return new Box3(new Vector3(minX, 0, minZ), new Vector3(maxX, wall.height ?? Infinity, maxZ));
+    }));
+  }
+  return wallBounds.get(room).some(wall => sight.intersectBox(wall, hit) && sight.origin.distanceToSquared(hit) < distanceSquared);
+}
+
+function seatTarget(target, aimedSeat) {
+  return { ...target, aimedSeat, label: `${aimedSeat.slot + 1}번 자리에 앉기` };
+}
+
+const seatSight = new Ray();
+const seatPoint = new Vector3();
+
+export function nearbySeatInteraction(targets, position, room) {
+  const candidates = [];
+  for (const target of targets) {
+    if (!target.seatAnchors || !withinInteractionHeight(target, position.y ?? 0)) continue;
+    for (const anchor of target.seatAnchors) {
+      if (target.occupiedSlots?.has(anchor.slot)) continue;
+      const distance = Math.hypot(anchor.x - position.x, anchor.z - position.z);
+      if (distance <= SEAT_REACH) candidates.push({ target, anchor, distance });
+    }
+  }
+  if (!candidates.length) return null;
+  candidates.sort((a, b) => a.distance - b.distance);
+  seatSight.origin.set(position.x, (position.y ?? 0) + PLAYER.eyeHeight, position.z);
+  for (const { target, anchor } of candidates) {
+    seatPoint.set(anchor.x, anchor.y, anchor.z);
+    seatSight.direction.subVectors(seatPoint, seatSight.origin).normalize();
+    if (wallBlocks(room, seatSight, seatSight.origin.distanceToSquared(seatPoint))) continue;
+    const selected = seatTarget(target, anchor);
+    if (nearestSeat(selected, position, room)) return selected;
+  }
+  return null;
+}
+
 export function aimedInteraction(targets, position, sight, room) {
   let nearest = null, nearestDistance = Infinity;
   for (const target of targets) {
@@ -107,23 +148,14 @@ export function aimedInteraction(targets, position, sight, room) {
   }
   if (!nearest) return null;
 
-  // Use the room plan for occlusion so walking never has to raycast the furnished scene.
-  if (!wallBounds.has(room)) {
-    wallBounds.set(room, getRoomLayout(room).walls.map((wall) => {
-      const { minX, maxX, minZ, maxZ } = boundsForBox(wall);
-      return new Box3(new Vector3(minX, 0, minZ), new Vector3(maxX, wall.height ?? Infinity, maxZ));
-    }));
-  }
-  for (const wall of wallBounds.get(room)) {
-    if (sight.intersectBox(wall, hit) && sight.origin.distanceToSquared(hit) < nearestDistance) return null;
-  }
+  if (wallBlocks(room, sight, nearestDistance)) return null;
   if (!nearest.seatAnchors) return nearest;
   const distanceToAim = seat => (seat.x - aimPoint.x) ** 2 + (seat.z - aimPoint.z) ** 2;
   const byAim = nearest.seatAnchors.slice().sort((a, b) => distanceToAim(a) - distanceToAim(b));
   const withinReach = anchor => Math.hypot(anchor.x - position.x, anchor.z - position.z) <= SEAT_REACH;
   if (!withinReach(byAim[0])) return null;
   const aimedSeat = byAim.find(anchor => withinReach(anchor) && !nearest.occupiedSlots?.has(anchor.slot));
-  return aimedSeat ? { ...nearest, aimedSeat, label: `${aimedSeat.slot + 1}번 자리에 앉기` } : null;
+  return aimedSeat ? seatTarget(nearest, aimedSeat) : null;
 }
 
 export function nearestSeat(target, position, room, occupiedSlots = new Set()) {

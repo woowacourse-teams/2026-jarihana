@@ -913,6 +913,43 @@ test.each([false, true])("an unlocked visitor can click either numbered place on
   } finally { walk.dispose(); }
 });
 
+test.each([
+  ["bench-front", 4], ["bench-middle", 4], ["bench-back", 4],
+  ["step-left-7", 0], ["step-right-7", 0], ["step-left-12", 0], ["landing-bench", 0],
+])("a visitor standing by %s can sit while looking straight ahead", async (id, slot) => {
+  const plan = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack", 16);
+  const room = createInitialRoom("startrack", { blueprint: plan });
+  const targets = room.items.map(item => itemInteraction(item, 0, false, room)).filter(target => target?.seatAnchors);
+  const target = targets.find(target => target.id === id);
+  const anchor = target.seatAnchors[slot];
+  const position = { x: anchor.x, y: target.floor, z: anchor.z - 0.12 };
+  expect(isWalkablePosition(position, room)).toBe(true);
+  const actor = { memberId: "1", position, yaw: 0, avatarColor: room.avatarColor, locomotion: "idle", pose: "relaxed" };
+  const state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", participants: [actor], items: [], assets: {} };
+  const command = jest.fn().mockResolvedValue({});
+  const onInteractionChange = jest.fn();
+  const container = document.createElement("div");
+  const walk = createWalkthrough(new THREE.Scene(), container, { getRoom: () => room, getObstacles: () => [],
+    getInteractionTargets: () => targets, onInteractionChange, render: jest.fn() });
+  try {
+    walk.update("firstPerson", room.avatarColor);
+    walk.setRealtime({ connection: { command, move: jest.fn() }, store: { getState: () => state, serverNow: () => 0 } });
+    walk.applyRealtimeState(state);
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ target: expect.objectContaining({ id, label: `${slot + 1}번 자리에 앉기` }) }));
+    container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyE" }));
+    expect(command).toHaveBeenCalledWith({ action: "SIT", assetId: id, slot });
+    await Promise.resolve();
+    await Promise.resolve();
+    walk.command("interact");
+    expect(command).toHaveBeenCalledTimes(2);
+
+    const light = { ...lightInteraction({ x: position.x, z: position.z - 1, y: position.y + PLAYER.eyeHeight }), floor: position.y };
+    targets.push(light);
+    walk.refreshInteractions();
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ target: expect.objectContaining({ id: light.id }) }));
+  } finally { walk.dispose(); }
+});
+
 test("a shared visitor takes the next reachable upper seat after another visitor and faces the presentation", async () => {
   const plan = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack", 14);
   const room = createInitialRoom("startrack", { blueprint: plan });

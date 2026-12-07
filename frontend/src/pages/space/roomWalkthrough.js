@@ -9,7 +9,7 @@ import { drawClubhouseAvatar, placeAvatarProp } from "./clubhouseAvatar.js";
 import { createCupLift, cupLiftAmount, isCup } from "./cupLift.js";
 import { fitSeatedAvatar } from "./seatedAvatar.js";
 import { consumptionFrame, detectHeldConsumption } from "./heldConsumption.js";
-import { aimedInteraction, nearestSeat, SEATED_CHOICES } from "./walkInteractions";
+import { aimedInteraction, nearbySeatInteraction, nearestSeat, SEATED_CHOICES } from "./walkInteractions";
 import { portableDefinition } from "../../features/group-space/furnitureCatalog.js";
 import { availableSeat, sharedInteractionTarget } from "./roomCapabilities.js";
 
@@ -312,12 +312,13 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     sharedPose = "relaxed";
   }
 
-  function interactionForRay(ray) {
+  function interactionForRay(ray, allowNearbySeat = false) {
     const targets = getInteractionTargets();
     const state = realtime?.store.getState();
     const interactive = state ? targets.map(target => sharedInteractionTarget(target, state)).filter(Boolean)
       : targets.filter(target => !target.sharedOnly);
-    return aimedInteraction(interactive, position, ray, getRoom());
+    const room = getRoom();
+    return aimedInteraction(interactive, position, ray, room) ?? (allowNearbySeat ? nearbySeatInteraction(interactive, position, room) : null);
   }
 
   function interactionInView() {
@@ -326,7 +327,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     if (!getInteractionTargets) return null;
     sight.origin.copy(camera.position);
     camera.getWorldDirection(sight.direction);
-    return interactionForRay(sight);
+    return interactionForRay(sight, true);
   }
 
   function interactionAtPointer(event) {
