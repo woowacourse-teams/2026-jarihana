@@ -37,7 +37,7 @@ function expectFits(bounds) {
 
 const TEMPLATES = ["lounge", "climbing", "boardgame", "dining", "band", "study", "photo"];
 
-test("the open Star Track preview and orbit reveal all three rows across the screen", () => {
+test("the Star Track orbit reveals all three rows across the screen", () => {
   const blueprint = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack");
   const layout = blueprint.geometry;
   const room = createInitialRoom("startrack", { blueprint });
@@ -46,16 +46,27 @@ test("the open Star Track preview and orbit reveal all three rows across the scr
   const seatHeight = row => assetType(row).walkableHeight * row.scaleY;
   const orbit = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
   frameRoomCamera(orbit, { layout, template: "startrack", aspect: 1.7, zoom: DEFAULT_ROOM_ZOOM });
-  for (const camera of [framedFront("startrack", 1.7, layout), framedFront("startrack", 0.65, layout), orbit]) {
-    const seatTops = rows.map(row => new THREE.Vector3(row.x, seatHeight(row), row.z).project(camera));
-    expect(seatTops[0].y).toBeGreaterThan(seatTops[1].y);
-    expect(seatTops[1].y).toBeGreaterThan(seatTops[2].y);
-    for (const row of rows) {
-      const ends = [-9.6, 9.6].map(x => new THREE.Vector3(x, seatHeight(row), row.z).project(camera));
-      expect(ends[0].x).toBeGreaterThan(-1);
-      expect(ends[1].x).toBeLessThan(1);
-      expect(Math.abs(ends[0].y - ends[1].y)).toBeLessThan((ends[1].x - ends[0].x) / 4);
-    }
+  const seatTops = rows.map(row => new THREE.Vector3(row.x, seatHeight(row), row.z).project(orbit));
+  expect(seatTops[0].y).toBeGreaterThan(seatTops[1].y);
+  expect(seatTops[1].y).toBeGreaterThan(seatTops[2].y);
+  for (const row of rows) {
+    const ends = [-9.6, 9.6].map(x => new THREE.Vector3(x, seatHeight(row), row.z).project(orbit));
+    expect(ends[0].x).toBeGreaterThan(-1);
+    expect(ends[1].x).toBeLessThan(1);
+    expect(Math.abs(ends[0].y - ends[1].y)).toBeLessThan((ends[1].x - ends[0].x) / 4);
+  }
+});
+
+test.each([1.7, .65])("Star Track group detail looks at the seated members from the screen at aspect %s", aspect => {
+  const layout = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack").geometry;
+  const camera = framedFront("startrack", aspect, layout);
+  const direction = camera.getWorldDirection(new THREE.Vector3());
+  expect(direction.z).toBeGreaterThan(.9);
+  for (const [z, y] of [[.45, .42], [2.3, 1.47], [4.15, 2.52]]) {
+    const face = new THREE.Vector3(0, y + 1, z).project(camera);
+    expect(Math.abs(face.x)).toBeLessThan(1);
+    expect(Math.abs(face.y)).toBeLessThan(1);
+    expect(Math.abs(face.z)).toBeLessThan(1);
   }
 });
 

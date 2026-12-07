@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { getDioramaBounds } from "./islandLayout";
 import { getRoomLayout, roomSpawn } from "./roomLayout";
 import { createMascot } from "./roomModels";
+import { isGrandstandBench, seatedAvatarPlacement, usableSeatCount } from "./seatedAvatar";
 import { isWalkablePosition } from "./roomNavigation";
 
 const GREETING_COLORS = ["#5369dc", "#c87689", "#368e77", "#ce8c36", "#8e64b6", "#458cae"];
@@ -41,11 +42,21 @@ export function placeYardGreeters(room, memberIds) {
   return positions.slice(0, memberIds.length).map((position, index) => ({ ...position, memberId: memberIds[index] }));
 }
 
-export function createYardGreeters(room, memberIds) {
+function placeGrandstandMembers(room, memberIds) {
+  const seats = room.items.filter(isGrandstandBench).flatMap(item =>
+    Array.from({ length: usableSeatCount(item.kind) }, (_, slot) => seatedAvatarPlacement(item, slot, room)));
+  // Fill the center of the three rows first so even a small roster is in frame.
+  seats.sort((a, b) => Math.abs(a.position.x) - Math.abs(b.position.x) || a.surfaceY - b.surfaceY);
+  return seats.slice(0, memberIds.length).map((fit, index) => ({
+    ...fit.position, rotation: Math.PI - fit.yaw, scale: fit.scale, memberId: memberIds[index], inDiorama: true
+  }));
+}
+
+export function createRoomGreeters(room, memberIds, seated = false) {
   const layer = new THREE.Group();
   layer.name = "yard-greeters";
-  const positions = placeYardGreeters(room, memberIds);
-  const model = positions.length ? createMascot({ color: "#ffffff", pose: "greeting" }) : null;
+  const positions = seated ? placeGrandstandMembers(room, memberIds) : placeYardGreeters(room, memberIds);
+  const model = positions.length ? createMascot({ color: "#ffffff", pose: seated ? "seated" : "greeting" }) : null;
   model?.updateMatrixWorld(true);
 
   for (const inDiorama of [true, false]) {
@@ -57,8 +68,9 @@ export function createYardGreeters(room, memberIds) {
 
     group.userData.memberIds = entries.map(({ memberId }) => memberId);
     const transform = new THREE.Object3D();
-    const matrices = entries.map(({ x, z, scale }) => {
-      transform.position.set(x, 0, z);
+    const matrices = entries.map(({ x, y = 0, z, scale, rotation = 0 }) => {
+      transform.position.set(x, y, z);
+      transform.rotation.y = rotation;
       transform.scale.setScalar(scale);
       transform.updateMatrix();
       return transform.matrix.clone();

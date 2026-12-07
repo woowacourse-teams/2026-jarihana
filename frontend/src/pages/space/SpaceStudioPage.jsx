@@ -19,6 +19,7 @@ import ClubhousePlayHud from "./ClubhousePlayHud.jsx";
 import { AssetInspector } from "./AssetInspector.jsx";
 import { surfaceFootprint, transformAttachedItems } from "./assetCustomization";
 import { FLOOR_MATERIALS, WALL_MATERIALS } from "./surfaceCatalog";
+import { grandstandSeatCount } from "./seatedAvatar";
 import { RoomCanvas } from "./RoomCanvas";
 import { RoomSky, roomSkyColor } from "./RoomSky.jsx";
 import { DEFAULT_OUTDOORS, OUTDOOR_MODES, OUTDOOR_PHASES, OUTDOOR_WEATHER, fixedOutdoors } from "./roomOutdoors.js";
@@ -271,6 +272,10 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
   const room = history.present;
   const showUnconfiguredRoom = sharedRoom && layoutRevision === 0 && (webPreview || playMode) && room === savedRoom;
   const visibleRoom = shared || showUnconfiguredRoom ? sharedRoom ?? pendingLayout ?? savedRoom : room;
+  const onPreviewSeats = clubhouse?.onPreviewSeats;
+  useEffect(() => {
+    onPreviewSeats?.(webPreview && visibleRoom.template === "startrack" ? grandstandSeatCount(visibleRoom.items) : 0);
+  }, [onPreviewSeats, webPreview, visibleRoom.template, visibleRoom.items, catalogData]);
   const announcementText = clubhouse?.announcementText;
   const defaultOutdoorMode = groupContext ? "live" : "custom";
   const outdoors = visibleRoom.atmosphere.outdoors ?? { ...DEFAULT_OUTDOORS, mode: defaultOutdoorMode };

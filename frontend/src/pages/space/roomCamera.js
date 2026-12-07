@@ -20,10 +20,15 @@ export function frameRoomFrontCamera(camera, { layout, template, aspect }) {
   const centerX = (building.minX + building.maxX) / 2;
   camera.position.set(centerX, 1.45, apron.maxZ + 7.5);
   camera.rotation.set(0, 0, 0);
-  if (template === "startrack") {
-    // Look over the highest bench so every row and the presentation screen are visible.
-    camera.position.y = 14;
-    camera.lookAt(centerX, 1, (building.minZ + building.maxZ) / 2);
+  if (template === "startrack" && layout.facilityWalk?.some(area => area.id === "screen-plinth")) {
+    frameGrandstandCamera(camera, layout, aspect, DEFAULT_ROOM_ZOOM);
+    // Frame faces from a standing presenter's eye level, centered on the main bench rows.
+    camera.position.set(centerX, 1.8, camera.position.z);
+    camera.lookAt(centerX, 1.9, building.maxZ - 4);
+    camera.updateMatrixWorld();
+    camera.focus = building.maxZ - 4 - camera.position.z;
+    const halfHeight = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    return { halfHeight: halfHeight * (aspect < 1.6 ? 0.72 : 0.9), centerY: 0 };
   }
   camera.focus = camera.position.z - building.maxZ;
   camera.updateMatrixWorld();

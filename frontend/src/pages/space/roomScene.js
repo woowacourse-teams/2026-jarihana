@@ -25,7 +25,7 @@ import { frameGrandstandCamera, frameRoomCamera, frameRoomCameraFlight, frameRoo
 import { createRoomCameraControls } from "./roomCameraControls";
 import { DEFAULT_ROOM_ZOOM } from "./roomCameraZoom";
 import { isWalkablePosition } from "./roomNavigation";
-import { createYardGreeters } from "./roomGreeters";
+import { createRoomGreeters } from "./roomGreeters";
 import { commonFunctionForItem } from "./commonFunctionAssets";
 import { ROOM_LIGHT_SWITCH_ID } from "./clubhouseInteractions";
 import { GARDEN_CHOICES, itemInteraction, lightInteraction } from "./walkInteractions";
@@ -846,7 +846,7 @@ export function createRoomScene(container, callbacks) {
       greetingLayer = null;
     }
     if (!room || realtime || !greetingMembers.length) return;
-    greetingLayer = createYardGreeters(room, greetingMembers);
+    greetingLayer = createRoomGreeters(room, greetingMembers, presentedFrontage && room.template === "startrack");
     scene.add(greetingLayer);
     updateGreetingVisibility();
   }
@@ -1074,10 +1074,13 @@ export function createRoomScene(container, callbacks) {
   }
 
   function updatePresentation(frontage, walking, interactive) {
+    const greeterPoseChanged = room.template === "startrack" && presentedFrontage !== frontage;
     presentedFrontage = frontage;
-    horizon.group.visible = !frontage && Boolean(getRoomLayout(room).island);
-    horizon.setEdgeFade(frontage);
+    if (greeterPoseChanged) rebuildGreetings();
     const showExterior = frontage ? callbacks.showPreviewExterior?.() !== false : walking || view === "exterior";
+    const indoorPreview = frontage && room.template === "startrack" && showExterior;
+    horizon.group.visible = (!frontage || indoorPreview) && Boolean(getRoomLayout(room).island);
+    horizon.setEdgeFade(frontage && !indoorPreview);
     if (showExterior !== presentedExterior) {
       presentedExterior = showExterior;
       renderer.shadowMap.needsUpdate = true;
@@ -1089,11 +1092,11 @@ export function createRoomScene(container, callbacks) {
       else if (object.userData.entrance) object.visible = levelVisible(0);
       else if (object.userData.exteriorOnly) object.visible = showExterior;
       else if (object.userData.exteriorDetail) object.visible = walking || showExterior;
-      else if (object.userData.walkthroughOnly) object.visible = walking || (showExterior && Boolean(object.userData.buildingWall));
+      else if (object.userData.walkthroughOnly) object.visible = walking || indoorPreview || (showExterior && Boolean(object.userData.buildingWall));
       else if (object.userData.overhead) object.visible = walking || floorView === "all";
       else if (object.userData.mezzanine) object.visible = walking || floorView !== "ground";
     });
-    const display = frontage ? getDioramaBounds(getRoomLayout(room)) : null;
+    const display = frontage && room.template !== "startrack" ? getDioramaBounds(getRoomLayout(room)) : null;
     room.items.forEach((item) => {
       const object = objects.get(item.id);
       const size = footprint(item);

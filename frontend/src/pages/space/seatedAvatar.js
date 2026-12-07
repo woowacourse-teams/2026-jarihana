@@ -21,6 +21,15 @@ function seatHeight(kind, seat, hipBack) {
   return seat.y;
 }
 
+const benchKinds = new Set(["startrackBench", "startrackCurvedBench", "startrackLandingBench", "startrackWingBench",
+  "startrackPlank", "startrackLandingPlank", "startrackWingPlank", "startrackLeftStairLanding", "startrackRightStairLanding"]);
+
+export const isGrandstandBench = item => benchKinds.has(item.kind);
+
+export function grandstandSeatCount(items) {
+  return items.reduce((count, item) => count + (isGrandstandBench(item) ? usableSeatCount(item.kind) : 0), 0);
+}
+
 export function usableSeatCount(kind) {
   const { seatCount, seatPositions } = capabilitiesFor(kind);
   if (!seatCount) return 0;

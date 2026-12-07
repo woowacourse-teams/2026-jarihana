@@ -1,7 +1,7 @@
 import { blueprint } from "../../../tests/fixtures/clubhouse-seeds.cjs";
 import { Matrix4, Vector3 } from "three";
 import { getRoomLayout, roomSpawn } from "./roomLayout";
-import { createYardGreeters, placeYardGreeters } from "./roomGreeters";
+import { createRoomGreeters, placeYardGreeters } from "./roomGreeters";
 import { isWalkablePosition } from "./roomNavigation";
 import { createInitialRoom, ROOM_TEMPLATES } from "./roomState";
 
@@ -21,7 +21,7 @@ it.each(ROOM_TEMPLATES.map(({ id }) => id))("puts a small %s roster on the diora
 it("places a larger roster throughout the yard with one raised hand per person", () => {
   const room = createInitialRoom("boardgame");
   const memberIds = Array.from({ length: 130 }, (_, index) => index + 1);
-  const layer = createYardGreeters(room, memberIds);
+  const layer = createRoomGreeters(room, memberIds);
   const [diorama, overflow] = layer.children;
   expect(overflow.userData.memberIds.length).toBeGreaterThan(0);
   expect([...diorama.userData.memberIds, ...overflow.userData.memberIds]).toEqual(memberIds);
@@ -36,4 +36,20 @@ it("places a larger roster throughout the yard with one raised hand per person",
     scale.setFromMatrixScale(matrix);
     expect(position.y / (scale.y / 0.124)).toBeGreaterThan(1.2);
   }
+});
+
+it("seats each preview member on a different bench slot up to the saved layout's capacity", () => {
+  const room = createInitialRoom("startrack", { blueprint: blueprint("startrack") });
+  const ids = Array.from({ length: 45 }, (_, i) => i + 1);
+  const [members] = createRoomGreeters(room, ids, true).children;
+  expect(members.userData.memberIds).toEqual(ids.slice(0, 36));
+  const legs = members.getObjectByName("seated-thigh");
+  const positions = new Set();
+  for (let i = 0; i < legs.count; i++) {
+    const matrix = new Matrix4();
+    legs.getMatrixAt(i, matrix);
+    const position = new Vector3().setFromMatrixPosition(matrix);
+    positions.add(position.toArray().join(","));
+  }
+  expect(positions.size).toBe(36);
 });
