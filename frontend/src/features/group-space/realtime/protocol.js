@@ -25,8 +25,21 @@ const context = {
   frameSeq: z.number().int().nonnegative(), serverTime: z.number().finite()
 };
 export const ROOM_CHAT_MAX_LENGTH = 200;
+const screenShare = z.object({ assetId: id, shareId: id, presenterMemberId: id, status: z.enum(["PREPARING", "LIVE"]),
+  seatSlot: z.number().int().nonnegative().optional() });
+const noShares = Object.freeze([]);
+
+export function screenSharesOf(state) {
+  return state?.screenShares ?? (state?.screenShare ? [state.screenShare] : noShares);
+}
+
+export function projectorReservation(state) {
+  const shares = screenSharesOf(state);
+  return shares.find(share => share.seatSlot === undefined) ?? shares.find(share => share.presenterMemberId === state?.selfId);
+}
+
 const state = z.object({ ...context, type: z.enum(["ROOM_SNAPSHOT", "ROOM_STATE"]), selfId: id,
-  screenShare: z.object({ assetId: id, shareId: id, presenterMemberId: id, status: z.enum(["PREPARING", "LIVE"]) }).nullish(),
+  screenShare: screenShare.nullish(), screenShares: z.array(screenShare).max(200).optional(),
   catalogGeneration: z.number().int().nonnegative().optional(), roomChat: z.boolean().optional(),
   participants: z.array(participant).max(200), items: z.array(item).max(2000),
   assets: z.record(id, z.object({ open: z.boolean().optional(), on: z.boolean().optional(), wateredAt: z.number().optional(),
@@ -41,7 +54,7 @@ const chat = z.object({ ...context, type: z.literal("ROOM_CHAT"), messageId: id,
 const serverMessage = z.union([state, frame, result, error, control, chat]);
 
 const MESSAGES = {
-  SCREEN_SHARE_BUSY: "이미 진행 중인 발표가 있어요.", SCREEN_SHARE_FORBIDDEN: "화면 공유를 사용할 권한이 없어요.",
+  SCREEN_SHARE_BUSY: "내가 이미 공유 중이거나 발표 스크린을 다른 사람이 사용 중이에요.", SCREEN_SHARE_FORBIDDEN: "화면 공유를 사용할 권한이 없어요.",
   SCREEN_SHARE_NOT_FOUND: "이 발표는 이미 끝났어요.", SCREEN_SHARE_NOT_LIVE: "발표자가 화면을 준비하고 있어요.",
   SCREEN_SHARE_UNAVAILABLE: "화면 공유 서버를 사용할 수 없어요. 잠시 뒤 다시 시도해 주세요.",
   CHAT_INVALID_TEXT: `대화는 1~${ROOM_CHAT_MAX_LENGTH}자의 한 줄로 입력해 주세요.`,

@@ -9,7 +9,7 @@ export const DETAIL_KINDS = Object.freeze([
   "pictureLight", "acousticTile", "loftPartition", "loftGlassPartition"
 ]);
 
-export function createDetailAsset(kind, { color, variant = 0, suspension = 1.5, food = 'pizza' } = {}) {
+export function createDetailAsset(kind, { color, variant = 0, suspension = 1.5, food = 'pizza', liveScreen = false } = {}) {
   if (!DETAIL_KINDS.includes(kind)) return null;
   const root = new THREE.Group(); root.name = kind;
   const palette = ['#c99562', '#788967', '#b87258', '#647d91', '#c4b48f', '#775e79'];
@@ -100,9 +100,25 @@ export function createDetailAsset(kind, { color, variant = 0, suspension = 1.5, 
     box(0.36,0.23,0.19,'#353638',-0.06,0.14);box(0.14,0.06,0.16,'#353638',-0.06,0.285);
     const l=cyl(0.1,0.18,'#272f33',-0.06,0.14,0.17);l.rotation.x=Math.PI/2;cyl(0.065,0.19,'#424347',0.22,0.095,-0.05);
   } else if(kind==='propLaptop') {
-    box(0.62,0.025,0.42,'#8c9399');const m=box(0.62,0.39,0.024,'#4a525a',0,0.215,-0.19);m.rotation.x=-0.12;
-    box(0.56,0.32,0.008,variant%2?'#7a9196':'#546b8a',0,0.22,-0.17);
-    for(let i=0;i<5;i++)box(0.42-i*0.04,0.009,0.01,'#b4c1c0',-0.02,0.32-i*0.04,-0.161);
+    box(0.62, 0.025, 0.42, liveScreen ? '#c1c5ca' : '#8c9399', 0, 0.0125, 0, liveScreen ? 'metal' : 'matte');
+    const lid = box(0.62, 0.39, 0.024, liveScreen ? '#afb4bb' : '#4a525a', 0, 0.215, -0.19);
+    lid.rotation.x = -0.12;
+    if (liveScreen) {
+      box(0.23, 0.002, 0.115, '#a8adb4', 0, 0.026, 0.121);
+      const keys = new THREE.InstancedMesh(new THREE.BoxGeometry(0.033, 0.004, 0.03), mat('#31343a'), 56);
+      const key = new THREE.Matrix4();
+      for (let row = 0; row < 4; row++) for (let col = 0; col < 14; col++) {
+        keys.setMatrixAt(row * 14 + col, key.makeTranslation((col - 6.5) * 0.041, 0.029, -0.107 + row * 0.04));
+      }
+      root.add(keys);
+      const glass = box(0.59, 0.356, 0.004, '#16181a', 0, 0.003, 0.014);
+      lid.add(glass);
+      glass.name = 'presentation-screen';
+      glass.userData.projectionFrame = { width: 0.578, height: 0.344, y: 0, z: 0.003 };
+    } else {
+      box(0.56, 0.32, 0.008, variant % 2 ? '#7a9196' : '#546b8a', 0, 0.22, -0.17);
+      for (let i = 0; i < 5; i++) box(0.42 - i * 0.04, 0.009, 0.01, '#b4c1c0', -0.02, 0.32 - i * 0.04, -0.161);
+    }
   } else if(kind==='propFrame'||kind==='wallPrint') {
     const w=kind==='wallPrint'?1.15:0.38,h=kind==='wallPrint'?1.45:0.44;
     box(w,h,0.06,'#5a493e',0,h/2);box(w-0.08,h-0.08,0.012,'#dfd8c9',0,h/2,0.035);

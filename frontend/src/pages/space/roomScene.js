@@ -1,6 +1,7 @@
 import { createRoomRendering } from "./roomRendering";
 import { createRoomFrameQuality } from "./roomFrameQuality";
 import { createProjectorSurface } from "./projectorSurface.js";
+import { createDetailAsset } from "./detailAssets.js";
 import { applyAssetAppearance } from "./assetAppearance";
 import { assetScale, transformAttachedItems } from "./assetCustomization";
 import { setSurfaceColor } from "./woodSurfaceMaps";
@@ -15,7 +16,7 @@ import { advanceClubhouseSign, updateClubhouseSign } from "./clubhouseExterior";
 import { applyBakedFurnitureOcclusion, applyBakedWallOcclusion } from "./roomBakedOcclusion";
 import { createRemotePlayers } from "./roomRemotePlayers.js";
 import { placeSpeechAboveHead, speechSprite } from "./roomSpeech.js";
-import { seatedAvatarPlacement } from "./seatedAvatar.js";
+import { fitSeatedAvatar, seatedAvatarPlacement } from "./seatedAvatar.js";
 import { createWalkthrough } from "./roomWalkthrough";
 import { geometryVersion, getRoomLayout, ROOM_BLUEPRINT } from "./roomLayout";
 import { getDioramaBounds } from "./islandLayout";
@@ -156,11 +157,63 @@ export function createRoomScene(container, callbacks) {
   scene.add(indicator);
 
   const objects = new Map();
-  const projector = createProjectorSurface(render);
-  let projection;
-  function setScreenProjection(next) {
-    projection = next;
-    projector.set(objects.get(next?.assetId), next?.video);
+  const displays = new Map();
+
+  function removeLaptop(display) {
+    if (!display.laptop) return;
+    disposeObject(display.laptop);
+    display.laptop = null;
+    renderer.shadowMap.needsUpdate = true;
+  }
+
+  function positionScreen(display) {
+    const { assetId, seatSlot, video } = display.projection;
+    const furniture = objects.get(assetId);
+    const seatShare = Number.isInteger(seatSlot);
+    const seat = furniture && seatShare && fitSeatedAvatar(room, { assetId, slot: seatSlot });
+    if (seat) {
+      if (!display.laptop) {
+        display.laptop = createDetailAsset("propLaptop", { liveScreen: true });
+        scene.add(display.laptop);
+        renderer.shadowMap.needsUpdate = true;
+      }
+      const { position, yaw, scale } = seat;
+      const laptop = display.laptop;
+      laptop.scale.setScalar(scale);
+      laptop.rotation.y = -yaw;
+      laptop.position.set(position.x, position.y + 0.51 * scale, position.z);
+      laptop.translateZ(-0.40 * scale);
+      laptop.visible = furniture.visible;
+      display.surface.set(laptop, video);
+    } else {
+      display.surface.set(seatShare ? null : furniture, video);
+      removeLaptop(display);
+    }
+  }
+
+  function detachFurnitureScreen(assetId) {
+    for (const { projection, surface } of displays.values()) {
+      if (projection.assetId === assetId && projection.seatSlot == null) surface.detach();
+    }
+  }
+
+  function setScreenProjection(projections = []) {
+    const shares = projections ?? [];
+    const activeIds = new Set(shares.map(share => share.shareId));
+    for (const [shareId, display] of displays) {
+      if (!activeIds.has(shareId)) {
+        display.surface.detach();
+        removeLaptop(display);
+        displays.delete(shareId);
+      }
+    }
+    for (const share of shares) {
+      const display = displays.get(share.shareId) ?? { surface: createProjectorSurface(render) };
+      display.projection = share;
+      displays.set(share.shareId, display);
+      positionScreen(display);
+    }
+    render();
   }
   const itemElevations = new Map();
   let shell;
@@ -237,6 +290,7 @@ export function createRoomScene(container, callbacks) {
     onInteractionChange: callbacks.onWalkInteraction,
     onPointerLockChange: callbacks.onWalkPointerLock,
     onInteract: interactWithTarget,
+    onSeatScreenShare: callbacks.onSelect,
     render: (moving) => moving ? renderMoving() : render()
   });
 
@@ -951,7 +1005,7 @@ export function createRoomScene(container, callbacks) {
     const ids = new Set(room.items.map((item) => item.id));
     objects.forEach((object, id) => {
       if (!ids.has(id)) {
-        if (projection?.assetId === id) projector.detach();
+        detachFurnitureScreen(id);
         objectLayer.remove(object); disposeObject(object); objects.delete(id); furnishingsChanged = true;
       }
     });
@@ -972,7 +1026,7 @@ export function createRoomScene(container, callbacks) {
       const panelBacking = climbingPanelBacking(item, room, plan);
       const modelKey = [room.template, item.kind, color, room.matColor, room.accentColor, item.variant, item.finish, suspension, panelBacking, ["diningTable", "foodPlates"].includes(item.kind) ? room.food : ""].join(":");
       if (object && object.userData.modelKey !== modelKey) {
-        if (projection?.assetId === item.id) projector.detach();
+        detachFurnitureScreen(item.id);
         disposeObject(object); objects.delete(item.id); object = null;
       }
       if (!object) {
@@ -1019,7 +1073,7 @@ export function createRoomScene(container, callbacks) {
         object.userData.photo = item.photo;
       }
     });
-    setScreenProjection(projection);
+    displays.forEach(positionScreen);
     showSelection(room.items.find((item) => item.id === selectedId));
     if (resetCamera || zoom !== nextZoom || shellChanged || flightChanged) {
       if (resetCamera) cameraControls.reset();
@@ -1076,6 +1130,9 @@ export function createRoomScene(container, callbacks) {
         item.z - size.depth / 2 >= display.minZ && item.z + size.depth / 2 <= display.maxZ
       ));
     });
+    for (const { laptop, projection } of displays.values()) {
+      if (laptop) laptop.visible = objects.get(projection.assetId)?.visible ?? false;
+    }
     mascotLayer.children.forEach((object) => { object.visible = levelVisible(object.userData.roomLevel); });
     updateGreetingVisibility();
     identityLayer.children.forEach((object) => { object.visible = levelVisible(object.userData.roomLevel || 0); });
@@ -1357,6 +1414,7 @@ export function createRoomScene(container, callbacks) {
     },
     refreshCatalog() {
       if (!room) return;
+      displays.forEach(positionScreen);
       rebuildInteractionTargets();
       remotePlayers.refresh();
       walkthrough.refreshInteractions();
@@ -1368,7 +1426,7 @@ export function createRoomScene(container, callbacks) {
     command: (action) => { if (callbacks.canInteract?.() !== false) walkthrough.command(action); },
     dispose() {
       disposed = true;
-      projector.detach();
+      setScreenProjection([]);
       preparationGeneration += 1;
       cancelAnimationFrame(animationFrame);
       cancelAnimationFrame(templateFrame);

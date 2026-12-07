@@ -1,43 +1,78 @@
-// A LiveKit room belongs to one visit and one share. Closing it also invalidates its pending work.
+import { screenSharesOf } from "./protocol.js";
+
+function stillSeated(state, assetId, seatSlot) {
+  const seat = state.participants.find(actor => actor.memberId === state.selfId)?.seat;
+  return seat?.assetId === assetId && seat.slot === seatSlot;
+}
+
+function describe(session) {
+  const { assetId, seatSlot, shareId, phase, video, error = null, audioBlocked = false } = session;
+  return { assetId, seatSlot, shareId, phase, error, audioBlocked,
+    projection: video ? { assetId, shareId, video } : null };
+}
+
+// Each share has a separate LiveKit room. A visitor can publish one screen and watch other rooms.
 export function createScreenShare(runtime, loadSdk = () => import("livekit-client")) {
   const listeners = new Set();
-  let current = null;
-  let lastWatchId = null;
-  let state = { phase: "idle", projection: null, error: null, audioBlocked: false };
+  const viewers = new Map();
+  let local = null;
+  let localError = null;
+  let state = { local: null, sessions: {}, error: null, audioBlocked: false };
 
-  function update(next) {
-    state = { ...state, ...next };
+  function notify() {
+    const sessions = Object.fromEntries([...viewers].map(([id, session]) => [id, describe(session)]));
+    const publisher = local && describe(local);
+    if (publisher?.shareId) sessions[publisher.shareId] = publisher;
+    state = { local: publisher, sessions, error: localError,
+      audioBlocked: Object.values(sessions).some(session => session.audioBlocked) };
     listeners.forEach(listener => listener());
+  }
+  function active(session) {
+    return session.presenting ? local === session : viewers.get(session.shareId) === session && session.phase !== "idle";
   }
   function release(shareId, reportError = false) {
     if (shareId) runtime.connection.command({ action: "STOP_SCREEN_SHARE", shareId }).catch(() => {
-      if (reportError) update({ error: "발표 종료를 확인하지 못했어요. 아지트 연결 후 다시 시도해 주세요." });
+      if (reportError) {
+        localError = "발표 종료를 확인하지 못했어요. 아지트 연결 후 다시 시도해 주세요.";
+        notify();
+      }
     });
   }
-  function close(session, notifyServer = true, error = null) {
-    if (!session || session !== current) return;
-    current = null;
+  function close(session, { releaseReservation = true, forget = false, error = null } = {}) {
+    if (!session) return;
+    if (session.presenting) {
+      if (local !== session) return;
+      local = null;
+      localError = error;
+    } else {
+      if (viewers.get(session.shareId) !== session) return;
+      if (forget) viewers.delete(session.shareId);
+      // Keep a stopped or failed subscription idle until the visitor retries or this share disappears.
+      else viewers.set(session.shareId, { assetId: session.assetId, shareId: session.shareId, phase: "idle", error });
+    }
     session.capture?.getTracks().forEach(track => track.stop());
     if (session.video) session.video.srcObject = null;
     if (session.audio) session.audio.srcObject = null;
-    if (notifyServer && session.presenting) release(session.shareId);
+    if (session.presenting && releaseReservation) release(session.shareId);
     if (session.room) void session.room.disconnect().catch(() => {});
-    update({ phase: "idle", projection: null, error, audioBlocked: false });
+    notify();
   }
-  async function playAudio() {
-    const audio = current?.audio;
+  async function playSessionAudio(session) {
+    const audio = session.audio;
     if (!audio) return;
     let blocked = false;
-    try {
-      await audio.play();
-    } catch {
-      blocked = true;
+    try { await audio.play(); } catch { blocked = true; }
+    if (active(session) && session.audio === audio && session.audioBlocked !== blocked) {
+      session.audioBlocked = blocked;
+      notify();
     }
-    if (current?.audio === audio) update({ audioBlocked: blocked });
   }
-
+  function playAudio(shareId) {
+    const sessions = typeof shareId === "string" ? [viewers.get(shareId)] : [...viewers.values()];
+    return Promise.all(sessions.filter(session => session?.audioBlocked).map(playSessionAudio));
+  }
   function showTrack(session, track) {
-    if (current !== session) return;
+    if (!active(session)) return;
     if (session.video) session.video.srcObject = null;
     const video = document.createElement("video");
     video.muted = true;
@@ -46,130 +81,171 @@ export function createScreenShare(runtime, loadSdk = () => import("livekit-clien
     video.srcObject = new MediaStream([track]);
     session.video = video;
     video.play().catch(() => {
-      if (current === session && session.video === video) close(session, true, "영상을 재생할 수 없어요. 다시 시도해 주세요.");
+      if (active(session) && session.video === video) close(session, { error: "영상을 재생할 수 없어요. 다시 시도해 주세요." });
     });
-    update({ phase: session.presenting ? "presenting" : "watching", projection: { assetId: session.assetId, video } });
+    session.phase = session.presenting ? "presenting" : "watching";
+    notify();
   }
 
   async function connect(session, command) {
     try {
-      const { data } = await runtime.connection.command(command);
-      if (session !== current) {
+      const { data, controlSeq } = await runtime.connection.command(command);
+      if (!active(session)) {
         if (session.presenting) release(data?.shareId);
         return;
       }
-      if (!data?.shareId || !data.token || !data.livekitUrl) throw new Error("화면 공유 접속 정보를 받지 못했어요.");
+      if (!data?.shareId || !data.token || !data.livekitUrl || !session.presenting && session.shareId !== data.shareId) {
+        throw new Error("화면 공유 접속 정보를 받지 못했어요.");
+      }
       session.shareId = data.shareId;
+      session.grantControlSeq = controlSeq;
+      if (session.presenting) notify();
       const { Room, RoomEvent, Track } = await loadSdk();
-      if (session !== current) return;
+      if (!active(session)) return;
       const room = new Room();
       session.room = room;
       session.source = Track.Source.ScreenShare;
       session.audioSource = Track.Source.ScreenShareAudio;
-      room.on(RoomEvent.Disconnected, () => close(session, true, "화면 공유 연결이 종료됐어요."));
+      room.on(RoomEvent.Disconnected, () => close(session, { error: "화면 공유 연결이 종료됐어요." }));
       room.on(RoomEvent.TrackSubscribed, (track, publication) => {
-        if (current !== session || session.presenting) return;
+        if (!active(session) || session.presenting) return;
         if (publication.source === session.source && track.kind === "video") showTrack(session, track.mediaStreamTrack);
         if (publication.source === session.audioSource && track.kind === "audio") {
           if (session.audio) session.audio.srcObject = null;
           session.audio = document.createElement("audio");
           session.audio.srcObject = new MediaStream([track.mediaStreamTrack]);
-          void playAudio();
+          void playSessionAudio(session);
         }
       });
       room.on(RoomEvent.TrackUnsubscribed, (track, publication) => {
-        if (current === session && session.audio?.srcObject?.getAudioTracks().includes(track.mediaStreamTrack)) {
+        if (!active(session) || session.presenting) return;
+        if (session.audio?.srcObject?.getAudioTracks().includes(track.mediaStreamTrack)) {
           session.audio.srcObject = null;
           session.audio = null;
-          update({ audioBlocked: false });
+          session.audioBlocked = false;
+          notify();
         }
-        if (current === session && !session.presenting && publication.source === session.source && session.video?.srcObject?.getVideoTracks().includes(track.mediaStreamTrack)) {
+        if (publication.source === session.source && session.video?.srcObject?.getVideoTracks().includes(track.mediaStreamTrack)) {
           session.video.srcObject = null;
           session.video = null;
-          update({ phase: "waiting", projection: null });
+          session.phase = "waiting";
+          notify();
         }
       });
       await room.connect(data.livekitUrl, data.token);
-      if (session !== current) { await room.disconnect(); return; }
+      if (!active(session)) { await room.disconnect(); return; }
       return true;
     } catch (error) {
-      close(session, true, error.code ? error.message : "화면 공유 서버에 연결하지 못했어요. 다시 시도해 주세요.");
+      close(session, { error: error.code ? error.message : "화면 공유 서버에 연결하지 못했어요. 다시 시도해 주세요." });
     }
   }
 
   async function join(assetId, shareId) {
-    if (current || !runtime) return;
-    const session = { assetId, shareId, presenting: false };
-    lastWatchId = shareId;
-    current = session;
-    update({ phase: "connecting", projection: null, error: null });
-    if (await connect(session, { action: "WATCH_SCREEN_SHARE", shareId }) && current === session && !session.video) {
-      update({ phase: "waiting" });
+    const prior = viewers.get(shareId);
+    if (!runtime || local?.shareId === shareId || prior && prior.phase !== "idle") return;
+    const session = { assetId, shareId, phase: "connecting" };
+    viewers.set(shareId, session);
+    notify();
+    if (await connect(session, { action: "WATCH_SCREEN_SHARE", shareId }) && active(session) && !session.video) {
+      session.phase = "waiting";
+      notify();
     }
   }
 
-  async function start(assetId, settings) {
-    if (current || !runtime) return;
+  async function start(assetId, { seatSlot, height, frameRate, audio: shareAudio = false } = {}) {
+    if (local || !runtime) return;
     if (!runtime.connection.ready()) {
-      update({ error: "아지트에 연결한 뒤 다시 시도해 주세요." });
+      localError = "아지트에 연결한 뒤 다시 시도해 주세요.";
+      notify();
       return;
     }
-    const session = { assetId, presenting: true };
-    current = session;
-    update({ phase: "selecting", projection: null, error: null });
+    if (seatSlot !== undefined && !stillSeated(runtime.store.getState(), assetId, seatSlot)) return;
+    const session = { assetId, seatSlot, presenting: true, phase: "selecting" };
+    local = session;
+    localError = null;
+    notify();
     try {
       // The browser picker requires the original interaction's user activation.
-      const video = settings ? { height: { ideal: settings.height, max: settings.height },
-        frameRate: { ideal: settings.frameRate, max: settings.frameRate } } : true;
-      const stream = await navigator.mediaDevices.getDisplayMedia({ video, audio: settings?.audio === true });
-      if (current !== session) { stream.getTracks().forEach(track => track.stop()); return; }
+      const video = height && frameRate ? { height: { ideal: height, max: height },
+        frameRate: { ideal: frameRate, max: frameRate } } : true;
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video, audio: shareAudio });
+      if (!active(session)) { stream.getTracks().forEach(track => track.stop()); return; }
       session.capture = stream;
       const track = stream.getVideoTracks()[0];
       track.addEventListener("ended", () => close(session), { once: true });
-      update({ phase: "connecting" });
-      if (!await connect(session, { action: "START_SCREEN_SHARE", assetId }) || current !== session) return;
-      const audio = settings?.audio ? stream.getAudioTracks()[0] : null;
+      session.phase = "connecting";
+      notify();
+      const command = { action: "START_SCREEN_SHARE", assetId };
+      if (seatSlot !== undefined) command.seatSlot = seatSlot;
+      if (!await connect(session, command) || !active(session)) return;
+      const audio = shareAudio ? stream.getAudioTracks()[0] : null;
       if (audio) {
         await session.room.localParticipant.publishTrack(audio, { source: session.audioSource });
-        if (current !== session) return;
+        if (!active(session)) return;
       }
-      const encoding = settings ? { screenShareEncoding: { maxFramerate: settings.frameRate,
-        maxBitrate: (settings.height === 1080 ? 3_000_000 : 1_500_000) * (settings.frameRate === 60 ? 2 : 1) } } : {};
+      const encoding = height && frameRate ? { screenShareEncoding: { maxFramerate: frameRate,
+        maxBitrate: (height === 1080 ? 3_000_000 : 1_500_000) * (frameRate === 60 ? 2 : 1) } } : {};
       await session.room.localParticipant.publishTrack(track, { source: session.source, ...encoding });
-      if (current !== session) return;
+      if (!active(session)) return;
       showTrack(session, track);
-      if (settings?.audio && !audio) update({ error: "선택한 화면에서 소리를 가져오지 못해 영상만 공유 중이에요." });
+      if (shareAudio && !audio) {
+        localError = "선택한 화면에서 소리를 가져오지 못해 영상만 공유 중이에요.";
+        notify();
+      }
     } catch (error) {
-      close(session, true, error.name === "NotAllowedError" ? "화면 선택이 취소되었거나 공유 권한이 없어요." : "화면을 공유할 수 없어요. 다시 시도해 주세요.");
+      close(session, { error: error.name === "NotAllowedError" ? "화면 선택이 취소되었거나 공유 권한이 없어요." : "화면을 공유할 수 없어요. 다시 시도해 주세요." });
     }
+  }
+
+  function closeAll() {
+    close(local);
+    for (const session of viewers.values()) close(session, { forget: true });
   }
 
   function observe() {
     const store = runtime?.store;
-    if (!store) return () => close(current);
+    if (!store) return closeAll;
+    let observing = true;
+    let joining = 0;
     function sync() {
+      if (!observing) return;
       const status = store.getStatus().status;
       if (status === "syncing") return;
-      if (status !== "connected") {
-        if (current && !current.presenting) lastWatchId = null;
-        close(current);
-        return;
+      if (status !== "connected") { closeAll(); return; }
+      const room = store.getState();
+      const shares = screenSharesOf(room);
+      const liveIds = new Set(shares.filter(share => share.status === "LIVE" && share.presenterMemberId !== room.selfId).map(share => share.shareId));
+      if (local) {
+        const reserved = local.shareId && shares.some(share => share.shareId === local.shareId && share.presenterMemberId === room.selfId);
+        if (reserved) local.seenReservation = true;
+        if (local.seatSlot !== undefined && !stillSeated(room, local.assetId, local.seatSlot)) {
+          close(local, { releaseReservation: Boolean(reserved) });
+        } else if (local.shareId && !reserved && (local.seenReservation || room.controlSeq > local.grantControlSeq)) {
+          close(local, { releaseReservation: false });
+        }
       }
-      const { type, screenShare: share, selfId } = store.getState();
-      if (type !== "MOVEMENT_FRAME" && current?.shareId && share?.shareId !== current.shareId) close(current, false);
-      if (current?.presenting && share && share.presenterMemberId !== selfId) close(current, false);
-      if (!share) lastWatchId = null;
-      if (!current && selfId && share?.status === "LIVE" && share.presenterMemberId !== selfId
-          && lastWatchId !== share.shareId && runtime.connection.ready()) {
-        void join(share.assetId, share.shareId);
+      for (const session of viewers.values()) {
+        if (!liveIds.has(session.shareId)) close(session, { forget: true });
+      }
+      if (!room.selfId || !runtime.connection.ready()) return;
+      for (const share of shares) {
+        // Bound simultaneous grants and connections so a late joiner leaves room for other commands.
+        if (joining >= 4) break;
+        if (!liveIds.has(share.shareId) || viewers.has(share.shareId)) continue;
+        joining++;
+        void join(share.assetId, share.shareId).finally(() => { joining--; sync(); });
       }
     }
     const offRoom = store.subscribe(sync);
     const offStatus = store.subscribeStatus(sync);
     sync();
-    return () => { offRoom(); offStatus(); close(current); lastWatchId = null; };
+    return () => { observing = false; offRoom(); offStatus(); closeAll(); };
   }
 
-  return { join, start, playAudio, stop: () => close(current), release: shareId => release(shareId, true), observe, clearError: () => update({ error: null }),
+  function stop(shareId) {
+    close(shareId === undefined || local?.shareId === shareId ? local : viewers.get(shareId));
+  }
+  return { join, start, playAudio, stop, release: shareId => release(shareId, true), observe,
+    clearError() { localError = null; notify(); },
     getState: () => state, subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); } };
 }

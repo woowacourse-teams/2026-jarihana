@@ -48,7 +48,7 @@ path가 없는 이전 클라이언트는 직선 경로 검증을 유지한다. �
 
 명령 action: `SIT`, `STAND`, `POSE`, `TAKE`, `PICKUP`, `PLACE`, `DROP`, `THROW`, `CONSUME`, `RETURN`, `OPEN`, `CLOSE`, `PRODUCE`, `CANCEL_PRODUCTION`, `TOGGLE`, `WATER`, `EMOTE`, `START_SCREEN_SHARE`, `WATCH_SCREEN_SHARE`, `STOP_SCREEN_SHARE`.
 
-payload는 action에 필요한 `assetId`, `shareId`, `slot`, `itemId`, `kind`, `position`, `velocity`, `pose`만 받는다. 거리·대상 capability·점유·소유·현재 배치·역할은 서버가 검사한다. 서버가 좌석 위치와 생산 완료 시각을 정한다. 서버는 같은 연결에서 최근 명령 최대 128건의 결과를 60초간 보관하고 중복 `commandId`가 오면 보관된 결과를 돌려준다. 화면 공유 토큰을 다시 보낼 때는 아래의 권한 검사를 거친다.
+payload는 action에 필요한 `assetId`, `shareId`, `seatSlot`, `slot`, `itemId`, `kind`, `position`, `velocity`, `pose`만 받는다. 거리·대상 capability·점유·소유·현재 배치·역할은 서버가 검사한다. 서버가 좌석 위치와 생산 완료 시각을 정한다. 서버는 같은 연결에서 최근 명령 최대 128건의 결과를 60초간 보관하고 중복 `commandId`가 오면 보관된 결과를 돌려준다. 화면 공유 토큰을 다시 보낼 때는 아래의 권한 검사를 거친다.
 
 `RESYNC`는 전체 스냅샷을 요청한다. `PING`/`PONG`은 연결 확인용이다. 재접속 시 미확정 COMMAND를 자동 재전송하지 않는다.
 
@@ -85,6 +85,7 @@ items: [{
   velocity:{x,y,z}|null, startedAt:number|null
 }],
 assets:{ [assetId]:{open,on,wateredAt,production} },
+screenShares:[{assetId,shareId,presenterMemberId,status:PREPARING|LIVE,seatSlot?:integer}],
 screenShare:null|{assetId,shareId,presenterMemberId,status:PREPARING|LIVE}
 ```
 
@@ -107,19 +108,20 @@ screenShare:null|{assetId,shareId,presenterMemberId,status:PREPARING|LIVE}
 권한 재확인 유효 기한 만료도 새 입장 시도를 거치며, 실제 접근 거절·로그인 만료·기능 비활성화는 재시도하지 않는다.
 복구는 상단의 작은 상태 알림으로 표시하고 복구 완료 알림은 3.5초 뒤 숨긴다.
 
-## 프로젝터 화면 공유
+## 프로젝터와 좌석 화면 공유
 
-`projectScreen` 가구의 카탈로그 `interaction.capabilities`에 `screenShare`가 있어야 공유를 시작할 수 있다. 배치에 프로젝터가 여러 대여도 방 하나에 진행 중인 공유는 한 건이다. 점유와 시청 권한은 realtime이 메모리에 보관한다.
+같은 방에서 여러 사람이 좌석별로 화면을 공유한다. 한 사람은 한 화면을 송출하고 다른 사람들의 화면을 동시에 볼 수 있다. 공용 프로젝터는 방마다 한 사람이 사용하며 좌석 공유와 병행할 수 있다. 프로젝터에는 카탈로그의 `screenShare` 기능이 필요하고, 좌석은 발표자가 해당 가구의 지정된 칸에 앉아 있어야 한다. 점유와 시청 권한은 realtime이 메모리에 보관한다.
 
 | `COMMAND.payload` | 서버가 확인하는 조건 | 요청한 연결에 보내는 성공 결과 |
 | --- | --- | --- |
-| `{"action":"START_SCREEN_SHARE","assetId":"screen-1"}` | 현재 방의 모임원·모임장이 가구에 접근할 수 있고 진행 중인 공유가 없어야 한다. | 새 `shareId`와 화면 영상 게시용 접속 정보. 방 상태는 `PREPARING`이 된다. |
+| `{"action":"START_SCREEN_SHARE","assetId":"screen-1"}` | 현재 방의 모임원·모임장이 가구에 접근할 수 있고, 자신의 공유와 방의 프로젝터 공유가 모두 없어야 한다. | 새 `shareId`와 화면 영상 게시용 접속 정보. 새 공유의 상태는 `PREPARING`이다. |
+| `{"action":"START_SCREEN_SHARE","assetId":"sofa-1","seatSlot":0}` | 모임원·모임장이 해당 좌석 칸에 앉아 있고 자신이 송출 중인 공유가 없어야 한다. | 프로젝터와 같은 접속 정보를 발급하고 공유 상태에 `seatSlot`을 담는다. |
 | `{"action":"WATCH_SCREEN_SHARE","shareId":"…"}` | 같은 아지트에 입장한 게스트·모임원·모임장이 현재 `LIVE`인 공유를 요청할 수 있다. 발표자는 자신의 공유를 구독할 수 없다. 방 안에서는 프로젝터와의 거리 제한이 없다. | 해당 공유의 구독 전용 접속 정보 |
-| `{"action":"STOP_SCREEN_SHARE","shareId":"…"}` | 현재 공유의 발표자만 준비 또는 송출을 종료할 수 있다. | `OK`. 방 상태의 `screenShare`는 `null`이 된다. |
+| `{"action":"STOP_SCREEN_SHARE","shareId":"…"}` | 현재 공유의 발표자만 준비 또는 송출을 종료할 수 있다. | `OK`. `screenShares`에서 요청한 공유만 제거한다. |
 
-시작·시청 성공 응답의 `data`는 `{"shareId":"…","livekitUrl":"…","token":"…"}`이다. realtime은 환경·모임·공유 ID로 구분한 LiveKit 방에만 입장할 수 있는 60초짜리 토큰을 발급한다. 화면 영상만 게시할 수 있고 시청자는 구독만 할 수 있다. 같은 방의 다른 연결과 늦게 입장한 연결에는 `ROOM_STATE` 또는 `ROOM_SNAPSHOT`의 `screenShare` 네 필드만 공개한다. `RESYNC`도 공개 상태만 복구한다.
+시작·시청 성공 응답의 `data`는 `{"shareId":"…","livekitUrl":"…","token":"…"}`이다. realtime은 환경·모임·공유 ID로 구분한 LiveKit 방에만 입장할 수 있는 60초짜리 토큰을 발급한다. 같은 방의 다른 연결과 늦게 입장한 연결에는 `ROOM_STATE` 또는 `ROOM_SNAPSHOT`의 공개 상태를 보낸다. `screenShares`는 준비 중이거나 송출 중인 모든 공유를 포함한다. 이전 클라이언트용 `screenShare`에는 공용 프로젝터 공유 또는 `null`을 담는다. 좌석 공유에는 0부터 시작하는 `seatSlot`이 포함된다. `RESYNC`도 공개 상태만 복구한다.
 
-같은 방에서 발표자를 제외한 모든 입장자의 브라우저는 `ROOM_STATE`에서 `LIVE`를 확인하면 해당 `shareId`로 `WATCH_SCREEN_SHARE`를 자동 전송한다. 입장·재입장 스냅샷에 이미 `LIVE`인 공유가 있어도 같은 절차를 따른다. 브라우저는 승인받은 접속 정보로 화면 영상 트랙을 구독해 `assetId`에 해당하는 3D 스크린에 표시한다. 발표가 끝나면 구독 연결을 닫는다.
+같은 방의 브라우저는 자신의 송출 여부와 무관하게 `ROOM_STATE`에서 다른 사람의 `LIVE` 공유 각각에 대해 해당 `shareId`로 `WATCH_SCREEN_SHARE`를 자동 전송한다. 입장·재입장 스냅샷에 이미 `LIVE`인 공유가 있어도 같은 절차를 따른다. 브라우저는 승인받은 접속 정보로 영상 트랙을 구독해 지정된 프로젝터나 좌석 맥북에 표시한다. 좌석에서 일어나거나 배치 변경으로 자리를 잃으면 해당 공유를 종료한다. 발표가 끝나면 구독 연결을 닫는다.
 
 같은 연결이 시작·시청 명령의 `commandId`를 다시 보내면, 서버는 기존 `shareId`와 요청자의 발표 또는 시청 권한이 현재도 유효한지 확인한다. 유효하면 기존 응답을 돌려주며 토큰 만료 시각도 그대로다. 조건이 달라졌으면 `SCREEN_SHARE_NOT_FOUND`를 반환하고 토큰은 보내지 않는다.
 
@@ -127,7 +129,7 @@ realtime은 LiveKit이 `POST /internal/livekit/webhooks`에 보낸 서명과 본
 
 발표자가 트랙 게시를 중단하거나 LiveKit 방을 나가면 공유를 종료한다. LiveKit 방 종료, 발표자의 아지트 연결 종료·교체 또는 모임원 권한 상실, 가구 삭제나 `screenShare` 기능 제거도 종료 조건이다. 아바타에 재접속 유예가 있어도 화면 공유는 해제한다. 시청자가 게스트로 바뀌어도 아지트에 머무르면 시청을 계속할 수 있다. 시청자만 아지트를 나가거나 입장 권한을 잃으면 해당 시청자를 LiveKit에서 내보내고 발표는 계속한다. 다음 공유에는 새 `shareId`를 발급하므로 이전 공유의 웹훅은 새 상태를 바꾸지 않는다.
 
-공유 중인 방에 다시 시작하면 `SCREEN_SHARE_BUSY`, 준비 중인 공유를 시청하면 `SCREEN_SHARE_NOT_LIVE`, 이미 끝난 공유 ID에는 `SCREEN_SHARE_NOT_FOUND`를 반환한다. 게스트의 발표 시작·종료 요청 등 권한이 없는 요청은 `SCREEN_SHARE_FORBIDDEN`, 미디어 서버 설정이 비활성인 상태에서 시작하면 `SCREEN_SHARE_UNAVAILABLE`다.
+같은 사람이 중복 송출을 요청하거나 사용 중인 공용 프로젝터를 점유하려 하면 `SCREEN_SHARE_BUSY`, 준비 중인 공유를 시청하면 `SCREEN_SHARE_NOT_LIVE`, 이미 끝난 공유 ID에는 `SCREEN_SHARE_NOT_FOUND`를 반환한다. 게스트의 발표 시작·종료 요청 등 권한이 없는 요청은 `SCREEN_SHARE_FORBIDDEN`, 미디어 서버 설정이 비활성인 상태에서 시작하면 `SCREEN_SHARE_UNAVAILABLE`다.
 
 ## 가구·물건과 배치 교체
 

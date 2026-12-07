@@ -5,6 +5,7 @@ import * as roomState from "./roomState";
 import { pickRoomItem } from "./roomPicking";
 import { createRoomLighting } from "./roomLighting";
 import { getRoomLayout, PLAYER } from "./roomLayout";
+import { fitSeatedAvatar } from "./seatedAvatar.js";
 
 jest.mock("three", () => {
   const actual = jest.requireActual("three");
@@ -23,7 +24,7 @@ jest.mock("./roomModels", () => {
   const { Group } = jest.requireActual("three");
   const { addClubhouseSign } = jest.requireActual("./clubhouseExterior");
   const { createFurniture, updateWalkPropAppearance } = jest.requireActual("./roomModels");
-  return { climbingPanelBacking: () => undefined, createFurniture: (kind) => kind === "plant" ? createFurniture(kind) : new Group(), createRoomShell: () => {
+  return { climbingPanelBacking: () => undefined, createFurniture: (kind) => ["plant", "projectScreen"].includes(kind) ? createFurniture(kind) : new Group(), createRoomShell: () => {
     const shell = new Group();
     const island = new Group();
     island.name = "floating-island";
@@ -85,6 +86,88 @@ function setup(editable = false) {
   };
   return { room, callbacks, camera, send, container };
 }
+
+function shareVideo() {
+  const video = document.createElement("video");
+  Object.defineProperties(video, { videoWidth: { value: 1920 }, videoHeight: { value: 1080 } });
+  video.requestVideoFrameCallback = jest.fn().mockReturnValue(3);
+  video.cancelVideoFrameCallback = jest.fn();
+  return video;
+}
+
+test("a seat share opens a laptop on the selected lap and releases its video when sharing ends", () => {
+  const { room } = setup();
+  const sofa = { id: "body-doubling-sofa", kind: "sofa", x: 2, z: -3, rotation: 1, scaleX: 1.5 };
+  const layout = { ...room, items: [sofa] };
+  runtime.update(layout, null, "perspective", 0.7);
+  const scene = THREE.WebGLRenderer.mock.results.at(-1).value.render.mock.calls.at(-1)[0];
+  const projection = { shareId: "first", assetId: sofa.id, seatSlot: 0 };
+  runtime.setScreenProjection([projection]);
+  const laptop = scene.getObjectByName("propLaptop");
+  const display = laptop.getObjectByName("presentation-screen");
+  expect(display.children).toHaveLength(0);
+  const fit = fitSeatedAvatar(layout, { assetId: sofa.id, slot: 0 });
+  const eye = new THREE.Vector3(fit.position.x, fit.position.y + 1.16 * fit.scale, fit.position.z);
+  const screenToEye = eye.sub(display.getWorldPosition(new THREE.Vector3())).normalize();
+  expect(display.getWorldDirection(new THREE.Vector3()).dot(screenToEye)).toBeGreaterThan(0.7);
+  const firstPosition = laptop.position.clone();
+  runtime.setScreenProjection([{ ...projection, seatSlot: 2 }]);
+  expect(laptop.position.distanceTo(firstPosition)).toBeCloseTo(2 * 0.81 * 1.5);
+
+  const video = shareVideo();
+  runtime.setScreenProjection([{ ...projection, seatSlot: 2, video }]);
+  const backing = display.children[0];
+  const image = backing.children[0];
+  expect(image.material.map.image).toBe(video);
+  expect(backing.scale.x).toBeLessThan(display.geometry.parameters.width);
+  expect((backing.scale.x * image.scale.x) / (backing.scale.y * image.scale.y)).toBeCloseTo(16 / 9);
+  const disposeTexture = jest.spyOn(image.material.map, "dispose");
+  require("./roomModels").disposeObject.mockImplementationOnce(jest.requireActual("./roomModels").disposeObject);
+  runtime.setScreenProjection(null);
+  expect(scene.getObjectByName("propLaptop")).toBeUndefined();
+  expect(video.cancelVideoFrameCallback).toHaveBeenCalled();
+  expect(disposeTexture).toHaveBeenCalledTimes(1);
+});
+
+test("a shared sofa holds two independent screens beside a running wall projector", () => {
+  const { room } = setup();
+  const sofa = { id: "sofa", kind: "sofa", x: 2, z: -3, rotation: 1, scaleX: 1.5 };
+  const wall = { id: "wall", kind: "projectScreen", x: 0, z: 2, rotation: 0 };
+  const layout = { ...room, items: [sofa, wall] };
+  runtime.update(layout, null, "perspective", 0.7);
+  const scene = THREE.WebGLRenderer.mock.results.at(-1).value.render.mock.calls.at(-1)[0];
+  const left = { shareId: "l", assetId: sofa.id, seatSlot: 0, video: shareVideo() };
+  const right = { shareId: "r", assetId: sofa.id, seatSlot: 1, video: shareVideo() };
+  const presentation = { shareId: "w", assetId: wall.id, video: shareVideo() };
+  runtime.setScreenProjection([left, right, presentation]);
+  const [leftLaptop, rightLaptop] = scene.children.filter(object => object.name === "propLaptop");
+  const texture = object => object.getObjectByName("presentation-screen").children.at(-1).children[0].material.map;
+  const projector = scene.getObjectByProperty("name", "presentation-screen");
+  // The wall screen lives in the furniture layer, before the laptops at the scene root.
+  expect(texture(projector).image).toBe(presentation.video);
+  expect(texture(leftLaptop).image).toBe(left.video);
+  const rightTexture = texture(rightLaptop);
+  expect(rightTexture.image).toBe(right.video);
+  expect(rightLaptop.position.distanceTo(leftLaptop.position)).toBeCloseTo(0.81 * 1.5);
+
+  const disposeLeft = jest.spyOn(texture(leftLaptop), "dispose");
+  const disposeWall = jest.spyOn(texture(projector), "dispose");
+  require("./roomModels").disposeObject.mockImplementationOnce(jest.requireActual("./roomModels").disposeObject);
+  runtime.setScreenProjection([presentation, right]);
+  expect(leftLaptop.parent).toBeNull();
+  expect(disposeLeft).toHaveBeenCalledTimes(1);
+  expect(left.video.cancelVideoFrameCallback).toHaveBeenCalled();
+  expect(texture(rightLaptop)).toBe(rightTexture);
+  expect(right.video.cancelVideoFrameCallback).not.toHaveBeenCalled();
+  expect(disposeWall).not.toHaveBeenCalled();
+
+  runtime.update({ ...layout, items: [sofa] }, null, "perspective", 0.7);
+  expect(disposeWall).toHaveBeenCalledTimes(1);
+  expect(texture(rightLaptop)).toBe(rightTexture);
+  runtime.dispose();
+  runtime = null;
+  expect(right.video.cancelVideoFrameCallback).toHaveBeenCalled();
+});
 
 test.each(["firstPerson", "thirdPerson"])("%s waters the selected pot and recolors its existing petals", (view) => {
   const { room, callbacks, container } = setup();

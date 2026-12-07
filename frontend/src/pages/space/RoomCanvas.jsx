@@ -34,6 +34,14 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
   const preview = view === "front";
   const walking = interactive && (view === "firstPerson" || view === "thirdPerson");
   const walkingReady = walking && status === "ready" && !walkInputBlocked;
+  const seatScreen = realtime?.canShareScreen && interaction?.seatScreen && realtime.connection.ready() ? interaction.seatScreen : null;
+  const secondaryInteraction = seatScreen ? {
+    command: seatScreen,
+    label: seatScreen.type === "startSeatScreenShare" ? "화면 공유하기" : "화면 공유 종료",
+    action: seatScreen.type === "startSeatScreenShare" ? "space_screen_share_start" : "space_screen_share_stop"
+  } : interaction?.target?.screenShareSettings ? {
+    command: "screenShareSettings", label: "공유 설정", action: "space_screen_share_settings_open"
+  } : null;
 
   useImperativeHandle(visitPointerLockRef, () => () => {
     if (status === "ready") scene.current?.requestVisitPointerLock();
@@ -98,7 +106,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
   function interactionKey(event) {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const action = event.code === "KeyE" ? "interact" : event.code === "KeyR" && interaction.held ? "putAway" :
-      event.code === "KeyF" && interaction.target?.screenShareSettings ? "screenShareSettings" :
+      event.code === "KeyF" && secondaryInteraction ? secondaryInteraction.command :
       event.key === "Escape" && menu ? "cancelInteraction" : null;
     if (action || (/^[1-9]$/.test(event.key) && Number(event.key) <= choices?.length)) {
       event.preventDefault();
@@ -267,11 +275,11 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
                 onKeyDown={interactionKey} onClick={() => interactionCommand("interact")}>
                 <kbd>E</kbd>{(playMode && PLAY_FEATURE_LABELS[interaction.target.feature]) || interaction.target.label}
               </button>
-              {interaction.target.screenShareSettings && (
+              {secondaryInteraction && (
                 <button type="button" className="space-studio__interaction-prompt" aria-keyshortcuts="F"
-                  data-ph-capture-attribute-action="space_screen_share_settings_open"
-                  onKeyDown={interactionKey} onClick={() => interactionCommand("screenShareSettings")}>
-                  <kbd>F</kbd>공유 설정
+                  data-ph-capture-attribute-action={secondaryInteraction.action}
+                  onKeyDown={interactionKey} onClick={() => interactionCommand(secondaryInteraction.command)}>
+                  <kbd>F</kbd>{secondaryInteraction.label}
                 </button>
               )}
             </div>
@@ -317,7 +325,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
       )}
       {walkingReady && realtime && <div className="room-canvas__shared-tools">
         <span>함께 있는 아지트</span>
-        {onOpenPresentation && <button type="button" data-ph-capture-attribute-action="space_projector_open" onClick={onOpenPresentation}>진행 중인 발표</button>}
+        {onOpenPresentation && <button type="button" data-ph-capture-attribute-action="space_projector_open" onClick={onOpenPresentation}>공유 중인 화면</button>}
         <button type="button" data-ph-capture-attribute-action="space_member_greet" onClick={() => interactionCommand("greet")}>인사 H</button>
         {interaction?.throwable && <button type="button" data-ph-capture-attribute-action="space_item_throw" onClick={() => interactionCommand("throw")}>던지기 G</button>}
       </div>}

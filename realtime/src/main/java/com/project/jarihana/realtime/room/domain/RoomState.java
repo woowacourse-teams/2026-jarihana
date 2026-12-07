@@ -26,7 +26,7 @@ public final class RoomState {
     private final Map<String, MoveBudget> movementBudgets = new LinkedHashMap<>();
     private final InteractionService interactions = new InteractionService();
     private RoomLayout layout;
-    private ScreenShare screenShare;
+    private final Map<String, ScreenShare> screenShares = new LinkedHashMap<>();
     private long controlSeq;
     private long frameSeq;
 
@@ -152,7 +152,10 @@ public final class RoomState {
 
     public Map<String, Object> snapshot(String type, String memberId, String generation, long now, boolean seatRefs) {
         Map<String, Object> result = context(type, memberId, generation, now);
-        result.put("screenShare", screenShare == null ? null : screenShare.snapshot());
+        List<Map<String, Object>> shares = screenShares.values().stream().map(ScreenShare::snapshot).toList();
+        result.put("screenShares", shares);
+        // Earlier clients only know how to display a room's wall projector.
+        result.put("screenShare", shares.stream().filter(share -> !share.containsKey("seatSlot")).findFirst().orElse(null));
         result.put("catalogGeneration", layout.catalogGeneration());
         result.put("participants", participants.values().stream()
                 .map(actor -> ParticipantView.snapshot(actor, layout, seatRefs)).toList());
@@ -183,10 +186,21 @@ public final class RoomState {
         return result;
     }
 
-    public ScreenShare screenShare() { return screenShare; }
+    public List<ScreenShare> screenShares() { return List.copyOf(screenShares.values()); }
+    public ScreenShare screenShare(String shareId) { return screenShares.get(shareId); }
 
-    public void setScreenShare(ScreenShare value) {
-        screenShare = value;
+    public boolean occupiesSeat(String memberId, String assetId, int slot) {
+        ParticipantState participant = participants.get(memberId);
+        return participant != null && new ParticipantState.Seat(assetId, slot).equals(participant.seat());
+    }
+
+    public void put(ScreenShare share) {
+        screenShares.put(share.shareId(), share);
+        controlSeq++;
+    }
+
+    public void removeScreenShare(String shareId) {
+        screenShares.remove(shareId);
         controlSeq++;
     }
 

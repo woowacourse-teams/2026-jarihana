@@ -8,6 +8,7 @@ import com.project.jarihana.realtime.room.domain.RoomState;
 import com.project.jarihana.realtime.room.domain.RuleViolation;
 import com.project.jarihana.realtime.room.domain.ScreenShare;
 import com.project.jarihana.realtime.transport.protocol.Values;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -17,7 +18,7 @@ final class RoomScreenSharing {
     private final RoomState room;
     private final RealtimeEnvironment environment;
     private final ScreenShareMedia media;
-    private final Set<String> viewers = new HashSet<>();
+    private final Map<String, Set<String>> viewersByShare = new HashMap<>();
     private boolean stopped;
 
     RoomScreenSharing(RoomState room, RealtimeEnvironment environment, ScreenShareMedia media) {
@@ -40,19 +41,27 @@ final class RoomScreenSharing {
             throw new RuleViolation("SCREEN_SHARE_FORBIDDEN");
         }
         if (action.equals("START_SCREEN_SHARE")) {
-            RoomAsset asset = room.layout().asset(Values.text(payload, "assetId"), "screenShare");
-            if (!asset.reachable(actor.position())) throw new RuleViolation("TOO_FAR");
-            if (room.screenShare() != null) throw new RuleViolation("SCREEN_SHARE_BUSY");
-            ScreenShare share = ScreenShare.reserve(asset.id(), actor.memberId(), now);
+            String assetId = Values.text(payload, "assetId");
+            Integer seatSlot = payload.containsKey("seatSlot") ? Values.slot(payload, "seatSlot") : null;
+            if (seatSlot != null) {
+                if (!room.occupiesSeat(actor.memberId(), assetId, seatSlot)) throw new RuleViolation("SCREEN_SHARE_FORBIDDEN");
+            } else if (!room.layout().asset(assetId, "screenShare").reachable(actor.position())) {
+                throw new RuleViolation("TOO_FAR");
+            }
+            for (ScreenShare active : room.screenShares()) {
+                if (active.presenterMemberId().equals(actor.memberId()) || (seatSlot == null && active.seatSlot() == null)) {
+                    throw new RuleViolation("SCREEN_SHARE_BUSY");
+                }
+            }
+            ScreenShare share = ScreenShare.reserve(assetId, seatSlot, actor.memberId(), now);
             var data = media.grant(environment, room.roomId(), share.shareId(), actor.memberId(), true);
-            room.setScreenShare(share);
+            room.put(share);
+            viewersByShare.put(share.shareId(), new HashSet<>());
             return data;
         }
 
-        ScreenShare share = room.screenShare();
-        if (share == null || !share.shareId().equals(Values.text(payload, "shareId"))) {
-            throw new RuleViolation("SCREEN_SHARE_NOT_FOUND");
-        }
+        ScreenShare share = room.screenShare(Values.text(payload, "shareId"));
+        if (share == null) throw new RuleViolation("SCREEN_SHARE_NOT_FOUND");
         if (action.equals("STOP_SCREEN_SHARE")) {
             if (!share.presenterMemberId().equals(actor.memberId())) throw new RuleViolation("SCREEN_SHARE_FORBIDDEN");
             finish(share);
@@ -61,7 +70,7 @@ final class RoomScreenSharing {
         if (!share.live()) throw new RuleViolation("SCREEN_SHARE_NOT_LIVE");
         if (share.presenterMemberId().equals(actor.memberId())) throw new RuleViolation("SCREEN_SHARE_FORBIDDEN");
         var data = media.grant(environment, room.roomId(), share.shareId(), actor.memberId(), false);
-        viewers.add(actor.memberId());
+        viewersByShare.get(share.shareId()).add(actor.memberId());
         return data;
     }
 
@@ -74,61 +83,73 @@ final class RoomScreenSharing {
     }
 
     boolean mayReplay(Object shareId, ParticipantState actor) {
-        ScreenShare share = room.screenShare();
-        if (share == null || !share.shareId().equals(shareId)) return false;
+        if (!(shareId instanceof String id)) return false;
+        ScreenShare share = room.screenShare(id);
+        if (share == null) return false;
         return share.presenterMemberId().equals(actor.memberId())
                 ? isMember(actor.role())
-                : canWatch(actor.role()) && viewers.contains(actor.memberId());
+                : canWatch(actor.role()) && viewersByShare.get(id).contains(actor.memberId());
     }
 
     boolean updateRole(String memberId, String role) {
-        ScreenShare share = room.screenShare();
-        if (share == null) return false;
-        boolean presenting = share.presenterMemberId().equals(memberId);
-        return !(presenting ? isMember(role) : canWatch(role)) && removeParticipant(memberId);
+        if (isMember(role)) return false;
+        return revokeAccess(memberId, canWatch(role));
     }
 
     boolean removeParticipant(String memberId) {
-        ScreenShare share = room.screenShare();
-        if (share == null) return false;
-        if (share.presenterMemberId().equals(memberId)) {
-            finish(share);
-            return true;
-        }
-        if (viewers.remove(memberId)) media.remove(environment, room.roomId(), share.shareId(), memberId);
-        return false;
+        return revokeAccess(memberId, false);
     }
 
-    boolean expireOrRemoveInvalidAsset(long now) {
-        ScreenShare share = room.screenShare();
-        if (share == null) return false;
+    private synchronized boolean revokeAccess(String memberId, boolean keepViewing) {
+        boolean changed = false;
+        for (ScreenShare share : room.screenShares()) {
+            if (share.presenterMemberId().equals(memberId)) {
+                finish(share);
+                changed = true;
+            } else if (!keepViewing && viewersByShare.get(share.shareId()).remove(memberId)) {
+                media.remove(environment, room.roomId(), share.shareId(), memberId);
+            }
+        }
+        return changed;
+    }
+
+    synchronized boolean expireOrRemoveInvalidAsset(long now) {
+        boolean changed = false;
+        for (ScreenShare share : room.screenShares()) {
+            if (unavailable(share, now)) {
+                finish(share);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private boolean unavailable(ScreenShare share, long now) {
         RoomAsset asset = room.layout().assets().get(share.assetId());
-        if (asset == null || !asset.has("screenShare") || !share.live() && now >= share.prepareUntil()) {
-            finish(share);
-            return true;
-        }
-        return false;
+        boolean available = share.seatSlot() != null
+                ? room.occupiesSeat(share.presenterMemberId(), share.assetId(), share.seatSlot())
+                : asset != null && asset.has("screenShare");
+        return !available || !share.live() && now >= share.prepareUntil();
     }
 
-    boolean onMediaEvent(String shareId, String memberId, String event, long now) {
-        ScreenShare share = room.screenShare();
-        if (share == null || !share.shareId().equals(shareId)) {
+    synchronized boolean onMediaEvent(String shareId, String memberId, String event, long now) {
+        ScreenShare share = room.screenShare(shareId);
+        if (share == null) {
             if ("participant_joined".equals(event)) media.close(environment, room.roomId(), shareId);
             return false;
         }
-        if (expireOrRemoveInvalidAsset(now)) return true;
-        if ("room_finished".equals(event)) {
+        if (unavailable(share, now) || "room_finished".equals(event)) {
             finish(share);
             return true;
         }
         if (!share.presenterMemberId().equals(memberId)) {
-            if ("participant_joined".equals(event) && !viewers.contains(memberId)) {
+            if ("participant_joined".equals(event) && !viewersByShare.get(shareId).contains(memberId)) {
                 media.remove(environment, room.roomId(), shareId, memberId);
             }
             return false;
         }
         if ("track_published".equals(event) && !share.live()) {
-            room.setScreenShare(share.published());
+            room.put(share.published());
             return true;
         }
         if ("track_unpublished".equals(event) || "participant_left".equals(event)) {
@@ -138,15 +159,14 @@ final class RoomScreenSharing {
         return false;
     }
 
-    private synchronized void finish(ScreenShare share) {
-        room.setScreenShare(null);
-        viewers.clear();
+    private void finish(ScreenShare share) {
+        room.removeScreenShare(share.shareId());
+        viewersByShare.remove(share.shareId());
         media.close(environment, room.roomId(), share.shareId());
     }
 
     synchronized void shutdown() {
         stopped = true;
-        ScreenShare share = room.screenShare();
-        if (share != null) media.close(environment, room.roomId(), share.shareId());
+        for (ScreenShare share : room.screenShares()) media.close(environment, room.roomId(), share.shareId());
     }
 }

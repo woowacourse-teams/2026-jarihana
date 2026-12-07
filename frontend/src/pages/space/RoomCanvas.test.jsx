@@ -40,6 +40,33 @@ test("read-only permission blocks keyboard and drag editing and updates without 
   expect(createRoomScene).toHaveBeenCalledTimes(1);
 });
 
+test("the seated F control starts and stops sharing independently of standing", async () => {
+  const runtime = { update: jest.fn(), command: jest.fn(), dispose: jest.fn() };
+  createRoomScene.mockReturnValue(runtime);
+  render(<RoomCanvas {...props()} view="firstPerson" playMode realtime={{ canShareScreen: true, connection: { ready: () => true } }} />);
+  await waitFor(() => expect(createRoomScene).toHaveBeenCalledTimes(1));
+  const target = { id: "current-seat", action: "space_seat_stand", label: "일어서기" };
+  const show = type => {
+    const seatScreen = { type, assetId: "bench", seatSlot: 1 };
+    act(() => createRoomScene.mock.calls[0][1].onWalkInteraction({ target, seatScreen }));
+    return seatScreen;
+  };
+  const start = show("startSeatScreenShare");
+  const startButton = screen.getByRole("button", { name: /화면 공유하기/ });
+  expect(startButton).toHaveAttribute("data-ph-capture-attribute-action", "space_screen_share_start");
+  expect(startButton).toHaveAttribute("aria-keyshortcuts", "F");
+  fireEvent.click(startButton);
+  expect(runtime.command).toHaveBeenLastCalledWith(start);
+  const stop = show("stopSeatScreenShare");
+  const stopButton = screen.getByRole("button", { name: /화면 공유 종료/ });
+  expect(stopButton).toHaveAttribute("data-ph-capture-attribute-action", "space_screen_share_stop");
+  const standButton = screen.getByRole("button", { name: /일어서기/ });
+  fireEvent.keyDown(standButton, { key: "f", code: "KeyF" });
+  expect(runtime.command).toHaveBeenLastCalledWith(stop);
+  fireEvent.click(standButton);
+  expect(runtime.command).toHaveBeenLastCalledWith("interact");
+});
+
 test("late avatar data and account clearing update the walker without resetting the room", async () => {
   const runtime = { update: jest.fn(), setPlayerAppearance: jest.fn(), dispose: jest.fn() };
   createRoomScene.mockReturnValue(runtime);

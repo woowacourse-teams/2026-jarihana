@@ -14,7 +14,11 @@ public final class Values {
     }
 
     public static int slot(Map<String, Object> values) {
-        Object value = values.getOrDefault("slot", 0);
+        return slot(values, "slot");
+    }
+
+    public static int slot(Map<String, Object> values, String key) {
+        Object value = values.getOrDefault(key, 0);
         if (!(value instanceof Number number) || number.doubleValue() != number.intValue() || number.intValue() < 0) {
             throw new RuleViolation("INVALID_SLOT");
         }
