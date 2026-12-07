@@ -93,7 +93,7 @@ test("one physical input catches one member of a double and a second input is re
 
 test("shipped audio follows the same climax order and contains a continuous low arpeggio", () => {
   const live = JSON.parse(readFileSync(new URL("../../../public/game-assets/rhythm-harpoon/assets/chart.json", import.meta.url)));
-  const report = JSON.parse(readFileSync(new URL("../../../docs/rhythm-double-tap-mix.json", import.meta.url)));
+  const report = JSON.parse(readFileSync(new URL("./fixtures/rhythm-double-tap-mix.json", import.meta.url)));
   const audio = readFileSync(new URL("../../../public/game-assets/rhythm-harpoon/assets/pixel-circuit.ogg", import.meta.url));
   assert.equal(report.outputOggSha256, createHash("sha256").update(audio).digest("hex"));
   assert.equal(report.mixVersion, "spiral-melody-5");
