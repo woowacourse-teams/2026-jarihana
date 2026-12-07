@@ -1,5 +1,6 @@
 import { createRoomRendering } from "./roomRendering";
 import { createRoomFrameQuality } from "./roomFrameQuality";
+import { createProjectorSurface } from "./projectorSurface.js";
 import { applyAssetAppearance } from "./assetAppearance";
 import { assetScale, transformAttachedItems } from "./assetCustomization";
 import { setSurfaceColor } from "./woodSurfaceMaps";
@@ -180,6 +181,12 @@ export function createRoomScene(container, callbacks) {
   scene.add(indicator);
 
   const objects = new Map();
+  const projector = createProjectorSurface(render);
+  let projection;
+  function setScreenProjection(next) {
+    projection = next;
+    projector.set(objects.get(next?.assetId), next?.video);
+  }
   const itemElevations = new Map();
   let shell;
   let signs = [];
@@ -570,7 +577,7 @@ export function createRoomScene(container, callbacks) {
   function rebuildInteractionTargets() {
     const occupied = new Set(realtime ? [] : mascotLayer?.children.map((avatar) => avatar.userData.seatId));
     interactionTargets = room.items.map((item) =>
-      itemInteraction(item, itemElevations.get(item.id) ?? placedItemElevation(item, room), occupied.has(item.id), room)).filter(Boolean);
+      itemInteraction(item, itemElevations.get(item.id) ?? placedItemElevation(item, room), occupied.has(item.id), room, realtime?.canShareScreen)).filter(Boolean);
     const wallSwitch = shell.getObjectByName(ROOM_LIGHT_SWITCH_ID);
     if (wallSwitch && capabilitiesFor(ROOM_LIGHT_SWITCH_ID).capabilities.includes("switchable")) {
       const { x, y, z } = wallSwitch.position;
@@ -595,9 +602,9 @@ export function createRoomScene(container, callbacks) {
     clearWater();
   }
 
-  function interactWithTarget(target, choice) {
+  function interactWithTarget(target, choice, action) {
     if (target.feature) {
-      callbacks.onSelect(target.id);
+      callbacks.onSelect(target.id, action);
       return;
     }
     const pot = objects.get(target.id);
@@ -964,7 +971,10 @@ export function createRoomScene(container, callbacks) {
     if (lastIdentity !== identityKey) { rebuildIdentity(displayRoom); lastIdentity = identityKey; }
     const ids = new Set(room.items.map((item) => item.id));
     objects.forEach((object, id) => {
-      if (!ids.has(id)) { objectLayer.remove(object); disposeObject(object); objects.delete(id); furnishingsChanged = true; }
+      if (!ids.has(id)) {
+        if (projection?.assetId === id) projector.detach();
+        objectLayer.remove(object); disposeObject(object); objects.delete(id); furnishingsChanged = true;
+      }
     });
     const plan = getRoomLayout(room);
     displayRoom.items.forEach((item) => {
@@ -983,6 +993,7 @@ export function createRoomScene(container, callbacks) {
       const panelBacking = climbingPanelBacking(item, room, plan);
       const modelKey = [room.template, item.kind, color, room.matColor, room.accentColor, item.variant, item.finish, suspension, panelBacking, ["diningTable", "foodPlates"].includes(item.kind) ? room.food : ""].join(":");
       if (object && object.userData.modelKey !== modelKey) {
+        if (projection?.assetId === item.id) projector.detach();
         disposeObject(object); objects.delete(item.id); object = null;
       }
       if (!object) {
@@ -1029,6 +1040,7 @@ export function createRoomScene(container, callbacks) {
         object.userData.photo = item.photo;
       }
     });
+    setScreenProjection(projection);
     showSelection(room.items.find((item) => item.id === selectedId));
     if (resetCamera || zoom !== nextZoom || shellChanged || flightChanged) {
       if (resetCamera) cameraControls.reset();
@@ -1370,13 +1382,14 @@ export function createRoomScene(container, callbacks) {
       remotePlayers.refresh();
       walkthrough.refreshInteractions();
     },
-    setRealtime, capturePhoto,
+    setRealtime, capturePhoto, setScreenProjection,
     requestVisitPointerLock: walkthrough.requestVisitPointerLock,
     setWalkInputBlocked: walkthrough.setInputBlocked,
     chooseWalkInteraction: walkthrough.chooseInteraction,
     command: (action) => { if (callbacks.canInteract?.() !== false) walkthrough.command(action); },
     dispose() {
       disposed = true;
+      projector.detach();
       preparationGeneration += 1;
       cancelAnimationFrame(animationFrame);
       cancelAnimationFrame(templateFrame);

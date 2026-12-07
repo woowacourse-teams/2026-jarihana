@@ -11,6 +11,12 @@ function sql(name) {
 }
 const interactionMigration = sql("space_furniture_interactions.sql");
 const furnitureInteractions = JSON.parse(interactionMigration.split("$interactions$")[1]);
+const screenMigration = sql("project_screen_sharing.sql");
+const [, projectorKind] = screenMigration.match(/WHERE kind = '([^']+)'/);
+const [, addedCapabilities] = screenMigration.match(/\|\| '(\[[^']+\])'::jsonb/);
+const projectorInteraction = furnitureInteractions[projectorKind] ?? { capabilities: [] };
+furnitureInteractions[projectorKind] = { ...projectorInteraction,
+  capabilities: [...projectorInteraction.capabilities, ...JSON.parse(addedCapabilities)] };
 const [, switchVersion, switchDefinition] = interactionMigration.match(
   /SELECT 'room-general-light-switch', MAX\(display_order\) \+ 1, (\d+), false,\s*'([^']+)'::jsonb/
 );

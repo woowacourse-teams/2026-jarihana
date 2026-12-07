@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.project.jarihana.realtime.TestSettings;
+import com.project.jarihana.realtime.media.ScreenShareMedia;
 import com.project.jarihana.realtime.auth.Admission;
 import com.project.jarihana.realtime.auth.AdmissionTokenVerifier;
 import com.project.jarihana.realtime.config.RealtimeEnvironment;
@@ -53,7 +54,7 @@ class RoomRegistryTest {
         when(roomReads.catalog(any(), any())).thenReturn(new RoomReadRepository.RuntimeCatalog(1, TestBlueprints.FURNITURE,
                 TestBlueprints.PORTABLE_ITEMS));
         registry = new RoomRegistry(properties, new AdmissionTokenVerifier(properties, clock), roomReads,
-                catalog, mapper, clock, metrics);
+                catalog, mapper, clock, metrics, mock(ScreenShareMedia.class));
         for (RealtimeEnvironment environment : RealtimeEnvironment.values()) registry.notificationsReady(environment);
     }
 

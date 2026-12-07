@@ -7,7 +7,7 @@ const PLAY_FEATURE_LABELS = { dashboard: "공지 보기", activities: "활동 �
 
 export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, onMove, onInvalid, view, zoom, onThumbnails, onTemplateTransition, onZoomChange, cameraReset = 0,
   visitPointerLockRef, walkCommand, onExitWalk, onWalkPosition, floorView = "all", editable = true, focusBuilding = false, interactive = true, speechMessages, greetingMembers, cameraFlight, activityExhibit, outdoorLight, generalLighting = true, previewExterior = true, previewWideAngle = 0,
-  avatarAppearance, playMode = false, walkInputBlocked = false, preserveWalkPose = false, studioWideAngle = 0, studioCameraTurn, onStatusChange, realtime, onCapture, onSharedLighting }) {
+  avatarAppearance, playMode = false, walkInputBlocked = false, preserveWalkPose = false, studioWideAngle = 0, studioCameraTurn, onStatusChange, realtime, onCapture, onSharedLighting, projection, presentingScreen = false, onOpenPresentation }) {
   const host = useRef(null);
   const scene = useRef(null);
   const interactionMenu = useRef(null);
@@ -25,6 +25,8 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
   const [attempt, setAttempt] = useState(0);
   const [interaction, setInteraction] = useState(null);
   const [lookMode, setLookMode] = useState("free");
+  const wasPresentingScreen = useRef(false);
+  const wasWalkInputBlocked = useRef(walkInputBlocked);
   const hasMouseLook = lookMode === "locked" || lookMode === "hover";
   const menu = interaction?.menu;
   const choices = menu?.choices || interaction?.poseChoices;
@@ -96,6 +98,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
   function interactionKey(event) {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const action = event.code === "KeyE" ? "interact" : event.code === "KeyR" && interaction.held ? "putAway" :
+      event.code === "KeyF" && interaction.target?.screenShareSettings ? "screenShareSettings" :
       event.key === "Escape" && menu ? "cancelInteraction" : null;
     if (action || (/^[1-9]$/.test(event.key) && Number(event.key) <= choices?.length)) {
       event.preventDefault();
@@ -119,6 +122,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
 
   useEffect(() => { onStatusChange?.(status); }, [onStatusChange, status]);
   useEffect(() => { if (status === "ready") scene.current?.setRealtime?.(realtime); }, [realtime, status]);
+  useEffect(() => { if (status === "ready") scene.current?.setScreenProjection?.(projection); }, [projection, status]);
 
   useEffect(() => {
     if (status !== "ready" || !studioCameraTurn || lastStudioTurn.current === studioCameraTurn.id) return;
@@ -144,6 +148,17 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
   }, [greetingMembers, status]);
 
   useEffect(() => {
+    const presentationChanged = presentingScreen !== wasPresentingScreen.current;
+    const inputRestored = wasWalkInputBlocked.current && !walkInputBlocked;
+    wasPresentingScreen.current = presentingScreen;
+    wasWalkInputBlocked.current = walkInputBlocked;
+    if (!playMode || !walkingReady || (!inputRestored && !presentationChanged)) return undefined;
+    // A backdrop can close on mouse down, before the browser finishes moving focus.
+    const frame = requestAnimationFrame(() => scene.current?.command("resumeMouseLook"));
+    return () => cancelAnimationFrame(frame);
+  }, [playMode, presentingScreen, walkInputBlocked, walkingReady]);
+
+  useEffect(() => {
     if (!walkCommand || lastCommand.current === walkCommand.id) return;
     if (!walkInputBlocked && (!walking || status !== "ready")) return;
     lastCommand.current = walkCommand.id;
@@ -165,7 +180,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
         focusBuilding: () => callbacks.current.focusBuilding,
         showPreviewExterior: () => callbacks.current.previewExterior,
         getSignName: () => callbacks.current.signName,
-        onSelect: (id) => callbacks.current.onSelect(id),
+        onSelect: (id, action) => callbacks.current.onSelect(id, action),
         onMove: (...values) => callbacks.current.onMove(...values),
         onInvalid: () => callbacks.current.onInvalid(),
         onWalkInteraction: setInteraction,
@@ -246,11 +261,20 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
       {walkingReady && (interaction?.target || choices || interaction?.held || interaction?.feedback) && (
         <div className={`space-studio__interaction${playMode ? " room-canvas__play-interaction" : ""}`}>
           {!menu && interaction.target && (
-            <button type="button" className="space-studio__interaction-prompt" aria-keyshortcuts="E"
-              data-ph-capture-attribute-action={interaction.target.action || "space_walk_interact"}
-              onKeyDown={interactionKey} onClick={() => interactionCommand("interact")}>
-              <kbd>E</kbd>{(playMode && PLAY_FEATURE_LABELS[interaction.target.feature]) || interaction.target.label}
-            </button>
+            <div className="space-studio__interaction-actions">
+              <button type="button" className="space-studio__interaction-prompt" aria-keyshortcuts="E"
+                data-ph-capture-attribute-action={interaction.target.action || "space_walk_interact"}
+                onKeyDown={interactionKey} onClick={() => interactionCommand("interact")}>
+                <kbd>E</kbd>{(playMode && PLAY_FEATURE_LABELS[interaction.target.feature]) || interaction.target.label}
+              </button>
+              {interaction.target.screenShareSettings && (
+                <button type="button" className="space-studio__interaction-prompt" aria-keyshortcuts="F"
+                  data-ph-capture-attribute-action="space_screen_share_settings_open"
+                  onKeyDown={interactionKey} onClick={() => interactionCommand("screenShareSettings")}>
+                  <kbd>F</kbd>공유 설정
+                </button>
+              )}
+            </div>
           )}
           {!menu && (interaction.consumable || interaction.camera) && (
             <button type="button" className="space-studio__interaction-prompt space-studio__held-action"
@@ -293,6 +317,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
       )}
       {walkingReady && realtime && <div className="room-canvas__shared-tools">
         <span>함께 있는 아지트</span>
+        {onOpenPresentation && <button type="button" data-ph-capture-attribute-action="space_projector_open" onClick={onOpenPresentation}>진행 중인 발표</button>}
         <button type="button" data-ph-capture-attribute-action="space_member_greet" onClick={() => interactionCommand("greet")}>인사 H</button>
         {interaction?.throwable && <button type="button" data-ph-capture-attribute-action="space_item_throw" onClick={() => interactionCommand("throw")}>던지기 G</button>}
       </div>}

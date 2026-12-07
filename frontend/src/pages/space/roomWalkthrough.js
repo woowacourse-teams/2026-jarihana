@@ -143,7 +143,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   }
 
   function suspendWalk() {
-    resumeLookOnFocus ||= wantsPointerLock;
+    resumeLookOnFocus ||= wantsPointerLock || hoverLook;
     releasePointerLock();
     stop();
   }
@@ -369,6 +369,15 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       if (target.feature !== "light") pauseWalk();
       onInteract?.(target);
     } else if (realtime && target.hint) showFeedback(target.hint);
+  }
+
+  function openScreenShareSettings() {
+    if (menu || seated) return false;
+    const target = interactionInView();
+    if (!target?.screenShareSettings) return false;
+    pauseWalk();
+    onInteract?.(target, undefined, "screenShareSettings");
+    return true;
   }
 
   function closeInteraction() {
@@ -659,6 +668,10 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       if (!event.repeat) interact();
       return;
     }
+    if (event.code === "KeyF" && !event.repeat && openScreenShareSettings()) {
+      event.preventDefault();
+      return;
+    }
     if (event.code === "KeyR" && held) {
       event.preventDefault();
       if (!event.repeat) putAway();
@@ -896,7 +909,16 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     chooseInteraction,
     command(action) {
       if (!acceptsInput()) return;
+      if (action === "resumeMouseLook") {
+        if (!hoverLook && document.pointerLockElement !== container && !menu && !approaching &&
+          !window.matchMedia?.("(pointer: coarse)")?.matches) {
+          resumeLookOnFocus = true;
+          resumeWalkLook();
+        }
+        return;
+      }
       if (action === "interact") { interact(); return; }
+      if (action === "screenShareSettings") { openScreenShareSettings(); return; }
       if (action === "putAway") { putAway(); return; }
       if (action === "throw") { heldAction("THROW"); return; }
       if (action === "consume") { heldAction("CONSUME"); return; }

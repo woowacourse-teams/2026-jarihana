@@ -1092,3 +1092,22 @@ test("relocking immediately after an unlock cancels the previous delayed pause",
     expect(container.requestPointerLock).toHaveBeenCalledTimes(2);
   } finally { walk.dispose(); jest.useRealTimers(); delete document.pointerLockElement; delete document.exitPointerLock; }
 });
+
+test("sharing restores mouse look only after the presenter returns to the room", () => {
+  const onPointerLockChange = jest.fn();
+  const { walk, container } = setup([], "climbing", { onPointerLockChange });
+  const focused = jest.spyOn(document, "hasFocus").mockReturnValue(false);
+  container.requestPointerLock = jest.fn(() => document.dispatchEvent(new Event("pointerlockerror")));
+  try {
+    walk.update("firstPerson", "#536bd6");
+    walk.command("resumeMouseLook");
+    expect(container.requestPointerLock).not.toHaveBeenCalled();
+    focused.mockReturnValue(true);
+    window.dispatchEvent(new Event("focus"));
+    expect(onPointerLockChange).toHaveBeenLastCalledWith("hover");
+    container.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(onPointerLockChange).toHaveBeenLastCalledWith("free");
+  } finally {
+    walk.dispose();
+  }
+});

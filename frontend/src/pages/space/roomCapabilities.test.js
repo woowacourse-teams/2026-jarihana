@@ -10,6 +10,18 @@ const item = { id: "table", kind: "feastTable", x: 0, z: 0, rotation: 0 };
 const target = itemInteraction(item, 0, false, room);
 const state = { selfId: "1", participants: [{ memberId: "1", heldItemId: null }], items: [], assets: {} };
 
+test("projectors retain their group information action for solo and guest visits", () => {
+  const study = createInitialRoom("study");
+  const screen = study.items.find(entry => entry.kind === "projectScreen");
+  const solo = itemInteraction(screen, 0, false, study);
+  expect(solo).toMatchObject({ feature: "info", label: "모임 정보 보기" });
+  expect(sharedInteractionTarget(solo, state)).toMatchObject({ label: "모임 정보 보기" });
+  const member = itemInteraction(screen, 0, false, study, true);
+  expect(sharedInteractionTarget(member, state)).toMatchObject({ label: "발표 스크린 열기", action: "space_projector_open" });
+  expect(sharedInteractionTarget(member, { ...state, selfId: "1", screenShare: { assetId: screen.id, presenterMemberId: "1" } }))
+    .toMatchObject({ label: "발표 종료", action: "space_screen_share_stop" });
+});
+
 test("the local seat models cover every advertised seat slot", () => {
   const { furnitureCatalog } = require("../../../tests/fixtures/clubhouse-seeds.cjs");
   const advertised = Object.fromEntries(furnitureCatalog.filter(asset => asset.interaction?.seatCount)
