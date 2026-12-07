@@ -3,6 +3,8 @@ package com.project.jarihana.realtime.room;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.project.jarihana.realtime.layout.AssetFootprint;
+import com.project.jarihana.realtime.layout.LayoutCatalog;
 import com.project.jarihana.realtime.layout.RoomAsset;
 import com.project.jarihana.realtime.layout.RoomLayout;
 import com.project.jarihana.realtime.layout.TestBlueprints;
@@ -14,6 +16,9 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 class InteractionStateTest {
@@ -24,6 +29,64 @@ class InteractionStateTest {
         room = TestRooms.room();
         room.join(TestRooms.admission("1"), "a", 1000);
         room.join(TestRooms.admission("2"), "b", 1000);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {13, 14})
+    void rightStairsReachAllExtendedSeatsAndPublishTheirActualPositionsToOlderClients(int version) {
+        var blueprint = TestBlueprints.runtime(version + ":startrack");
+        var layout = new LayoutCatalog().read(1, 1, blueprint.defaultRoom(), blueprint, TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);
+        room = new RoomState("7", layout, 10, 100);
+        room.join(TestRooms.admission("1"), "a", 1000);
+        moveTo(-12, -4);
+        moveTo(10.4, -4);
+        moveTo(10.4, upperAisle(10.4));
+        double fromX = 10.4;
+        var mapper = JsonMapper.builder().build();
+        record Ticket(String id, int slot, double x, double yaw) {}
+        for (var ticket : List.of(new Ticket("landing-bench", 0, 10.4, 2.645169900185),
+                new Ticket("wing-bench", 1, 12, 2.582993338246), new Ticket("wing-bench", 0, 13.6, 2.525295716194))) {
+            for (double x = fromX + 0.08; x < ticket.x(); x += 0.08) moveTo(x, upperAisle(x));
+            moveTo(ticket.x(), upperAisle(ticket.x()));
+            var approach = room.participants().getFirst().position();
+            assertThat(approach.y()).isCloseTo(1.68, org.assertj.core.data.Offset.offset(0.00001));
+            var asset = layout.asset(ticket.id(), "seatable");
+            assertThat(asset.interactionFloor()).isCloseTo(1.68, org.assertj.core.data.Offset.offset(0.00001));
+            assertThat(asset.seatReachable(new Vec3(approach.x(), 0, approach.z()), ticket.slot())).isFalse();
+            long now = 1000 + room.participants().getFirst().lastMoveSeq() * 100;
+            room.command("1", "a", Map.of("action", "SIT", "assetId", ticket.id(), "slot", ticket.slot()), now);
+            var modern = mapper.valueToTree(room.snapshot("ROOM_STATE", "1", "a", now, true)).path("participants").get(0);
+            assertThat(modern.path("seat").path("assetId").asString()).isEqualTo(ticket.id());
+            assertThat(modern.path("seat").path("slot").asInt()).isEqualTo(ticket.slot());
+            assertThat(modern.path("position")).isEqualTo(mapper.valueToTree(approach));
+            var legacy = mapper.valueToTree(room.snapshot("ROOM_STATE", "1", "a", now, false)).path("participants").get(0);
+            assertThat(legacy.path("seat").path("approach")).isEqualTo(mapper.valueToTree(approach));
+            assertThat(legacy.path("position").path("x").asDouble()).isCloseTo(ticket.x(), org.assertj.core.data.Offset.offset(0.00001));
+            assertThat(legacy.path("position").path("z").asDouble()).isCloseTo(upperAisle(ticket.x()) + 0.97 - 0.14,
+                    org.assertj.core.data.Offset.offset(0.00001));
+            assertThat(legacy.path("position").path("y").asDouble()).isCloseTo(1.84, org.assertj.core.data.Offset.offset(0.00001));
+            assertThat(legacy.path("yaw").asDouble()).isCloseTo(ticket.yaw() - Math.PI, org.assertj.core.data.Offset.offset(0.00001));
+            room.command("1", "a", Map.of("action", "STAND"), now);
+            assertThat(room.participants().getFirst().position()).isEqualTo(approach);
+            fromX = ticket.x();
+        }
+    }
+
+    private static double upperAisle(double x) {
+        return 4.15 - 2.4 * Math.pow(x / 9.6, 2) - 0.97;
+    }
+
+    private void moveTo(double targetX, double targetZ) {
+        var actor = room.participants().getFirst();
+        var from = actor.position();
+        int count = (int) Math.ceil(Math.hypot(targetX - from.x(), targetZ - from.z()) / 0.15);
+        for (int i = 1; i <= count; i++) {
+            double x = from.x() + (targetX - from.x()) * i / count, z = from.z() + (targetZ - from.z()) * i / count;
+            double y = room.layout().floorAt(new Vec3(x, from.y(), z));
+            long seq = actor.lastMoveSeq() + i;
+            assertThat(room.layout().valid(new Vec3(x, y, z), false)).as("walk to (%.3f, %.3f) at %.3f", x, z, y).isTrue();
+            room.move("1", "a", seq, Map.of("x", x, "y", y, "z", z, "yaw", 0, "locomotion", "walking"), 1000 + seq * 100);
+        }
     }
 
     @Test
@@ -328,8 +391,9 @@ class InteractionStateTest {
 
     private static RoomAsset moved(RoomAsset asset, Vec3 position, double rotation, double scaleY) {
         return new RoomAsset(asset.id(), asset.kind(), position, rotation, asset.scaleX(), scaleY,
-                asset.scaleZ(), asset.width(), asset.depth(), asset.height(), asset.capabilities(), asset.seatCount(), asset.supplies(),
+                asset.scaleZ(), asset.width(), asset.depth(), asset.height(), asset.capabilities(), asset.seatCount(), asset.seatPositions(), asset.supplies(),
                 asset.products(), asset.storageCapacity(), asset.obstacle(), asset.platformHeight(), asset.surfaceSlots(),
-                asset.interactionFloor(), asset.productionMs(), asset.cooldownMs());
+                asset.interactionFloor(), asset.productionMs(), asset.cooldownMs(), new AssetFootprint(position.x(), position.z(),
+                        (int) rotation, asset.footprint().width(), asset.footprint().depth(), asset.footprint().rise(), asset.footprint().centerX()));
     }
 }

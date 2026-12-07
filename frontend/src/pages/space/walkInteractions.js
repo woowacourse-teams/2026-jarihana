@@ -2,8 +2,10 @@ import { Box3, Vector3 } from "three";
 import { featureForRoomItem, ROOM_LIGHT_SWITCH_ID, ROOM_LIGHT_TOGGLE_ACTION } from "./clubhouseInteractions";
 import { boundsForBox, getRoomLayout, PLAYER } from "./roomLayout";
 import { isWalkablePosition, moveWalker } from "./roomNavigation";
+import { furnitureFootprint, curvedSections } from "./curvedFootprint";
 import { footprint } from "./roomState";
 import { capabilitiesFor, portableDefinition } from "../../features/group-space/furnitureCatalog.js";
+import { curveCenterAt, curveProfile } from "../../features/group-space/curveProfile.js";
 import { assetScale, localToWorld } from "./assetCustomization.js";
 import { seatedAvatarPlacement, usableSeatCount } from "./seatedAvatar.js";
 
@@ -39,9 +41,14 @@ export function itemInteraction(item, elevation, occupied, room) {
   const carry = drinks.length > 0 || snacks.length > 0;
   if (occupied && seatCount && !feature && definition.capabilities.every((capability) => capability === "seatable")) return null;
   if (!seatCount && !feature && definition.capabilities.every((capability) => capability === "seatable")) return null;
-  const { width, depth, height, name } = footprint(item, room.version);
+  const size = footprint(item, room.version);
+  const { width, depth, height, name } = size;
+  const turned = item.rotation % 2 === 1;
+  const curve = size.curveRise && curveProfile(turned ? depth : width, turned ? width : depth,
+    size.curveRise * (item.scaleZ ?? 1), (size.curveCenterX ?? 0) * (item.scaleX ?? 1));
   return {
     id: item.id, item, name, x: item.x, z: item.z, width, depth, floor: seatCount ? elevation : item.level === 1 ? getRoomLayout(room).mezzanine?.height || 0 : 0,
+    ...(curve && { hitAreas: curvedSections(furnitureFootprint(item, size)), curve }),
     minY: elevation, maxY: elevation + height * (item.scaleY || 1),
     label: seatCount ? "앉기" : feature ? FEATURE_LABELS[feature] : plant ? "화분 돌보기" : drinks.length ? "커피 내리기" : snacks.length ? "간식 고르기" : "사용하기",
     action: seatCount ? "space_seat_sit" : undefined,
@@ -66,18 +73,19 @@ const hit = new Vector3();
 export function aimedInteraction(targets, position, sight, room) {
   let nearest = null, nearestDistance = Infinity;
   for (const target of targets) {
-    if (Math.abs(target.floor - (position.y || 0)) > 1.2) continue;
+    if (Math.abs(target.floor - (position.y || 0)) > (target.seatCount ? 0.4 : 1.2)) continue;
     const dx = target.x - position.x, dz = target.z - position.z;
     const distance = Math.hypot(Math.max(0, Math.abs(dx) - target.width / 2), Math.max(0, Math.abs(dz) - target.depth / 2));
     if (distance > 1.7) continue;
-    const { minX, maxX, minZ, maxZ } = boundsForBox(target);
-    targetBounds.min.set(minX, target.minY, minZ);
-    targetBounds.max.set(maxX, target.maxY, maxZ);
-    if (!sight.intersectBox(targetBounds, hit)) continue;
-    const hitDistance = targetBounds.containsPoint(sight.origin) ? 0 : sight.origin.distanceToSquared(hit);
-    if (hitDistance < nearestDistance) {
-      nearest = target;
-      nearestDistance = hitDistance;
+    for (const { minX, maxX, minZ, maxZ } of target.hitAreas ?? [boundsForBox(target)]) {
+      targetBounds.min.set(minX, target.minY, minZ);
+      targetBounds.max.set(maxX, target.maxY, maxZ);
+      if (!sight.intersectBox(targetBounds, hit)) continue;
+      const hitDistance = targetBounds.containsPoint(sight.origin) ? 0 : sight.origin.distanceToSquared(hit);
+      if (hitDistance < nearestDistance) {
+        nearest = target;
+        nearestDistance = hitDistance;
+      }
     }
   }
   if (!nearest) return null;
@@ -95,7 +103,7 @@ export function aimedInteraction(targets, position, sight, room) {
   return nearest;
 }
 
-export function nearestSeat(target, position, room) {
+export function nearestSeat(target, position, room, occupiedSlots = new Set()) {
   const { item, floor, seatCount } = target;
   const { x: sx, z: sz } = assetScale(item);
   const depth = (item.rotation % 2 ? target.width : target.depth) / 2;
@@ -103,13 +111,33 @@ export function nearestSeat(target, position, room) {
   const point = (x, z) => ({ ...localToWorld(item, x / sx, z / sz), y: floor });
   const distance = (point) => Math.hypot(point.x - position.x, point.z - position.z);
   const clearance = PLAYER.radius + 0.08;
-  const seats = Array.from({ length: seatCount }, (_, slot) => seatedAvatarPlacement(item, slot, room))
+  const slotPositions = capabilitiesFor(item.kind).seatPositions;
+  if (Math.abs((position.y ?? 0) - floor) > 0.4) return null;
+  const seats = Array.from({ length: seatCount }, (_, slot) =>
+    occupiedSlots.has(slot) ? null : seatedAvatarPlacement(item, slot, room))
     .filter(Boolean).sort((a, b) => distance(a.position) - distance(b.position));
-  for (const { localX, slot, yaw } of seats) {
-    const x = localX * sx;
-    const approach = [point(x, depth + clearance), point(-width - clearance, 0), point(width + clearance, 0),
-      point(x, -depth - clearance)]
-      .filter((candidate) => isWalkablePosition(candidate, room))
+  for (const { localX, localZ, slot, viewYaw, pitch, radial } of seats) {
+    const x = localX * sx, z = localZ * sz;
+    const anchor = slotPositions && point(x, z);
+    const inReach = candidate => !anchor || Math.hypot(candidate.x - anchor.x, candidate.z - anchor.z) <= 2.2;
+    if (!inReach(position)) continue;
+    let candidates;
+    if (radial) {
+      // Walk up to the outside edge in front of this seat, along its radius from the tree.
+      const factor = Math.min((width + clearance) / Math.abs(x), (depth + clearance) / Math.abs(z));
+      candidates = [point(x * factor, z * factor)];
+    } else if (target.curve) {
+      // Clear the curved lip across the avatar's full width at this seat.
+      const { mid, halfStrip } = target.curve;
+      const left = Math.max(-width, x - PLAYER.radius), right = Math.min(width, x + PLAYER.radius);
+      const heights = [left, right, Math.max(left, Math.min(mid, right))].map(u => curveCenterAt(target.curve, u));
+      candidates = [point(x, Math.max(...heights) + halfStrip + clearance),
+        point(x, Math.min(...heights) - halfStrip - clearance)];
+    } else {
+      candidates = [point(x, depth + clearance), point(-width - clearance, 0),
+        point(width + clearance, 0), point(x, -depth - clearance)];
+    }
+    const approach = candidates.filter(candidate => inReach(candidate) && isWalkablePosition(candidate, room))
       .sort((a, b) => distance(a) - distance(b))
       .find((candidate) => {
         const delta = { x: candidate.x - position.x, z: candidate.z - position.z };
@@ -117,7 +145,7 @@ export function nearestSeat(target, position, room) {
         const reached = moveWalker(position, delta, room);
         return Math.hypot(reached.x - candidate.x, reached.z - candidate.z) < 0.04;
       });
-    if (approach) return { approach, assetId: item.id, slot, yaw };
+    if (approach) return { approach, assetId: item.id, slot, viewYaw, pitch };
   }
   return null;
 }

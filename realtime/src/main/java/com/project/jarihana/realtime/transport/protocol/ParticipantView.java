@@ -54,7 +54,7 @@ public final class ParticipantView {
             JsonNode anchor = ANCHORS.path(asset.kind()).path(slot);
             Vec3 local = new Vec3(anchor.path("x").asDouble(0), anchor.path("y").asDouble(asset.height() / 2)
                     + anchor.path("avatarOffsetY").asDouble(0) / asset.scaleY(), anchor.path("z").asDouble(0));
-            double yaw = Math.PI - asset.rotation() * Math.PI / 2;
+            double yaw = anchor.path("yaw").asDouble(Math.PI) - asset.rotation() * Math.PI / 2;
             return new LegacySeat(asset.id(), slot, asset.world(local), actor.position(), yaw);
         }
 

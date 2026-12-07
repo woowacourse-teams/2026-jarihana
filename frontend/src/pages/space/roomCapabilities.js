@@ -1,5 +1,6 @@
 import { capabilitiesFor, portableDefinition } from "../../features/group-space/furnitureCatalog.js";
 import { seatedAvatarPlacement } from "./seatedAvatar.js";
+import { nearestSeat } from "./walkInteractions.js";
 import propSurfaceAnchors from "./propSurfaceAnchors.json";
 
 const LABELS = { cup: "빈 컵", coffee: "아메리카노", latte: "라테", tea: "차", cookie: "쿠키", book: "책", camera: "카메라" };
@@ -16,6 +17,7 @@ export function usableSurfaceAnchor(kind, slot) {
 
 export function availableSeat(target, position, state, room) {
   const occupied = new Set(state.participants.filter((actor) => actor.seat?.assetId === target.id).map((actor) => actor.seat.slot));
+  if (capabilitiesFor(target.item.kind).seatPositions) return nearestSeat(target, position, room, occupied)?.slot;
   const distance = ({ x, z }) => Math.hypot(x - position.x, z - position.z);
   return Array.from({ length: target.seatCount }, (_, slot) => seatedAvatarPlacement(target.item, slot, room))
     .filter((seat) => seat && !occupied.has(seat.slot))

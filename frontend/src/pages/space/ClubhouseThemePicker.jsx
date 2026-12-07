@@ -5,11 +5,12 @@ import climbing from "../../shared/assets/clubhouse/climbing.webp";
 import dining from "../../shared/assets/clubhouse/dining.webp";
 import lounge from "../../shared/assets/clubhouse/lounge.webp";
 import photo from "../../shared/assets/clubhouse/photo.webp";
+import startrack from "../../shared/assets/clubhouse/startrack.webp";
 import study from "../../shared/assets/clubhouse/study.webp";
 import { ROOM_TEMPLATES } from "./roomState.js";
 import "./clubhouse-setup.css";
 
-const previews = { band, boardgame, climbing, dining, lounge, photo, study };
+const previews = { band, boardgame, climbing, dining, lounge, photo, startrack, study };
 
 export function ClubhouseThemePicker({ disabled, onSelect, selected }) {
   return (

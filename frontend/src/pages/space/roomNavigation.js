@@ -1,6 +1,8 @@
 import { PLAYER, boundsForBox, contains, facilityBounds, getRoomLayout, overlaps } from "./roomLayout";
 import { assetType, footprint, isMounted, isUnderlay, placedItemElevation } from "./roomState";
 
+import { furnitureFootprint, footprintContains, footprintsOverlap } from "./curvedFootprint";
+
 const pointBounds = ({ x, z }) => ({ minX: x, maxX: x, minZ: z, maxZ: z });
 const stairHeight = (stairs, z) => (stairs.maxZ - z) / (stairs.maxZ - stairs.minZ) * stairs.height;
 const collisionContexts = new WeakMap();
@@ -13,7 +15,7 @@ function collisionContext(room) {
   const platforms = [], obstacles = [];
   for (const item of room.items) {
     const type = assetType(item);
-    const bounds = boundsForBox({ ...item, ...footprint(item) });
+    const bounds = furnitureFootprint(item, footprint(item));
     if (type?.walkableHeight) platforms.push({ bounds, level: item.level || 0, height: type.walkableHeight * (item.scaleY || 1) });
     if (!isUnderlay(item) && !isMounted(item)) {
       const bottom = placedItemElevation(item, room);
@@ -31,7 +33,7 @@ function floorHeight(position, { layout, platforms }) {
     contains(layout.mezzanine, pointBounds(position));
   const base = upper ? layout.mezzanine.height : 0;
   const platformHeight = platforms.reduce((height, platform) => platform.level === (upper ? 1 : 0) &&
-    contains(platform.bounds, pointBounds(position)) ? Math.max(height, platform.height) : height, 0);
+    footprintContains(platform.bounds, pointBounds(position)) ? Math.max(height, platform.height) : height, 0);
   return base + platformHeight;
 }
 
@@ -65,7 +67,7 @@ function walkablePosition(position, context, radius = PLAYER.radius) {
   if (layout.walls.some((wall) => overlaps(bounds, boundsForBox(wall)))) return false;
   if ((!elevated || y < 2.5) && facilities.some((area) => overlaps(bounds, area))) return false;
   return !obstacles.some(obstacle => obstacle.bottom < y + PLAYER.height && obstacle.top > y + 0.05 &&
-    overlaps(bounds, obstacle.bounds));
+    footprintsOverlap(bounds, obstacle.bounds));
 }
 
 export function moveWalker(position, delta, room, path) {

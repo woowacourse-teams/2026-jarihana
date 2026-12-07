@@ -1,6 +1,8 @@
+import { Ray, Vector3 } from "three";
 import { availableSeat, sharedInteractionTarget, usableSurfaceAnchor } from "./roomCapabilities";
-import { itemInteraction } from "./walkInteractions";
-import { createInitialRoom } from "./roomState";
+import { aimedInteraction, itemInteraction, nearestSeat } from "./walkInteractions";
+import { createInitialRoom, placedItemElevation } from "./roomState";
+import { isWalkablePosition, moveWalker } from "./roomNavigation";
 import { installFurnitureCatalog, installSpaceCatalog } from "../../features/group-space/furnitureCatalog.js";
 import { seatedAvatarPlacement, usableSeatCount } from "./seatedAvatar.js";
 import seatModelAnchors from "./seatModelAnchors.json";
@@ -25,6 +27,113 @@ test("the nearest available seat is selected from the advertised slots", () => {
   const participants = [{ memberId: "2", seat: { assetId: "sofa", slot: 2 } }];
   expect(availableSeat(sofaTarget, position, state, room)).toBe(2);
   expect(availableSeat(sofaTarget, position, { ...state, participants }, room)).toBe(1);
+});
+
+test.each([
+  [11, "startrackBench", 0.6],
+  [12, "startrackCurvedBench", 0.84],
+  [13, "startrackCurvedBench", 0.84],
+  [14, "startrackCurvedBench", 0.84]
+])("every seat in the pinned v%s grandstand is reachable from its own aisle", (revision, kind, riser) => {
+  const { blueprint } = require("../../../tests/fixtures/clubhouse-seeds.cjs");
+  const plaza = createInitialRoom("startrack", { blueprint: blueprint("startrack", revision) });
+  const benches = plaza.items.filter(item => item.kind === kind).sort((a, b) => a.z - b.z);
+  expect(benches.map(bench => bench.id)).toEqual(["bench-front", "bench-middle", "bench-back"]);
+  const targets = benches.map(bench => itemInteraction(bench, placedItemElevation(bench, plaza), false, plaza));
+  for (const [row, target] of targets.entries()) {
+    expect(target.floor).toBeCloseTo(row * riser);
+    expect(target.seatCount).toBe(10);
+    let previous;
+    for (let slot = 0; slot < 10; slot++) {
+      const x = 8.1 - slot * 1.8;
+      const center = target.z - 2.4 * ((x / 9.6) ** 2 - 0.5);
+      const aisle = { x, y: row * riser, z: revision >= 12 ? center - 0.97 : target.z - 0.955 };
+      expect(isWalkablePosition(aisle, plaza)).toBe(true);
+      if (previous) {
+        const reached = moveWalker(previous, { x: x - previous.x, z: aisle.z - previous.z }, plaza);
+        expect(reached).toEqual({ x: expect.closeTo(x), y: expect.closeTo(aisle.y), z: expect.closeTo(aisle.z) });
+      }
+      previous = aisle;
+      const anchor = seatedAvatarPlacement(target.item, slot, plaza);
+      if (revision >= 12) {
+        expect(anchor.position.x).toBeCloseTo(x);
+        expect(anchor.position.z).toBeCloseTo(center - 0.14);
+      }
+      const eye = new Vector3(x, aisle.y + 1.45, aisle.z);
+      const chair = new Vector3(anchor.position.x, target.maxY - 0.05, anchor.position.z);
+      expect(aimedInteraction(targets, aisle, new Ray(eye, chair.sub(eye).normalize()), plaza)?.id).toBe(target.id);
+      const selected = nearestSeat(target, aisle, plaza);
+      expect(selected).toMatchObject({ slot, approach: { x: expect.closeTo(x), y: expect.closeTo(aisle.y) } });
+      expect(isWalkablePosition(selected.approach, plaza)).toBe(true);
+      expect(selected.approach.z).toBeLessThan(anchor.position.z);
+      expect(availableSeat(target, aisle, state, plaza)).toBe(slot);
+      expect(availableSeat(target, { ...aisle, y: aisle.y + riser }, state, plaza)).toBeUndefined();
+    }
+  }
+});
+
+test.each([["landing-bench", 0, 10.4], ["wing-bench", 1, 12], ["wing-bench", 0, 13.6]])(
+  "the upper aisle reaches %s slot %i at x=%s", (id, slot, x) => {
+    const { blueprint } = require("../../../tests/fixtures/clubhouse-seeds.cjs");
+    const plaza = createInitialRoom("startrack", { blueprint: blueprint("startrack", 14) });
+    const item = plaza.items.find(entry => entry.id === id);
+    const target = itemInteraction(item, placedItemElevation(item, plaza), false, plaza);
+    const aisle = { x, y: 1.68, z: 4.15 - 2.4 * (x / 9.6) ** 2 - .97 };
+    const anchor = seatedAvatarPlacement(item, slot, plaza);
+    expect(anchor.position.x).toBeCloseTo(x);
+    expect(isWalkablePosition(aisle, plaza)).toBe(true);
+    const seat = nearestSeat(target, aisle, plaza);
+    expect(seat?.slot).toBe(slot);
+    expect(isWalkablePosition(seat.approach, plaza)).toBe(true);
+    expect(availableSeat(target, aisle, state, plaza)).toBe(slot);
+    expect(availableSeat(target, { ...aisle, y: 0 }, state, plaza)).toBeUndefined();
+  }
+);
+
+test("the empty space inside the grandstand curve cannot be aimed at as a seat", () => {
+  const { blueprint } = require("../../../tests/fixtures/clubhouse-seeds.cjs");
+  const plaza = createInitialRoom("startrack", { blueprint: blueprint("startrack") });
+  const bench = plaza.items.find(item => item.id === "bench-front");
+  const target = itemInteraction(bench, 0, false, plaza);
+  const position = { x: 0, y: 0, z: bench.z - 0.9 };
+  const ray = new Ray(new Vector3(position.x, 1.45, position.z), new Vector3(0, -1, 0));
+  expect(aimedInteraction([target], position, ray, plaza)).toBeNull();
+});
+
+test("two visitors between neighboring outer seats can sit together, and a distant vacancy is unreachable", () => {
+  const { blueprint } = require("../../../tests/fixtures/clubhouse-seeds.cjs");
+  const plaza = createInitialRoom("startrack", { blueprint: blueprint("startrack") });
+  const bench = plaza.items.find(item => item.id === "bench-back");
+  const target = itemInteraction(bench, placedItemElevation(bench, plaza), false, plaza);
+  const x = 7.65;
+  const approach = { x, y: target.floor, z: bench.z - 2.4 * ((x / 9.6) ** 2 - 0.5) - 0.97 };
+  expect(isWalkablePosition(approach, plaza)).toBe(true);
+  const visitors = slots => ({ ...state, participants: slots.map(slot => ({ memberId: String(slot + 2), seat: { assetId: target.id, slot } })) });
+  expect(availableSeat(target, approach, visitors([]), plaza)).toBe(0);
+  expect(availableSeat(target, approach, visitors([0]), plaza)).toBe(1);
+  expect(availableSeat(target, approach, visitors([0, 1]), plaza)).toBeUndefined();
+  expect(nearestSeat(target, approach, plaza, new Set([0, 1]))).toBeNull();
+});
+
+test.each([0, 1])("all six planter seats face away from the tree after %s quarter turns", rotation => {
+  const { blueprint } = require("../../../tests/fixtures/clubhouse-seeds.cjs");
+  const plaza = createInitialRoom("startrack", { blueprint: blueprint("startrack") });
+  const ring = { ...plaza.items.find(item => item.kind === "startrackPlanterBench"), rotation };
+  const room = { ...plaza, items: plaza.items.map(item => item.id === ring.id ? ring : item) };
+  const target = itemInteraction(ring, placedItemElevation(ring, room), false, room);
+  expect(target.seatCount).toBe(6);
+  for (let slot = 0; slot < target.seatCount; slot++) {
+    const seat = seatedAvatarPlacement(ring, slot, room);
+    const x = seat.position.x - ring.x, z = seat.position.z - ring.z;
+    expect(Math.hypot(x, z)).toBeCloseTo(1.36);
+    expect(Math.sin(seat.yaw)).toBeCloseTo(x / 1.36);
+    expect(-Math.cos(seat.yaw)).toBeCloseTo(z / 1.36);
+    expect(seat.viewYaw).toBe(seat.yaw);
+    const outside = (target.width / 2 + .38) / Math.max(Math.abs(x), Math.abs(z));
+    const approach = { x: ring.x + x * outside, z: ring.z + z * outside, y: target.floor };
+    expect(nearestSeat(target, approach, room)).toMatchObject({ slot });
+    expect(availableSeat(target, approach, state, room)).toBe(slot);
+  }
 });
 
 test("bench seat counts can change within the model but never expose a slot without an anchor", () => {

@@ -1,14 +1,33 @@
+import { blueprint } from "../../../tests/fixtures/clubhouse-seeds.cjs";
 import previousRooms from './fixtures/rooms-v9.json';
-import { transformAttachedItems } from './assetCustomization';
-import { bindRoomBlueprint, getRoomLayout, PLAYER, ROOM_BLUEPRINT, roomSpawn } from "./roomLayout";
+import { localToWorld, transformAttachedItems } from './assetCustomization';
+import { footprintContains, footprintsOverlap, furnitureFootprint } from "./curvedFootprint";
+import { bindRoomBlueprint, boundsForBox, getRoomLayout, PLAYER, ROOM_BLUEPRINT, roomSpawn, roomZoneAt } from "./roomLayout";
 import { createLegacyFacilityItems } from "./legacyFacilityCatalog";
 import {
   ATMOSPHERE_PRESETS, TEMPLATE_ATMOSPHERES, CATALOG, DEFAULT_ATMOSPHERE, MAX_ITEMS, MAX_PHOTO_LENGTH, ROOM_TEMPLATES, STORAGE_KEY, applyRoomTemplate, canPlace,
-  createInitialRoom, findOpenPosition, footprint, historyReducer, isSafeRecordLink,
-  loadRoom, readSavedRoom, saveRoom, snapPosition, validateRoom
+  createInitialRoom, findOpenPosition, footprint, historyReducer, isFixedMapItem, isSafeRecordLink,
+  loadRoom, placedItemElevation, readSavedRoom, saveRoom, snapPosition, validateRoom
 } from "./roomState";
 
 describe("space placement", () => {
+  test.each([0, 1, 2, 3])("rotating and resizing a curved bench keeps its vacant corners walkable (turn %i)", rotation => {
+    const row = { kind: "startrackCurvedBench", x: 3, z: -2, rotation, scaleX: 0.8, scaleZ: 1.25 };
+    const shape = furnitureFootprint(row, footprint(row));
+    const probe = (x, z) => boundsForBox({ ...localToWorld(row, x, z), width: 0.06, depth: 0.06 });
+    const middle = probe(0, -1.2);
+    const nearEnd = probe(9, 2.4 * (9 / 9.6) ** 2 - 1.2);
+    for (const onSeat of [middle, nearEnd]) {
+      expect(footprintContains(shape, onSeat)).toBe(true);
+      expect(footprintsOverlap(shape, onSeat)).toBe(true);
+    }
+    expect(footprintsOverlap(shape, probe(9, -1.2))).toBe(false);
+    const crossing = { ...row, rotation: (rotation + 1) % 4 };
+    const crossShape = furnitureFootprint(crossing, footprint(crossing));
+    expect(footprintsOverlap(shape, crossShape)).toBe(true);
+    expect(footprintContains(shape, crossShape)).toBe(false);
+  });
+
   test("starter room is valid and can round-trip through storage", () => {
     const room = createInitialRoom();
     expect(validateRoom(room)).toEqual(room);
@@ -89,20 +108,93 @@ describe("space placement", () => {
 });
 
 describe("hobby clubhouse templates", () => {
-  test.each(ROOM_TEMPLATES.map(({ id }) => [id]))("%s starts furnished, valid and without invented memories", (id) => {
-    const room = createInitialRoom(id);
-    expect(room.items.filter((entry) => !canPlace(entry, room.items, room))).toEqual([]);
+  test("the published grandstand survives local saves and cannot be moved, removed or duplicated", () => {
+    const plan = blueprint("startrack", 14);
+    const room = createInitialRoom("startrack", { blueprint: plan });
+    const front = room.items.find(item => item.id === "bench-front");
+    expect(plan.geometry.fixedItems).toHaveLength(24);
+    expect(isFixedMapItem(room, front.id)).toBe(true);
+    expect(isFixedMapItem(room, "planter-bench")).toBe(false);
+    expect(canPlace({ ...front, color: "#ffffff" }, room.items, room)).toBe(false);
+    const withoutFront = room.items.filter(item => item !== front);
+    for (const changed of [withoutFront, [...withoutFront, { ...front, x: .25 }], [...room.items, { ...front, id: "copy" }]]) {
+      expect(validateRoom({ ...room, items: changed }, { savedRoom: room })).toBeNull();
+    }
+    const storage = { setItem: jest.fn(), getItem: jest.fn() };
+    saveRoom(storage, { ...room, name: "크루 광장" });
+    storage.getItem.mockReturnValue(storage.setItem.mock.calls[0][1]);
+    const loaded = loadRoom(storage, plan);
+    expect(loaded.warning).toBe("");
+    expect(loaded.room.items).toEqual(room.items);
+    expect(isFixedMapItem(loaded.room, front.id)).toBe(true);
+    const old = blueprint("startrack", 13);
+    const previous = createInitialRoom("startrack", { blueprint: old });
+    const customized = { ...previous, items: previous.items.map(item => item.id === front.id ? { ...item, color: "#548923" } : item) };
+    expect(readSavedRoom(customized, { preserveVersion: true })).toEqual(customized);
+    expect(isFixedMapItem(customized, front.id)).toBe(false);
+  });
+
+  test("switching templates preserves a memory that used the same ID as a map seat", () => {
+    const memory = { id: "bench-front", kind: "memory", x: 0, z: 0, rotation: 0, title: "첫 발표" };
+    const original = { ...createInitialRoom(), items: [memory] };
+    const room = applyRoomTemplate(original, "startrack", blueprint("startrack", 14));
+    expect(room.items.find(item => item.id === memory.id)?.kind).toBe("startrackCurvedBench");
+    expect(room.items.find(item => item.kind === "memory")).toMatchObject({ id: "new-bench-front", title: "첫 발표" });
     expect(validateRoom(room)).toEqual(room);
-    expect(room.items.length).toBeGreaterThan(8);
-    expect(room.items.some((item) => item.kind === "memory")).toBe(false);
+  });
+
+  test.each(ROOM_TEMPLATES.map(({ id }) => id))("%s starts furnished, valid and without invented memories", (id) => {
+    const room = createInitialRoom(id, { blueprint: blueprint(id) });
+    expect(room.items.filter(entry => !canPlace(entry, room.items, room))).toEqual([]);
+    expect(validateRoom(room)).toEqual(room);
+    expect(room.items.some(item => item.kind === "memory")).toBe(false);
     expect(room.coverPhoto).toBe("");
     expect(room.notice).toBe("");
-    expect(room.items.some((item) => ["stool", "gameChair", "roundChair", "officeChair"].includes(item.kind))).toBe(true);
-    for (const { kind } of CATALOG.filter((asset) => asset.placeable && asset.height <= getRoomLayout(id).building.height)) {
-      const position = findOpenPosition(kind, [], id);
+    for (const { kind } of CATALOG.filter(asset => asset.placeable && asset.height <= getRoomLayout(room).building.height)) {
+      const position = findOpenPosition(kind, [], room);
       expect(position).not.toBeNull();
-      expect(canPlace({ kind, rotation: 0, ...position }, [], id)).toBe(true);
+      expect(canPlace({ kind, rotation: 0, ...position }, [], room)).toBe(true);
     }
+  });
+
+  test.each(Object.keys(previousRooms))("%s keeps its furnished lounges and individual chairs", id => {
+    const room = createInitialRoom(id);
+    expect(room.items.length).toBeGreaterThan(8);
+    expect(room.items.some(item => ["stool", "gameChair", "roundChair", "officeChair"].includes(item.kind))).toBe(true);
+  });
+
+  test("the published Star Track layout restores three tiers opposite the screen and accepts ground-floor placements", () => {
+    const plan = blueprint("startrack");
+    const room = applyRoomTemplate(createInitialRoom("lounge"), "startrack", plan);
+    expect(room.atmosphere).toEqual(TEMPLATE_ATMOSPHERES.startrack);
+    expect(validateRoom(room)).toEqual(room);
+    const layout = getRoomLayout(room);
+    expect(layout.mezzanine).toBeUndefined();
+    expect(roomZoneAt(0, -3, room)).toBe("스타트렉 발표 광장");
+    const benches = room.items.filter(item => item.kind === "startrackCurvedBench").sort((a, b) => a.z - b.z);
+    expect(benches.map(item => placedItemElevation(item, room))).toEqual([0, 0.84, 1.68]);
+    for (const row of benches) {
+      const { width } = footprint(row);
+      expect(width).toBeGreaterThanOrEqual((layout.building.maxX - layout.building.minX) * 0.6);
+      expect(row.x).toBe(0);
+      expect(row.rotation).toBe(2); // The seated avatar faces -Z, toward the screen.
+      expect(canPlace({ id: "seat", kind: "stool", rotation: 0, x: 0, z: row.z + 1.2 }, room.items, room)).toBe(false);
+    }
+    const chair = { id: "seat", kind: "stool", x: 0, z: -8, rotation: 0 };
+    expect(canPlace(chair, room.items, room)).toBe(true);
+    const plinth = layout.facilityWalk.find(area => area.id === "screen-plinth");
+    const oldPlinth = blueprint("startrack", 12).geometry.facilityWalk.find(area => area.id === "screen-plinth");
+    expect(layout.building.minZ).toBe(-12);
+    expect(plinth.maxZ).toBeCloseTo(oldPlinth.maxZ - 4);
+    expect(canPlace({ ...chair, z: -5.7 }, room.items, room)).toBe(false); // Leave the central aisle clear.
+    expect(canPlace({ ...chair, z: (plinth.minZ + plinth.maxZ) / 2 }, room.items, room)).toBe(false);
+    for (const id of ["landing-bench", "wing-bench"]) {
+      const extension = room.items.find(item => item.id === id);
+      expect(placedItemElevation(extension, room)).toBeCloseTo(1.68);
+      expect(canPlace(extension, room.items, room)).toBe(true);
+    }
+    expect(validateRoom({ ...room, items: [{ ...chair, level: 1 }] })).toBeNull();
+    expect(validateRoom({ ...room, version: 10, items: [] })).toBeNull();
   });
 
   test("climbing wall collisions follow the movable wall assets and disappear after removal", () => {
@@ -596,7 +688,7 @@ describe("expanded reference rooms version 7", () => {
 
 
 describe("version 8 entrance corridor", () => {
-  test.each(ROOM_TEMPLATES.map(({ id }) => id))("%s defaults preserve the interior and replace the yard with three entrance furnishings", (template) => {
+  test.each(Object.keys(previousRooms))("%s defaults preserve the interior and replace the yard with three entrance furnishings", (template) => {
     const room = createInitialRoom(template, { loungeLoft: false });
     const layout = getRoomLayout(template);
     expect(layout.entrance).toEqual({ minX: layout.building.minX, maxX: layout.building.maxX, minZ: 5, maxZ: 8.2 });
@@ -740,7 +832,7 @@ test.each(["dining", "band"])("legacy %s retains a visible editable board for it
 
 describe("expanded island preserves the original entrance", () => {
   test.each(ROOM_TEMPLATES.map(({ id }) => id))("%s can save furniture on every side of its lawn without changing existing items or settings", (template) => {
-    const original = createInitialRoom(template);
+    const original = createInitialRoom(template, { blueprint: blueprint(template) });
     const { building, island } = getRoomLayout(original);
     const outdoor = [
       { id: "front-bench", kind: "bench", x: 4, z: building.maxZ + 7, rotation: 0 },
@@ -751,14 +843,17 @@ describe("expanded island preserves the original entrance", () => {
     const room = { ...original, notice: "마당에서 만나요", atmosphere: { ...original.atmosphere, warmth: 61 }, items: [...original.items, ...outdoor] };
     for (const item of outdoor) expect(canPlace(item, room.items, original)).toBe(true);
     expect(canPlace({ ...outdoor[0], z: island.walkable.maxZ }, room.items, original)).toBe(false);
-    expect(canPlace({ ...outdoor[0], x: -2, z: building.maxZ + 1 }, room.items, original)).toBe(false);
+    expect(canPlace({ ...outdoor[0], x: roomSpawn(original).x, z: building.maxZ + 1 }, room.items, original)).toBe(false);
     const storage = { setItem: jest.fn(), getItem: jest.fn() };
     saveRoom(storage, room);
     storage.getItem.mockReturnValue(storage.setItem.mock.calls[0][1]);
-    expect(loadRoom(storage)).toEqual({ room, warning: "" });
+    const reopened = loadRoom(storage);
+    expect(reopened.warning).toBe("");
+    const { blueprintRef, geometry, spawn } = room[ROOM_BLUEPRINT];
+    expect(reopened.room).toEqual({ ...room, [ROOM_BLUEPRINT]: { blueprintRef, geometry, spawn } });
     expect(room.items.slice(0, original.items.length)).toEqual(original.items);
     // The same coordinates were outside v8's compact entrance and remain invalid as old input.
-    expect(validateRoom({ ...original, version: 8, items: [outdoor[0]] })).toBeNull();
+    expect(validateRoom({ ...original, [ROOM_BLUEPRINT]: undefined, version: 8, items: [outdoor[0]] })).toBeNull();
   });
 
 });

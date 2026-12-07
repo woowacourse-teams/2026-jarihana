@@ -2,6 +2,7 @@ import { createSurfaceMaterial } from "./architecturalMaterials";
 import * as THREE from "three";
 import { createBuildingContext } from "./roomBuilding";
 import { getClerestoryOpening } from "./clubhouseExterior";
+import { addStartrackInterior } from "./startrackInterior";
 import { buildThemeWall } from "./themeArchitecture";
 
 // Geometry follows the same per-preset plan used by placement and walking.
@@ -25,8 +26,8 @@ export function createClubhouseArchitecture(layout, { template, floorColor, wall
   const { building: b, mezzanine: m, stairs: s } = layout;
   const width = b.maxX - b.minX;
   const depth = b.maxZ - b.minZ;
-  const timber = { band: "#34323a", study: "#c7d0d2", photo: "#6c716e", boardgame: "#88613e", dining: "#b3946c", climbing: "#6c777b" }[template];
-  const metal = template === "study" ? "#9ba8ad" : template === "climbing" ? "#4b6067" : "#393b40";
+  const timber = { startrack: "#a4aba9", band: "#34323a", study: "#c7d0d2", photo: "#6c716e", boardgame: "#88613e", dining: "#b3946c", climbing: "#6c777b" }[template];
+  const metal = template === "startrack" || template === "study" ? "#9ba8ad" : template === "climbing" ? "#4b6067" : "#393b40";
   function floor(area, y, parent) {
     const slab = box("floor-slab", area.maxX - area.minX, 0.24, area.maxZ - area.minZ, floorColor,
       (area.minX + area.maxX) / 2, y - 0.12, (area.minZ + area.maxZ) / 2, parent, "floor");
@@ -61,9 +62,10 @@ export function createClubhouseArchitecture(layout, { template, floorColor, wall
   const roof = new THREE.Group();
   roof.name = "interior-ceiling";
   roof.userData.walkthroughOnly = true;
-  roof.userData.exteriorDetail = !layout.terrace;
-  box("ceiling", width, 0.18, depth, template === "band" ? "#29272d" : "#e5ded1", (b.minX + b.maxX) / 2, b.height + 0.09, (b.minZ + b.maxZ) / 2, roof);
+  roof.userData.exteriorDetail = template !== "startrack" && !layout.terrace;
+  box("ceiling", width, 0.18, depth, template === "startrack" ? "#525859" : template === "band" ? "#29272d" : "#e5ded1", (b.minX + b.maxX) / 2, b.height + 0.09, (b.minZ + b.maxZ) / 2, roof);
   root.add(roof);
+  if (template === "startrack") addStartrackInterior(root, roof, layout, box);
   root.add(createBuildingContext(b, template, layout.terrace, layout.island));
   if (!m || !s) return root;
   const deck = new THREE.Group();

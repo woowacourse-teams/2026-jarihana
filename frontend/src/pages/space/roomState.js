@@ -2,6 +2,7 @@ import { pinnedBlueprintSchema } from "../../features/group-space/api.js";
 import { canAddFurniture, furnitureType } from "../../features/group-space/furnitureCatalog.js";
 import { validateOutdoors } from "./roomOutdoors.js";
 import { surfaceFootprint, assetScale, surfaceHeight, transformAttachedItems, validAssetCustomization } from "./assetCustomization";
+import { furnitureFootprint, footprintContains, footprintsOverlap } from "./curvedFootprint";
 import { FLOOR_MATERIALS, WALL_MATERIALS } from "./surfaceCatalog";
 import { DINING_BAND_KINDS, createDiningBandPresetItems } from "./diningBandAssets";
 import { LEGACY_FACILITY_KINDS, createLegacyFacilityItems } from "./legacyFacilityCatalog";
@@ -26,6 +27,7 @@ export const TEMPLATE_ATMOSPHERES = Object.freeze({
   dining: Object.freeze({ ...DEFAULT_ATMOSPHERE, backgroundColor: "#d4bca6", ambient: 50, sunlight: 65, warmth: 78, lamps: 120 }),
   band: Object.freeze({ ...DEFAULT_ATMOSPHERE, backgroundColor: "#51404f", ambient: 38, sunlight: 18, warmth: 82, lamps: 140 }),
   study: Object.freeze({ ...DEFAULT_ATMOSPHERE, backgroundColor: "#bec9d1", ambient: 95, sunlight: 90, warmth: 42, lamps: 85 }),
+  startrack: Object.freeze({ ...DEFAULT_ATMOSPHERE, backgroundColor: "#c4d9e1", ambient: 100, sunlight: 90, warmth: 35, lamps: 85, floorMaterial: "concrete" }),
   photo: Object.freeze({ ...DEFAULT_ATMOSPHERE, backgroundColor: "#8b807c", ambient: 47, sunlight: 40, warmth: 77, lamps: 125 })
 });
 export const ATMOSPHERE_PRESETS = Object.freeze([
@@ -42,7 +44,8 @@ export const ROOM_TEMPLATES = Object.freeze([
   { id: "dining", name: "맛집 · 다이닝", description: "오픈 키친과 긴 식탁, 복층 카페에서 함께 먹는 아지트", facility: "주방 · 공동 식탁 · 중층 다이닝", theme: "wood" },
   { id: "band", name: "밴드", description: "함께 연주하고 머무는 우리 연습실", facility: "합주 무대 · 믹싱 데스크 · 중층 라운지", theme: "rehearsal" },
   { id: "study", name: "개발 · 스터디", description: "함께 만들고 배우는 밝은 복층 작업실", facility: "협업 데스크 · 발표 보드 · 개인 작업석", theme: "studio" },
-  { id: "photo", name: "사진", description: "촬영하고 전시하고, 함께 사진을 고르는 스튜디오", facility: "촬영 배경 · 카메라 보관 · 편집과 전시", theme: "gallery" }
+  { id: "photo", name: "사진", description: "촬영하고 전시하고, 함께 사진을 고르는 스튜디오", facility: "촬영 배경 · 카메라 보관 · 편집과 전시", theme: "gallery" },
+  { id: "startrack", name: "스타트렉", description: "우아한테크코스 8기 판교 캠퍼스의 열린 발표 광장", facility: "대형 스크린 · 가로로 긴 3단 벤치", theme: "studio" }
 ]);
 export const ACCENT_COLORS = Object.freeze([
   { value: "#536bd6", name: "코발트" }, { value: "#7b9b6d", name: "올리브" },
@@ -64,9 +67,24 @@ export const THEMES = Object.freeze([
 ]);
 export const AVATAR_COLORS = ["#536bd6", "#c991ba", "#7b9b6d", "#d99559"];
 
+export function isFixedMapItem(room, id) {
+  return Boolean(room?.[ROOM_BLUEPRINT]?.geometry?.fixedItems?.some(item => item.id === id));
+}
+
+// Published furniture documents contain only scalar fields. Compare by key, independently of JSON field order.
+function matchesMapItem(item, fixed) {
+  return Object.keys(item).length === Object.keys(fixed).length && Object.entries(fixed).every(([key, value]) => item[key] === value);
+}
+
 export function createInitialRoom(template = "lounge", options = {}) {
   const preset = initialRoomDocument(template, options);
-  const available = preset.items.filter(item => canAddFurniture(item.kind, preset.version));
+  const fixedItems = options.blueprint?.geometry?.fixedItems ?? [];
+  const fixedIds = new Set(fixedItems.map(item => item.id));
+  // Before the grandstand became a map fixture, these official presets used editable furniture.
+  const legacyGrandstand = template === "startrack" && options.blueprint?.blueprintRef.version < 14;
+  const furniture = preset.items.filter(item => !fixedIds.has(item.id) &&
+    (canAddFurniture(item.kind, preset.version) || legacyGrandstand && furnitureType(item.kind)?.collection === "startrack"));
+  const available = [...fixedItems, ...furniture];
   const ids = new Set(available.map(item => item.id));
   // A retired support cannot receive a new prop. Existing saved rooms use readSavedRoom.
   const items = available.filter(item => !item.parentId || ids.has(item.parentId)).map(item => ({ ...item }));
@@ -94,14 +112,20 @@ export function applyRoomTemplate(room, templateId, blueprint) {
   const memories = room.items.filter((item) => item.kind === "memory");
   if (fresh.items.length + memories.length > MAX_ITEMS) throw new Error("추억을 모두 옮길 자리가 부족해요. 액자를 정리한 뒤 다시 골라 주세요.");
   const memoryIds = new Set(memories.map((item) => item.id));
+  const reserved = new Set([...memoryIds, ...fresh.items.map(item => item.id)]);
+  function unusedId(id) {
+    while (reserved.has(id)) id = `new-${id}`;
+    reserved.add(id);
+    return id;
+  }
   const renamed = new Map(fresh.items.map((item) => {
-    let id = item.id;
-    while (memoryIds.has(id)) id = `new-${id}`;
+    const id = memoryIds.has(item.id) && !isFixedMapItem(fresh, item.id) ? unusedId(item.id) : item.id;
     return [item.id, id];
   }));
   const items = fresh.items.map((item) => ({ ...item, id: renamed.get(item.id),
     ...(item.parentId ? { parentId: renamed.get(item.parentId) } : {}) }));
-  for (const memory of memories) {
+  for (const original of memories) {
+    const memory = isFixedMapItem(fresh, original.id) ? { ...original, id: unusedId(original.id) } : original;
     const position = canPlace(memory, items, fresh) ? memory : findOpenPosition("memory", items, fresh);
     if (!position) throw new Error("추억을 모두 옮길 자리가 부족해요. 액자를 정리한 뒤 다시 골라 주세요.");
     items.push({ ...memory, ...position, rotation: position.rotation ?? 0 });
@@ -117,9 +141,9 @@ const isRug = isUnderlay;
 
 function supportHeight(item, items) {
   if (isUnderlay(item) || isMounted(item) || assetType(item)?.connectedSurface) return 0;
-  const bounds = boundsForBox({ ...item, ...footprint(item) });
+  const bounds = furnitureFootprint(item, footprint(item));
   return items.reduce((height, other) => other.id !== item.id && (other.level || 0) === (item.level || 0) &&
-    assetType(other)?.walkableHeight && contains(boundsForBox({ ...other, ...footprint(other) }), bounds)
+    assetType(other)?.walkableHeight && footprintContains(furnitureFootprint(other, footprint(other)), bounds)
     ? Math.max(height, assetType(other).walkableHeight * (other.scaleY || 1)) : height, 0);
 }
 
@@ -130,7 +154,7 @@ export function placedItemElevation(item, room) {
 }
 
 function fitsVerticalSpace(item, items, layout) {
-  const bounds = boundsForBox({ ...item, ...footprint(item) });
+  const bounds = furnitureFootprint(item, footprint(item));
   const parent = item.parentId && items.find((other) => other.id === item.parentId);
   const base = parent ? surfaceHeight(parent, item.surfaceIndex) + (parent.elevation || 0) + supportHeight(parent, items) : (item.elevation || 0) + supportHeight(item, items);
   const top = base + (assetType(item)?.height || 0) * (item.scaleY || 1);
@@ -142,8 +166,8 @@ function fitsVerticalSpace(item, items, layout) {
   if (isUnderlay(item) || isMounted(item) || assetType(item)?.connectedSurface) return true;
   // A furniture base must sit entirely on a platform or entirely off it.
   return !items.some((other) => other.id !== item.id && (other.level || 0) === (item.level || 0) &&
-    assetType(other)?.walkableHeight && overlaps(bounds, boundsForBox({ ...other, ...footprint(other) })) &&
-    !contains(boundsForBox({ ...other, ...footprint(other) }), bounds));
+    assetType(other)?.walkableHeight && footprintsOverlap(bounds, furnitureFootprint(other, footprint(other))) &&
+    !footprintContains(furnitureFootprint(other, footprint(other)), bounds));
 }
 
 export function footprint(item, version = 9) {
@@ -162,8 +186,7 @@ function overlapsFurniture(item, items, version = 9) {
     if (other.id === item.id || isRug(other) || isMounted(other) || (other.level || 0) !== (item.level || 0)) return false;
     if (assetType(item)?.connectedSurface && assetType(other)?.connectedSurface) return false;
     const otherSize = footprint(other, version);
-    return Math.abs(item.x - other.x) < (size.width + otherSize.width) / 2 - 0.02 &&
-      Math.abs(item.z - other.z) < (size.depth + otherSize.depth) / 2 - 0.02;
+    return footprintsOverlap(furnitureFootprint(item, size), furnitureFootprint(other, otherSize), -0.02);
   });
 }
 
@@ -178,27 +201,29 @@ function canPlaceInLayout(item, items, layout, facilities, version = 9, keepSave
   } else if (item.surfaceIndex !== undefined || !keepSavedPlacement && item.elevation && !isMounted(item)) return false;
   if (![0, 1].includes(level) || (level === 1 && !layout.mezzanine)) return false;
   if (keepSavedPlacement) return Math.abs(item.x) <= 64 && Math.abs(item.z) <= 64;
-  const bounds = boundsForBox({ ...item, ...footprint(item, version) });
+  const bounds = furnitureFootprint(item, footprint(item, version));
   const areas = level === 1 ? [layout.mezzanine] : [layout.building, ...(layout.exterior || [layout.entrance])];
   const placementAreas = isMounted(item) ? areas.map((area) => ({ ...area,
     minX: area.minX - 0.15, maxX: area.maxX + 0.15, minZ: area.minZ - 0.15, maxZ: area.maxZ + 0.15 })) : areas;
   if (!placementAreas.some((area) => contains(area, bounds))) return false;
   const obstacles = [...layout.walls, ...(layout.pillars || []), ...(level === 1 ? layout.railings || [] : layout.terrace?.fixtures || [])];
-  if (!isMounted(item) && !isUnderlay(item) && obstacles.some((wall) => overlaps(bounds, boundsForBox(wall), 0.08))) return false;
+  if (!isMounted(item) && !isUnderlay(item) && obstacles.some((wall) => footprintsOverlap(bounds, boundsForBox(wall), 0.08))) return false;
   if (version >= 9) {
     const nextItems = [...items.filter((other) => other.id !== item.id), item];
     if (!fitsVerticalSpace(item, nextItems, layout)) return false;
     if (assetType(item)?.walkableHeight && items.some((other) => other.id !== item.id &&
       (other.level || 0) === level && !fitsVerticalSpace(other, nextItems, layout))) return false;
   }
-  if (!isMounted(item) && layout.stairs && overlaps(bounds, layout.stairs, 0.08)) return false;
-  if (level === 0 && facilities.some((area) => overlaps(bounds, area))) return false;
+  if (!isMounted(item) && layout.stairs && footprintsOverlap(bounds, layout.stairs, 0.08)) return false;
+  if (level === 0 && facilities.some((area) => footprintsOverlap(bounds, area))) return false;
   const paths = level === 1 ? layout.mezzaninePaths : layout.clearPaths;
-  if (!isRug(item) && !isMounted(item) && paths.some((area) => overlaps(bounds, area))) return false;
+  if (!isRug(item) && !isMounted(item) && paths.some((area) => footprintsOverlap(bounds, area))) return false;
   return !overlapsFurniture(item, items, version);
 }
 
 export function canPlace(item, items, template = "lounge") {
+  const fixed = template?.[ROOM_BLUEPRINT]?.geometry?.fixedItems?.find(entry => entry.id === item.id);
+  if (fixed && !matchesMapItem(item, fixed)) return false;
   const previous = items.find((entry) => entry.id === item.id);
   const nextItems = previous ? transformAttachedItems(items, item.id, item) : [...items, item];
   return [item, ...nextItems.filter((entry) => entry.parentId === item.id)].every((entry) =>
@@ -364,6 +389,7 @@ export function validateRoom(value, { preserveVersion = Boolean(value?.[ROOM_BLU
     !AVATAR_COLORS.includes(value.avatarColor) || !Array.isArray(value.items) || value.items.length > (value.version < 7 ? 48 : value.version < 9 ? 64 : value.version === 9 ? 160 : MAX_ITEMS)) return null;
   const template = value.template ?? "lounge";
   if (value.version === LOUNGE_LOFT_VERSION && template !== "lounge") return null;
+  if (template === "startrack" && value.version < 11) return null;
   const accentColor = value.accentColor ?? ACCENT_COLORS[0].value;
   const matColor = value.matColor ?? ACCENT_COLORS[1].value;
   const food = value.food ?? "pizza";
@@ -379,12 +405,15 @@ export function validateRoom(value, { preserveVersion = Boolean(value?.[ROOM_BLU
   const sameLayout = value[ROOM_BLUEPRINT] && savedRoom?.template === template && savedRoom.version === value.version &&
     geometryVersion(savedRoom) === geometryVersion(value);
   const ids = new Set();
+  const fixedItems = new Map(value[ROOM_BLUEPRINT]?.geometry?.fixedItems?.map(item => [item.id, item]));
   const items = [];
   for (const item of value.items) {
     const type = item && assetType(item);
+    const fixed = fixedItems.get(item?.id);
     if (!type || typeof item.id !== "string" || !item.id || item.id.length > 80 || ids.has(item.id) ||
       (preserveVersion && type.minRoomVersion > value.version) ||
-      (!type.placeable && savedItems.get(item.id)?.kind !== item.kind) ||
+      (fixed && !matchesMapItem(item, fixed)) ||
+      (!type.placeable && !fixed && (savedItems.get(item.id)?.kind !== item.kind || value[ROOM_BLUEPRINT] && !sameLayout)) ||
       (value.version < 7 && ["roundChair", "clubSofa", "gameCredenza", "loungeRug"].includes(item.kind)) ||
       !Number.isFinite(item.x) || !Number.isFinite(item.z) ||
       (item.level !== undefined && (![0, 1].includes(item.level) || (item.level === 1 && (value.version < 5 || !getRoomLayout(value).mezzanine)))) ||
@@ -419,6 +448,7 @@ export function validateRoom(value, { preserveVersion = Boolean(value?.[ROOM_BLU
     if (!placed) return null;
     items.push(clean);
   }
+  if ([...fixedItems.keys()].some(id => !ids.has(id))) return null;
   let migrated = !preserveVersion && value.version < 10 ? migrateItems(items, { template, version: 10 }) : items;
   if (migrated && !preserveVersion && value.version < 9) {
     const facilities = ["dining", "band"].includes(template)

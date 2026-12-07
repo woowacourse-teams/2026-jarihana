@@ -18,9 +18,13 @@ export function frameRoomFrontCamera(camera, { layout, template, aspect }) {
   const { building, terrace } = layout;
   const apron = getDioramaBounds(layout);
   const centerX = (building.minX + building.maxX) / 2;
-  // Keep the camera level and shift the lens upward so verticals stay straight.
   camera.position.set(centerX, 1.45, apron.maxZ + 7.5);
   camera.rotation.set(0, 0, 0);
+  if (template === "startrack") {
+    // Look over the highest bench so every row and the presentation screen are visible.
+    camera.position.y = 14;
+    camera.lookAt(centerX, 1, (building.minZ + building.maxZ) / 2);
+  }
   camera.focus = camera.position.z - building.maxZ;
   camera.updateMatrixWorld();
   const facade = projectVolumes(camera, [{
@@ -38,6 +42,29 @@ export function frameRoomFrontCamera(camera, { layout, template, aspect }) {
   // Fit the facade horizontally and keep the front lip of the paving above the body seam.
   const span = Math.max((facade.max.y - lower) / 0.95, (facade.max.x - facade.min.x) / (aspect * 0.94));
   return { halfHeight: span / 2, centerY: lower + span * 0.475 };
+}
+
+// Stand just in front of the display, facing the benches like the campus photo.
+export function frameGrandstandCamera(camera, layout, aspect, zoom) {
+  const wall = layout.facilityWalk.find(area => area.id === "screen-plinth");
+  if (!wall) return;
+  const centerX = (wall.minX + wall.maxX) / 2;
+  const wingRail = layout.facilityWalk.find(area => area.id === "upper-deck-side-rail");
+  const cameraZ = wall.minZ + 0.64;
+  const targetZ = layout.building.maxZ - 4;
+  // Keep the same downward viewing angle when the screen moves farther from the seats.
+  camera.position.set(centerX, 1.92 + (targetZ - cameraZ) * Math.tan(THREE.MathUtils.degToRad(10)), cameraZ);
+  camera.lookAt(centerX, 1.92, targetZ);
+  camera.aspect = aspect;
+  // Preserve the sweep on a phone, limiting the vertical angle in very tall viewports.
+  const horizontalSpan = wingRail
+    ? Math.max(1.42, (wingRail.maxX - centerX) / (wingRail.maxZ - cameraZ) * 1.1)
+    : 1.42;
+  const halfHeight = THREE.MathUtils.clamp(horizontalSpan / aspect, 0.45, 2.1);
+  camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(halfHeight));
+  camera.zoom = zoom / DEFAULT_ROOM_ZOOM;
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
 }
 
 export function setRoomFrontLens(camera, lens, aspect, wideAngle) {
@@ -92,7 +119,7 @@ export function frameRoomCamera(camera, { layout, template, view = "perspective"
   const front = view === "front";
   const exterior = view === "exterior";
   const upper = Boolean(layout.mezzanine) && floorView === "mezzanine";
-  const buildingOnly = focusBuilding && view === "perspective" && !upper;
+  const buildingOnly = (focusBuilding || template === "startrack") && view === "perspective" && !upper;
   const closeInterior = view === "perspective" && !upper && aspect >= 1.35;
   const building = layout.building;
   const center = upper
@@ -106,6 +133,7 @@ export function frameRoomCamera(camera, { layout, template, view = "perspective"
   const offset = front ? new THREE.Vector3(0, -1.6, 30)
     : exterior ? new THREE.Vector3(-18, 15, 36)
     : view === "top" ? new THREE.Vector3(0, 36, 0.01)
+    : template === "startrack" && view === "perspective" ? new THREE.Vector3(7.5, 22, 32)
     : fromLeft ? new THREE.Vector3(-17, height, 27) : new THREE.Vector3(19, height, 29);
   camera.position.copy(center).add(offset);
   camera.lookAt(center);

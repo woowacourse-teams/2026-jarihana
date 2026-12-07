@@ -49,8 +49,9 @@ public class GroupSpaceCommandService {
         ObjectNode room = (ObjectNode) blueprint.defaultRoom().deepCopy();
         room.put("name", roomName(group.getName()));
         List<FurnitureType> catalog = furniture.findAll();
-        retainPlaceableItems(room, catalog);
-        String roomJson = validator.validateAndSerialize(room, null, catalog);
+        var fixedItems = blueprint.fixedItemsById();
+        retainPlaceableItems(room, catalog, fixedItems.keySet());
+        String roomJson = validator.validateAndSerialize(room, null, catalog, fixedItems);
         validateLevels(room, blueprint);
         spaces.saveAndFlush(GroupSpace.create(group, roomJson, blueprint.ref(), now));
     }
@@ -64,14 +65,14 @@ public class GroupSpaceCommandService {
         return name.substring(0, end);
     }
 
-    private static void retainPlaceableItems(ObjectNode room, List<FurnitureType> catalog) {
+    private static void retainPlaceableItems(ObjectNode room, List<FurnitureType> catalog, Set<String> fixedIds) {
         int version = room.path("version").asInt();
         Set<String> kinds = catalog.stream()
                 .filter(type -> type.placeable() && version >= type.minRoomVersion())
                 .map(FurnitureType::kind)
                 .collect(Collectors.toSet());
         List<JsonNode> available = room.path("items").valueStream()
-                .filter(item -> kinds.contains(item.path("kind").asString()))
+                .filter(item -> kinds.contains(item.path("kind").asString()) || fixedIds.contains(item.path("id").asString()))
                 .toList();
         Set<String> ids = available.stream().map(item -> item.path("id").asString()).collect(Collectors.toSet());
         var items = room.putArray("items");
@@ -103,8 +104,9 @@ public class GroupSpaceCommandService {
             throw new BusinessException(ErrorCode.GROUP_SPACE_CONFLICT, "다른 곳에서 공간이 변경되었습니다. 최신 공간을 불러온 뒤 다시 저장해 주세요.");
         }
         JsonNode previousRoom = current == null ? null : validator.readRoom(current.getRoomJson());
-        String roomJson = validator.validateAndSerialize(command.room(), previousRoom, furniture.findAll());
         var blueprint = selectBlueprint(current, previousRoom, command);
+        String roomJson = validator.validateAndSerialize(command.room(), previousRoom,
+                furniture.findAll(), blueprint.fixedItemsById());
         validateLevels(command.room(), blueprint);
         GroupSpace saved = spaces.saveAndFlush(current == null
                 ? GroupSpace.create(group, roomJson, blueprint.ref(), LocalDateTime.now(clock))
@@ -140,19 +142,21 @@ public class GroupSpaceCommandService {
             requireCurrentDocument(historical);
             return selected;
         }
-        if (current == null) return blueprints.get(historical);
-
-        var previous = BlueprintRef.historical(previousRoom);
         if (requested == null) {
-            if (!current.blueprintRef().equals(previous)) {
+            if (current != null && !current.blueprintRef().equals(BlueprintRef.historical(previousRoom))) {
                 throw new BusinessException(ErrorCode.GROUP_SPACE_CONFLICT, "현재 도면을 지원하는 편집기로 다시 열어 주세요.");
+            }
+            if ("startrack".equals(historical.templateKey())
+                    && (current == null || !current.blueprintRef().templateKey().equals(historical.templateKey()))) {
+                requireCurrentDocument(historical);
+                return blueprints.getDefault(historical.templateKey());
             }
             return blueprints.get(historical);
         }
         if (!current.blueprintRef().equals(requested)) {
             throw new BusinessException(ErrorCode.GROUP_SPACE_CONFLICT, "저장한 방의 도면을 변경할 수 없습니다.");
         }
-        if (!historical.equals(previous)) {
+        if (!historical.equals(BlueprintRef.historical(previousRoom))) {
             throw new BusinessException(ErrorCode.INVALID_PARAMETER, "배치를 편집할 때 방 문서 버전을 유지해 주세요.");
         }
         return blueprints.get(requested);

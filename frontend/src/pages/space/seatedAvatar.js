@@ -1,5 +1,7 @@
-import { capabilitiesFor } from "../../features/group-space/furnitureCatalog.js";
+import { capabilitiesFor, furnitureType } from "../../features/group-space/furnitureCatalog.js";
+import { curveProfile, curveCenterAt } from "../../features/group-space/curveProfile";
 import { assetScale, localToWorld } from "./assetCustomization.js";
+import { getRoomLayout } from "./roomLayout.js";
 import { placedItemElevation } from "./roomState.js";
 import seatModelAnchors from "./seatModelAnchors.json";
 
@@ -31,13 +33,21 @@ export function seatedAvatarPlacement(item, slot, room) {
   const { seatFit } = model;
   const { x, y, z } = assetScale(item);
   const scale = Math.min(1, x, y, z) * seatFit.maxScale;
-  const forward = Math.max(seat.z * z, seatFit.front * z - 0.4 * scale);
+  const [localX, localZ] = capabilitiesFor(item.kind).seatPositions?.[slot] ?? [seat.x, seat.z];
+  const type = furnitureType(item.kind);
+  const profile = type.curveRise && curveProfile(type.width, type.depth, type.curveRise, type.curveCenterX);
+  const front = profile ? curveCenterAt(profile, localX) + profile.halfStrip : seatFit.front;
+  const forward = seatFit.radial ? localZ * z : Math.max(localZ * z, front * z - 0.4 * scale);
   const hipBack = (forward - 0.14 * scale) / z;
   const height = seatHeight(item.kind, seat, hipBack);
+  const position = { ...localToWorld(item, localX, forward / z),
+    y: placedItemElevation(item, room) + height * y + seat.avatarOffsetY * scale + 0.005 };
+  const yaw = seat.yaw - item.rotation * Math.PI / 2;
+  const focalPoint = seatFit.lookAt && getRoomLayout(room).facilityWalk?.find(area => area.id === seatFit.lookAt);
+  const viewYaw = focalPoint ? Math.atan2((focalPoint.minX + focalPoint.maxX) / 2 - position.x,
+    position.z - (focalPoint.minZ + focalPoint.maxZ) / 2) : yaw;
   return {
-    position: { ...localToWorld(item, seat.x, forward / z),
-      y: placedItemElevation(item, room) + height * y + seat.avatarOffsetY * scale + 0.005 },
-    scale, slot, localX: seat.x, yaw: seat.yaw - item.rotation * Math.PI / 2
+    position, scale, slot, localX, localZ, radial: seatFit.radial, pitch: seatFit.pitch, yaw, viewYaw
   };
 }
 

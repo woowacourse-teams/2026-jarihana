@@ -4,8 +4,9 @@ import { applyAssetAppearance } from "./assetAppearance";
 import { assetScale, transformAttachedItems } from "./assetCustomization";
 import { setSurfaceColor } from "./woodSurfaceMaps";
 import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { capabilitiesFor, furnitureType } from "../../features/group-space/furnitureCatalog.js";
-import { ACCENT_COLORS, CATALOG, placedItemElevation, DEFAULT_ATMOSPHERE, THEMES, canPlace, footprint, snapPosition } from "./roomState";
+import { ACCENT_COLORS, CATALOG, placedItemElevation, DEFAULT_ATMOSPHERE, THEMES, canPlace, footprint, isFixedMapItem, snapPosition } from "./roomState";
 import { climbingPanelBacking, createFurniture, createMascot, createRoomShell, disposeObject } from "./roomModels";
 import { createRoomLighting } from "./roomLighting";
 import { createRoomSceneLights } from "./roomSceneLights";
@@ -20,7 +21,7 @@ import { getDioramaBounds } from "./islandLayout";
 import { createIslandHorizon } from "./islandHorizon";
 import { createRoomSkyBackdrop, frameRoomBackdrop } from "./roomSkyBackdrop";
 import { createRoomSkyOrb } from "./roomSkyOrb";
-import { frameRoomCamera, frameRoomCameraFlight, frameRoomFrontCamera, setRoomFrontLens } from "./roomCamera";
+import { frameGrandstandCamera, frameRoomCamera, frameRoomCameraFlight, frameRoomFrontCamera, setRoomFrontLens } from "./roomCamera";
 import { createRoomCameraControls } from "./roomCameraControls";
 import { DEFAULT_ROOM_ZOOM } from "./roomCameraZoom";
 import { isWalkablePosition } from "./roomNavigation";
@@ -139,10 +140,12 @@ export function createRoomScene(container, callbacks) {
   container.append(renderer.domElement);
 
   const scene = new THREE.Scene();
+  let startrackReflections;
   const camera = new THREE.OrthographicCamera(-10, 10, 7, -7, 0.1, 100);
   const flightCamera = camera.clone();
   const previewCamera = new THREE.PerspectiveCamera(40, 1, 0.08, 160);
   const previewBlendCamera = previewCamera.clone();
+  const grandstandCamera = previewCamera.clone();
   const previewLook = new THREE.Euler(0, 0, 0, "YXZ");
   const previewForward = new THREE.Vector3();
   const previewRight = new THREE.Vector3();
@@ -444,6 +447,7 @@ export function createRoomScene(container, callbacks) {
     const framingZoom = canUseStudioCamera() ? zoom / (1 + studioWideAngle * 0.0035) : zoom;
     const center = frameRoomCamera(camera, { layout, template: room?.template, view, floorView, aspect, zoom: framingZoom, focusBuilding });
     cameraControls.frame(center);
+    if (view === "grandstand") frameGrandstandCamera(grandstandCamera, layout, aspect, zoom);
     if (view === "front") {
       if (!previewNavigating) {
         previewLens = frameRoomFrontCamera(previewCamera, { layout, template: room?.template, aspect });
@@ -640,6 +644,17 @@ export function createRoomScene(container, callbacks) {
     gardenChanges.clear();
     if (shell) { scene.remove(shell); disposeObject(shell); }
     const colors = surfaceColors(nextRoom);
+    if (nextRoom.template === "startrack" && !startrackReflections) {
+      const studio = new RoomEnvironment();
+      const reflections = new THREE.PMREMGenerator(renderer);
+      try {
+        startrackReflections = reflections.fromScene(studio);
+        startrackReflections.texture.userData.startrackReflections = true;
+      } finally {
+        studio.dispose();
+        reflections.dispose();
+      }
+    }
     shell = createRoomShell({ floorColor: colors.floor, wallColor: colors.wall,
       [ROOM_BLUEPRINT]: nextRoom[ROOM_BLUEPRINT], template: nextRoom.template, version: nextRoom.version, atmosphere: nextRoom.atmosphere, onSurfaceReady: render, accentColor: nextRoom.accentColor, matColor: nextRoom.matColor });
     applyBakedWallOcclusion(shell, nextRoom.template, geometryVersion(nextRoom));
@@ -920,7 +935,7 @@ export function createRoomScene(container, callbacks) {
     }
     const interactive = callbacks.canInteract?.() ?? true;
     renderer.domElement.style.touchAction = interactive && nextView !== "front" ? "none" : "auto";
-    if (!interactive) {
+    if (!interactive || (drag && isFixedMapItem(nextRoom, drag.id))) {
       cameraControls.reset();
       if (drag && renderer.domElement.hasPointerCapture(drag.pointerId)) renderer.domElement.releasePointerCapture(drag.pointerId);
       drag = null;
@@ -939,7 +954,7 @@ export function createRoomScene(container, callbacks) {
     const greetingLayoutChanged = planChanged || room?.items !== nextRoom.items;
     if (greetingLayoutChanged || room?.version !== nextRoom.version) itemElevations.clear();
     room = nextRoom;
-    selectedId = nextSelectedId;
+    selectedId = isFixedMapItem(room, nextSelectedId) ? null : nextSelectedId;
     const atmosphere = room.atmosphere || DEFAULT_ATMOSPHERE;
     const themeKey = [room.template, geometryVersion(room), room.accentColor, room.matColor, atmosphere.wallMaterial, atmosphere.floorMaterial, atmosphere.wallPatternScale, atmosphere.floorPatternScale].join(":");
     const shellChanged = lastTheme !== themeKey;
@@ -1040,7 +1055,7 @@ export function createRoomScene(container, callbacks) {
       renderer.shadowMap.needsUpdate = true;
     }
     const frontage = flight ? presentedFrontage : view === "front";
-    updatePresentation(frontage, !frontage && (walking || Boolean(flight?.fromWalking)), interactive);
+    updatePresentation(frontage, !frontage && (walking || view === "grandstand" || Boolean(flight?.fromWalking)), interactive);
     if (greetingLayoutChanged) rebuildGreetings();
     if (!walking || !interactive || greetingLayoutChanged) resetGarden();
     if (roomChanged || shellChanged || avatarsChanged) rebuildInteractionTargets();
@@ -1099,7 +1114,7 @@ export function createRoomScene(container, callbacks) {
     if (force || lastAtmosphere !== atmosphereKey) {
       const { building, terrace } = getRoomLayout(room);
       updateLighting(outdoorLight ? { ...atmosphere, outdoorLight } : atmosphere, scene, presentedFrontage, room.template,
-        { generalLighting, building, terrace });
+        { generalLighting, building, terrace, metalReflections: room.template === "startrack" ? startrackReflections?.texture : undefined });
       skyOrb.update(outdoorLight, outdoorLightSource.position, presentedFrontage);
       renderer.shadowMap.needsUpdate = true;
       lastAtmosphere = atmosphereKey;
@@ -1133,7 +1148,8 @@ export function createRoomScene(container, callbacks) {
     }
     floorPoint(event);
     const editable = callbacks.canEdit?.() ?? true;
-    const id = pickRoomItem(raycaster.intersectObjects([objectLayer, identityLayer, shell].filter(Boolean), true), editable);
+    const hitId = pickRoomItem(raycaster.intersectObjects([objectLayer, identityLayer, shell].filter(Boolean), true), editable);
+    const id = editable && isFixedMapItem(room, hitId) ? null : hitId;
     const item = room.items.find((entry) => entry.id === id);
     if (!item || !editable) {
       cameraControls.onDown(event, id);
@@ -1201,6 +1217,7 @@ export function createRoomScene(container, callbacks) {
   }
 
   function activePreviewCamera() {
+    if (view === "grandstand") return grandstandCamera;
     return view === "front" ? previewCamera : camera;
   }
 
@@ -1413,6 +1430,7 @@ export function createRoomScene(container, callbacks) {
       skyOrb.dispose();
       sky.dispose();
       sceneLights.dispose();
+      startrackReflections?.dispose();
       disposeObject(scene);
       renderer.dispose();
       renderer.forceContextLoss();

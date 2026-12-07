@@ -11,6 +11,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 class RoomLayoutTest {
     private final JsonMapper mapper = JsonMapper.builder().build();
@@ -56,6 +57,131 @@ class RoomLayoutTest {
     }
 
     @Test
+    void startrackOpensBothSideAislesAndAllowsWalkingToEverySeat() {
+        var blueprint = TestBlueprints.runtime("11:startrack");
+        var layout = catalog.read(1, 1, blueprint.defaultRoom(), blueprint, TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);
+
+        assertThat(layout.spawn()).isEqualTo(new Vec3(-12, 0, 8.8));
+        for (double sign : List.of(-1.0, 1.0)) {
+            var entrance = new Vec3(sign * 12, 0, 8.8);
+            var turn = new Vec3(sign * 12, 0, -0.60);
+            var stairs = new Vec3(sign * 10.4, 0, -0.60);
+            assertThat(layout.pathAllowed(layout.spawn(), entrance, false)).isTrue();
+            assertThat(layout.pathAllowed(entrance, turn, false)).isTrue();
+            assertThat(layout.pathAllowed(turn, stairs, false)).isTrue();
+
+            int level = 0;
+            for (String row : List.of("bench-front", "bench-middle", "bench-back")) {
+                var bench = layout.asset(row, "seatable");
+                double floor = 0.6 * level++;
+                assertThat(bench.interactionFloor()).isEqualTo(floor);
+                assertThat(bench.seatCount()).isEqualTo(10);
+                assertThat(layout.valid(bench.position(), false)).isFalse();
+
+                double approachZ = bench.position().z() - 0.955;
+                // Enter the first row before the side rails start.
+                var landing = new Vec3(stairs.x(), floor, floor == 0 ? stairs.z() : approachZ);
+                assertThat(layout.pathAllowed(stairs, landing, false)).as("side %s to %s", sign, row).isTrue();
+                for (int slot = 0; slot < bench.seatCount(); slot++) {
+                    Vec3 anchor = bench.world(bench.seatPositions().get(slot));
+                    var approach = new Vec3(anchor.x(), floor, approachZ);
+                    assertThat(layout.pathAllowed(landing, approach, false)).as("%s slot %s", row, slot).isTrue();
+                    assertThat(bench.seatReachable(approach, slot)).isTrue();
+                    assertThat(bench.seatReachable(approach, (slot + 5) % 10)).isFalse();
+                    assertThat(bench.seatReachable(new Vec3(approach.x(), floor + 0.6, approach.z()), slot)).isFalse();
+                }
+            }
+        }
+        assertThat(layout.valid(new Vec3(0, 0, -5.5), false)).isFalse();
+        assertThat(layout.valid(new Vec3(0, 0, 5.2), false)).isFalse();
+        var ring = layout.asset("planter-bench", "seatable");
+        assertThat(ring.seatCount()).isEqualTo(6);
+        for (int slot = 0; slot < ring.seatCount(); slot++) {
+            Vec3 direction = ring.seatPositions().get(slot);
+            var approach = ring.world(direction.scale(1.75));
+            assertThat(layout.valid(approach, false)).as("planter seat %s", slot).isTrue();
+            assertThat(ring.seatReachable(approach, slot)).isTrue();
+            assertThat(ring.seatReachable(approach, (slot + 3) % 6)).isFalse();
+        }
+    }
+
+    @Test
+    void bothStairsJoinEverySeatOnTheCurvedTiersAndTheUpperSideDeck() {
+        var blueprint = TestBlueprints.runtime("12:startrack");
+        var layout = catalog.read(1, 1, blueprint.defaultRoom(), blueprint, TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);
+        for (int side : List.of(-1, 1)) {
+            var outside = new Vec3(side * 15, 0, 8.8);
+            var entry = new Vec3(side * 15, 0, -3.05);
+            var stairs = new Vec3(side * 10.4, 0, -3.05);
+            assertThat(layout.pathAllowed(layout.spawn(), outside, false)).isTrue();
+            assertThat(layout.pathAllowed(outside, entry, false)).isTrue();
+            assertThat(layout.pathAllowed(entry, stairs, false)).isTrue();
+            int level = 0;
+            for (String row : List.of("bench-front", "bench-middle", "bench-back")) {
+                var bench = layout.asset(row, "seatable");
+                double floor = 0.84 * level++;
+                double centerZ = bench.position().z() + 1.2 - 0.97;
+                var from = new Vec3(stairs.x(), floor, centerZ - 2.4);
+                assertThat(layout.pathAllowed(stairs, from, false)).as("%s stairs to %s", side, row).isTrue();
+                assertThat(bench.interactionFloor()).isCloseTo(floor, org.assertj.core.data.Offset.offset(0.000001));
+                for (int step = 0; step <= 64; step++) {
+                    double x = side * (9.6 - 19.2 * step / 64.0);
+                    var next = new Vec3(x, floor, centerZ - 2.4 * Math.pow(x / 9.6, 2));
+                    assertThat(layout.pathAllowed(from, next, false)).as("%s %s at %s", side, row, x).isTrue();
+                    from = next;
+                }
+                for (int slot = 0; slot < bench.seatCount(); slot++) {
+                    double x = bench.world(bench.seatPositions().get(slot)).x();
+                    var approach = new Vec3(x, floor, centerZ - 2.4 * Math.pow(x / 9.6, 2));
+                    assertThat(bench.seatReachable(approach, slot)).isTrue();
+                    assertThat(layout.valid(approach, false)).isTrue();
+                }
+            }
+            var upper = new Vec3(10.4, 1.68, 1.6);
+            var deck = new Vec3(10.4, 1.68, 3.63);
+            assertThat(layout.pathAllowed(upper, deck, false)).isTrue();
+            assertThat(layout.pathAllowed(deck, new Vec3(13.8, 1.68, 3.63), false)).isTrue();
+        }
+    }
+
+    @Test
+    void rotatedScaledPlatformsSupportOnlyFurnitureWithinTheirCurvedStrip() {
+        var surface = new AssetFootprint(3, -2, 1, 12, 5, 3);
+        var supported = new AssetFootprint(3, -2, 3, 12, 4, -3);
+        assertThat(surface.contains(supported)).isTrue();
+        assertThat(surface.contains(new AssetFootprint(4, -2, 3, 12, 4, -3))).isFalse();
+        assertThat(surface.contains(new AssetFootprint(1.5, -2, 0, 0.6, 0.8, 0))).isTrue();
+        assertThat(surface.contains(new AssetFootprint(4.6, -2, 0, 0.6, 0.8, 0))).isFalse();
+        assertThat(surface.contains(new AssetFootprint(1.5, -2, 0, 0.6, 0.8, 0.4))).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2, 3})
+    void offsetDeckFollowsTheSameCurveAfterRotationAndNonuniformScaling(int turn) {
+        double sx = 0.75, sz = 1.25;
+        var deck = new AssetFootprint(4, -2, turn, 3.2 * sx, (1.85 + 32.0 / 15) * sz, -sz / 15, -12.8 * sx);
+        var origin = new Vec3(4, 0, -2);
+        var benchCenter = world(origin, turn, 0, 0.345 * sz);
+        var bench = new AssetFootprint(benchCenter.x(), benchCenter.z(), turn + 2, 3.2 * sx, (0.7 + 32.0 / 15) * sz,
+                sz / 15, 12.8 * sx);
+        assertThat(deck.contains(bench)).isTrue();
+        assertThat(deck.halfStrip()).isCloseTo(0.925 * sz, org.assertj.core.data.Offset.offset(0.00001));
+        var inside = world(origin, turn, -1.3 * sx, 0.98 * sz);
+        var emptyCorner = world(origin, turn, 1.3 * sx, 0.98 * sz);
+        assertThat(deck.intersects(inside, 0)).isTrue();
+        assertThat(deck.intersects(emptyCorner, 0.3)).isFalse();
+        // A small quarter-turned cropped strip must also stay on top of the curved surface.
+        assertThat(deck.contains(new AssetFootprint(inside.x(), inside.z(), turn + 1, 0.18, 0.35, 0.008, 0.22))).isTrue();
+        assertThat(deck.contains(new AssetFootprint(emptyCorner.x(), emptyCorner.z(), turn + 1, 0.18, 0.35, 0.008, 0.22))).isFalse();
+    }
+
+    private static Vec3 world(Vec3 origin, int turn, double x, double z) {
+        double angle = turn * Math.PI / 2;
+        return new Vec3(origin.x() + x * Math.cos(angle) + z * Math.sin(angle), origin.y(),
+                origin.z() - x * Math.sin(angle) + z * Math.cos(angle));
+    }
+
+    @Test
     void upperFurnitureDoesNotBlockTheFloorBelow() {
         RoomLayout layout = readFixture(1, mapper.valueToTree(Map.of("version", 11, "template", "climbing", "items",
                 List.of(Map.of("id", "upper", "kind", "table", "x", 4, "z", -10, "level", 1)))));
@@ -73,8 +199,38 @@ class RoomLayoutTest {
         Vec3 approach = new Vec3(1.6, floor, -6.1);
 
         assertThat(layout.valid(approach, false)).isTrue();
-        assertThat(seat.seatReachable(approach)).isTrue();
-        assertThat(seat.seatReachable(new Vec3(1.6, 0, -6.1))).isFalse();
+        assertThat(seat.seatPositions()).isEmpty();
+        assertThat(seat.seatReachable(approach, 0)).isTrue();
+        assertThat(seat.seatReachable(new Vec3(1.6, 0, -6.1), 0)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"[]", "{}", "null", "7", "[[0,0]]", "[[0,0],[1]]", "[[0,0],[1,\"2\"]]",
+            "{\"first\":[0,0],\"second\":[1,1]}"})
+    void rejectsMalformedDeclaredSeatPositions(String positions) {
+        assertThatThrownBy(() -> sofaWithSeatPositions(positions)).hasMessage("INVALID_LAYOUT");
+    }
+
+    @Test
+    void catalogMayActivateFewerSeatsThanThePhysicalPositions() {
+        RoomAsset sofa = sofaWithSeatPositions("[[-3,0],[0,0],[3,0]]");
+
+        assertThat(sofa.seatCount()).isEqualTo(2);
+        assertThat(sofa.seatPositions()).hasSize(3);
+        var approach = sofa.world(new Vec3(0, 0, 1));
+        assertThat(sofa.seatReachable(approach, 1)).isTrue();
+        assertThat(sofa.seatReachable(approach, 0)).isFalse();
+        assertThat(sofa.seatReachable(sofa.world(new Vec3(3, 0, 1)), 2)).isFalse();
+    }
+
+    private RoomAsset sofaWithSeatPositions(String positions) {
+        var blueprint = TestBlueprints.runtime("11:lounge");
+        JsonNode furniture = TestBlueprints.FURNITURE.deepCopy();
+        ObjectNode interaction = (ObjectNode) furniture.path("sofa").path("interaction");
+        interaction.put("seatCount", 2);
+        interaction.set("seatPositions", mapper.readTree(positions));
+        return catalog.read(1, 1, blueprint.defaultRoom(), blueprint, furniture, TestBlueprints.PORTABLE_ITEMS)
+                .asset("sofa", "seatable");
     }
 
     @Test

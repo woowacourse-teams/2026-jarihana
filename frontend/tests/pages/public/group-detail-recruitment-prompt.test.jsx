@@ -120,8 +120,8 @@ const setup = () => screen.queryByRole("dialog", { name: "어떤 아지트에서
 const scene = () => screen.getByRole("main", { name: "아지트 미리보기", hidden: true });
 const startWithDefault = () => act(async () => fireEvent.click(screen.getByRole("button", { name: "기본 아지트로 시작하기" })));
 const saveSpace = jest.fn();
-function savedSnapshot(room, revision) {
-  return { ...seeds.blueprint(room.template, room.version), defaultRoom: null, room, revision, canEdit: true, updatedAt: null };
+function savedSnapshot(room, revision, blueprintRef = seeds.blueprint(room.template).blueprintRef) {
+  return { ...seeds.blueprint(blueprintRef.templateKey, blueprintRef.version), defaultRoom: null, room, revision, canEdit: true, updatedAt: null };
 }
 
 beforeEach(() => {
@@ -129,7 +129,7 @@ beforeEach(() => {
   spaceHooks.fetchGroupSpace.mockReset();
   spaceHooks.fetchDefaultSpaceBlueprint.mockImplementation(async template => seeds.blueprint(template));
   saveSpace.mockReset();
-  saveSpace.mockImplementation(async ({ room }) => savedSnapshot(room, 1));
+  saveSpace.mockImplementation(async ({ room, blueprintRef }) => savedSnapshot(room, 1, blueprintRef));
   spaceHooks.useGroupSpace.mockReturnValue({
     data: { ...seeds.blueprint("lounge", 11), canEdit: true, revision: 0, room: null, updatedAt: null },
     isFetchedAfterMount: true
@@ -153,7 +153,7 @@ it("방금 만든 모임에서 기본 아지트로 시작하면 기본 배치를
 
   expect(setup()).toBeVisible();
   expect(scene()).toHaveAttribute("data-input-blocked", "true");
-  expect(screen.getByRole("group", { name: "아지트 테마" }).querySelectorAll("button")).toHaveLength(7);
+  expect(screen.getByRole("group", { name: "아지트 테마" }).querySelectorAll("button")).toHaveLength(8);
   expect(prompt()).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "이 아지트로 시작하기" })).toBeDisabled();
   expect(mockNavigate).not.toHaveBeenCalled();
@@ -205,20 +205,20 @@ it("모임원이 모임을 열면 미완료 상태여도 선택 화면을 표시
   expect(setup()).not.toBeInTheDocument();
 });
 
-it("고른 아지트의 저장이 끝나면 상세 미리보기를 바꾸고 모집 안내를 연다", async () => {
+it.each([["클라이밍", "climbing"], ["스타트렉", "startrack"]])("%s 아지트의 저장이 끝나면 상세 미리보기를 바꾸고 모집 안내를 연다", async (name, template) => {
   let finishSave;
-  saveSpace.mockImplementation(({ room }) => new Promise((resolve) => {
-    finishSave = () => resolve(savedSnapshot(room, 1));
+  saveSpace.mockImplementation(({ room, blueprintRef }) => new Promise((resolve) => {
+    finishSave = () => resolve(savedSnapshot(room, 1, blueprintRef));
   }));
   renderDetail();
 
-  fireEvent.click(screen.getByRole("button", { name: "클라이밍" }));
-  expect(screen.getByRole("button", { name: "클라이밍" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name }));
+  expect(screen.getByRole("button", { name })).toHaveAttribute("aria-pressed", "true");
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "이 아지트로 시작하기" })));
   expect(saveSpace).toHaveBeenCalledWith({
     expectedRevision: 0,
-    blueprintRef: seeds.blueprint("climbing").blueprintRef,
-    room: expect.objectContaining({ name: baseGroup.name, template: "climbing" })
+    blueprintRef: seeds.blueprint(template).blueprintRef,
+    room: expect.objectContaining({ name: baseGroup.name, template })
   });
   expect(prompt()).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "기본 아지트로 시작하기" })).toBeDisabled();
@@ -229,7 +229,7 @@ it("고른 아지트의 저장이 끝나면 상세 미리보기를 바꾸고 모
 
   expect(setup()).not.toBeInTheDocument();
   expect(prompt()).toBeVisible();
-  expect(screen.getByRole("main", { name: "아지트 미리보기" })).toHaveAttribute("data-template", "climbing");
+  expect(screen.getByRole("main", { name: "아지트 미리보기" })).toHaveAttribute("data-template", template);
 });
 
 it("저장이 실패하면 선택을 유지하고 재시도할 수 있다", async () => {

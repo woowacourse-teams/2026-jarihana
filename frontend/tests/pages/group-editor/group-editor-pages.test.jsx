@@ -284,27 +284,27 @@ describe("NewGroupPage", () => {
     } finally { Object.defineProperty(window, "matchMedia", media); }
   });
 
-  it("같이해요를 거쳐 동아리로 바꿔도 고른 아지트 테마를 보내요", async () => {
+  it.each([["클라이밍", "climbing"], ["스타트렉", "startrack"]])("같이해요를 거쳐 동아리로 바꿔도 %s 테마를 보내요", async (name, key) => {
     const user = userEvent.setup();
     renderPage(<NewGroupPage />);
     const themePicker = () => within(screen.getByRole("group", { name: "아지트 테마" }));
     expect(themePicker().getByRole("button", { name: "기본 아지트" })).toHaveAttribute("aria-pressed", "true");
-    await user.click(themePicker().getByRole("button", { name: "클라이밍" }));
+    await user.click(themePicker().getByRole("button", { name }));
 
     await user.click(screen.getByRole("button", { name: "모임 종류: 스터디" }));
     await user.click(screen.getByRole("button", { name: "같이해요", exact: true }));
     expect(screen.queryByRole("group", { name: "아지트 테마" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "모임 종류: 같이해요" }));
     await user.click(screen.getByRole("button", { name: "동아리", exact: true }));
-    expect(themePicker().getByRole("button", { name: "클라이밍" })).toHaveAttribute("aria-pressed", "true");
+    expect(themePicker().getByRole("button", { name })).toHaveAttribute("aria-pressed", "true");
 
-    await user.type(screen.getByLabelText("모임 이름"), "클라이밍 동아리");
-    await user.type(screen.getByLabelText("한 줄 소개"), "같이 올라요");
+    await user.type(screen.getByLabelText("모임 이름"), "판교 동아리");
+    await user.type(screen.getByLabelText("한 줄 소개"), "함께 만나요");
     submitForm("group-create-form");
 
     await waitFor(() => expect(mockCreateGroup).toHaveBeenCalledWith(expect.objectContaining({
       type: "CLUB",
-      clubhouseTemplateKey: "climbing"
+      clubhouseTemplateKey: key
     })));
   });
 

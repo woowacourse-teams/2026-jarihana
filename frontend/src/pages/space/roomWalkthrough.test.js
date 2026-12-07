@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { AVATAR_BASIC_APPEARANCE } from "../../../public/sparring-arena/src/avatar-appearance.js";
 import { createWalkthrough } from "./roomWalkthrough";
 import { createRemotePlayers } from "./roomRemotePlayers.js";
-import { createInitialRoom } from "./roomState";
+import { createInitialRoom, placedItemElevation } from "./roomState";
 import { bindRoomBlueprint, getRoomLayout, PLAYER } from "./roomLayout";
 import { isWalkablePosition } from "./roomNavigation";
 import { itemInteraction, lightInteraction } from "./walkInteractions";
@@ -834,6 +834,90 @@ test("shared pickup waits for authority and a removed seat restores the server s
     walk.applyRealtimeState(state);
     expect(scene.getObjectByName("mascot").position.toArray()).toEqual([2, 0, 8]);
     expect(scene.getObjectByName("walk-prop")).toBeUndefined();
+  } finally { walk.dispose(); }
+});
+
+test.each([
+  ["bench-front", 0, 0], ["bench-middle", 5, 0.84], ["bench-back", 9, 1.68]
+])("entering and leaving %s at seat %s keeps the visitor on its curved aisle", (id, slot, ground) => {
+  const plan = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack");
+  const room = createInitialRoom("startrack", { blueprint: plan });
+  const bench = room.items.find(item => item.id === id);
+  expect(placedItemElevation(bench, room)).toBeCloseTo(ground);
+  const x = 8.1 - slot * 1.8;
+  const seatZ = bench.z - 2.4 * ((x / 9.6) ** 2 - 0.5) - 0.14;
+  const approach = { x, y: ground, z: seatZ - 0.83 };
+  expect(isWalkablePosition(approach, room)).toBe(true);
+  const localRoom = bindRoomBlueprint(room, { ...plan, spawn: approach });
+  const scene = new THREE.Scene();
+  const container = document.createElement("div");
+  const target = itemInteraction(bench, ground, false, localRoom);
+  const walk = createWalkthrough(scene, container, { getRoom: () => localRoom, getObstacles: () => [],
+    getInteractionTargets: () => [target], render: jest.fn() });
+  try {
+    walk.update("firstPerson", room.avatarColor);
+    expect(walk.camera.position.y).toBeCloseTo(ground + PLAYER.eyeHeight);
+    for (let i = 0; i < 9; i++) walk.command("turnRight");
+    for (let i = 0; i < 4; i++) walk.command("lookDown");
+    walk.command("interact");
+    for (let t = 50; t <= 300; t += 50) advance(t);
+    expect(walk.camera.position.x).toBeCloseTo(x);
+    expect(walk.camera.position.z).toBeCloseTo(seatZ);
+    expect(walk.camera.position.y).toBeCloseTo(ground + .5 - .34 + .005 + 1.16);
+    const plinth = plan.geometry.facilityWalk.find(area => area.id === "screen-plinth");
+    const forward = new THREE.Vector3((plinth.minX + plinth.maxX) / 2 - walk.camera.position.x, 0,
+      (plinth.minZ + plinth.maxZ) / 2 - walk.camera.position.z).normalize();
+    expect(walk.camera.getWorldDirection(new THREE.Vector3()).dot(forward)).toBeCloseTo(1);
+    walk.command("interact");
+    expect(walk.camera.position.x).toBeCloseTo(x);
+    expect(walk.camera.position.y).toBeCloseTo(ground + PLAYER.eyeHeight);
+    expect(walk.camera.position.z).toBeLessThan(seatZ);
+    expect(Math.abs(walk.camera.position.z - approach.z)).toBeLessThan(0.35);
+    expect(isWalkablePosition({ x, y: ground, z: walk.camera.position.z }, room)).toBe(true);
+  } finally { walk.dispose(); }
+});
+
+test("a shared visitor takes the next reachable upper seat after another visitor and faces the presentation", async () => {
+  const plan = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack");
+  const room = createInitialRoom("startrack", { blueprint: plan });
+  const bench = room.items.find(item => item.id === "bench-back");
+  const floor = placedItemElevation(bench, room);
+  expect(floor).toBeCloseTo(1.68);
+  const x = 7.65;
+  const approach = { x, y: floor, z: bench.z - 2.4 * ((x / 9.6) ** 2 - 0.5) - 0.97 };
+  expect(isWalkablePosition(approach, room)).toBe(true);
+  const actor = { memberId: "1", displayName: "방문자", avatarColor: room.avatarColor, seat: null,
+    heldItemId: null, pose: "relaxed", position: approach, yaw: Math.PI, locomotion: "idle" };
+  const firstVisitor = { ...actor, memberId: "2", seat: { assetId: bench.id, slot: 0 } };
+  const scene = new THREE.Scene(), container = document.createElement("div");
+  const target = itemInteraction(bench, floor, false, room);
+  const walk = createWalkthrough(scene, container, { getRoom: () => room, getObstacles: () => [],
+    getInteractionTargets: () => [target], render: jest.fn() });
+  let state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: actor.memberId,
+    participants: [actor, firstVisitor], items: [], assets: {} };
+  const command = jest.fn().mockResolvedValue({});
+  const store = { getState: () => state, serverNow: () => 1000 };
+  try {
+    walk.update("firstPerson", room.avatarColor);
+    walk.setRealtime({ connection: { command, move: jest.fn() }, store });
+    walk.applyRealtimeState(state);
+    for (let i = 0; i < 4; i++) walk.command("lookDown");
+    walk.command("interact");
+    expect(command).toHaveBeenCalledWith({ action: "SIT", assetId: bench.id, slot: 1 });
+    expect(walk.camera.position.y).toBeCloseTo(floor + PLAYER.eyeHeight);
+    await Promise.resolve();
+    state = { ...state, type: "ROOM_STATE", participants: [{ ...actor, seat: { assetId: bench.id, slot: 1 } }, firstVisitor] };
+    walk.applyRealtimeState(state);
+    expect(walk.camera.position.x).toBeCloseTo(6.3);
+    expect(walk.camera.position.z).toBeCloseTo(bench.z + 0.02641);
+    expect(walk.camera.position.y).toBeCloseTo(floor + .5 - .34 + .005 + 1.16);
+    const plinth = plan.geometry.facilityWalk.find(area => area.id === "screen-plinth");
+    const forward = new THREE.Vector3((plinth.minX + plinth.maxX) / 2 - walk.camera.position.x, 0,
+      (plinth.minZ + plinth.maxZ) / 2 - walk.camera.position.z).normalize();
+    expect(walk.camera.getWorldDirection(new THREE.Vector3()).dot(forward)).toBeCloseTo(1);
+    walk.update("thirdPerson", room.avatarColor);
+    expect(scene.getObjectByName("mascot").position.y).toBeCloseTo(floor + .5 - .34 + .005);
+    expect(scene.getObjectByName("mascot").scale.x).toBe(1);
   } finally { walk.dispose(); }
 });
 

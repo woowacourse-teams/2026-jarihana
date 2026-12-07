@@ -1,18 +1,19 @@
+import { blueprint } from "../../../tests/fixtures/clubhouse-seeds.cjs";
 import { Matrix4, Vector3 } from "three";
-import { getRoomLayout, PLAYER } from "./roomLayout";
+import { getRoomLayout, roomSpawn } from "./roomLayout";
 import { createYardGreeters, placeYardGreeters } from "./roomGreeters";
 import { isWalkablePosition } from "./roomNavigation";
 import { createInitialRoom, ROOM_TEMPLATES } from "./roomState";
 
 it.each(ROOM_TEMPLATES.map(({ id }) => id))("puts a small %s roster on the diorama yard and leaves the entry clear", (template) => {
-  const room = createInitialRoom(template);
-  const { building } = getRoomLayout(template);
+  const room = createInitialRoom(template, { blueprint: blueprint(template) });
+  const { building } = getRoomLayout(room);
   const greeters = placeYardGreeters(room, [7, 8, 9]);
   expect(greeters.map(({ memberId }) => memberId)).toEqual([7, 8, 9]);
   for (const { x, z, inDiorama } of greeters) {
     expect(inDiorama).toBe(true);
     expect(z).toBeGreaterThan(building.maxZ);
-    expect(Math.abs(x - PLAYER.spawn.x)).toBeGreaterThan(2);
+    expect(Math.abs(x - roomSpawn(room).x)).toBeGreaterThan(2);
     expect(isWalkablePosition({ x, z }, room, 0.66)).toBe(true);
   }
 });

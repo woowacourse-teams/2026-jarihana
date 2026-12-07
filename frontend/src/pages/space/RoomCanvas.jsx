@@ -1,4 +1,5 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { isFixedMapItem } from "./roomState";
 import { activeSpeechMessages } from "./clubhouseInteractions";
 import "./room-canvas-play.css";
 
@@ -224,7 +225,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
             return;
           }
           if (event.key === "Escape") { onSelect(null); return; }
-          if (!editable) return;
+          if (!editable || isFixedMapItem(room, selectedId)) return;
           const offsets = { ArrowLeft: [-0.25, 0], ArrowRight: [0.25, 0], ArrowUp: [0, -0.25], ArrowDown: [0, 0.25] };
           const offset = offsets[event.key];
           const selected = room.items.find((item) => item.id === selectedId);

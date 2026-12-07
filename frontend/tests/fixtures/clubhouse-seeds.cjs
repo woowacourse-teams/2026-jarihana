@@ -9,6 +9,13 @@ function sql(name) {
   if (files.length !== 1) throw new Error("Expected one migration for " + name);
   return readFileSync(path.join(migrations, files[0]), "utf8");
 }
+const startrackMigration = sql("startrack_clubhouse.sql");
+const curvedMigration = sql("curved_startrack_grandstand.sql");
+const wingMigration = sql("extended_startrack_grandstand.sql");
+function startrackSeed(tag, migration = startrackMigration) {
+  return JSON.parse(migration.split("$" + tag + "$")[1]);
+}
+const grandstandKinds = new Set(startrackSeed("grandstand_kinds", sql("fixed_startrack_grandstand.sql")));
 const interactionMigration = sql("space_furniture_interactions.sql");
 const furnitureInteractions = JSON.parse(interactionMigration.split("$interactions$")[1]);
 const [, switchVersion, switchDefinition] = interactionMigration.match(
@@ -16,23 +23,49 @@ const [, switchVersion, switchDefinition] = interactionMigration.match(
 );
 const furnitureCatalog = [
   ...JSON.parse(sql("space_furniture_catalog.sql").split("$catalog$")[1]),
-  { kind: "room-general-light-switch", minRoomVersion: Number(switchVersion), placeable: false, ...JSON.parse(switchDefinition) }
-].map(item => ({ ...item, ...(furnitureInteractions[item.kind] && { interaction: furnitureInteractions[item.kind] }) }));
+  { kind: "room-general-light-switch", minRoomVersion: Number(switchVersion), placeable: false, ...JSON.parse(switchDefinition) },
+  ...startrackSeed("startrack_furniture"), ...startrackSeed("curved_furniture", curvedMigration),
+  ...startrackSeed("wing_furniture", wingMigration)
+].map(item => ({
+  ...item,
+  ...(grandstandKinds.has(item.kind) && { placeable: false }),
+  ...(furnitureInteractions[item.kind] && { interaction: furnitureInteractions[item.kind] })
+}));
 const portableItems = JSON.parse(sql("space_portable_item_catalog.sql").split("$portable_items$")[1]);
 const spaceCatalog = { interactionCatalogVersion: 1, items: furnitureCatalog, portableCatalogVersion: 1, portableItems };
 const defaults = JSON.parse(sql("space_blueprint_runtime.sql").split("$defaults$")[1]);
-const geometries = new Map();
+const startrackRoom = startrackSeed("room");
+const startrackRooms = new Map([
+  [11, startrackRoom],
+  [12, { ...startrackRoom, items: startrackSeed("curved_items", curvedMigration) }],
+  [13, { ...startrackRoom, items: startrackSeed("wing_items", wingMigration) }]
+]);
+startrackRooms.set(14, startrackRooms.get(13));
+const startrackKey = startrackRoom.template + ":" + startrackRoom.version;
+const geometries = new Map([[startrackKey, startrackSeed("geometry")]]);
+const curvedPatch = startrackSeed("curved_geometry", curvedMigration);
+geometries.set("startrack:12", { ...geometries.get(startrackKey), ...curvedPatch, facilityPlacement: curvedPatch.facilityWalk });
+const wingPatch = startrackSeed("wing_geometry", wingMigration);
+geometries.set("startrack:13", { ...geometries.get("startrack:12"), ...wingPatch, facilityPlacement: wingPatch.facilityWalk });
+geometries.set("startrack:14", {
+  ...geometries.get("startrack:13"),
+  fixedItems: startrackRooms.get(14).items.filter(item => grandstandKinds.has(item.kind))
+});
 for (const [, template, version, geometry] of sql("versioned_space_blueprints.sql")
   .matchAll(/\('(\w+)', (\d+), 1, '(.+?)'::jsonb\)/g)) {
   geometries.set(template + ":" + version, JSON.parse(geometry.replaceAll("''", "'")));
 }
 
-function blueprint(templateKey, version = templateKey === "lounge" ? 12 : 11) {
+const latestBlueprintVersion = { lounge: 12, startrack: 14 };
+function blueprint(templateKey, version = latestBlueprintVersion[templateKey] ?? 11) {
   const geometry = geometries.get(templateKey + ":" + version);
   if (!geometry) throw new Error("Missing seeded blueprint " + templateKey + ":" + version);
   return {
-    blueprintRef: { templateKey, version }, geometry, spawn: { x: -2, z: 6.8 },
-    defaultRoom: defaults.find(room => room.template === templateKey && room.version === version) ?? null
+    blueprintRef: { templateKey, version }, geometry,
+    spawn: templateKey === "startrack" ? startrackSeed("spawn") : { x: -2, z: 6.8 },
+    defaultRoom: templateKey === "startrack"
+      ? startrackRooms.get(version)
+      : defaults.find(room => room.template === templateKey && room.version === version) ?? null
   };
 }
 

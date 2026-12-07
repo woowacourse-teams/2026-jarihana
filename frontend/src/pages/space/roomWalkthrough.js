@@ -347,7 +347,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     if (target.seatCount) {
       if (realtime) {
         const slot = availableSeat(target, position, realtime.store.getState(), getRoom());
-        if (slot === undefined) { showFeedback("빈자리가 없어요."); return; }
+        if (slot === undefined) { showFeedback("이쪽에서 닿을 수 있는 빈자리가 없어요."); return; }
         sharedCommand({ action: "SIT", assetId: target.id, slot });
         return;
       }
@@ -603,12 +603,12 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       const dx = approach.x - position.x, dz = approach.z - position.z;
       const remaining = Math.hypot(dx, dz);
       if (remaining < 0.025) {
-        const { assetId, slot, yaw: seatYaw } = approaching;
+        const { assetId, slot, viewYaw, pitch: seatPitch } = approaching;
         seated = { assetId, slot };
         approaching = null;
         position = approach;
-        yaw = seatYaw;
-        pitch = -0.1;
+        yaw = viewYaw;
+        pitch = seatPitch ?? -0.1;
       } else {
         yaw = Math.atan2(dx, -dz);
         const step = Math.min(1, PLAYER.speed * elapsed / remaining);
@@ -781,8 +781,8 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       if (consumption && actor.heldItemId !== consumption.item.id && !(consumption.lastBite && !actor.heldItemId)) consumption = null;
       consuming = consumptionFrame(consumption, realtime.store.serverNow(), reduceMotion?.matches).active;
       previousState = state;
-      const reset = state.type === "ROOM_SNAPSHOT" || appliedEpoch !== state.roomEpoch || appliedRevision !== state.layoutRevision ||
-        actor.seat?.assetId !== seated?.assetId || actor.seat?.slot !== seated?.slot;
+      const seatChanged = actor.seat?.assetId !== seated?.assetId || actor.seat?.slot !== seated?.slot;
+      const reset = state.type === "ROOM_SNAPSHOT" || appliedEpoch !== state.roomEpoch || appliedRevision !== state.layoutRevision || seatChanged;
       // Movement frames can trail our unacknowledged input. Corrections arrive as snapshots.
       if (reset) {
         movementPath.length = 0;
@@ -792,7 +792,8 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
         seated = actor.seat;
         position = { ...actor.position };
         const fit = seated ? fitSeatedAvatar(room, seated) : null;
-        yaw = fit?.yaw ?? actor.yaw;
+        yaw = fit?.viewYaw ?? actor.yaw;
+        if (seatChanged && fit?.pitch !== undefined) pitch = fit.pitch;
         const floor = walkFloorHeight(position, room);
         jumpHeight = actor.locomotion === "jumping" && !seated ? Math.max(0, position.y - floor) : 0;
         position.y = floor;

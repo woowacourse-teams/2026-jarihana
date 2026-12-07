@@ -62,5 +62,5 @@ test("frontend catalog retains every reusable kind and template accepted by serv
   expect(backendCatalog.kinds).toHaveLength(93);
   expect(backendCatalog.templates).toHaveLength(7);
   expect(CATALOG.map(({ kind }) => kind).sort()).toEqual(expect.arrayContaining([...backendCatalog.kinds].sort()));
-  expect(ROOM_TEMPLATES.map(({ id }) => id).sort()).toEqual([...backendCatalog.templates].sort());
+  expect(ROOM_TEMPLATES.map(({ id }) => id).sort()).toEqual([...backendCatalog.templates, "startrack"].sort());
 });

@@ -117,16 +117,30 @@ test("the public catalog includes retired kinds and rejects duplicate or malform
   const { furnitureCatalog, spaceCatalog } = require("../../../tests/fixtures/clubhouse-seeds.cjs");
   const retired = { ...furnitureCatalog.find(item => item.kind === "bookshelf"), placeable: false };
   const sofa = furnitureCatalog.find(item => item.kind === "sofa");
+  const planter = furnitureCatalog.find(item => item.kind === "startrackPlanterBench");
   const inert = furnitureCatalog.find(item => !item.interaction);
-  wire.mockResolvedValueOnce(reply({ ...spaceCatalog, items: [retired, sofa, inert] }));
+  wire.mockResolvedValueOnce(reply({ ...spaceCatalog, items: [retired, sofa, inert, planter] }));
   const { interactionCatalogVersion, items } = await fetchFurnitureCatalog();
   expect(interactionCatalogVersion).toBe(1);
   expect(items[0]).toMatchObject({ kind: retired.kind, placeable: false, interaction: { surface: { slots: 4 }, storage: { capacity: 8 } } });
   expect(items[1].interaction).toEqual({ capabilities: ["seatable"], seatCount: 3 });
   expect(items[2]).not.toHaveProperty("interaction");
+  expect(items[3].interaction.seatPositions).toEqual(planter.interaction.seatPositions);
+  expect(items[3].interaction.seatPositions).toHaveLength(6);
   expect(wire.mock.calls[0][0].url).toBe("https://app.test/api/group-spaces/furniture-catalog");
   expect(wire.mock.calls[0][0].cache).toBe("no-cache");
-  for (const items of [[], [retired, retired], [{ ...retired, surfaces: null }],
+  const curved = { ...retired, curveRise: -retired.depth / 2 };
+  wire.mockResolvedValueOnce(reply({ ...spaceCatalog, items: [curved] }));
+  expect((await fetchFurnitureCatalog()).items[0].curveRise).toBe(curved.curveRise);
+  const wing = { ...retired, width: 3.2, depth: 2.833333333333, curveRise: 1 / 15, curveCenterX: 12.8 };
+  wire.mockResolvedValueOnce(reply({ ...spaceCatalog, items: [wing] }));
+  expect((await fetchFurnitureCatalog()).items[0]).toMatchObject({ curveCenterX: 12.8, curveRise: 1 / 15 });
+  const limited = { ...planter, interaction: { ...planter.interaction, seatCount: 2 } };
+  wire.mockResolvedValueOnce(reply({ ...spaceCatalog, items: [limited] }));
+  expect((await fetchFurnitureCatalog()).items[0].interaction).toEqual(limited.interaction);
+  for (const items of [[], [retired, retired], [{ ...retired, surfaces: null }], [{ ...retired, curveRise: -retired.depth }],
+    [{ ...wing, depth: 2 }], [{ ...retired, curveCenterX: 3 }],
+    [{ ...planter, interaction: { ...planter.interaction, seatPositions: [[0, 1]] } }],
     [{ ...sofa, interaction: { ...sofa.interaction, seatCount: 65 } }]]) {
     wire.mockResolvedValueOnce(reply({ ...spaceCatalog, items }));
     await expect(fetchFurnitureCatalog()).rejects.toMatchObject({ code: "INVALID_RESPONSE" });

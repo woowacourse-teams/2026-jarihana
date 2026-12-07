@@ -40,8 +40,7 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
         double platform = 0;
         for (RoomAsset asset : assets.values()) {
             if (asset.platformHeight() <= 0 || Math.abs(asset.position().y() - base) > 0.1) continue;
-            Vec3 local = asset.local(point);
-            if (Math.abs(local.x()) <= asset.width() / 2 && Math.abs(local.z()) <= asset.depth() / 2) {
+            if (asset.footprint().intersects(point, 0)) {
                 platform = Math.max(platform, asset.platformHeight() * asset.scaleY());
             }
         }

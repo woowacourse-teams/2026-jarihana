@@ -53,12 +53,32 @@ public final class LayoutCatalog {
     private RoomAsset asset(String id, String kind, JsonNode definition, Vec3 position, double rotation,
             double scaleX, double scaleY, double scaleZ, boolean obstacle, double interactionFloor) {
         JsonNode rules = definition.path("interaction");
+        int seatCount = rules.path("seatCount").asInt(0);
+        List<Vec3> seatPositions = seatPositions(rules.path("seatPositions"), seatCount);
         return new RoomAsset(id, kind, position, rotation, scaleX, scaleY, scaleZ,
                 definition.path("width").asDouble(), definition.path("depth").asDouble(), definition.path("height").asDouble(),
-                Set.copyOf(strings(rules.path("capabilities"))), rules.path("seatCount").asInt(0), strings(rules.path("storage").path("kinds")),
+                Set.copyOf(strings(rules.path("capabilities"))), seatCount, seatPositions, strings(rules.path("storage").path("kinds")),
                 strings(rules.path("producer").path("kinds")), rules.path("storage").path("capacity").asInt(0),
                 obstacle, definition.path("walkableHeight").asDouble(0), rules.path("surface").path("slots").asInt(0), interactionFloor,
-                rules.path("producer").path("durationMs").asLong(0), rules.path("cooldownMs").asLong(0));
+                rules.path("producer").path("durationMs").asLong(0), rules.path("cooldownMs").asLong(0),
+                footprint(position.x(), position.z(), (int) rotation, scaleX, scaleZ, definition));
+    }
+
+    private static List<Vec3> seatPositions(JsonNode positions, int seatCount) {
+        if (positions.isMissingNode()) return List.of();
+        if (!positions.isArray() || seatCount < 1 || positions.size() < seatCount || positions.size() > 64) {
+            throw new RuleViolation("INVALID_LAYOUT");
+        }
+        List<Vec3> result = new ArrayList<>();
+        for (JsonNode seat : positions) {
+            if (!seat.isArray() || seat.size() != 2 || !seat.get(0).isNumber() || !seat.get(1).isNumber()) {
+                throw new RuleViolation("INVALID_LAYOUT");
+            }
+            double x = seat.get(0).asDouble(), z = seat.get(1).asDouble();
+            if (!Double.isFinite(x) || !Double.isFinite(z)) throw new RuleViolation("INVALID_LAYOUT");
+            result.add(new Vec3(x, 0, z));
+        }
+        return result;
     }
 
     private double elevation(JsonNode item, JsonNode geometry, Map<String, JsonNode> instances, JsonNode furniture, Set<String> visited) {
@@ -82,24 +102,39 @@ public final class LayoutCatalog {
         JsonNode ownDefinition = furniture.path(item.path("kind").asString());
         if (underlay(ownDefinition) || ownDefinition.hasNonNull("mount") ||
                 ownDefinition.path("connectedSurface").asBoolean()) return 0;
-        double ownWidth = ownDefinition.path("width").asDouble() * scale(item, "scaleX");
-        double ownDepth = ownDefinition.path("depth").asDouble() * scale(item, "scaleZ");
-        if (item.path("rotation").asInt() % 2 != 0) { double previous = ownWidth; ownWidth = ownDepth; ownDepth = previous; }
+        AssetFootprint own = footprint(item, ownDefinition);
         double support = 0;
         for (JsonNode platform : instances.values()) {
             if (platform == item || item.path("level").asInt() != platform.path("level").asInt()) continue;
             JsonNode definition = furniture.path(platform.path("kind").asString());
             double height = definition.path("walkableHeight").asDouble(0);
             if (height <= 0) continue;
-            double width = definition.path("width").asDouble() * scale(platform, "scaleX");
-            double depth = definition.path("depth").asDouble() * scale(platform, "scaleZ");
-            if (platform.path("rotation").asInt() % 2 != 0) { double old = width; width = depth; depth = old; }
-            if (Math.abs(item.path("x").asDouble() - platform.path("x").asDouble()) + ownWidth / 2 <= width / 2 &&
-                    Math.abs(item.path("z").asDouble() - platform.path("z").asDouble()) + ownDepth / 2 <= depth / 2) {
+            if (footprint(platform, definition).contains(own)) {
                 support = Math.max(support, height * scale(platform, "scaleY"));
             }
         }
         return support;
+    }
+
+    private static AssetFootprint footprint(JsonNode item, JsonNode definition) {
+        return footprint(item.path("x").asDouble(), item.path("z").asDouble(), item.path("rotation").asInt(),
+                scale(item, "scaleX"), scale(item, "scaleZ"), definition);
+    }
+
+    private static AssetFootprint footprint(double x, double z, int rotation, double scaleX, double scaleZ, JsonNode definition) {
+        double depth = definition.path("depth").asDouble();
+        double rise = definition.path("curveRise").asDouble(0);
+        if (definition.has("curveRise") && (!definition.get("curveRise").isNumber() || !Double.isFinite(rise) || Math.abs(rise) >= depth)) {
+            throw new RuleViolation("INVALID_LAYOUT");
+        }
+        double centerX = definition.path("curveCenterX").asDouble(0);
+        if (definition.has("curveCenterX") && (!definition.get("curveCenterX").isNumber() || !Double.isFinite(centerX) || (rise == 0 && centerX != 0))) {
+            throw new RuleViolation("INVALID_LAYOUT");
+        }
+        var shape = new AssetFootprint(x, z, rotation, definition.path("width").asDouble() * scaleX,
+                depth * scaleZ, rise * scaleZ, centerX * scaleX);
+        if (rise != 0 && !(shape.halfStrip() > 0)) throw new RuleViolation("INVALID_LAYOUT");
+        return shape;
     }
 
     private static boolean underlay(JsonNode definition) {

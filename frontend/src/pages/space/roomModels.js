@@ -7,6 +7,8 @@ import { createReferenceFurnishing } from "./referenceFurnishings";
 import { createDiningBandAsset } from "./diningBandAssets";
 import { createStudyPhotoAsset } from "./studyPhotoAssets";
 import { createCommonFunctionAsset } from "./commonFunctionModels";
+import { createStartrackBench, createStartrackDeckExtension, createStartrackStep, createStartrackTier } from "./startrackInterior";
+import { createStartrackPlanterBench } from "./startrackPlanterBench";
 import { createClubhouseArchitecture } from "./clubhouseArchitecture";
 import * as THREE from "three";
 import { furnitureType } from "../../features/group-space/furnitureCatalog.js";
@@ -403,6 +405,13 @@ export function createFurniture(kind, { color, food = "pizza", accentColor, matC
   if (kind === "table") return createTable(color || PALETTE.lightWood);
   if (kind === "bookshelf") return createBookshelf(color || PALETTE.wood);
   if (kind === "memory") return createMemory(color || PALETTE.darkWood);
+  if (["startrackBench", "startrackCurvedBench", "startrackLandingBench", "startrackWingBench"].includes(kind))
+    return createStartrackBench(modelKit(kind), color);
+  if (["startrackTier", "startrackCurvedTier", "startrackWingDeck"].includes(kind))
+    return createStartrackTier(modelKit(kind), color);
+  if (kind === "startrackDeckExtension") return createStartrackDeckExtension(modelKit(kind), color);
+  if (kind === "startrackStep") return createStartrackStep(modelKit(kind), color);
+  if (kind === "startrackPlanterBench") return createStartrackPlanterBench(modelKit(kind), color);
   if (kind === "bench") return createBench(color || PALETTE.wood);
   if (kind === "beanbag") return createBeanbag(color || PALETTE.blue);
   if (kind === "diningTable") return createDiningTable(color || PALETTE.lightWood, food);
@@ -1306,7 +1315,7 @@ function createRoomShellBase({
   floorColor = "#cfa77c", wallColor = "#f1dfc3", template = "lounge",
   accentColor = "#536bd6", atmosphere = {}
 } = {}, layout) {
-  if (["dining", "band", "study", "photo", "climbing", "boardgame"].includes(template)) return createClubhouseArchitecture(layout, { template, floorColor, wallColor, atmosphere });
+  if (["dining", "band", "study", "photo", "climbing", "boardgame", "startrack"].includes(template)) return createClubhouseArchitecture(layout, { template, floorColor, wallColor, atmosphere });
   if (template === "climbing") return createClimbingShell({ floorColor, wallColor });
   const kit = modelKit("room-shell");
   if (template === "boardgame") {
@@ -1554,7 +1563,7 @@ export function disposeObject(group) {
   });
   materials.forEach((material) => {
     Object.values(material).forEach((value) => {
-      if (value?.isTexture && !value.userData.roomBakedOcclusion) textures.add(value);
+      if (value?.isTexture && !value.userData.startrackReflections && !value.userData.roomBakedOcclusion) textures.add(value);
     });
   });
   textures.forEach((texture) => texture.dispose());

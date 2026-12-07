@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import { getRoomLayout } from "./roomLayout";
 import { getDioramaBounds } from "./islandLayout";
-import { frameRoomCamera, frameRoomCameraFlight, frameRoomFrontCamera, setRoomFrontLens } from "./roomCamera";
+import { frameGrandstandCamera, frameRoomCamera, frameRoomCameraFlight, frameRoomFrontCamera, setRoomFrontLens } from "./roomCamera";
 import { DEFAULT_ROOM_ZOOM } from "./roomCameraZoom";
+import { createInitialRoom, placedItemElevation } from "./roomState";
 
 function framed(template, options = {}) {
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
@@ -35,6 +36,52 @@ function expectFits(bounds) {
 }
 
 const TEMPLATES = ["lounge", "climbing", "boardgame", "dining", "band", "study", "photo"];
+
+test("the open Star Track preview and orbit reveal all three rows across the screen", () => {
+  const blueprint = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack");
+  const layout = blueprint.geometry;
+  const room = createInitialRoom("startrack", { blueprint });
+  const rows = room.items.filter(item => item.kind === "startrackCurvedBench");
+  expect(rows).toHaveLength(3);
+  const seatHeight = row => placedItemElevation(row, room) + 0.5;
+  const orbit = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+  frameRoomCamera(orbit, { layout, template: "startrack", aspect: 1.7, zoom: DEFAULT_ROOM_ZOOM });
+  for (const camera of [framedFront("startrack", 1.7, layout), framedFront("startrack", 0.65, layout), orbit]) {
+    const seatTops = rows.map(row => new THREE.Vector3(row.x, seatHeight(row), row.z).project(camera));
+    expect(seatTops[0].y).toBeGreaterThan(seatTops[1].y);
+    expect(seatTops[1].y).toBeGreaterThan(seatTops[2].y);
+    for (const row of rows) {
+      const ends = [-9.6, 9.6].map(x => new THREE.Vector3(x, seatHeight(row), row.z).project(camera));
+      expect(ends[0].x).toBeGreaterThan(-1);
+      expect(ends[1].x).toBeLessThan(1);
+      expect(Math.abs(ends[0].y - ends[1].y)).toBeLessThan((ends[1].x - ends[0].x) / 4);
+    }
+  }
+});
+
+test.each([1.8, 2.2, .7, .46])("the indoor grandstand camera keeps all three rows and their front curvature visible at aspect %s", aspect => {
+  const plan = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack");
+  const camera = new THREE.PerspectiveCamera(40, 1, .08, 160);
+  frameGrandstandCamera(camera, plan.geometry, aspect, DEFAULT_ROOM_ZOOM);
+  const screen = plan.geometry.facilityWalk.find(area => area.id === "screen-plinth");
+  expect(camera.position.z).toBeGreaterThan(screen.minZ + .5);
+  expect(camera.position.z).toBeLessThan(screen.maxZ);
+  expect(camera.near).toBeLessThan(.1);
+  if (aspect > 1) {
+    const tip = new THREE.Vector3(14.4, 2.18, 4.15 - 2.4 * (14.4 / 9.6) ** 2 - .35);
+    expect(Math.abs(tip.project(camera).x)).toBeLessThan(1);
+  }
+  for (const [index, z] of [.45, 2.30, 4.15].entries()) {
+    const y = .5 + index * .84;
+    const center = new THREE.Vector3(0, y, z).project(camera);
+    const x = aspect < .5 ? 5.3 : 7.1;
+    const side = new THREE.Vector3(x, y, z - 2.4 * (x / 9.6) ** 2).project(camera);
+    expect(Math.abs(side.x)).toBeLessThan(1);
+    expect(center.y - side.y).toBeGreaterThan(.003);
+    expect(center.z).toBeGreaterThan(-1);
+    expect(Math.abs(center.y)).toBeLessThan(1);
+  }
+});
 
 test.each(TEMPLATES)("%s edit view fills the canvas with the building while keeping the whole-site view", (template) => {
   for (const aspect of [1.6, 0.65]) {

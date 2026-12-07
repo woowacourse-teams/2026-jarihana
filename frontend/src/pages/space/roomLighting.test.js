@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { createRoomLighting } from "./roomLighting";
 import { createRoomCeilingLighting } from "./roomCeilingLighting";
-import { DEFAULT_ATMOSPHERE, TEMPLATE_ATMOSPHERES } from "./roomState";
+import { createInitialRoom, DEFAULT_ATMOSPHERE, TEMPLATE_ATMOSPHERES } from "./roomState";
+import { blueprint } from "../../../tests/fixtures/clubhouse-seeds.cjs";
 import { createRoomShell, disposeObject } from "./roomModels";
 import { createBuildingContext } from "./roomBuilding";
 import { getRoomLayout } from "./roomLayout";
@@ -249,6 +250,52 @@ test.each(["lounge", "climbing", "boardgame", "dining", "band", "study", "photo"
   } finally { disposeObject(shell); rig.dispose(); }
 });
 
+test("plaza sky reflections and window light follow local conditions independently of the ceiling switch", () => {
+  const rig = setup(), room = createInitialRoom("startrack", { blueprint: blueprint("startrack") });
+  const shell = createRoomShell(room), { building } = getRoomLayout(room);
+  const window = shell.getObjectByName("startrack-daylight-window").material;
+  const skyline = shell.getObjectByName("campus-curtain-walls").material[0];
+  const blind = shell.getObjectByName("roller-blind").material;
+  const strip = shell.getObjectByName("strip-diffuser").material;
+  const materials = [window, skyline, blind];
+  const illuminate = (phase, weather, generalLighting = false) =>
+    rig.update({ ...DEFAULT_ATMOSPHERE, outdoorLight: { phase, weather } }, shell, false, "startrack", { building, generalLighting });
+  try {
+    illuminate("day", "clear");
+    const sunshine = materials.map(material => material.emissiveIntensity);
+    expect(sunshine.every(value => value > 0)).toBe(true);
+    expect(strip.emissiveIntensity).toBe(0);
+    expect(window.transparent && !window.depthWrite).toBe(true);
+    expect(window.opacity).toBeLessThan(0.5);
+    const skyAlpha = window.alphaMap.image.data;
+    expect(skyAlpha[1]).toBeLessThan(skyAlpha[skyAlpha.length - 3]);
+    const shaderFor = name => {
+      const shader = { uniforms: {}, fragmentShader: "#include <lights_fragment_end>" };
+      shell.getObjectByName(name).material.onBeforeCompile(shader);
+      return shader;
+    };
+    const irradiance = shaderFor("ceiling").uniforms.windowIrradiance;
+    expect(irradiance.value.b).toBeGreaterThan(irradiance.value.r);
+    expect(shaderFor("concrete-column").uniforms.windowIrradiance).toBe(irradiance);
+    expect(shaderFor("floor-slab").uniforms.windowIrradiance).toBeUndefined();
+    illuminate("day", "rain");
+    const rain = materials.map(material => material.emissiveIntensity);
+    illuminate("dusk", "clear");
+    expect(window.emissive.r).toBeGreaterThan(window.emissive.b);
+    const dusk = materials.map(material => material.emissiveIntensity);
+    illuminate("night", "clear", true);
+    expect(strip.emissiveIntensity).toBeGreaterThan(0);
+    materials.forEach((material, index) => {
+      expect(material.emissiveIntensity).toBeLessThan(dusk[index]);
+      expect(dusk[index]).toBeLessThan(rain[index]);
+      expect(rain[index]).toBeLessThan(sunshine[index]);
+    });
+    expect(irradiance.value.b).toBeLessThan(0.1);
+    rig.update({ ...DEFAULT_ATMOSPHERE, ambient: 0, sunlight: 0 }, shell, false, "startrack", { building });
+    expect(materials.every(material => material.emissiveIntensity === 0)).toBe(true);
+  } finally { disposeObject(shell); rig.dispose(); }
+});
+
 test("neon keeps its colored emission while lamp controls dim both the tube and its spill", () => {
   const rig = setup();
   rig.lamp.userData.roomLampColor = "#ff705b";
@@ -446,6 +493,25 @@ test.each([THREE.MeshPhysicalMaterial, THREE.MeshLambertMaterial])("%p avatars k
   expect(shader.uniforms.roomFill.value.r).toBe(0);
   material.dispose();
   disposeObject(scene);
+});
+
+test("plaza reflections follow the metal rim while the concrete keeps its diffuse finish", () => {
+  const scene = new THREE.Scene(), update = createRoomLighting(scene);
+  const rim = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ metalness: 0.88 }));
+  const concrete = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  const metalReflections = new THREE.Texture(), building = getRoomLayout("lounge").building;
+  metalReflections.userData.startrackReflections = true;
+  const disposeReflection = jest.spyOn(metalReflections, "dispose");
+  scene.add(concrete, rim);
+  update(DEFAULT_ATMOSPHERE, scene, false, "startrack", { building, metalReflections });
+  expect(rim.material.envMap).toBe(metalReflections);
+  expect(concrete.material.envMap).toBeNull();
+  update(DEFAULT_ATMOSPHERE, scene, false, "lounge", { building });
+  expect(rim.material.envMap).toBeNull();
+  update(DEFAULT_ATMOSPHERE, scene, false, "startrack", { building, metalReflections });
+  disposeObject(scene);
+  expect(disposeReflection).not.toHaveBeenCalled();
+  metalReflections.dispose();
 });
 
 test("multi-material portable objects preserve each shader when prepared more than once", () => {

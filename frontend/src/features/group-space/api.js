@@ -1,19 +1,24 @@
 import { z } from "zod";
 import { localDateTimeSchema } from "../../entities/common/schemas.js";
 import { apiRequest } from "../../shared/api/index.js";
+import { curveProfile } from "./curveProfile.js";
 
 export const MAX_SPACE_BYTES = 2 * 1024 * 1024;
 
 const blueprintRefSchema = z.object({ templateKey: z.string().min(1), version: z.number().int().positive() });
 const bounds = z.object({ minX: z.number(), maxX: z.number(), minZ: z.number(), maxZ: z.number() }).passthrough();
 const wall = z.object({ x: z.number(), z: z.number(), width: z.number(), depth: z.number() }).passthrough();
+const fixedItem = z.object({
+  id: z.string().min(1), kind: z.string().min(1), x: z.number(), z: z.number(), rotation: z.number().int().min(0).max(3)
+}).passthrough();
 const geometrySchema = z.object({
   building: bounds.extend({ height: z.number() }), entrance: bounds, walls: z.array(wall), clearPaths: z.array(bounds),
   mezzanine: bounds.extend({ height: z.number() }).optional(), stairs: bounds.extend({ height: z.number(), steps: z.number().int().positive() }).optional(),
   mezzaninePaths: z.array(bounds).optional(), exterior: z.array(bounds).optional(),
   pillars: z.array(wall).optional(), railings: z.array(wall).optional(), stairRails: z.array(wall).optional(),
   island: z.object({ surface: bounds, walkable: bounds, bottomY: z.number() }).passthrough().optional(),
-  terrace: bounds.extend({ fixtures: z.array(wall) }).optional()
+  terrace: bounds.extend({ fixtures: z.array(wall) }).optional(),
+  fixedItems: z.array(fixedItem).refine(items => new Set(items.map(item => item.id)).size === items.length).optional()
 }).passthrough().refine((geometry) => !geometry.mezzanine || (geometry.stairs && geometry.mezzaninePaths && geometry.pillars && geometry.railings && geometry.stairRails));
 const spawnSchema = z.object({ x: z.number(), z: z.number() });
 const initialRoomSchema = z.object({ template: z.string(), version: z.number().int(), items: z.array(z.object({}).passthrough()) }).passthrough();
@@ -29,11 +34,13 @@ const slotCount = z.number().int().positive().max(64);
 const interaction = z.object({
   capabilities: assetKinds,
   seatCount: slotCount.optional(),
+  seatPositions: z.array(z.tuple([z.number(), z.number()])).max(64).optional(),
   surface: z.object({ slots: slotCount }).optional(),
   storage: z.object({ kinds: assetKinds, capacity: slotCount }).optional(),
   producer: z.object({ kinds: assetKinds }).optional(),
   panel: z.enum(["dashboard", "activities", "music"]).optional()
 }).refine((definition) => (definition.capabilities.includes("seatable") === Boolean(definition.seatCount)) &&
+  (!definition.seatPositions || definition.seatPositions.length >= definition.seatCount) &&
   (definition.capabilities.includes("surface") === Boolean(definition.surface)) &&
   (definition.capabilities.includes("storage") === Boolean(definition.storage)) &&
   (definition.capabilities.includes("producer") === Boolean(definition.producer)) &&
@@ -45,8 +52,9 @@ const furniture = z.object({
   surfaces: z.array(z.number().positive()), collection: z.string().optional(),
   mount: z.enum(["wall", "ceiling"]).optional(), prop: z.boolean().optional(),
   underlay: z.boolean().optional(), connectedSurface: z.boolean().optional(), walkableHeight: z.number().positive().optional(),
-  interaction: interaction.optional()
-});
+  curveRise: z.number().optional(), curveCenterX: z.number().optional(), interaction: interaction.optional()
+}).refine(type => (!type.curveCenterX || Boolean(type.curveRise)) &&
+  curveProfile(type.width, type.depth, type.curveRise ?? 0, type.curveCenterX).halfStrip > 0);
 const portableItem = z.object({
   portable: z.boolean(),
   throwable: z.boolean(),

@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { climbingPanelBacking, createFurniture, createRoomShell, disposeObject } from "./roomModels";
+import seatModelAnchors from "./seatModelAnchors.json";
+import { blueprint } from "../../../tests/fixtures/clubhouse-seeds.cjs";
 import { boundsForBox, contains, getRoomLayout } from "./roomLayout";
 import { CATALOG, ROOM_TEMPLATES, canPlace, createInitialRoom, footprint, validateRoom, placedItemElevation } from "./roomState";
 
@@ -29,14 +31,346 @@ test("the music console fits its placement footprint and every template has an a
     expect(size.z).toBeLessThanOrEqual(catalog.depth);
     expect(model.getObjectByName("music-console-vinyl")).toBeDefined();
     for (const { id } of ROOM_TEMPLATES) {
-      const room = createInitialRoom(id);
+      const room = createInitialRoom(id, { blueprint: blueprint(id) });
       const consoles = room.items.filter((item) => item.kind === "musicConsole");
       expect(consoles).toHaveLength(1);
       const [console] = consoles;
       expect(contains(getRoomLayout(room).building, boundsForBox({ ...console, ...footprint(console) }))).toBe(true);
-      expect({ template: id, valid: canPlace(console, room.items, id) }).toEqual({ template: id, valid: true });
+      expect({ template: id, valid: canPlace(console, room.items, room) }).toEqual({ template: id, valid: true });
       expect(validateRoom(room).items).toEqual(expect.arrayContaining([console]));
     }
+  } finally { disposeObject(model); }
+});
+
+test.each([
+  [11, "startrackBench", 0.45, [0.5, 1.1, 1.7], 2.4],
+  [12, "startrackCurvedBench", 2.4, [0.5, 1.34, 2.18], 2.81]
+])("Star Track v%i keeps its published seat curvature, heights and orientation toward the screen", (version, kind, sweep, heights, railTop) => {
+  const plan = blueprint("startrack", version);
+  const room = createInitialRoom("startrack", { blueprint: plan });
+  const shell = createRoomShell(room);
+  const bench = createFurniture(kind);
+  try {
+    shell.updateMatrixWorld(true);
+    const screen = shell.getObjectByName("presentation-screen");
+    const screenNormal = screen.getWorldDirection(new THREE.Vector3());
+    const display = screen.getWorldPosition(new THREE.Vector3());
+    const plinth = new THREE.Box3().setFromObject(shell.getObjectByName("screen-plinth"));
+    const screenFootprint = plan.geometry.facilityWalk.find(area => area.id === "screen-plinth");
+    expect(contains(screenFootprint, {
+      minX: plinth.min.x, maxX: plinth.max.x, minZ: plinth.min.z, maxZ: plinth.max.z
+    })).toBe(true);
+    expect(screen.geometry.parameters.width / screen.geometry.parameters.height).toBeCloseTo(16 / 9);
+    const frame = new THREE.Box3().setFromObject(shell.getObjectByName("display-frame"));
+    expect(frame.max.x - frame.min.x).toBeCloseTo(5.25);
+    expect(frame.max.y - frame.min.y).toBeCloseTo(2.98);
+    expect(frame.min.y).toBeCloseTo(0.29);
+    expect(shell.getObjectByName("roller-blind")).toBeDefined();
+    expect(shell.getObjectByName("building-entrance")).toBeUndefined();
+    expect(shell.getObjectByName("clubhouse-mezzanine")).toBeUndefined();
+    const rail = shell.getObjectByName("bleacher-back-rail");
+    expect(new THREE.Box3().setFromObject(rail).max.y).toBeCloseTo(railTop + 0.0275);
+    const glazing = shell.getObjectByName("bleacher-window-band");
+    expect(glazing.userData.walkthroughOnly).toBe(true);
+    expect(glazing.getObjectByName("bleacher-panoramic-glass").material.transparent).toBe(true);
+    const windowBounds = new THREE.Box3().setFromObject(glazing);
+    const reserved = plan.geometry.facilityWalk.find(area => area.id === "rear-planter");
+    expect(windowBounds.min.x).toBeCloseTo(reserved.minX);
+    expect(windowBounds.max.x).toBeCloseTo(reserved.maxX);
+    expect(windowBounds.min.z).toBeGreaterThanOrEqual(reserved.minZ);
+    expect(windowBounds.max.z).toBeLessThanOrEqual(reserved.maxZ);
+    const approaches = new THREE.Box3().setFromObject(shell.getObjectByName("campus-entry-clerestories"));
+    expect(approaches.min.y).toBeGreaterThan(2.4);
+    expect(approaches.min.x).toBeLessThan(windowBounds.min.x);
+    expect(approaches.max.x).toBeGreaterThan(windowBounds.max.x);
+    const offices = shell.getObjectByName("pangyo-campus-offices");
+    expect(offices.userData.walkthroughOnly).toBe(true);
+    const walkable = plan.geometry.island.walkable;
+    const blocks = offices.getObjectByName("campus-curtain-walls");
+    blocks.geometry.computeBoundingBox();
+    const matrix = new THREE.Matrix4();
+    for (let i = 0; i < blocks.count; i++) {
+      blocks.getMatrixAt(i, matrix);
+      const bounds = blocks.geometry.boundingBox.clone().applyMatrix4(matrix);
+      expect(bounds.max.x < walkable.minX || bounds.min.x > walkable.maxX || bounds.min.z > walkable.maxZ).toBe(true);
+    }
+    expect(plan.geometry.walls.every(wall => wall.z === plan.geometry.building.minZ)).toBe(true);
+    expect(seatModelAnchors[kind].seats).toHaveLength(10);
+    expect(shell.getObjectByName("ventilation-duct").parent.userData.walkthroughOnly).toBe(true);
+
+    const rows = room.items.filter(item => item.kind === bench.name);
+    expect(rows).toHaveLength(3);
+    const ray = new THREE.Raycaster();
+    const seat = bench.getObjectByName("curved-bench-seat");
+    const seatSize = new THREE.Box3().setFromObject(seat).getSize(new THREE.Vector3());
+    expect(seatSize.x).toBeCloseTo(19.2);
+    expect(seatSize.z).toBeCloseTo(sweep + 0.70);
+    for (const x of [-9.58, -4.8, 0, 4.8, 9.58]) {
+      const center = sweep * ((x / 9.6) ** 2 - 0.5);
+      for (const side of [-1, 1]) {
+        ray.set(new THREE.Vector3(x, 1, center + side * 0.33), new THREE.Vector3(0, -1, 0));
+        expect(ray.intersectObject(seat)[0]?.point.y).toBeCloseTo(0.5);
+        ray.ray.origin.z = center + side * 0.37;
+        expect(ray.intersectObject(seat)).toHaveLength(0);
+      }
+    }
+    const seatHeights = [];
+    for (const row of rows) {
+      bench.position.set(row.x, placedItemElevation(row, room), row.z);
+      bench.rotation.y = row.rotation * Math.PI / 2;
+      bench.scale.y = row.scaleY ?? 1;
+      bench.updateMatrixWorld(true);
+      expect(bench.getWorldDirection(new THREE.Vector3()).dot(screenNormal)).toBeCloseTo(-1);
+      expect(screenNormal.dot(bench.position.clone().sub(display))).toBeGreaterThan(0);
+      for (const anchor of seatModelAnchors[kind].seats) {
+        const top = bench.localToWorld(new THREE.Vector3(anchor.x, anchor.y, anchor.z));
+        ray.set(top.clone().add(new THREE.Vector3(0, 0.2, 0)), new THREE.Vector3(0, -1, 0));
+        expect(ray.intersectObject(seat)[0]?.point.y).toBeCloseTo(top.y);
+      }
+      seatHeights.push(new THREE.Box3().setFromObject(seat).max.y);
+    }
+    expect(seatHeights).toEqual(heights.map(value => expect.closeTo(value)));
+  } finally {
+    disposeObject(bench);
+    disposeObject(shell);
+  }
+});
+
+test("five curved two-seat panels share one draw and meet over a continuous fascia", () => {
+  const models = ["startrackCurvedBench", "startrackLandingBench", "startrackWingBench", "startrackBench"].map(kind => createFurniture(kind));
+  const ray = new THREE.Raycaster();
+  function topAt(mesh, x, z) {
+    ray.set(new THREE.Vector3(x, 1, z), new THREE.Vector3(0, -1, 0));
+    return ray.intersectObject(mesh)[0]?.point.y;
+  }
+  try {
+    for (const model of models) model.updateMatrixWorld(true);
+    const [main, landing, wing, legacy] = models;
+    const seat = main.getObjectByName("curved-bench-seat"), edge = main.getObjectByName("bench-edge");
+    expect(seat.isMesh && !Array.isArray(seat.material)).toBe(true);
+    expect(seat.geometry.groups).toHaveLength(0);
+    expect(main.getObjectByName("bench-post").count).toBe(9);
+    for (const x of [-5.76, -1.92, 1.92, 5.76]) {
+      for (const inset of [-0.24, 0, 0.24]) {
+        const center = 2.4 * ((x / 9.6) ** 2 - 0.5) + inset;
+        expect(topAt(seat, x - 0.022, center)).toBeCloseTo(0.5);
+        expect(topAt(seat, x + 0.022, center)).toBeCloseTo(0.5);
+        expect(topAt(seat, x, center)).toBeUndefined();
+        expect(topAt(edge, x, center)).toBeCloseTo(0.436);
+      }
+    }
+    for (const x of [-7.68, -3.84, 0, 3.84, 7.68])
+      expect(topAt(seat, x, 2.4 * ((x / 9.6) ** 2 - 0.5))).toBeCloseTo(0.5);
+    // Each short return is a single cut panel. V11's original shallow blade is continuous.
+    for (const [model, x, z] of [[landing, 0, -1 / 60], [wing, 0, -1 / 15],
+      [legacy, 5.76, 0.45 * ((5.76 / 9.6) ** 2 - 0.5)]]) {
+      expect(topAt(model.getObjectByName("curved-bench-seat"), x, z)).toBeCloseTo(0.5);
+    }
+  } finally { models.forEach(disposeObject); }
+});
+
+test("the two Star Track stair flights connect the swept terraces to the upper landing beside the AV station", () => {
+  const plan = blueprint("startrack", 12);
+  const room = createInitialRoom("startrack", { blueprint: plan });
+  const shell = createRoomShell(room);
+  const surfaces = [];
+  try {
+    function placedModel(item) {
+      const model = createFurniture(item.kind);
+      surfaces.push(model);
+      model.position.set(item.x, placedItemElevation(item, room), item.z);
+      model.scale.set(item.scaleX || 1, item.scaleY || 1, item.scaleZ || 1);
+      model.rotation.y = item.rotation * Math.PI / 2;
+      model.updateMatrixWorld(true);
+      return model;
+    }
+    const ray = new THREE.Raycaster();
+    function surfaceAt(mesh, x, z) {
+      ray.set(new THREE.Vector3(x, 3, z), new THREE.Vector3(0, -1, 0));
+      return ray.intersectObject(mesh)[0]?.point.y;
+    }
+    const tiers = room.items.filter(item => item.kind === "startrackCurvedTier")
+      .map(item => placedModel(item).getObjectByName("tier-deck"));
+    expect(tiers).toHaveLength(2);
+    for (const x of [-9.58, -6, 0, 6, 9.58]) {
+      const joint = 2.88 - 2.4 * (x / 9.6) ** 2;
+      expect(surfaceAt(tiers[0], x, joint - 0.02)).toBeCloseTo(0.84);
+      expect(surfaceAt(tiers[1], x, joint - 0.02)).toBeUndefined();
+      expect(surfaceAt(tiers[1], x, joint + 0.02)).toBeCloseTo(1.68);
+      expect(surfaceAt(tiers[0], x, joint + 0.02)).toBeUndefined();
+    }
+    const extension = placedModel(room.items.find(item => item.kind === "startrackDeckExtension")).getObjectByName("upper-landing");
+    for (const side of [-1, 1]) {
+      const steps = room.items.filter(item => item.kind === "startrackStep" && Math.sign(item.x) === side)
+        .map(item => placedModel(item).getObjectByName("stair-tread"));
+      expect(steps).toHaveLength(8);
+      for (const [i, step] of steps.entries()) {
+        const pos = step.getWorldPosition(new THREE.Vector3());
+        expect(surfaceAt(step, pos.x, pos.z)).toBeCloseTo(0.21 * (i + 1));
+        if (i > 0) {
+          const join = new THREE.Box3().setFromObject(step).min.z;
+          expect(surfaceAt(steps[i - 1], pos.x, join - 0.02)).toBeCloseTo(0.21 * i);
+          expect(surfaceAt(step, pos.x, join + 0.02)).toBeCloseTo(0.21 * (i + 1));
+        }
+      }
+      for (const [tier, landing, height, z] of [[tiers[0], steps[3], 0.84, -0.99], [tiers[1], steps[7], 1.68, 1.25]]) {
+        for (const along of [z - 0.30, z, z + 0.30]) {
+          expect(surfaceAt(tier, side * 9.58, along)).toBeCloseTo(height);
+          expect(surfaceAt(landing, side * 9.62, along)).toBeCloseTo(height);
+        }
+      }
+      if (side > 0) for (const x of [9.76, 10.4, 11.04]) {
+        expect(surfaceAt(steps[7], x, 2.31)).toBeCloseTo(1.68);
+        expect(surfaceAt(extension, x, 2.35)).toBeCloseTo(1.68);
+      }
+    }
+    for (const name of ["left-stair-rail", "right-stair-rail", "bleacher-av-rack"])
+      expect(shell.getObjectByName(name)).toBeDefined();
+    const counter = shell.getObjectByName("startrack-monitor-station");
+    expect(counter.position.x).toBeGreaterThan(0);
+    expect(counter.children.filter(child => child.name === "monitor-back")).toHaveLength(2);
+    const station = new THREE.Box3().setFromObject(counter);
+    const rack = new THREE.Box3().setFromObject(shell.getObjectByName("bleacher-av-rack"));
+    expect(station.min.y).toBeCloseTo(0);
+    expect(rack.min.y).toBeCloseTo(0);
+    expect(station.min.x).toBeCloseTo(11.2, 1);
+    expect(Math.abs(station.max.z - rack.min.z)).toBeLessThan(0.025);
+    expect(Math.abs(rack.max.z - new THREE.Box3().setFromObject(shell.getObjectByName("right-stair-rail")).min.z)).toBeLessThan(0.04);
+    const landingBounds = new THREE.Box3().setFromObject(extension);
+    const sideRail = new THREE.Box3().setFromObject(shell.getObjectByName("upper-deck-side-rail"));
+    expect(sideRail.min.y).toBeCloseTo(landingBounds.max.y);
+    expect(Math.abs(sideRail.min.x - landingBounds.max.x)).toBeLessThan(0.025);
+    const planter = shell.getObjectByName("bleacher-window-planter");
+    expect(planter.getObjectByName("curved-leaf").isInstancedMesh).toBe(true);
+    expect(planter.getObjectByName("gallery-concrete-pier").material.bumpMap).toBeDefined();
+    expect(shell.getObjectByName("ceiling-air-diffuser").count).toBeGreaterThan(1);
+    expect(shell.getObjectByName("ventilation-duct").material.metalness).toBeGreaterThan(0.4);
+    const rearFrame = shell.getObjectByName("screen-wall-service-frame");
+    expect(rearFrame.parent).toBe(shell);
+    expect(rearFrame.getObjectByName("galvanized-elbow")).toBeDefined();
+    expect(rearFrame.getObjectByName("header-round-duct")).toBeDefined();
+    expect(rearFrame.getObjectByName("return-air-trunk")).toBeDefined();
+    const frameBounds = new THREE.Box3().setFromObject(rearFrame);
+    expect(frameBounds.max.x - frameBounds.min.x).toBeGreaterThan(29);
+    expect(frameBounds.max.z).toBeLessThan(plan.geometry.building.minZ + 2.1);
+    expect(frameBounds.min.y).toBeGreaterThan(4.4);
+    expect(shell.getObjectByName("concrete-column").getObjectByName("concrete-formwork-joints")).toBeDefined();
+  } finally {
+    surfaces.forEach(disposeObject);
+    disposeObject(shell);
+  }
+});
+
+test("the V13 upper row follows one continuous curve across the top stair and behind the AV station", () => {
+  const plan = blueprint("startrack", 13);
+  const room = createInitialRoom("startrack", { blueprint: plan });
+  const shell = createRoomShell(room);
+  const models = new Map();
+  function place(id) {
+    const item = room.items.find(entry => entry.id === id);
+    const model = createFurniture(item.kind, { color: item.color });
+    models.set(id, model);
+    model.position.set(item.x, placedItemElevation(item, room), item.z);
+    model.rotation.y = item.rotation * Math.PI / 2;
+    model.scale.set(item.scaleX ?? 1, item.scaleY ?? 1, item.scaleZ ?? 1);
+    model.updateMatrixWorld(true);
+    return model;
+  }
+  const ray = new THREE.Raycaster();
+  function topAt(mesh, x, z) {
+    ray.set(new THREE.Vector3(x, 3, z), new THREE.Vector3(0, -1, 0));
+    return ray.intersectObject(mesh)[0]?.point.y;
+  }
+  try {
+    const upper = place("bench-back").getObjectByName("curved-bench-seat");
+    const stairSeat = place("landing-bench").getObjectByName("curved-bench-seat");
+    const wingSeat = place("wing-bench").getObjectByName("curved-bench-seat");
+    const tier = place("tier-back").getObjectByName("tier-deck");
+    const tread = place("step-right-8").getObjectByName("stair-tread");
+    const wingDeck = place("wing-deck").getObjectByName("tier-deck");
+    // Sample both sides of each seam and the blade tips at the outer guard.
+    for (const [x, seat, support] of [[9.58, upper, tier], [9.62, stairSeat, tread],
+      [10.4, stairSeat, tread], [11.18, stairSeat, tread], [11.22, wingSeat, wingDeck],
+      [12.0, wingSeat, wingDeck], [12.8, wingSeat, wingDeck], [13.6, wingSeat, wingDeck], [14.38, wingSeat, wingDeck]]) {
+      const bow = 2.4 * (x / 9.6) ** 2, seatCenter = 4.15 - bow, deckCenter = 3.805 - bow;
+      for (const side of [-1, 1]) {
+        expect(topAt(seat, x, seatCenter + side * 0.32)).toBeCloseTo(2.18);
+        expect(topAt(seat, x, seatCenter + side * 0.38)).toBeUndefined();
+      }
+      expect(topAt(support, x, seatCenter)).toBeCloseTo(1.68);
+      if (support !== tread) {
+        for (const side of [-1, 1]) {
+          expect(topAt(support, x, deckCenter + side * 0.90)).toBeCloseTo(1.68);
+          expect(topAt(support, x, deckCenter + side * 0.95)).toBeUndefined();
+        }
+      }
+    }
+    for (const [id, count] of [["landing-bench", 1], ["wing-bench", 2]]) {
+      const model = models.get(id), face = model.getObjectByName("curved-bench-seat");
+      const anchors = seatModelAnchors[model.name].seats;
+      expect(anchors).toHaveLength(count);
+      for (const anchor of anchors) {
+        const world = model.localToWorld(new THREE.Vector3(anchor.x, anchor.y, anchor.z));
+        expect(topAt(face, world.x, world.z)).toBeCloseTo(world.y);
+      }
+    }
+    shell.updateMatrixWorld(true);
+    for (const id of ["right-stair-rail", "upper-deck-side-rail"]) {
+      const expected = plan.geometry.facilityWalk.find(area => area.id === id);
+      const actual = new THREE.Box3().setFromObject(shell.getObjectByName(id));
+      for (const [coordinate, value] of [["minX", actual.min.x], ["maxX", actual.max.x],
+        ["minZ", actual.min.z], ["maxZ", actual.max.z]]) {
+        expect(Math.abs(value - expected[coordinate])).toBeLessThan(0.025);
+      }
+    }
+    const rightGuard = new THREE.Box3().setFromObject(shell.getObjectByName("right-stair-rail"));
+    expect(rightGuard.max.z).toBeLessThan(-0.77);
+    const nearLanding = new THREE.Box3().setFromObject(tread).min.z;
+    expect(nearLanding).toBeCloseTo(-0.26);
+    for (const x of [10.4, 11.0, 11.18]) {
+      expect(topAt(tread, x, 0.22)).toBeCloseTo(1.68);
+      expect(topAt(stairSeat, x, 0.22)).toBeUndefined();
+    }
+    const outerGuard = new THREE.Box3().setFromObject(shell.getObjectByName("upper-deck-side-rail"));
+    expect(outerGuard.min.y).toBeCloseTo(1.68);
+    expect(outerGuard.min.x).toBeCloseTo(14.4, 1);
+    const rack = new THREE.Box3().setFromObject(shell.getObjectByName("bleacher-av-rack"));
+    expect(wingSeat.getWorldPosition(new THREE.Vector3()).x).toBeGreaterThan(rack.max.x);
+    expect(new THREE.Box3().setFromObject(wingDeck).min.y).toBeGreaterThan(rack.max.y);
+    const plinth = new THREE.Box3().setFromObject(shell.getObjectByName("screen-plinth"));
+    expect(plinth.max.z).toBeLessThan(-8.85);
+    expect(new THREE.Box3().setFromObject(shell.getObjectByName("screen-wall-service-frame")).max.z).toBeLessThan(-9.9);
+  } finally {
+    models.forEach(disposeObject);
+    disposeObject(shell);
+  }
+});
+
+test("the stainless planter wraps six usable seats around an open soil bed and a three-dimensional tree", () => {
+  const kind = "startrackPlanterBench";
+  const model = createFurniture(kind);
+  const asset = CATALOG.find(entry => entry.kind === kind);
+  try {
+    model.updateMatrixWorld(true);
+    const seat = model.getObjectByName("rolled-stainless-seat");
+    const anchors = seatModelAnchors[kind].seats;
+    const ray = new THREE.Raycaster();
+    const down = new THREE.Vector3(0, -1, 0);
+    expect(anchors).toHaveLength(6);
+    for (const anchor of anchors) {
+      ray.set(new THREE.Vector3(anchor.x, 1, anchor.z), down);
+      expect(ray.intersectObject(seat)[0]?.point.y).toBeCloseTo(anchor.y);
+    }
+    ray.set(new THREE.Vector3(0, 1, 0), down);
+    expect(ray.intersectObject(seat)).toHaveLength(0);
+    expect(ray.intersectObject(model.getObjectByName("planting-soil"))[0].point.y).toBeLessThan(0.49);
+    const foliage = model.getObjectByName("ornamental-tree-leaves");
+    expect(model.getObjectByName("ornamental-tree-branches").count).toBeGreaterThan(1);
+    expect(model.getObjectByName("planter-grasses").isInstancedMesh).toBe(true);
+    const crown = new THREE.Box3().setFromObject(foliage).getSize(new THREE.Vector3());
+    expect(Math.min(crown.x, crown.y, crown.z)).toBeGreaterThan(1);
+    const bounds = new THREE.Box3().setFromObject(model);
+    expect(bounds.max.y).toBeLessThanOrEqual(asset.height + 0.01);
   } finally { disposeObject(model); }
 });
 

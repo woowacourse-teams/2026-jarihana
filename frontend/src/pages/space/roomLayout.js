@@ -375,8 +375,8 @@ export function roomZoneAt(x, z, template, y = 0) {
   if (layout.mezzanine) {
     if (contains(layout.stairs, point)) return layout.upperName ? `${layout.upperName}로 가는 계단` : "중층으로 가는 계단";
     if (y >= layout.mezzanine.height - 0.2) return layout.upperName || "중층 라운지";
-    if (layout.groundName && contains(layout.building, point)) return layout.groundName;
-    if (layout.upperName && x < BUILDING.minX && contains(layout.building, point)) return "메인홀";
+    if (!layout.groundName && layout.upperName && x < BUILDING.minX && contains(layout.building, point)) return "메인홀";
   }
+  if (layout.groundName && contains(layout.building, point)) return layout.groundName;
   return ROOM_ZONES.find((area) => area.id !== "entrance" && contains(area, point))?.name || "아지트";
 }
