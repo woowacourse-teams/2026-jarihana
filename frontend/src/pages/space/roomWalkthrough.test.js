@@ -1138,3 +1138,89 @@ test("sharing restores mouse look only after the presenter returns to the room",
     walk.dispose();
   }
 });
+
+test.each(["firstPerson", "thirdPerson"])("Q releases %s mouse look and the next scene click immediately resumes it", (view) => {
+  const onPointerLockChange = jest.fn();
+  const { walk, container } = setup([], "climbing", { onPointerLockChange });
+  const canvas = container.appendChild(document.createElement("canvas"));
+  canvas.setPointerCapture = jest.fn();
+  canvas.hasPointerCapture = () => false;
+  const command = jest.fn().mockResolvedValue(undefined);
+  const actor = { memberId: "1", position: { x: 0, y: 0, z: 8 }, yaw: 0, seat: null, heldItemId: "cookie" };
+  const state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", participants: [actor],
+    items: [{ id: "cookie", kind: "cookie", remaining: 1 }], assets: {} };
+  let owner = null;
+  const changeOwner = (element) => {
+    owner = element;
+    document.dispatchEvent(new Event("pointerlockchange"));
+  };
+  Object.defineProperty(document, "pointerLockElement", { configurable: true, get: () => owner });
+  document.exitPointerLock = () => changeOwner(null);
+  container.requestPointerLock = jest.fn(() => changeOwner(container));
+  try {
+    walk.update(view, "#536bd6");
+    walk.setRealtime({ connection: { command, move: jest.fn() }, store: { getState: () => state, serverNow: () => 1000 } });
+    walk.applyRealtimeState(state);
+    walk.command("lockPointer");
+    expect(owner).toBe(container);
+
+    container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyQ" }));
+    expect(owner).toBeNull();
+    expect(onPointerLockChange).toHaveBeenLastCalledWith("free");
+
+    walk.onDown({ currentTarget: canvas, button: 0, pointerType: "mouse", pointerId: 1, clientX: 100, clientY: 100 });
+    expect(command).not.toHaveBeenCalled();
+    expect(container.requestPointerLock).toHaveBeenCalledTimes(2);
+    expect(owner).toBe(container);
+    expect(onPointerLockChange).toHaveBeenLastCalledWith("locked");
+
+    container.dispatchEvent(new MouseEvent("mousedown", { button: 0, bubbles: true }));
+    expect(command).toHaveBeenCalledWith({ action: "CONSUME", itemId: "cookie" });
+  } finally {
+    walk.dispose();
+    delete document.pointerLockElement;
+    delete document.exitPointerLock;
+  }
+});
+
+test.each(["relock", "escape", "blocked"])("a click during the browser unlock cooldown handles %s", (outcome) => {
+  jest.useFakeTimers({ doNotFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+  const onPointerLockChange = jest.fn();
+  const { walk, container } = setup([], "climbing", { onPointerLockChange });
+  const canvas = container.appendChild(document.createElement("canvas"));
+  canvas.setPointerCapture = jest.fn();
+  canvas.hasPointerCapture = () => false;
+  let owner = null;
+  const changeOwner = (element) => {
+    owner = element;
+    document.dispatchEvent(new Event("pointerlockchange"));
+  };
+  Object.defineProperty(document, "pointerLockElement", { configurable: true, get: () => owner });
+  document.exitPointerLock = () => changeOwner(null);
+  container.requestPointerLock = jest.fn()
+    .mockImplementationOnce(() => changeOwner(container))
+    .mockImplementationOnce(() => document.dispatchEvent(new Event("pointerlockerror")))
+    .mockImplementationOnce(() => changeOwner(container));
+  try {
+    walk.update("firstPerson", "#536bd6");
+    walk.command("lockPointer");
+    changeOwner(null);
+    jest.advanceTimersByTime(50);
+    performance.now.mockReturnValue(50);
+    walk.onDown({ currentTarget: canvas, button: 0, pointerType: "mouse", pointerId: 1, clientX: 100, clientY: 100 });
+    walk.onUp({ currentTarget: canvas, type: "pointerup", pointerId: 1 });
+    expect(owner).toBeNull();
+    expect(onPointerLockChange).toHaveBeenLastCalledWith("free");
+
+    if (outcome === "escape") container.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    if (outcome === "blocked") walk.setInputBlocked(true);
+    jest.advanceTimersByTime(1300);
+    expect(owner).toBe(outcome === "relock" ? container : null);
+    expect(container.requestPointerLock).toHaveBeenCalledTimes(outcome === "relock" ? 3 : 2);
+  } finally {
+    walk.dispose();
+    jest.useRealTimers();
+    delete document.pointerLockElement;
+    delete document.exitPointerLock;
+  }
+});
