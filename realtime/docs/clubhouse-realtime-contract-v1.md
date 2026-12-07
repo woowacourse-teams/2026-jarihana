@@ -1,6 +1,6 @@
 # 아지트 실시간 계약 v1
 
-기존 API·DB는 접근 권한과 저장 배치의 원본이고 realtime은 방의 일시 상태를 소유한다. 프로젝터 화면 공유는 같은 WebSocket에서 제어하고 LiveKit으로 영상을 전달한다. 현재 로컬 구현 범위와 운영 배치 결정은 [인프라 ADR 0009](../infra/docs/adr/0009-projector-livekit-direction.md)에 기록한다.
+기존 API·DB는 접근 권한과 저장 배치의 원본이고 realtime은 방의 일시 상태를 소유한다. 프로젝터 화면 공유는 같은 WebSocket에서 제어하고 LiveKit으로 영상을 전달한다. 현재 로컬 구현 범위와 운영 배치 결정은 [인프라 ADR 0009](../../infra/docs/adr/0009-projector-livekit-direction.md)에 기록한다.
 
 ## 인증과 API
 

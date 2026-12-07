@@ -157,4 +157,4 @@ A가 **놀러가기**로 입장해 스크린의 **화면 공유** 버튼을 누�
 - 화면 공유를 켠 환경은 [공용 EC2 화면 공유 절차](#공용-ec2에서-화면-공유-켜기)에 따라 외부 네트워크에서 발표·시청과 realtime의 자원 사용량을 확인한다.
 - 빈 방을 정리하거나 realtime을 재시작한 뒤 일시 상태가 초기화되고, 저장한 배치와 게시물을 다시 조회할 수 있는지 확인한다.
 
-계약은 [실시간 v1](../../docs/clubhouse-realtime-contract-v1.md)을 따른다. 선택 이유와 변경 이력은 [공통 아키텍처 문서](../../docs/clubhouse-realtime-architecture.md), 서버 경계는 [인프라 ADR 0007](../docs/adr/0007-clubhouse-realtime-service.md), 공용 배포·기존 설정 재사용은 [인프라 ADR 0008](../docs/adr/0008-shared-realtime-deployment.md)에 있다. [인프라 ADR 0009](../docs/adr/0009-projector-livekit-direction.md)는 선택 배포할 수 있는 화면 공유의 설계 결정과 운영 검증 범위를 설명한다.
+계약은 [실시간 v1](../../realtime/docs/clubhouse-realtime-contract-v1.md)을 따른다. 선택 이유와 변경 이력은 [공통 아키텍처 문서](../../realtime/docs/clubhouse-realtime-architecture.md), 서버 경계는 [인프라 ADR 0007](../docs/adr/0007-clubhouse-realtime-service.md), 공용 배포·기존 설정 재사용은 [인프라 ADR 0008](../docs/adr/0008-shared-realtime-deployment.md)에 있다. [인프라 ADR 0009](../docs/adr/0009-projector-livekit-direction.md)는 선택 배포할 수 있는 화면 공유의 설계 결정과 운영 검증 범위를 설명한다.

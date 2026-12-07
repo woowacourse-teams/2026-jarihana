@@ -3,7 +3,7 @@
 - 상태: 채택, 로컬 구현 / 운영 적용 대기
 - 결정일: 2026-10-25
 - 보완일: 2026-10-26
-- 관련 문서: [공통 채팅 계약](../../../docs/chat-implementation-contract.md), [프론트엔드 ADR 0004](../../../frontend/docs/adr/0004-chat-event-recovery.md), [블루그린 배포 절차](../../../infra/blue-green-deploy/README.md)
+- 관련 문서: [공통 채팅 계약](../context/api/endpoints/chat-implementation-contract.md), [프론트엔드 ADR 0004](../../../frontend/docs/adr/0004-chat-event-recovery.md), [블루그린 배포 절차](../../../infra/blue-green-deploy/README.md)
 
 ## 배경
 
@@ -72,7 +72,7 @@ SimpleBroker가 해당 목적지를 구독한 세션으로 이벤트를 보낸�
 | `/api/ws/chat` | 인증된 WebSocket 연결 | 쿠키, Origin, CONNECT CSRF 검사 |
 | `/user/queue/chat-events` | 개인 이벤트 구독 | HTTP URL이 아닌 STOMP 목적지 |
 
-요청과 응답 필드와 페이지 크기는 [공통 채팅 계약](../../../docs/chat-implementation-contract.md)이 관리한다.
+요청과 응답 필드와 페이지 크기는 [공통 채팅 계약](../context/api/endpoints/chat-implementation-contract.md)이 관리한다.
 
 ## 전송과 구독 방식 비교
 

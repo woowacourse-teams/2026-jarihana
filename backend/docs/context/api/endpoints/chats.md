@@ -1,6 +1,6 @@
 # 모임 채팅 API
 
-필드별 정식 계약은 [공통 구현 계약](../../../../../docs/chat-implementation-contract.md)을 따른다.
+필드별 정식 계약은 [공통 구현 계약](chat-implementation-contract.md)을 따른다.
 모든 API는 인증 쿠키를 요구하며, 방별 API는 현재 GroupMember만 접근할 수 있다.
 HTTP 응답은 기존 success/data/error 봉투다. ID와 순번은 10진수 문자열이다.
 

@@ -20,7 +20,7 @@
 | 0010 | [CloudFront 응답 헤더 정책으로 HSTS를 적용한다](0010-cloudfront-hsts.md) | 채택(2026-11-29 운영, 개발 배포판 `max-age=604800` 적용, 30일 단계 전) | 2026-11-23 | 신규. 하위 도메인 포함(11-26 개정), preload 제외, max-age 단계적 확대, [적용 절차](../operations/cloudfront-hsts.md) |
 
 아지트 논의의 전체 흐름과 상위 설계는
-[아지트 멀티플레이 아키텍처와 결정 이력](../../../docs/clubhouse-realtime-architecture.md)에 있다.
+[아지트 멀티플레이 아키텍처와 결정 이력](../../../realtime/docs/clubhouse-realtime-architecture.md)에 있다.
 인프라 ADR 0007~0009는 설계 결정과 저장소 구현 상태를 구분해 기록한다. 실행과 검증은
 [아지트 멀티플레이 실행 구성](../../realtime/README.md#확인할-시나리오)을 따른다.
 
