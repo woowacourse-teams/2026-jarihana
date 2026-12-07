@@ -77,6 +77,8 @@ async function participate(page, state) {
 }
 
 test("shared discussion returns after new signup and remains usable after browser Back", async ({ page }) => {
+  // 소프트웨어 WebGL에서 토론장, 가입 캐릭터, 복귀한 토론장을 차례로 그린다.
+  test.slow();
   const state = await discussionFixture(page);
   const path = "/sparring/91?view=compact#discussion";
   await page.goto(path);
