@@ -1,5 +1,6 @@
 import { expect, test } from "playwright/test";
 
+import { AVATAR_PRESETS } from "../../public/sparring-arena/src/avatar-appearance.js";
 import { installApiFixture } from "./api-fixture.js";
 
 const returnTargetStorageKey = "jarihana:auth:return-target";
@@ -184,7 +185,7 @@ test(
 );
 
 test(
-  "signup-required continuation submits exact member payload",
+  "signup saves the chosen character with the nickname and continues to My",
   { tag: "@core" },
   async ({ page }) => {
     const browserFailures = watchBrowserFailures(page);
@@ -197,19 +198,20 @@ test(
     );
 
     await page.goto("/signup");
-    await expect(page.getByRole("heading", { name: "자리하나에서 쓸 닉네임을 알려주세요" })).toBeVisible();
-    await expect(page.getByRole("radio")).toHaveCount(0);
-    await expect(page.getByRole("combobox")).toHaveCount(0);
-
+    await expect(page.getByRole("heading", { name: "캐릭터 옷장" })).toBeVisible();
+    const preset = AVATAR_PRESETS.find(({ id }) => id === "coral");
+    await page.getByRole("button", { name: preset.name }).click();
     await page.getByRole("textbox", { name: "닉네임" }).fill("자리");
-    await page.getByRole("button", { name: "가입 완료하기" }).click();
-    await page.getByRole("button", { name: "확인" }).click();
+    await page.getByRole("button", { name: "가입하고 입장하기" }).click();
 
     await expect(page).toHaveURL(/\/my$/);
-    const signupRequest = state.requests.find(
+    const signupRequests = state.requests.filter(
       (request) => request.method === "POST" && request.path === "/members"
     );
-    expect(signupRequest?.postData).toEqual({ crewName: "자리" });
+    expect(signupRequests.map((request) => request.postData)).toEqual([
+      { crewName: "자리", appearance: preset.appearance }
+    ]);
+    expect(state.avatar).toEqual({ customized: true, appearance: preset.appearance });
     expect(browserFailures).toEqual([]);
     expect(state.unexpectedResponses).toEqual([]);
   }

@@ -1,0 +1,471 @@
+.app-shell:has(.signup-game, .signup-game-loading) :is(.app-feedback-button, .app-scroll-top) {
+  display: none;
+}
+.signup-game-loading {
+  min-height: calc(100svh - var(--header-height));
+  background: #142c36;
+}
+.signup-game {
+  --sg-paper: var(--color-surface);
+  --sg-night: #142c36;
+  --sg-view-height: calc(100svh - var(--header-height));
+  font-family: var(--font-sans);
+  background: var(--sg-paper);
+}
+.sg-shell {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 47fr) minmax(0, 53fr);
+  min-height: var(--sg-view-height);
+}
+.sg-world {
+  position: sticky;
+  top: var(--header-height);
+  align-self: start;
+  height: max(520px, var(--sg-view-height));
+  min-width: 0;
+  isolation: isolate;
+  background: var(--sg-night);
+  color: var(--color-surface);
+  --world-padding: clamp(25px, 3.7vw, 72px);
+}
+.sg-world-head {
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 auto;
+  padding: 18px var(--world-padding) 0;
+  pointer-events: none;
+}
+.sg-exit {
+  position: absolute;
+  top: 5px;
+  right: var(--world-padding);
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--color-brand-soft);
+  text-decoration: none;
+  pointer-events: auto;
+}
+.sg-exit:hover {
+  color: white;
+  text-decoration: underline;
+}
+.sg-intro {
+  margin-top: clamp(16px, 4vh, 50px);
+}
+.sg-greeting {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 0.24em;
+  margin: 0;
+  color: var(--color-surface);
+  font-size: clamp(33px, 3.4vw, 65px);
+  font-weight: 800;
+  line-height: 1.18;
+  letter-spacing: -0.06em;
+  text-shadow: 0 2px 18px #122c3580;
+  animation: sg-arrive 380ms ease-out backwards;
+}
+.sg-hello,
+.sg-identity {
+  white-space: nowrap;
+}
+.sg-identity {
+  display: inline-flex;
+  align-items: baseline;
+}
+.sg-name-field {
+  --sg-line-color: var(--color-brand-soft);
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  flex: none;
+  width: 4.4em;
+  height: 1.23em;
+  min-height: 46px;
+  color: var(--color-brand-soft);
+  background: transparent;
+  border-bottom: 2px solid var(--sg-line-color);
+  pointer-events: auto;
+  cursor: text;
+}
+.sg-name-field:focus-within {
+  --sg-line-color: var(--color-brand);
+  box-shadow: 0 1px 0 var(--sg-line-color);
+}
+.sg-name-field:has(input[aria-invalid="true"]) {
+  --sg-line-color: #ffb9ae;
+}
+.sg-name-field:not(:focus-within):has(input:not(:placeholder-shown)) {
+  width: calc(var(--sg-name-length) * 1em + 0.18em);
+}
+.sg-name-field input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0 0.09em;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  outline: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  caret-color: var(--color-brand);
+}
+.sg-name-field input::placeholder {
+  color: #f2faf8;
+  opacity: 1;
+  font-weight: 600;
+  font-size: clamp(17px, 0.64em, 32px);
+  letter-spacing: -0.035em;
+}
+.sg-name-pencil {
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--sg-line-color);
+  pointer-events: none;
+}
+.sg-name-field input:not(:placeholder-shown) + .sg-name-pencil {
+  visibility: hidden;
+}
+.sg-hint,
+.sg-error {
+  width: fit-content;
+  max-width: 100%;
+  margin: 9px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-surface);
+  text-shadow: 0 1px 5px var(--sg-night);
+}
+.sg-error {
+  margin-top: 3px;
+  color: var(--color-danger-soft);
+  font-weight: 650;
+}
+.sg-world .game-avatar-stage {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.sg-world .game-avatar-stage__scene {
+  height: auto;
+  flex: 1;
+  min-height: 0;
+}
+.sg-world .game-avatar-stage__landscape {
+  object-fit: cover;
+  object-position: 60% center;
+}
+.sg-world .game-avatar-stage__actor {
+  inset: auto 2% clamp(48px, 7svh, 82px);
+  height: min(calc(100% - 100px), 59svh, 650px);
+}
+.sg-world .game-avatar-stage__scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(to bottom, #102e3b59, transparent 27%, transparent 78%, var(--sg-night) 100%);
+}
+.sg-world .game-avatar-stage__retry {
+  z-index: 2;
+}
+.sg-world .game-avatar-stage__dialogue {
+  position: absolute;
+  inset: auto 0 clamp(20px, 4svh, 54px);
+  pointer-events: none;
+}
+.sg-dialog {
+  padding-inline: var(--world-padding);
+  color: var(--color-surface);
+  animation: sg-arrive 450ms ease-out backwards;
+}
+.sg-line {
+  display: grid;
+  margin: 0;
+  font-size: clamp(17px, 1.4vw, 22px);
+  line-height: 1.38;
+  font-weight: 700;
+  letter-spacing: -0.043em;
+  text-shadow: 0 1px 5px var(--sg-night);
+}
+.sg-line-size,
+.sg-line-typed {
+  grid-area: 1 / 1;
+}
+.sg-line-size {
+  visibility: hidden;
+}
+.sg-line-typed:not(:empty)::after {
+  content: "";
+  display: inline-block;
+  border: 3px solid transparent;
+  border-top-color: var(--color-brand);
+  margin: 0 0 -2px 5px;
+}
+.sg-studio {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: clamp(28px, calc(24svh - 108px), 124px) clamp(25px, 3.6vw, 75px) clamp(30px, 5.4vh, 78px);
+  background: var(--sg-paper);
+  color: var(--color-ink);
+}
+.sg-wardrobe,
+.sg-command {
+  width: min(100%, 790px);
+  min-width: 0;
+}
+.sg-wardrobe {
+  animation: sg-wardrobe-arrive 620ms 150ms cubic-bezier(0.2, 0.75, 0.2, 1) backwards;
+}
+.sg-command {
+  margin-top: clamp(24px, 4.8vh, 54px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.sg-save-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-muted-ink);
+}
+.sg-save-note [role="alert"] {
+  color: var(--color-danger);
+}
+.sg-enter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 15px;
+  flex-shrink: 0;
+  min-height: 50px;
+  border: 0;
+  border-radius: 11px;
+  padding: 0 24px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 750;
+  background: var(--color-brand);
+  color: var(--color-ink);
+  cursor: pointer;
+  transition:
+    transform 160ms,
+    background 160ms;
+}
+.sg-enter:hover:not(:disabled) {
+  transform: translateY(-2px);
+  background: var(--color-brand-strong);
+}
+.sg-enter:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.sg-enter:disabled {
+  cursor: wait;
+}
+.signup-game :is(a, button):focus-visible {
+  outline: 3px solid var(--color-brand-ink);
+  outline-offset: 4px;
+}
+.signup-game[data-entering="true"] .sg-wardrobe {
+  animation: sg-panel-leave 590ms ease both;
+}
+.signup-game[data-entering="true"] .sg-hint {
+  opacity: 0.45;
+}
+.game-avatar-stage[data-state="ready"] .game-avatar-stage__landscape {
+  transform-origin: 50% 72%;
+  animation: sg-settle 1000ms cubic-bezier(0.18, 0.68, 0.2, 1) both;
+}
+.signup-game[data-entering="true"]::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  background: var(--sg-night);
+  animation: sg-into-next 260ms 825ms ease-in both;
+}
+@keyframes sg-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes sg-settle {
+  from {
+    transform: scale(1.045) translateY(1%);
+  }
+  to {
+    transform: scale(1) translateY(0);
+  }
+}
+@keyframes sg-into-next {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes sg-wardrobe-arrive {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes sg-panel-leave {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.42;
+    transform: translateY(4px);
+  }
+}
+@media (min-width: 821px) and (max-width: 1100px) {
+  .sg-shell {
+    grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
+  }
+  .sg-studio {
+    padding-inline: 22px;
+  }
+  .sg-greeting {
+    display: grid;
+    justify-items: start;
+    font-size: clamp(31px, 3.6vw, 40px);
+  }
+  .sg-command {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+}
+@media (max-width: 820px) {
+  .sg-shell {
+    display: block;
+    min-height: 0;
+  }
+  .sg-world {
+    position: relative;
+    top: auto;
+    height: auto;
+    --world-padding: clamp(17px, 4.5vw, 34px);
+  }
+  .sg-world-head {
+    padding-top: 18px;
+  }
+  .sg-exit {
+    top: 0;
+    font-size: 13px;
+  }
+  .sg-intro {
+    width: 54%;
+    margin-top: 0;
+  }
+  .sg-greeting {
+    display: grid;
+    justify-items: start;
+    gap: 4px;
+    font-size: clamp(23px, 6.5vw, 40px);
+    line-height: 1.2;
+  }
+  .sg-name-field {
+    width: max(123px, 4.4em);
+    min-height: 44px;
+  }
+  .sg-name-pencil {
+    width: 15px;
+    height: 15px;
+  }
+  .sg-world .game-avatar-stage__scene {
+    flex: none;
+    height: clamp(220px, 30svh, 285px);
+  }
+  .sg-world .game-avatar-stage__landscape {
+    object-position: center 55%;
+  }
+  .sg-world .game-avatar-stage__actor {
+    top: 24px;
+    right: 0;
+    bottom: 23px;
+    left: 43%;
+    height: auto;
+  }
+  .sg-world .game-avatar-stage__scene::after {
+    background: linear-gradient(to bottom, #102e3b59, transparent 35%, transparent 82%, var(--sg-night));
+  }
+  .sg-world .game-avatar-stage__dialogue {
+    bottom: 9px;
+  }
+  .sg-line {
+    font-size: clamp(13px, 3.6vw, 16px);
+  }
+  .sg-hint,
+  .sg-error {
+    margin-top: 5px;
+    font-size: 11px;
+    line-height: 1.35;
+    word-break: keep-all;
+  }
+  .sg-error {
+    margin-top: 2px;
+  }
+  .sg-studio {
+    --studio-gutter: clamp(16px, 4.5vw, 34px);
+    padding: 23px 0 0;
+  }
+  .sg-wardrobe {
+    width: min(calc(100% - 2 * var(--studio-gutter)), 790px);
+  }
+  .sg-command {
+    position: sticky;
+    z-index: 4;
+    bottom: 0;
+    display: grid;
+    justify-content: stretch;
+    gap: 4px;
+    width: 100%;
+    margin: 16px 0 0;
+    padding: 9px var(--studio-gutter) max(10px, env(safe-area-inset-bottom));
+    background: var(--sg-paper);
+    box-shadow: 0 -5px 16px var(--color-shadow);
+  }
+  .sg-save-note {
+    font-size: 11px;
+  }
+  .sg-enter {
+    min-height: 44px;
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .signup-game *,
+  .signup-game::after,
+  .signup-game *::before,
+  .signup-game *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

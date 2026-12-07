@@ -773,9 +773,10 @@ light canvas 위 text 용도로 분리해 대비와 의미를 함께 유지한�
 개발용 `/__showcase` route에서 light canvas 위 모든 variant, keyboard focus, error, disabled, pending,
 long Korean copy, empty/skeleton을 검수한다. production navigation에는 노출하지 않는다.
 
-`/signup`은 닉네임 한 단계만 묻는다. `프로필 입력` 카드 안에 질문(h2), GitHub 프로필 사진, 닉네임
-`TextField`(크루는 GitHub 계정으로 자동 확인된다는 설명 포함), `가입 완료하기` 버튼을 세로로 가운데 정렬하고,
-제출하면 닉네임을 바꿀 수 없다는 확인 `Modal`을 연다. 유형 선택 카드와 단계 진행 막대는 쓰지 않는다.
+`/signup`에서는 첫 캐릭터에게 이름을 지어 주고 모습을 고른다. “안녕! 나는” 옆의 밑줄에 닉네임을 입력한다.
+캐릭터 뒤 픽셀 놀이터는 기기의 현지 시각에 맞춰 하늘빛이 바뀐다. 캐릭터는 드래그하거나 방향키로 돌려 볼 수 있다.
+옷장에서는 추천 조합을 고르거나 부위를 직접 꾸민다. 좁은 화면에서는 놀이터 아래에 옷장을 배치한다.
+청록색 ‘가입하고 입장하기’를 누르면 닉네임과 아바타를 함께 저장한다. 동작 줄이기 설정에서는 입장 애니메이션을 건너뛴다.
 
 ## 6. Interaction and motion
 
