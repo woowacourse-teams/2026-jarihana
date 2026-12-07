@@ -12,7 +12,7 @@ export function useScreenShare(runtime) {
   return { controller, media, share };
 }
 
-export function ProjectorDialog({ assetId, memberId, connected, share, media, controller, onClose, onInfo }) {
+export function ProjectorDialog({ assetId, memberId, connected, canPresent, share, media, controller, onClose, onInfo }) {
   const ownScreen = share?.assetId === assetId;
   const canCapture = Boolean(navigator.mediaDevices?.getDisplayMedia);
   const preparing = share?.status === "PREPARING";
@@ -28,12 +28,13 @@ export function ProjectorDialog({ assetId, memberId, connected, share, media, co
     <p role="status">{status[phase] ?? (!connected ? "아지트 연결을 기다리고 있어요."
       : share && !ownScreen ? "다른 스크린에서 발표를 진행하고 있어요."
       : preparing ? "발표자가 화면을 준비하고 있어요." : live ? "발표가 진행 중이에요."
-      : canCapture ? "내 화면을 모임원에게 공유할 수 있어요." : "이 브라우저에서는 발표 시청만 가능해요.")}</p>
+      : !canPresent ? "진행 중인 발표가 없어요."
+      : canCapture ? "아지트에 들어온 사람에게 화면을 공유할 수 있어요." : "이 브라우저에서는 발표 시청만 가능해요.")}</p>
     {media.error && <p role="alert">{media.error}</p>}
     <div className="room-photo-actions">
       {connected && viewer && phase === "idle" &&
         <Button data-ph-capture-attribute-action="space_screen_share_watch" onClick={() => controller.join(assetId, share.shareId)}>다시 시청</Button>}
-      {connected && ownReservation && phase === "idle" &&
+      {connected && canPresent && ownReservation && phase === "idle" &&
         <Button variant="secondary" data-ph-capture-attribute-action="space_screen_share_stop" onClick={() => controller.release(share.shareId)}>발표 종료</Button>}
       {playing && <Button data-ph-capture-attribute-action="space_screen_share_view" onClick={onClose}>스크린 보기</Button>}
       {phase !== "idle" && <Button variant="secondary" data-ph-capture-attribute-action="space_screen_share_stop" onClick={controller.stop}>

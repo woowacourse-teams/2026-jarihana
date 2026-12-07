@@ -35,7 +35,10 @@ final class RoomScreenSharing {
 
     synchronized Map<String, Object> command(String action, Map<String, Object> payload, ParticipantState actor, long now) {
         if (stopped) throw new RuleViolation("ROOM_CLOSED");
-        if (!isMember(actor.role())) throw new RuleViolation("SCREEN_SHARE_FORBIDDEN");
+        boolean watching = action.equals("WATCH_SCREEN_SHARE");
+        if (!(watching ? canWatch(actor.role()) : isMember(actor.role()))) {
+            throw new RuleViolation("SCREEN_SHARE_FORBIDDEN");
+        }
         if (action.equals("START_SCREEN_SHARE")) {
             RoomAsset asset = room.layout().asset(Values.text(payload, "assetId"), "screenShare");
             if (!asset.reachable(actor.position())) throw new RuleViolation("TOO_FAR");
@@ -62,14 +65,27 @@ final class RoomScreenSharing {
         return data;
     }
 
-    static boolean isMember(String role) {
+    private static boolean isMember(String role) {
         return "MEMBER".equals(role) || "LEADER".equals(role);
+    }
+
+    private static boolean canWatch(String role) {
+        return isMember(role) || "GUEST".equals(role);
     }
 
     boolean mayReplay(Object shareId, ParticipantState actor) {
         ScreenShare share = room.screenShare();
-        return share != null && share.shareId().equals(shareId) && isMember(actor.role())
-                && (share.presenterMemberId().equals(actor.memberId()) || viewers.contains(actor.memberId()));
+        if (share == null || !share.shareId().equals(shareId)) return false;
+        return share.presenterMemberId().equals(actor.memberId())
+                ? isMember(actor.role())
+                : canWatch(actor.role()) && viewers.contains(actor.memberId());
+    }
+
+    boolean updateRole(String memberId, String role) {
+        ScreenShare share = room.screenShare();
+        if (share == null) return false;
+        boolean presenting = share.presenterMemberId().equals(memberId);
+        return !(presenting ? isMember(role) : canWatch(role)) && removeParticipant(memberId);
     }
 
     boolean removeParticipant(String memberId) {
