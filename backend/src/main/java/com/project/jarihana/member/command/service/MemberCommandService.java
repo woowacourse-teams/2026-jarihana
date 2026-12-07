@@ -5,16 +5,20 @@ import com.project.jarihana.auth.token.AccessTokenProvider;
 import com.project.jarihana.common.exception.BusinessException;
 import com.project.jarihana.common.exception.ErrorCode;
 import com.project.jarihana.member.command.repository.CrewRosterRepository;
+import com.project.jarihana.member.command.repository.MemberAvatarRepository;
 import com.project.jarihana.member.command.repository.MemberRepository;
 import com.project.jarihana.member.command.service.dto.MemberSignupCommand;
 import com.project.jarihana.member.command.service.dto.MemberSignupResult;
 import com.project.jarihana.member.domain.Member;
+import com.project.jarihana.member.domain.MemberAvatar;
 import com.project.jarihana.member.domain.MemberType;
 import com.project.jarihana.points.command.service.PointRewardService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class MemberCommandService {
 
     private static final String SIGNUP_SESSION_MESSAGE = "가입 절차를 다시 시작해 주세요.";
@@ -22,29 +26,16 @@ public class MemberCommandService {
     private static final String CREW_DUPLICATED_MESSAGE = "이미 사용 중인 크루명입니다.";
 
     private final MemberRepository memberRepository;
+    private final MemberAvatarRepository memberAvatarRepository;
     private final CrewRosterRepository crewRosterRepository;
     private final AccessTokenProvider accessTokenProvider;
     private final RefreshTokenIssuer refreshTokenIssuer;
     private final PointRewardService pointRewards;
 
-    public MemberCommandService(
-            MemberRepository memberRepository,
-            CrewRosterRepository crewRosterRepository,
-            AccessTokenProvider accessTokenProvider,
-            RefreshTokenIssuer refreshTokenIssuer,
-            PointRewardService pointRewards
-    ) {
-        this.memberRepository = memberRepository;
-        this.crewRosterRepository = crewRosterRepository;
-        this.accessTokenProvider = accessTokenProvider;
-        this.refreshTokenIssuer = refreshTokenIssuer;
-        this.pointRewards = pointRewards;
-    }
-
     /**
      * 가입 세션의 githubId로 회원을 만들고 이후 API에서 쓸 토큰을 발급한다.
      *
-     * <p>회원 저장, 가입 보상 예약과 Refresh Token 발급을 하나의 트랜잭션으로 묶는다.
+     * <p>회원과 선택한 아바타 저장, 가입 보상 예약과 Refresh Token 발급을 하나의 트랜잭션으로 묶는다.
      */
     @Transactional
     public MemberSignupResult signup(MemberSignupCommand command) {
@@ -54,6 +45,9 @@ public class MemberCommandService {
         validateCrewNameAvailable(member);
 
         member = memberRepository.save(member);
+        if (command.appearance() != null) {
+            memberAvatarRepository.save(MemberAvatar.of(member.getId(), command.appearance()));
+        }
         pointRewards.memberSignedUp(member.getId());
         return new MemberSignupResult(
                 member.getId(),
