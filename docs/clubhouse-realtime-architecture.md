@@ -187,7 +187,7 @@ WHERE template_key = 'lounge' AND blueprint_version = 12;
 | develop 반영에도 공용 서버를 재시작할 것인가 | 서버·운영 입력 변경 시 공용 재배포. 화면만 바뀌면 계약 검사 | 인프라 ADR 0008 |
 | 별도 실시간 모니터링 서버를 둘 것인가 | 새 EC2의 Alloy에서 기존 Prometheus·Loki·Grafana로 전송 | 인프라 ADR 0008 |
 | 화면 공유를 P2P·coturn으로 구현할 것인가 | 11월 13일에 LiveKit SFU를 선택하고 M1·M2 배포를 위해 M3를 보류했다. 12월 7일 로컬에서 SFU 게시·구독을 구현했다. | 인프라 ADR 0009 |
-| 영상도 CloudFront URL prefix로 보낼 것인가 | 별도 미디어 도메인의 ALB에서 시그널링을 받고, WebRTC 미디어는 realtime EC2의 UDP 7882 또는 TCP 7881로 전달 | 인프라 ADR 0009 |
+| 영상도 CloudFront URL prefix로 보낼 것인가 | 기존 `jarihana.com` CloudFront가 `/rtc`와 `/rtc/*` 시그널링을 EC2 TCP 80으로 전달하고, WebRTC 미디어는 브라우저가 realtime EC2 TCP 443에 직접 연결 | 인프라 ADR 0009 |
 
 이 표의 인프라 ADR 번호는 위 문서 지도의 링크를 따른다. 기존 `/api/groups/{groupId}/space/...`는 아지트 업무 API 이름이므로 그대로 둔다. `space`라는 도메인 용어까지 저장소 전체에서 치환한 것은 아니다.
 

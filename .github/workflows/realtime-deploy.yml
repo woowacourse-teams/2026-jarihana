@@ -285,17 +285,22 @@ jobs:
           }
 
           wait_for_health() {
-            local config_path=$1 attempt endpoint=/actuator/health
+            local config_path=$1 image=$2 attempt endpoint=/actuator/health livekit_port=
             # The first release with Alloy moved the public-port health path.
             if [[ -f "$config_path/config.alloy" ]]; then
               endpoint=/healthz
             fi
+            if [[ -f "$config_path/compose.livekit.yaml" ]]; then
+              livekit_port=$(compose "$config_path" "$image" port livekit 7880 | head -n 1) || return 1
+              livekit_port=${livekit_port##*:}
+              [[ "$livekit_port" =~ ^[0-9]+$ ]] || return 1
+            fi
             for ((attempt = 1; attempt <= 18; attempt++)); do
               if curl --fail --silent --show-error --max-time 3 --noproxy '*' \
                 --output /dev/null "http://127.0.0.1:8080$endpoint" &&
-                { [[ ! -f "$config_path/compose.livekit.yaml" ]] ||
+                { [[ -z "$livekit_port" ]] ||
                   curl --fail --silent --show-error --max-time 3 --noproxy '*' \
-                    --output /dev/null http://127.0.0.1:7880/; }; then
+                    --output /dev/null "http://127.0.0.1:$livekit_port/"; }; then
                 return 0
               fi
               sleep 2
@@ -309,7 +314,7 @@ jobs:
           compose "$config_dir" "$REALTIME_IMAGE" run --rm --no-deps -T realtime --check-blueprints --server.port=0
 
           if compose "$config_dir" "$REALTIME_IMAGE" up -d --no-build --pull never --remove-orphans &&
-            wait_for_health "$config_dir"; then
+            wait_for_health "$config_dir" "$REALTIME_IMAGE"; then
             pending_state=$(mktemp "$state_dir/last-success.XXXXXX")
             printf '%s\n%s\n' "$config_dir" "$REALTIME_IMAGE" > "$pending_state"
             mv -- "$pending_state" "$last_success"
@@ -325,7 +330,7 @@ jobs:
           if [[ -f "$last_success" ]]; then
             if { IFS= read -r previous_config && IFS= read -r previous_image; } < "$last_success" &&
               compose "$previous_config" "$previous_image" up -d --no-build --pull missing --remove-orphans &&
-              wait_for_health "$previous_config"; then
+              wait_for_health "$previous_config" "$previous_image"; then
               echo 'Restored the last successful realtime deployment.' >&2
             else
               echo 'The last successful realtime deployment could not be restored.' >&2

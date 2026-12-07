@@ -61,7 +61,7 @@ coturn은 STUN·TURN 서버의 기존 오픈소스 구현이다. 선택하면 �
 
 HTTP·WebSocket 시그널링에는 요청 경로가 있으므로 경로별 프록시가 가능하다. 반면 일반적인 WebRTC 미디어의 ICE/UDP·ICE/TCP와 TURN/TLS는 HTTP의 `/path`를 전달하지 않는다. Nginx의 HTTP `location`으로 구분할 경로가 없다. TURN/TLS가 443을 사용해도 HTTPS 요청이 되는 것은 아니다. CloudFront의 WebSocket 지원 역시 HTTP Upgrade 경로에 대한 지원이다. [AWS WebSocket 동작](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/distribution-working-with.websockets.html), [LiveKit 포트 구분](https://docs.livekit.io/transport/self-hosting/ports-firewall/)
 
-2026-11-13 논의에서는 CloudFront behavior에 `/livekit` 경로를 추가하는 안을 검토했다. 영상 전달에는 브라우저가 도달할 수 있는 WebRTC 종단점이 필요하다. 2026-12-07에 정한 배치에서는 별도 미디어 도메인에 ALB를 두고, 미디어는 EC2로 직접 전달한다.
+2026-11-13 논의에서는 CloudFront Behavior에 `/livekit` 경로를 추가하는 안을 검토했다. 영상 전달에는 브라우저가 도달할 수 있는 WebRTC 종단점이 필요하다. 현재 배치에서는 기존 CloudFront의 `/rtc`와 `/rtc/*`가 LiveKit 시그널링을 전달하고, 영상은 EC2로 직접 전달한다.
 
 “SFU가 방화벽에 막힌다”는 말은 SFU라는 제품을 특별히 차단한다는 뜻이 아니다. 사용하는 프로토콜·목적지 포트·출발지 정책에 따라 허용 여부가 달라진다는 뜻이다. TURN과 HTTPS도 차단될 수 있다. TURN/TLS는 일부 제한된 망에서 연결 선택지를 늘릴 수 있지만 방화벽 통과를 보장하지 않는다. 지금 확보한 80·8080 허용만으로 M3 연결 성공을 단정하지 않는다.
 
@@ -78,7 +78,7 @@ LiveKit 기본값을 검토할 때 나온 번호는 다음과 같다. 전부 반
 | ICE/TCP | TCP 7881 | 사용 여부·실제 포트 미정 |
 | 선택적 TURN | UDP 3478, TURN/TLS 설정 5349 또는 외부 443 구성 | 사용 여부·인증서·배치 미정 |
 
-대화 중 “시그널링은 CloudFront 443, 영상은 EC2 8080”이라는 TCP 전용 예시를 검토했다. 이후 최종 요청은 **Spring과 CloudFront 원본을 모두 8080**으로 사용하는 것이었다. 그러므로 영상용 TCP 8080을 예약한 상태가 아니며 동일 IP의 같은 TCP 포트를 두 서버가 독립적으로 사용할 수 없다. 미디어를 TCP만으로 전달하면 패킷 손실 시 재전송 대기가 지연에 영향을 줄 수 있으므로 실제 품질도 확인해야 한다.
+당시에는 “시그널링은 CloudFront 443, 영상은 EC2 8080”이라는 TCP 전용 예시도 검토했다. 실제 멀티플레이 배포에서는 Spring과 CloudFront 원본에 TCP 8080을 사용했다. 현재 LiveKit 배포는 EC2의 TCP 80·443을 별도로 사용한다. 미디어를 TCP로 전달할 때 패킷 손실과 재전송 대기가 시청 지연에 미치는 영향은 외부망에서 확인해야 한다.
 
 ## 2026-11-13에 남긴 M3 착수 항목
 
@@ -99,6 +99,6 @@ realtime은 아지트 WebSocket으로 받은 요청에서 프로젝터 점유 �
 
 ## 2026-12-07 공용 EC2 배포 설정
 
-개발과 운영이 사용하는 기존 realtime EC2에 LiveKit을 Compose 서비스로 추가한다. ALB가 미디어 도메인의 HTTPS/WSS를 받아 LiveKit의 TCP 7880에 전달한다. WebRTC 미디어는 EC2의 Elastic IP와 UDP 7882 또는 TCP 7881을 사용한다. Spring과 LiveKit 사이 관리 API·웹훅은 Docker 내부 네트워크에서 연결한다. TURN은 설정하지 않았다.
+개발과 운영이 사용하는 기존 realtime EC2에 LiveKit을 Compose 서비스로 추가한다. `jarihana.com`의 CloudFront가 `/rtc`와 `/rtc/*`의 HTTPS/WSS를 받아 EC2 TCP 80을 통해 컨테이너의 HTTP 7880에 전달한다. 브라우저는 화면 영상을 EC2 공인 IPv4의 TCP 443으로 직접 전달한다. 초기 운영 구성은 인바운드 정책에 맞춰 ICE/TCP를 사용한다. Spring과 LiveKit 사이 관리 API·웹훅은 Docker 내부 네트워크에서 연결한다. TURN은 설정하지 않았다.
 
-AWS의 도메인·TLS·보안 그룹을 준비한 뒤 저장소 변수로 LiveKit을 활성화한다. 실제 사용자 네트워크에서의 연결 품질과 Spring이 함께 실행되는 EC2의 수용량은 검증이 필요하다. [활성화 및 복원 절차](../../realtime/README.md#공용-ec2에서-화면-공유-켜기)
+기존 CloudFront에 두 시그널링 경로를 추가하고 EC2에서 TCP 80·443 바인딩과 인바운드 조건을 확인한 뒤 저장소 변수로 LiveKit을 활성화한다. 실제 사용자 네트워크에서의 연결 품질과 Spring이 함께 실행되는 EC2의 수용량은 검증이 필요하다. [활성화 및 복원 절차](../../realtime/README.md#공용-ec2에서-화면-공유-켜기)
