@@ -27,7 +27,7 @@ public class SpaceBlueprintRepository {
     private SpaceBlueprint loadPublished(BlueprintRef ref) {
         return jdbc.sql("""
                 SELECT template_key, blueprint_version, geometry, geometry_schema_version, spawn, default_room
-                FROM space_blueprint JOIN space_blueprint_runtime USING (template_key, blueprint_version)
+                FROM space_blueprint_geometry JOIN space_blueprint_runtime USING (template_key, blueprint_version)
                 WHERE template_key = ? AND blueprint_version = ?
                 """)
                 .params(ref.templateKey(), ref.version()).query(this::read).optional()

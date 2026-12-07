@@ -446,7 +446,7 @@ class InteractionStateTest {
     private static RoomAsset moved(RoomAsset asset, Vec3 position, double rotation, double scaleY) {
         return new RoomAsset(asset.id(), asset.kind(), position, rotation, asset.scaleX(), scaleY,
                 asset.scaleZ(), asset.width(), asset.depth(), asset.height(), asset.capabilities(), asset.seatCount(), asset.seatPositions(), asset.supplies(),
-                asset.products(), asset.storageCapacity(), asset.obstacle(), asset.platformHeight(), asset.surfaceSlots(),
+                asset.products(), asset.storageCapacity(), asset.obstacle(), asset.platformHeight(), asset.maxStepHeight(), asset.surfaceSlots(),
                 asset.interactionFloor(), asset.productionMs(), asset.cooldownMs(), new AssetFootprint(position.x(), position.z(),
                         (int) rotation, asset.footprint().width(), asset.footprint().depth(), asset.footprint().rise(), asset.footprint().centerX()));
     }

@@ -8,11 +8,16 @@ export const MAX_SPACE_BYTES = 2 * 1024 * 1024;
 const blueprintRefSchema = z.object({ templateKey: z.string().min(1), version: z.number().int().positive() });
 const bounds = z.object({ minX: z.number(), maxX: z.number(), minZ: z.number(), maxZ: z.number() }).passthrough();
 const wall = z.object({ x: z.number(), z: z.number(), width: z.number(), depth: z.number() }).passthrough();
+const walkSurface = z.object({ shape: z.literal("roundFront"), x: z.number(), minZ: z.number(), arcStartZ: z.number(),
+  halfWidth: z.number().positive(), radiusZ: z.number().positive(), height: z.number().positive()
+}).refine(surface => surface.arcStartZ >= surface.minZ);
 const fixedItem = z.object({
   id: z.string().min(1), kind: z.string().min(1), x: z.number(), z: z.number(), rotation: z.number().int().min(0).max(3)
 }).passthrough();
 const geometrySchema = z.object({
   building: bounds.extend({ height: z.number() }), entrance: bounds, walls: z.array(wall), clearPaths: z.array(bounds),
+  facilityWalk: z.array(bounds.extend({ walkSurface: walkSurface.optional(),
+    obstacle: wall.extend({ width: z.number().positive(), depth: z.number().positive() }).optional() })).optional(),
   mezzanine: bounds.extend({ height: z.number() }).optional(), stairs: bounds.extend({ height: z.number(), steps: z.number().int().positive() }).optional(),
   mezzaninePaths: z.array(bounds).optional(), exterior: z.array(bounds).optional(),
   pillars: z.array(wall).optional(), railings: z.array(wall).optional(), stairRails: z.array(wall).optional(),
@@ -36,6 +41,7 @@ const assetKinds = z.array(z.string());
 const slotCount = z.number().int().positive().max(64);
 const interaction = z.object({
   capabilities: assetKinds,
+  maxStepHeight: z.number().nonnegative().optional(),
   seatCount: slotCount.optional(),
   seatPositions: z.array(z.tuple([z.number(), z.number()])).max(64).optional(),
   surface: z.object({ slots: slotCount }).optional(),
@@ -56,7 +62,7 @@ const furniture = z.object({
   mount: z.enum(["wall", "ceiling"]).optional(), prop: z.boolean().optional(),
   underlay: z.boolean().optional(), connectedSurface: z.boolean().optional(), walkableHeight: z.number().positive().optional(),
   curveRise: z.number().optional(), curveCenterX: z.number().optional(), interaction: interaction.optional()
-}).refine(type => (!type.curveCenterX || Boolean(type.curveRise)) &&
+}).refine(type => (type.interaction?.maxStepHeight === undefined || type.walkableHeight > 0) && (!type.curveCenterX || Boolean(type.curveRise)) &&
   curveProfile(type.width, type.depth, type.curveRise ?? 0, type.curveCenterX).halfStrip > 0);
 const portableItem = z.object({
   portable: z.boolean(),

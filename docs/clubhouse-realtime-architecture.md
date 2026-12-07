@@ -110,6 +110,10 @@ flowchart LR
 | `space_portable_item_catalog` | 휴대·투척·소비·빈 용기 규칙을 저장한다. 가구의 수납·생산 종류와 빈 용기는 존재하는 소품을 참조한다. |
 | `space_portable_item_catalog_migration` | 휴대 소품 규칙 데이터의 준비를 표시한다. |
 
+새 도면은 `geometry.facilityWalk`에 보행 가능한 시설을 정의할 수 있다. `walkSurface.shape = "roundFront"`는 뒤쪽 직사각형과 앞쪽 반타원을 잇는다. 월드 좌표(m)인 `x`는 중심선, `minZ`와 `arcStartZ`는 뒤쪽 끝과 반타원의 시작이다. `halfWidth`, `radiusZ`, `height`는 각각 반폭, 앞쪽 반지름, 바닥에서의 높이다. 같은 시설의 `obstacle`에 중심 `x, z`와 `width, depth`를 지정하면 그 부분만 통행을 막는다. `walkSurface`가 없는 시설은 기존 사각형 전체를 막는다. API와 realtime은 같은 `space_blueprint_geometry` 뷰로 읽는다. 이미 발행한 도면에 보행 정보를 보충할 때만 `space_blueprint_movement`에 해당 버전의 시설 배열을 한 번 등록한다.
+
+단차를 뛰어오르거나 걸어 내려갈 수 있는 가구는 `space_furniture_catalog.definition`에 보행면 높이 `walkableHeight`와 넘을 수 있는 최대 단차 `interaction.maxStepHeight`(m)를 설정한다. 생략하면 기본 보행 단차만 허용한다.
+
 공용 realtime의 후보 서버는 교체 전에 두 DB에서 완료 표시와 필요한 도면·카탈로그를 조회한다. 모임은 저장된 도면 참조를 유지하고 새 기본 도면은 이후에 선택하는 모임에 적용된다.
 
 새 도면은 지원하는 테마와 형식 안에서 발행한다. 예를 들어 다음 SQL은 검수한 JSON을 psql 변수 `geometry`, `spawn`, `default_room`으로 받아 기본 아지트 13판을 등록한다. 개발에서 기존 가구 배치·계단 보행·착석을 확인한 뒤 대상 환경에 같은 내용을 등록한다.

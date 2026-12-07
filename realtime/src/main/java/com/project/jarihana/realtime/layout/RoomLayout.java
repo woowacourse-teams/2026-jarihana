@@ -5,16 +5,15 @@ import com.project.jarihana.realtime.room.domain.Vec3;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import tools.jackson.databind.JsonNode;
 
 public record RoomLayout(long revision, long catalogGeneration, Map<String, RoomAsset> assets, JsonNode geometry, Vec3 arrival,
         JsonNode itemRules) {
 
-    private static final Set<String> SEATING_PLANKS = Set.of("startrackPlank", "startrackLandingPlank", "startrackWingPlank");
-    private static final double MAX_PLANK_STEP = 1.05 + 0.000001;
-
-    public RoomLayout { assets = Map.copyOf(assets); }
+    public RoomLayout {
+        assets = Map.copyOf(assets);
+        geometry.path("facilityWalk").forEach(FacilityWalkSurface::validate);
+    }
 
     public boolean itemCapability(String kind, String capability) { return itemRules.path(kind).path(capability).asBoolean(false); }
     public String emptyKind(String kind) {
@@ -44,10 +43,7 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
         double platform = 0;
         if (base == 0) {
             for (JsonNode area : geometry.path("facilityWalk")) {
-                if (ScreenPlinth.isFreestanding(area) && ScreenPlinth.supports(area, point)) {
-                    platform = ScreenPlinth.HEIGHT;
-                    break;
-                }
+                platform = Math.max(platform, FacilityWalkSurface.heightAt(area.path("walkSurface"), point));
             }
         }
         for (RoomAsset asset : assets.values()) {
@@ -95,8 +91,8 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
         }
         if (!elevated || floor < 2.5) {
             for (JsonNode area : geometry.path("facilityWalk")) {
-                if (ScreenPlinth.isFreestanding(area)) {
-                    if (ScreenPlinth.hitsFrame(area, point)) return false;
+                if (area.has("walkSurface")) {
+                    if (area.has("obstacle") && overlaps(area.path("obstacle"), point)) return false;
                     continue;
                 }
                 if (point.x() + 0.3 > area.path("minX").asDouble() && point.x() - 0.3 < area.path("maxX").asDouble() &&
@@ -162,8 +158,9 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
             Vec3 point = new Vec3(sample.x(), ground, sample.z());
             double rise = ground - previous.y();
             if (Math.abs(rise) > 0.4) {
-                if (Math.abs(rise) > MAX_PLANK_STEP || (rise > 0 && (!jumping || ground - lowestFloor > MAX_PLANK_STEP))) return false;
-                if (!onSeatingPlank(rise > 0 ? point : previous)) return false;
+                if (rise > 0 && !jumping) return false;
+                double requiredStep = rise > 0 ? Math.max(rise, ground - lowestFloor) : -rise;
+                if (!supportsStep(rise > 0 ? point : previous, requiredStep)) return false;
             }
             if (!valid(point, false)) return false;
             lowestFloor = Math.min(lowestFloor, ground);
@@ -172,9 +169,9 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
         return valid(to, jumping) && Math.abs(floorAt(to) - floorAt(previous)) < 0.4;
     }
 
-    private boolean onSeatingPlank(Vec3 ground) {
+    private boolean supportsStep(Vec3 ground, double requiredStep) {
         for (RoomAsset asset : assets.values()) {
-            if (!SEATING_PLANKS.contains(asset.kind())) continue;
+            if (asset.maxStepHeight() + 0.000001 < requiredStep) continue;
             double top = asset.position().y() + asset.platformHeight() * asset.scaleY();
             if (Math.abs(top - ground.y()) <= 0.000001 && asset.footprint().intersects(ground, 0)) return true;
         }

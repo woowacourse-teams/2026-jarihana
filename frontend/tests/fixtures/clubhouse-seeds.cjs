@@ -14,10 +14,12 @@ const curvedMigration = sql("curved_startrack_grandstand.sql");
 const wingMigration = sql("extended_startrack_grandstand.sql");
 const plankMigration = sql("walkable_startrack_planks.sql");
 const stairMigration = sql("connected_startrack_stairs.sql");
+const movementMigration = sql("space_movement_geometry.sql");
 function startrackSeed(tag, migration = startrackMigration) {
   return JSON.parse(migration.split("$" + tag + "$")[1]);
 }
 const grandstandKinds = new Set(startrackSeed("grandstand_kinds", sql("fixed_startrack_grandstand.sql")));
+const plankSteps = startrackSeed("plank_steps", movementMigration);
 const interactionMigration = sql("space_furniture_interactions.sql");
 const furnitureInteractions = JSON.parse(interactionMigration.split("$interactions$")[1]);
 const [, switchVersion, switchDefinition] = interactionMigration.match(
@@ -32,7 +34,8 @@ const furnitureCatalog = [
 ].map(item => ({
   ...item,
   ...(grandstandKinds.has(item.kind) && { placeable: false }),
-  ...(furnitureInteractions[item.kind] && { interaction: furnitureInteractions[item.kind] })
+  ...(furnitureInteractions[item.kind] && { interaction: furnitureInteractions[item.kind] }),
+  ...(Object.hasOwn(plankSteps, item.kind) && { interaction: { ...item.interaction, maxStepHeight: plankSteps[item.kind] } })
 }));
 const portableItems = JSON.parse(sql("space_portable_item_catalog.sql").split("$portable_items$")[1]);
 const spaceCatalog = { interactionCatalogVersion: 1, items: furnitureCatalog, portableCatalogVersion: 1, portableItems };
@@ -69,7 +72,8 @@ startrackRooms.set(16, { ...startrackRoom, items: [...stairFixed, ...startrackRo
 const screenMigration = sql("freestanding_startrack_screen.sql");
 const plinth = startrackSeed("screen_plinth", screenMigration);
 const screenFacilities = facilityWalk.map(area => area.id === plinth.id ? plinth : area);
-geometries.set("startrack:17", { ...geometries.get("startrack:16"), facilityWalk: screenFacilities, facilityPlacement: screenFacilities });
+geometries.set("startrack:17", { ...geometries.get("startrack:16"), facilityPlacement: screenFacilities,
+  facilityWalk: screenFacilities.map(area => area === plinth ? { ...area, ...startrackSeed("surface", movementMigration) } : area) });
 const planterPosition = startrackSeed("planter_position", screenMigration);
 startrackRooms.set(17, { ...startrackRoom, items: startrackRooms.get(16).items.map(item =>
   item.id === "planter-bench" ? { ...item, ...planterPosition } : item) });

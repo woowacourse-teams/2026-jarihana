@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { curveCenterAt, curveProfile } from "../../features/group-space/curveProfile";
 import { createSurfaceMaterial } from "./architecturalMaterials";
 import { createReferenceFurnishing } from "./referenceFurnishings";
-import { screenPlinthProfile } from "./startrackScreenPlinth";
+import { legacyScreenFacility } from "./startrackScreenPlinth";
 import { createClearWindowMaterial } from "./roomGlazing";
 
 // Draw horizontal profiles in plan, then extrude upward in room coordinates.
@@ -237,17 +237,18 @@ function presentationSlide() {
 function addScreen(root, bounds, box) {
   const display = new THREE.Group();
   display.name = "startrack-presentation";
-  const deck = screenPlinthProfile(bounds);
-  const { halfSpan, screenWidth: width, freestanding, frameZ } = deck;
-  display.position.set(deck.centerX, 0, deck.originZ);
+  const facility = bounds.walkSurface ? bounds : legacyScreenFacility(bounds);
+  const { walkSurface: deck, obstacle, freestanding = true } = facility;
+  const halfSpan = deck.halfWidth, arcStart = deck.arcStartZ - deck.minZ;
+  display.position.set(deck.x, 0, deck.minZ);
   root.add(display);
 
   // The low D-shaped plinth stays on its published floor footprint.
   const plan = new THREE.Shape();
-  plan.moveTo(-halfSpan, -deck.back);
-  plan.lineTo(halfSpan, -deck.back);
-  plan.lineTo(halfSpan, -deck.arcStart);
-  plan.absellipse(0, -deck.arcStart, halfSpan, deck.radiusZ, 0, -Math.PI, true);
+  plan.moveTo(-halfSpan, 0);
+  plan.lineTo(halfSpan, 0);
+  plan.lineTo(halfSpan, -arcStart);
+  plan.absellipse(0, -arcStart, halfSpan, deck.radiusZ, 0, -Math.PI, true);
   plan.closePath();
   const top = new THREE.MeshStandardMaterial({ color: "#a9a69d", roughness: 0.48, metalness: 0.15 });
   const plinth = new THREE.Mesh(slab(plan, deck.height), freestanding
@@ -255,18 +256,21 @@ function addScreen(root, bounds, box) {
   plinth.name = "screen-plinth";
   plinth.castShadow = plinth.receiveShadow = true;
   display.add(plinth);
+  if (!obstacle) return;
+  const { width, depth } = obstacle;
+  const frameX = obstacle.x - deck.x, frameZ = freestanding ? obstacle.z - deck.minZ : 0.19;
   const activeWidth = width - 0.08, activeHeight = activeWidth * 9 / 16;
-  const height = activeHeight + 0.08, centerY = 0.29 + height / 2;
+  const height = activeHeight + 0.08, centerY = deck.height + 0.07 + height / 2;
   const mount = freestanding ? display : root.getObjectByName("startrack-back-wall-construction");
   if (freestanding) {
-    for (const x of [-3.1, 3.1]) box("display-foot", 0.24, 0.07, 0.48, "#52585c", x, 0.255, frameZ, display);
+    for (const x of [-0.36, 0.36]) box("display-foot", 0.24, 0.07, 0.48, "#52585c", frameX + width * x, deck.height + 0.035, frameZ, display);
   }
-  const frame = box("display-frame", width, height, deck.frameDepth, "#333a3e", 0, centerY, frameZ, mount);
+  const frame = box("display-frame", width, height, depth, "#333a3e", frameX, centerY, frameZ, mount);
   const slide = presentationSlide();
   const pixels = new THREE.Mesh(new THREE.PlaneGeometry(activeWidth, activeHeight),
     new THREE.MeshBasicMaterial({ color: slide ? "#ffffff" : "#1c302e", map: slide, toneMapped: false }));
   pixels.name = "presentation-screen";
-  pixels.position.z = 0.071;
+  pixels.position.z = depth / 2 + 0.001;
   frame.add(pixels);
   if (freestanding) return display.position.z + frameZ + 0.2;
 }

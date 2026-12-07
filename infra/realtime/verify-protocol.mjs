@@ -563,8 +563,6 @@ async function verifyStartrackSeats(url) {
     { id: "306", row: "planter-bench", slot: 1, x: 8.05 },
   ];
   sql(`BEGIN;
-    ${await readMigration("startrack_clubhouse.sql")}
-    ${await readMigration("curved_startrack_grandstand.sql")}
     INSERT INTO groups (id, created_at, updated_at, introduction, name, status, type, meeting_type)
       VALUES (${groupId}, now(), now(), 'Fixture', '스타트렉', 'ACTIVE', 'CLUB', 'OFFLINE');
     INSERT INTO member (id, created_at, updated_at, crew_name, github_id, member_type)
@@ -704,8 +702,10 @@ try {
   await migrateBlueprintRuntime("dev", 1);
   await migrateFurnitureInteractions("dev");
   await migratePortableItems("dev");
-  const changeNotifications = await readMigration("space_change_notifications.sql");
-  sql(`BEGIN; ${changeNotifications} COMMIT;`, environments.dev.databaseName);
+  // Apply V51–V59 in Flyway order so movement metadata extends the published fixtures.
+  const movementMigrations = await Promise.all(migrationFiles.filter(file => /^V5[1-9]__/.test(file)).sort()
+    .map(file => readFile(path.join(migrations, file), "utf8")));
+  sql(`BEGIN; ${movementMigrations.join("\n")} COMMIT;`, environments.dev.databaseName);
   assert.notEqual(await checkRuntime(), 0, "Both databases must have the room runtime schema and catalog");
   if (previousDev) {
     assert.equal(previousServer.exitCode, null);
@@ -716,7 +716,7 @@ try {
   await migrateBlueprintRuntime("prod", 3);
   await migrateFurnitureInteractions("prod");
   await migratePortableItems("prod");
-  sql(`BEGIN; ${changeNotifications} COMMIT;`, environments.prod.databaseName);
+  sql(`BEGIN; ${movementMigrations.join("\n")} COMMIT;`, environments.prod.databaseName);
   if (previousUrl) {
     for (const environment of Object.keys(environments)) {
       const cold = await connect(previousUrl, "101", "12", { environment });

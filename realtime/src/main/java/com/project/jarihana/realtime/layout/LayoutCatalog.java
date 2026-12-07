@@ -64,9 +64,18 @@ public final class LayoutCatalog {
                 definition.path("width").asDouble(), definition.path("depth").asDouble(), definition.path("height").asDouble(),
                 Set.copyOf(strings(rules.path("capabilities"))), seatCount, seatPositions, strings(rules.path("storage").path("kinds")),
                 strings(rules.path("producer").path("kinds")), rules.path("storage").path("capacity").asInt(0),
-                obstacle, definition.path("walkableHeight").asDouble(0), rules.path("surface").path("slots").asInt(0), interactionFloor,
+                obstacle, definition.path("walkableHeight").asDouble(0), maxStepHeight(definition),
+                rules.path("surface").path("slots").asInt(0), interactionFloor,
                 rules.path("producer").path("durationMs").asLong(0), rules.path("cooldownMs").asLong(0),
                 footprint(position.x(), position.z(), (int) rotation, scaleX, scaleZ, definition));
+    }
+
+    private static double maxStepHeight(JsonNode definition) {
+        JsonNode field = definition.path("interaction").path("maxStepHeight");
+        if (field.isMissingNode()) return 0;
+        if (!field.isNumber() || !Double.isFinite(field.asDouble()) || field.asDouble() < 0 ||
+                definition.path("walkableHeight").asDouble(0) <= 0) throw new RuleViolation("INVALID_LAYOUT");
+        return field.asDouble();
     }
 
     private static List<Vec3> seatPositions(JsonNode positions, int seatCount) {

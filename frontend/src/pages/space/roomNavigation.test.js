@@ -1,10 +1,38 @@
 import { ENTRANCE, PLAYER, getRoomLayout, roomSpawn, roomZoneAt } from "./roomLayout";
 import { isWalkablePosition, moveWalker } from "./roomNavigation";
 import * as roomState from "./roomState";
+import { installFurnitureCatalog } from "../../features/group-space/furnitureCatalog";
+import { blueprint, furnitureCatalog } from "../../../tests/fixtures/clubhouse-seeds.cjs";
 
 const { canPlace, createInitialRoom, placedItemElevation } = roomState;
 
 describe("walkable clubhouse", () => {
+  test("movement follows overlapping rounded surfaces and an offset obstacle with arbitrary facility names", () => {
+    const plan = blueprint("startrack", 17);
+    const walkSurface = { shape: "roundFront", x: 2, minZ: -7, arcStartZ: -6, halfWidth: 2, radiusZ: 1, height: 0.12 };
+    const area = { id: "garden", minX: 0, maxX: 4, minZ: -7, maxZ: -5, walkSurface };
+    const geometry = { ...plan.geometry, facilityWalk: [area, {
+      ...area, id: "raised-garden", walkSurface: { ...walkSurface, height: 0.32 },
+      obstacle: { x: 2.5, z: -6.5, width: 0.6, depth: 0.15 }
+    }] };
+    const room = createInitialRoom("startrack", { blueprint: { ...plan, geometry } });
+    expect(isWalkablePosition({ x: 2, y: .32, z: -5.7 }, room)).toBe(true);
+    expect(isWalkablePosition({ x: 2.5, y: .32, z: -6.5 }, room)).toBe(false);
+    expect(isWalkablePosition({ x: .3, y: 0, z: -5.2 }, room)).toBe(true);
+  });
+
+  test("a new platform kind uses its latest catalog step height in the same room", () => {
+    const ledge = { kind: "gardenLedge", width: 2, depth: 2, height: 0.8, walkableHeight: 0.8 };
+    const room = { ...createInitialRoom(), items: [{ id: "ledge", kind: ledge.kind, x: -2, z: 3, rotation: 0 }] };
+    const below = { x: -2, z: 4.1, y: 0 }, delta = { x: 0, z: -0.2 };
+    try {
+      for (const limit of [0.8, 0.6, undefined]) {
+        installFurnitureCatalog([...furnitureCatalog, { ...ledge, interaction: { capabilities: [], maxStepHeight: limit } }]);
+        expect(moveWalker(below, delta, room, [], 0.9).y).toBe(limit === 0.8 ? 0.8 : 0);
+      }
+    } finally { installFurnitureCatalog(furnitureCatalog); }
+  });
+
   test.each([-12, 15])("Star Track's side aisle at x=%s connects the entrance to the open presentation floor", x => {
     const plan = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack");
     const room = createInitialRoom("startrack", { blueprint: plan });

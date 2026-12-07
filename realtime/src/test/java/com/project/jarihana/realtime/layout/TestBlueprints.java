@@ -82,6 +82,9 @@ public final class TestBlueprints {
         for (JsonNode item : seedArray(STAIR_MIGRATION, "$stair_furniture$")) {
             definitions.set(item.path("kind").asString(), item);
         }
+        for (var step : seedArray("space_movement_geometry.sql", "$plank_steps$").properties()) {
+            ((ObjectNode) definitions.get(step.getKey()).get("interaction")).set("maxStepHeight", step.getValue());
+        }
         for (String kind : GRANDSTAND_KINDS) {
             ((ObjectNode) definitions.get(kind)).put("placeable", false);
         }
@@ -152,11 +155,14 @@ public final class TestBlueprints {
         geometries.put("16:startrack", stairs);
         ObjectNode screen = stairs.deepCopy();
         var facilities = screen.putArray("facilityWalk");
+        var plinth = (ObjectNode) seedArray(SCREEN_MIGRATION, "$screen_plinth$");
+        var walkablePlinth = plinth.deepCopy().setAll((ObjectNode) seedArray("space_movement_geometry.sql", "$surface$"));
+        var placements = screen.putArray("facilityPlacement");
         for (JsonNode area : retainedAreas) {
-            facilities.add("screen-plinth".equals(area.path("id").asString())
-                    ? seedArray(SCREEN_MIGRATION, "$screen_plinth$") : area);
+            boolean isScreen = "screen-plinth".equals(area.path("id").asString());
+            placements.add(isScreen ? plinth : area);
+            facilities.add(isScreen ? walkablePlinth : area);
         }
-        screen.set("facilityPlacement", facilities);
         geometries.put("17:startrack", screen);
         return Map.copyOf(geometries);
     }

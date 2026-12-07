@@ -1,52 +1,62 @@
-import { PLAYER, boundsForBox, contains, facilityBounds, getRoomLayout, overlaps } from "./roomLayout";
-import { assetType, footprint, isMounted, isUnderlay, placedItemElevation } from "./roomState";
+import { PLAYER, boundsForBox, contains, facilityBounds, geometryVersion, getRoomLayout, overlaps } from "./roomLayout";
+import { CATALOG, assetType, footprint, isMounted, isUnderlay, placedItemElevation } from "./roomState";
 
-import { onScreenPlinth, screenPlinthProfile } from "./startrackScreenPlinth";
+import { legacyScreenFacility } from "./startrackScreenPlinth";
 import { touchesHandrail } from "./roomHandrails";
 import { furnitureFootprint, footprintContains, footprintsOverlap } from "./curvedFootprint";
 
 const pointBounds = ({ x, z }) => ({ minX: x, maxX: x, minZ: z, maxZ: z });
 const stairHeight = (stairs, z) => (stairs.maxZ - z) / (stairs.maxZ - stairs.minZ) * stairs.height;
 const collisionContexts = new WeakMap();
-const tierKinds = new Set(["startrackPlank", "startrackWingPlank", "startrackLandingPlank"]);
 export const WALK_STEP_HEIGHT = 0.4;
-const MAX_TIER_STEP = 1.05 + 1e-6;
 
 function collisionContext(room) {
   // Room edits replace the room snapshot, so all steps in one snapshot can reuse its geometry.
   const cached = collisionContexts.get(room);
-  if (cached) return cached;
+  if (cached?.catalog === CATALOG) return cached;
 
   const platforms = [], obstacles = [];
   for (const item of room.items) {
     const type = assetType(item);
     const bounds = furnitureFootprint(item, footprint(item));
     if (type?.walkableHeight) platforms.push({ bounds, level: item.level || 0, height: type.walkableHeight * (item.scaleY || 1),
-      tier: tierKinds.has(item.kind) });
+      maxStepHeight: type.interaction?.maxStepHeight ?? 0 });
     if (!isUnderlay(item) && !isMounted(item)) {
       const bottom = placedItemElevation(item, room);
       obstacles.push({ bounds, bottom, top: bottom + (type?.height || 1.7) * (item.scaleY || 1) });
     }
   }
-  let deck;
-  const facilities = facilityBounds(room).map(area => {
-    if (area.id !== "screen-plinth") return area;
-    const profile = screenPlinthProfile(area);
-    if (!profile.freestanding) return area;
-    deck = profile;
-    return boundsForBox({ x: deck.centerX, z: deck.originZ + deck.frameZ, width: deck.screenWidth, depth: deck.frameDepth });
-  });
-  const context = { layout: getRoomLayout(room), platforms, obstacles, facilities, deck };
+  const surfaces = [], facilities = [];
+  for (let area of facilityBounds(room)) {
+    if (!area.walkSurface && room.template === "startrack" && geometryVersion(room) === 17 && area.id === "screen-plinth") {
+      area = legacyScreenFacility(area);
+    }
+    if (area.walkSurface?.shape === "roundFront") {
+      surfaces.push(area.walkSurface);
+      if (area.obstacle) facilities.push(boundsForBox(area.obstacle));
+    } else {
+      facilities.push(area);
+    }
+  }
+  const context = { layout: getRoomLayout(room), platforms, obstacles, facilities, surfaces, catalog: CATALOG };
   collisionContexts.set(room, context);
   return context;
 }
 
-function floorHeight(position, { layout, platforms, deck }) {
+function floorHeight(position, { layout, platforms, surfaces }) {
   if (layout.stairs && contains(layout.stairs, pointBounds(position))) return stairHeight(layout.stairs, position.z);
   const upper = layout.mezzanine && (position.y || 0) >= layout.mezzanine.height - 0.2 &&
     contains(layout.mezzanine, pointBounds(position));
   const base = upper ? layout.mezzanine.height : 0;
-  const deckHeight = !upper && deck && onScreenPlinth(position, deck) ? deck.height : 0;
+  let deckHeight = 0;
+  if (!upper) {
+    for (const surface of surfaces) {
+      if (position.z < surface.minZ) continue;
+      const dx = (position.x - surface.x) / surface.halfWidth;
+      const dz = Math.max(0, position.z - surface.arcStartZ) / surface.radiusZ;
+      if (dx * dx + dz * dz <= 1) deckHeight = Math.max(deckHeight, surface.height);
+    }
+  }
   const platformHeight = platforms.reduce((height, platform) => platform.level === (upper ? 1 : 0) &&
     footprintContains(platform.bounds, pointBounds(position)) ? Math.max(height, platform.height) : height, deckHeight);
   return base + platformHeight;
@@ -100,11 +110,12 @@ export function moveWalker(position, delta, room, path, airborneY) {
     candidate.y = floorHeight(candidate, context);
     const rise = candidate.y - next.y;
     if (Math.abs(rise) > WALK_STEP_HEIGHT) {
-      if (Math.abs(rise) > MAX_TIER_STEP) return;
       if (rise > 0 && !(airborneY >= candidate.y)) return;
       if (rise < 0 && airborneY - candidate.y > 1.2) return;
       const higher = rise > 0 ? candidate : next;
-      if (!context.platforms.some(p => p.tier && p.height === higher.y && footprintContains(p.bounds, pointBounds(higher)))) return;
+      if (!context.platforms.some(p => p.maxStepHeight + 1e-6 >= Math.abs(rise) &&
+        Math.abs(p.height + (p.level ? context.layout.mezzanine?.height ?? 0 : 0) - higher.y) <= 1e-6 &&
+        footprintContains(p.bounds, pointBounds(higher)))) return;
     }
     if (walkablePosition(candidate, context)) Object.assign(next, candidate);
   }

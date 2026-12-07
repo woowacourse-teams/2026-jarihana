@@ -135,11 +135,12 @@ test("the public catalog includes retired kinds and rejects duplicate or malform
   const wing = { ...retired, width: 3.2, depth: 2.833333333333, curveRise: 1 / 15, curveCenterX: 12.8 };
   wire.mockResolvedValueOnce(reply({ ...spaceCatalog, items: [wing] }));
   expect((await fetchFurnitureCatalog()).items[0]).toMatchObject({ curveCenterX: 12.8, curveRise: 1 / 15 });
-  const limited = { ...planter, interaction: { ...planter.interaction, seatCount: 2 } };
+  const limited = { ...planter, walkableHeight: 0.75, interaction: { ...planter.interaction, seatCount: 2, maxStepHeight: 0.75 } };
   wire.mockResolvedValueOnce(reply({ ...spaceCatalog, items: [limited] }));
   expect((await fetchFurnitureCatalog()).items[0].interaction).toEqual(limited.interaction);
   for (const items of [[], [retired, retired], [{ ...retired, surfaces: null }], [{ ...retired, curveRise: -retired.depth }],
     [{ ...wing, depth: 2 }], [{ ...retired, curveCenterX: 3 }],
+    [{ ...limited, walkableHeight: undefined }], [{ ...limited, interaction: { ...limited.interaction, maxStepHeight: -1 } }],
     [{ ...planter, interaction: { ...planter.interaction, seatPositions: [[0, 1]] } }],
     [{ ...sofa, interaction: { ...sofa.interaction, seatCount: 65 } }]]) {
     wire.mockResolvedValueOnce(reply({ ...spaceCatalog, items }));

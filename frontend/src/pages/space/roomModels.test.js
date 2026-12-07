@@ -171,6 +171,26 @@ test("the wide Star Track plinth supports the freestanding screen in front of th
   } finally { disposeObject(shell); }
 });
 
+test("published surface and obstacle dimensions position the plinth and screen independently", () => {
+  const plan = blueprint("startrack", 17);
+  const geometry = { ...plan.geometry, facilityWalk: plan.geometry.facilityWalk.map(area => area.id !== "screen-plinth" ? area : {
+    ...area, walkSurface: { ...area.walkSurface, x: 0.6, minZ: -10, arcStartZ: -9.5, halfWidth: 3.5, radiusZ: 1.5, height: 0.32 },
+    obstacle: { x: 0.85, z: -9.7, width: 5, depth: 0.2 }
+  }) };
+  const shell = createRoomShell(createInitialRoom("startrack", { blueprint: { ...plan, geometry } }));
+  try {
+    shell.updateMatrixWorld(true);
+    const plinth = new THREE.Box3().setFromObject(shell.getObjectByName("screen-plinth"));
+    expect(plinth.min.toArray()).toEqual([-2.9, 0, -10].map(value => expect.closeTo(value)));
+    expect(plinth.max.toArray()).toEqual([4.1, 0.32, -8].map(value => expect.closeTo(value)));
+    const frame = shell.getObjectByName("display-frame");
+    const position = frame.getWorldPosition(new THREE.Vector3());
+    expect(position.x).toBeCloseTo(0.85);
+    expect(position.z).toBeCloseTo(-9.7);
+    expect(frame.geometry.parameters).toMatchObject({ width: 5, depth: 0.2 });
+  } finally { disposeObject(shell); }
+});
+
 test("the curved bench has an uninterrupted sitting surface between adjacent seat pairs", () => {
   const bench = createFurniture("startrackCurvedBench");
   try {

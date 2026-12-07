@@ -7,7 +7,8 @@ import java.util.Set;
 public record RoomAsset(String id, String kind, Vec3 position, double rotation, double scaleX, double scaleY,
         double scaleZ, double width, double depth, double height, Set<String> capabilities,
         int seatCount, List<Vec3> seatPositions, List<String> supplies, List<String> products, int storageCapacity,
-        boolean obstacle, double platformHeight, int surfaceSlots, double interactionFloor, long productionMs, long cooldownMs, AssetFootprint footprint) {
+        boolean obstacle, double platformHeight, double maxStepHeight, int surfaceSlots, double interactionFloor,
+        long productionMs, long cooldownMs, AssetFootprint footprint) {
     public RoomAsset {
         capabilities = Set.copyOf(capabilities);
         seatPositions = List.copyOf(seatPositions);

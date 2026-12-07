@@ -245,6 +245,34 @@ class RoomLayoutTest {
     }
 
     @Test
+    void blueprintDefinesWalkSurfaceAndObstacleIndependentlyOfFacilityName() {
+        JsonNode geometry = mapper.readTree("""
+                {"building":{"minX":-10,"maxX":10,"minZ":-10,"maxZ":10},"facilityWalk":[
+                  {"id":"reading-deck","minX":1,"maxX":5,"minZ":1,"maxZ":5,
+                   "walkSurface":{"shape":"roundFront","x":3,"minZ":1,"arcStartZ":2,"halfWidth":2,"radiusZ":3,"height":0.35},
+                   "obstacle":{"x":2,"z":1.5,"width":0.4,"depth":0.2}},
+                  {"id":"cabinet","minX":-4,"maxX":-3,"minZ":1,"maxZ":5}]}
+                """);
+        RoomLayout layout = new RoomLayout(1, 1, Map.of(), geometry, new Vec3(0, 0, 0), mapper.createObjectNode());
+
+        assertThat(layout.pathAllowed(new Vec3(3, 0, 5.3), new Vec3(3, 0.35, 4.7), false)).isTrue();
+        assertThat(layout.floorAt(new Vec3(4.9, 0, 4.7))).as("outside rounded corner").isZero();
+        assertThat(layout.valid(new Vec3(2, 0.35, 1.5), false)).as("declared obstacle").isFalse();
+        assertThat(layout.valid(new Vec3(3, 0.35, 1.5), false)).as("beside obstacle").isTrue();
+        assertThat(layout.valid(new Vec3(-3.5, 0, 2), false)).as("legacy solid facility").isFalse();
+    }
+
+    @Test
+    void invalidWalkSurfaceDimensionsAreRejectedWhenLoadingTheLayout() {
+        JsonNode geometry = mapper.readTree("""
+                {"facilityWalk":[{"walkSurface":{"shape":"roundFront","x":3,"minZ":1,"arcStartZ":2,
+                  "halfWidth":0,"radiusZ":3,"height":0.35}}]}
+                """);
+        assertThatThrownBy(() -> new RoomLayout(1, 1, Map.of(), geometry, new Vec3(0, 0, 0), mapper.createObjectNode()))
+                .hasMessage("INVALID_LAYOUT");
+    }
+
+    @Test
     void rotatedScaledPlatformsSupportOnlyFurnitureWithinTheirCurvedStrip() {
         var surface = new AssetFootprint(3, -2, 1, 12, 5, 3);
         var supported = new AssetFootprint(3, -2, 3, 12, 4, -3);
