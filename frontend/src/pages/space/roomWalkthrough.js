@@ -9,6 +9,7 @@ import { drawClubhouseAvatar, placeAvatarProp } from "./clubhouseAvatar.js";
 import { createCupLift, cupLiftAmount, isCup } from "./cupLift.js";
 import { fitSeatedAvatar } from "./seatedAvatar.js";
 import { consumptionFrame, detectHeldConsumption } from "./heldConsumption.js";
+import { createWalkSeatMarker } from "./walkSeatMarker";
 import { aimedInteraction, nearbySeatInteraction, nearestSeat, SEATED_CHOICES } from "./walkInteractions";
 import { portableDefinition } from "../../features/group-space/furnitureCatalog.js";
 import { availableSeat, sharedInteractionTarget } from "./roomCapabilities.js";
@@ -48,6 +49,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   let previousState;
   let consuming = false;
   let targetOutline;
+  let seatMarker;
   let approaching = null;
   let seated = null;
   let nearby = null;
@@ -425,7 +427,10 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   }
 
   function highlightInteraction(target) {
-    if ((!playMode && !target?.aimedSeat) || view !== "thirdPerson" || menu || !Number.isFinite(target?.minY)) {
+    const seat = !menu && target?.aimedSeat;
+    if (seat && !seatMarker) seatMarker = createWalkSeatMarker(scene, container);
+    seatMarker?.update(seat, camera, position, view);
+    if (seat || !playMode || view !== "thirdPerson" || menu || !Number.isFinite(target?.minY)) {
       if (targetOutline) targetOutline.visible = false;
       return;
     }
@@ -440,13 +445,8 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     }
     if (targetOutline.visible && targetOutline.userData.target === target) return;
     targetOutline.userData.target = target;
-    if (target.aimedSeat) {
-      targetOutline.position.set(target.aimedSeat.x, target.aimedSeat.y + 0.02, target.aimedSeat.z);
-      targetOutline.scale.set(0.75, 0.06, 0.6);
-    } else {
-      targetOutline.position.set(target.x, (target.minY + target.maxY) / 2, target.z);
-      targetOutline.scale.set(target.width + 0.08, target.maxY - target.minY + 0.08, target.depth + 0.08);
-    }
+    targetOutline.position.set(target.x, (target.minY + target.maxY) / 2, target.z);
+    targetOutline.scale.set(target.width + 0.08, target.maxY - target.minY + 0.08, target.depth + 0.08);
     targetOutline.visible = true;
   }
 
@@ -996,6 +996,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       document.removeEventListener("visibilitychange", visibility);
       disposeAvatar();
       if (targetOutline) disposeObject(targetOutline);
+      seatMarker?.dispose();
     }
   };
 }

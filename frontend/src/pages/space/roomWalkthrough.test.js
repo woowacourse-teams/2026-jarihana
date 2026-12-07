@@ -929,13 +929,20 @@ test.each([
   const command = jest.fn().mockResolvedValue({});
   const onInteractionChange = jest.fn();
   const container = document.createElement("div");
-  const walk = createWalkthrough(new THREE.Scene(), container, { getRoom: () => room, getObstacles: () => [],
+  const scene = new THREE.Scene();
+  const walk = createWalkthrough(scene, container, { getRoom: () => room, getObstacles: () => [],
     getInteractionTargets: () => targets, onInteractionChange, render: jest.fn() });
   try {
     walk.update("firstPerson", room.avatarColor);
     walk.setRealtime({ connection: { command, move: jest.fn() }, store: { getState: () => state, serverNow: () => 0 } });
     walk.applyRealtimeState(state);
     expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ target: expect.objectContaining({ id, label: `${slot + 1}번 자리에 앉기` }) }));
+    const pin = container.querySelector(".room-canvas__seat-pin");
+    const ring = scene.getObjectByName("walk-seat-marker");
+    expect(pin.textContent).toBe(`발밑 · ${slot + 1}번`);
+    expect(pin.hidden).toBe(false);
+    expect(ring.visible).toBe(true);
+    expect(ring.position.toArray()).toEqual([anchor.x, anchor.y + 0.025, anchor.z]);
     container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyE" }));
     expect(command).toHaveBeenCalledWith({ action: "SIT", assetId: id, slot });
     await Promise.resolve();
@@ -947,6 +954,8 @@ test.each([
     targets.push(light);
     walk.refreshInteractions();
     expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ target: expect.objectContaining({ id: light.id }) }));
+    expect(pin.hidden).toBe(true);
+    expect(ring.visible).toBe(false);
   } finally { walk.dispose(); }
 });
 
@@ -975,12 +984,19 @@ test("a shared visitor takes the next reachable upper seat after another visitor
     walk.setRealtime({ connection: { command, move: jest.fn() }, store });
     walk.applyRealtimeState(state);
     for (let i = 0; i < 4; i++) walk.command("lookDown");
+    const pin = container.querySelector(".room-canvas__seat-pin");
+    expect(pin.textContent).toMatch(/2번$/);
+    const ring = scene.getObjectByName("walk-seat-marker");
+    const anchor = target.seatAnchors[1];
+    expect(ring.position.toArray()).toEqual([anchor.x, anchor.y + 0.025, anchor.z]);
     walk.command("interact");
     expect(command).toHaveBeenCalledWith({ action: "SIT", assetId: bench.id, slot: 1 });
     expect(walk.camera.position.y).toBeCloseTo(floor + PLAYER.eyeHeight);
     await Promise.resolve();
     state = { ...state, type: "ROOM_STATE", participants: [{ ...actor, seat: { assetId: bench.id, slot: 1 } }, firstVisitor] };
     walk.applyRealtimeState(state);
+    expect(pin.hidden).toBe(true);
+    expect(ring.visible).toBe(false);
     expect(walk.camera.position.x).toBeCloseTo(6.3);
     expect(walk.camera.position.z).toBeCloseTo(bench.z + 0.02641);
     expect(walk.camera.position.y).toBeCloseTo(floor + .5 - .34 + .005 + 1.16);
@@ -992,6 +1008,8 @@ test("a shared visitor takes the next reachable upper seat after another visitor
     expect(scene.getObjectByName("mascot").position.y).toBeCloseTo(floor + .5 - .34 + .005);
     expect(scene.getObjectByName("mascot").scale.x).toBe(1);
   } finally { walk.dispose(); }
+  expect(container.querySelector(".room-canvas__seat-pin")).toBeNull();
+  expect(scene.getObjectByName("walk-seat-marker")).toBeUndefined();
 });
 
 test("first person, local and remote avatars share the fit of a rotated, scaled loft seat", () => {
