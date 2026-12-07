@@ -16,6 +16,9 @@ const geometrySchema = z.object({
   mezzanine: bounds.extend({ height: z.number() }).optional(), stairs: bounds.extend({ height: z.number(), steps: z.number().int().positive() }).optional(),
   mezzaninePaths: z.array(bounds).optional(), exterior: z.array(bounds).optional(),
   pillars: z.array(wall).optional(), railings: z.array(wall).optional(), stairRails: z.array(wall).optional(),
+  handrails: z.array(z.object({
+    id: z.string().min(1), points: z.array(z.tuple([z.number(), z.number(), z.number()])).min(2)
+  })).optional(),
   island: z.object({ surface: bounds, walkable: bounds, bottomY: z.number() }).passthrough().optional(),
   terrace: bounds.extend({ fixtures: z.array(wall) }).optional(),
   fixedItems: z.array(fixedItem).refine(items => new Set(items.map(item => item.id)).size === items.length).optional()

@@ -173,7 +173,7 @@ describe("hobby clubhouse templates", () => {
     expect(layout.mezzanine).toBeUndefined();
     expect(roomZoneAt(0, -3, room)).toBe("스타트렉 발표 광장");
     const benches = room.items.filter(item => item.kind === "startrackPlank").sort((a, b) => a.z - b.z);
-    expect(benches.map(item => walkFloorHeight({ x: 0, z: item.z + 1.2 }, room))).toEqual([0.42, 1.05, 1.68]);
+    expect(benches.map(item => walkFloorHeight({ x: 0, z: item.z + 1.2 }, room))).toEqual([expect.closeTo(.42), expect.closeTo(1.47), expect.closeTo(2.52)]);
     for (const row of benches) {
       const { width } = footprint(row);
       expect(width).toBeGreaterThanOrEqual((layout.building.maxX - layout.building.minX) * 0.6);
@@ -191,7 +191,7 @@ describe("hobby clubhouse templates", () => {
     expect(canPlace({ ...chair, z: (plinth.minZ + plinth.maxZ) / 2 }, room.items, room)).toBe(false);
     for (const id of ["landing-bench", "wing-bench"]) {
       const extension = room.items.find(item => item.id === id);
-      expect(walkFloorHeight(extension, room)).toBeCloseTo(1.68);
+      expect(walkFloorHeight(extension, room)).toBeCloseTo(2.52);
       expect(canPlace(extension, room.items, room)).toBe(true);
     }
     expect(validateRoom({ ...room, items: [{ ...chair, level: 1 }] })).toBeNull();

@@ -20,6 +20,7 @@ public final class TestBlueprints {
     private static final String CURVED_MIGRATION = "curved_startrack_grandstand.sql";
     private static final String WING_MIGRATION = "extended_startrack_grandstand.sql";
     private static final String PLANK_MIGRATION = "walkable_startrack_planks.sql";
+    private static final String STAIR_MIGRATION = "connected_startrack_stairs.sql";
     private static final String STARTRACK_MIGRATION = "startrack_clubhouse.sql";
     private static final Set<String> GRANDSTAND_KINDS = seedArray("fixed_startrack_grandstand.sql", "$grandstand_kinds$")
             .valueStream().map(JsonNode::asString).collect(Collectors.toSet());
@@ -34,6 +35,14 @@ public final class TestBlueprints {
             if ("12:startrack".equals(key)) room.set("items", seedArray(CURVED_MIGRATION, "$curved_items$"));
             if ("13:startrack".equals(key) || "14:startrack".equals(key)) room.set("items", seedArray(WING_MIGRATION, "$wing_items$"));
             if ("15:startrack".equals(key)) room.set("items", seedArray(PLANK_MIGRATION, "$plank_items$"));
+            if ("16:startrack".equals(key)) {
+                var items = room.putArray("items");
+                geometry(key).path("fixedItems").forEach(items::add);
+                var priorFixed = geometry("15:startrack").path("fixedItems").valueStream()
+                        .map(item -> item.path("id").asString()).collect(Collectors.toSet());
+                seedArray(PLANK_MIGRATION, "$plank_items$").valueStream()
+                        .filter(item -> !priorFixed.contains(item.path("id").asString())).forEach(items::add);
+            }
             JsonNode spawn = seedArray(STARTRACK_MIGRATION, "$spawn$");
             return new BlueprintRuntime(geometry(key), new Vec3(spawn.path("x").asDouble(), 0, spawn.path("z").asDouble()),
                     room);
@@ -60,6 +69,9 @@ public final class TestBlueprints {
             definitions.set(item.path("kind").asString(), item);
         }
         for (JsonNode item : seedArray(PLANK_MIGRATION, "$plank_furniture$")) {
+            definitions.set(item.path("kind").asString(), item);
+        }
+        for (JsonNode item : seedArray(STAIR_MIGRATION, "$stair_furniture$")) {
             definitions.set(item.path("kind").asString(), item);
         }
         for (String kind : GRANDSTAND_KINDS) {
@@ -121,6 +133,15 @@ public final class TestBlueprints {
             if (fixedIds.contains(item.path("id").asString())) plankItems.add(item);
         }
         geometries.put("15:startrack", planks);
+        ObjectNode stairs = planks.deepCopy();
+        var rails = seedArray(STAIR_MIGRATION, "$stair_rails$");
+        stairs.set("fixedItems", seedArray(STAIR_MIGRATION, "$stair_fixed$"));
+        stairs.set("handrails", rails);
+        var retainedAreas = stairs.putArray("facilityWalk");
+        planks.path("facilityWalk").valueStream().filter(area -> rails.valueStream()
+                .noneMatch(rail -> rail.path("id").equals(area.path("id")))).forEach(retainedAreas::add);
+        stairs.set("facilityPlacement", retainedAreas);
+        geometries.put("16:startrack", stairs);
         return Map.copyOf(geometries);
     }
 

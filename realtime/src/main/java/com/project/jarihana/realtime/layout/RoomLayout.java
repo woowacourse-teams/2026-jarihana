@@ -87,6 +87,12 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
                         point.z() + 0.3 > area.path("minZ").asDouble() && point.z() - 0.3 < area.path("maxZ").asDouble()) return false;
             }
         }
+        for (JsonNode rail : geometry.path("handrails")) {
+            var points = rail.path("points");
+            for (int index = 1; index < points.size(); index++) {
+                if (intersectsHandrail(ground, points.get(index - 1), points.get(index))) return false;
+            }
+        }
         return assets.values().stream().noneMatch(asset -> asset.blocks(ground));
     }
 
@@ -139,6 +145,17 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
             previous = point;
         }
         return valid(to, jumping) && Math.abs(floorAt(to) - floorAt(previous)) < 0.4;
+    }
+
+    private static boolean intersectsHandrail(Vec3 actor, JsonNode start, JsonNode end) {
+        double x = start.get(0).asDouble(), y = start.get(1).asDouble(), z = start.get(2).asDouble();
+        double dx = end.get(0).asDouble() - x, dz = end.get(2).asDouble() - z;
+        double lengthSquared = dx * dx + dz * dz;
+        double t = lengthSquared == 0 ? 0 : Math.clamp(((actor.x() - x) * dx + (actor.z() - z) * dz) / lengthSquared, 0, 1);
+        double base = y + t * (end.get(1).asDouble() - y);
+        double offsetX = actor.x() - x - t * dx, offsetZ = actor.z() - z - t * dz;
+        return actor.y() + 1.7 > base + 0.05 && actor.y() < base + 1.02
+                && offsetX * offsetX + offsetZ * offsetZ < 0.335 * 0.335;
     }
 
     private static boolean inside(JsonNode bounds, double x, double z) {

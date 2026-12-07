@@ -50,16 +50,22 @@ export function frameGrandstandCamera(camera, layout, aspect, zoom) {
   if (!wall) return;
   const wingRail = layout.facilityWalk.find(area => area.id === "upper-deck-side-rail");
   const screenCenter = (wall.minX + wall.maxX) / 2;
-  const centerX = wingRail ? THREE.MathUtils.lerp(screenCenter, wingRail.maxX, 0.21) : screenCenter;
+  const wing = layout.handrails?.find(rail => rail.id === "upper-deck-side-rail");
+  const tipX = wing?.points[0][0] ?? wingRail?.maxX ?? screenCenter;
+  const opposite = layout.handrails?.find(rail => rail.id === "left-stair-rail");
+  const centerX = wing && opposite ? (tipX + opposite.points[0][0]) / 2 :
+    THREE.MathUtils.lerp(screenCenter, tipX, 0.21);
   const cameraZ = wall.minZ + 0.64;
   const targetZ = layout.building.maxZ - 4;
-  camera.position.set(centerX, 3.45, cameraZ);
-  camera.lookAt(centerX, 1.35, targetZ);
+  const upperLevel = wing?.points[0][1] ?? 1.68;
+  camera.position.set(centerX, upperLevel + 1.77, cameraZ);
+  camera.lookAt(centerX, upperLevel * 0.5 + 0.51, targetZ);
   camera.aspect = aspect;
   // Frame the three rows from the screen, leaving the AV-side extension in view.
-  const horizontalSpan = wingRail
-    ? Math.max(1.12, (wingRail.maxX - centerX) / (wingRail.maxZ - cameraZ) * 1.14)
-    : 1.42;
+  const wingZ = wing?.points[0][2] ?? wingRail?.maxZ;
+  const horizontalSpan = wingZ === undefined ? 1.42 :
+    Math.max(1.12, (tipX - centerX) / (wingZ - cameraZ) * 1.14,
+      opposite ? (centerX - opposite.points[0][0]) / (opposite.points[0][2] - cameraZ) * 1.06 : 0);
   const halfHeight = THREE.MathUtils.clamp(horizontalSpan / aspect, 0.45, 2.1);
   camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(halfHeight));
   camera.zoom = zoom / DEFAULT_ROOM_ZOOM;

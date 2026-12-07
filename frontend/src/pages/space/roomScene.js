@@ -996,7 +996,8 @@ export function createRoomScene(container, callbacks) {
       }
       const suspension = item.kind === "hangingLamp" ? Math.max(0.1, ((item.level || 0) === 0 && plan.mezzanine && item.x >= plan.mezzanine.minX && item.x <= plan.mezzanine.maxX && item.z >= plan.mezzanine.minZ && item.z <= plan.mezzanine.maxZ ? plan.mezzanine.height : plan.building.height) - elevation) / (item.scaleY || 1) : undefined;
       const panelBacking = climbingPanelBacking(item, room, plan);
-      const plankScaleY = assetType(item)?.walkableHeight && capabilitiesFor(item.kind).seatCount ? item.scaleY : undefined;
+      const type = assetType(item);
+      const plankScaleY = type?.walkableHeight && type.curveRise ? item.scaleY : undefined;
       const modelKey = [plankScaleY, room.template, item.kind, color, room.matColor, room.accentColor, item.variant, item.finish, suspension, panelBacking, ["diningTable", "foodPlates"].includes(item.kind) ? room.food : ""].join(":");
       if (object && object.userData.modelKey !== modelKey) {
         disposeObject(object); objects.delete(item.id); object = null;

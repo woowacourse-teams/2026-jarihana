@@ -13,6 +13,7 @@ const startrackMigration = sql("startrack_clubhouse.sql");
 const curvedMigration = sql("curved_startrack_grandstand.sql");
 const wingMigration = sql("extended_startrack_grandstand.sql");
 const plankMigration = sql("walkable_startrack_planks.sql");
+const stairMigration = sql("connected_startrack_stairs.sql");
 function startrackSeed(tag, migration = startrackMigration) {
   return JSON.parse(migration.split("$" + tag + "$")[1]);
 }
@@ -26,7 +27,8 @@ const furnitureCatalog = [
   ...JSON.parse(sql("space_furniture_catalog.sql").split("$catalog$")[1]),
   { kind: "room-general-light-switch", minRoomVersion: Number(switchVersion), placeable: false, ...JSON.parse(switchDefinition) },
   ...startrackSeed("startrack_furniture"), ...startrackSeed("curved_furniture", curvedMigration),
-  ...startrackSeed("wing_furniture", wingMigration), ...startrackSeed("plank_furniture", plankMigration)
+  ...startrackSeed("wing_furniture", wingMigration), ...startrackSeed("plank_furniture", plankMigration),
+  ...startrackSeed("stair_furniture", stairMigration)
 ].map(item => ({
   ...item,
   ...(grandstandKinds.has(item.kind) && { placeable: false }),
@@ -58,12 +60,18 @@ geometries.set("startrack:15", {
   ...geometries.get("startrack:14"),
   fixedItems: startrackRooms.get(15).items.filter(item => fixedIds.has(item.id))
 });
+const stairFixed = startrackSeed("stair_fixed", stairMigration);
+const handrails = startrackSeed("stair_rails", stairMigration);
+const floorPlan = geometries.get("startrack:15");
+const facilityWalk = floorPlan.facilityWalk.filter(area => !handrails.some(rail => rail.id === area.id));
+geometries.set("startrack:16", { ...floorPlan, fixedItems: stairFixed, handrails, facilityWalk, facilityPlacement: facilityWalk });
+startrackRooms.set(16, { ...startrackRoom, items: [...stairFixed, ...startrackRooms.get(15).items.filter(item => !fixedIds.has(item.id))] });
 for (const [, template, version, geometry] of sql("versioned_space_blueprints.sql")
   .matchAll(/\('(\w+)', (\d+), 1, '(.+?)'::jsonb\)/g)) {
   geometries.set(template + ":" + version, JSON.parse(geometry.replaceAll("''", "'")));
 }
 
-const latestBlueprintVersion = { lounge: 12, startrack: 15 };
+const latestBlueprintVersion = { lounge: 12, startrack: 16 };
 function blueprint(templateKey, version = latestBlueprintVersion[templateKey] ?? 11) {
   const geometry = geometries.get(templateKey + ":" + version);
   if (!geometry) throw new Error("Missing seeded blueprint " + templateKey + ":" + version);

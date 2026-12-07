@@ -179,6 +179,39 @@ class RoomLayoutTest {
     }
 
     @Test
+    void bothCurvedStairsReachAllThreeRowsInEitherDirectionAndRowFacesCannotBeJumped() {
+        var blueprint = TestBlueprints.runtime("16:startrack");
+        var layout = catalog.read(1, 1, blueprint.defaultRoom(), blueprint, TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);
+        for (int side : List.of(-1, 1)) {
+            for (var id : List.of("bench-front", "bench-middle", "bench-back")) {
+                var row = layout.asset(id, "seatable");
+                var start = new Vec3(side * 10.4, 0, -4.5);
+                double height = row.interactionFloor();
+                double center = row.position().z() + 1.2;
+                Vec3 landing = new Vec3(start.x(), height, center - 2.4 * Math.pow(start.x() / 9.6, 2) - 0.72);
+                assertThat(layout.pathAllowed(start, landing, false)).as("ascend %s to %s", side, id).isTrue();
+                assertThat(layout.pathAllowed(landing, start, false)).as("descend %s from %s", side, id).isTrue();
+                Vec3 from = landing;
+                for (int step = 1; step <= 52; step++) {
+                    double x = side * (10.4 - step * 0.2);
+                    Vec3 to = new Vec3(x, height, center - 2.4 * Math.pow(x / 9.6, 2) - 0.72);
+                    assertThat(layout.pathAllowed(from, to, false)).as("%s entrance to %s at %.2f", side, id, x).isTrue();
+                    assertThat(layout.pathAllowed(to, from, false)).as("%s exit from %s at %.2f", side, id, x).isTrue();
+                    from = to;
+                }
+            }
+        }
+        for (String id : List.of("bench-middle", "bench-back")) {
+            var row = layout.asset(id, "seatable");
+            double lip = row.position().z() + 1.2 - 0.925;
+            double upper = row.interactionFloor(), lower = upper - 1.05;
+            assertThat(layout.pathAllowed(new Vec3(0, lower + 0.5625, lip - 0.15),
+                    new Vec3(0, upper, lip + 0.15), true)).as("jump directly onto %s", id).isFalse();
+        }
+        assertThat(layout.valid(new Vec3(14.2, 2.52, -1.0), false)).as("wing end handrail").isFalse();
+    }
+
+    @Test
     void rotatedScaledPlatformsSupportOnlyFurnitureWithinTheirCurvedStrip() {
         var surface = new AssetFootprint(3, -2, 1, 12, 5, 3);
         var supported = new AssetFootprint(3, -2, 3, 12, 4, -3);

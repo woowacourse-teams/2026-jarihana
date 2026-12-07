@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { climbingPanelBacking, createFurniture, createRoomShell, disposeObject } from "./roomModels";
 import seatModelAnchors from "./seatModelAnchors.json";
 import { blueprint } from "../../../tests/fixtures/clubhouse-seeds.cjs";
+import { curveCenterAt } from "../../features/group-space/curveProfile";
+import { furnitureFootprint } from "./curvedFootprint";
 import { boundsForBox, contains, getRoomLayout } from "./roomLayout";
 import { CATALOG, ROOM_TEMPLATES, assetType, canPlace, createInitialRoom, footprint, validateRoom, placedItemElevation } from "./roomState";
 
@@ -360,6 +362,80 @@ test("the three lime rows and rack landing are open underneath and share their w
     } finally { disposeObject(model); }
   }
   for (const step of stairs) expect(step.color).toBe("#b2d749");
+});
+
+test.each([-1, 1])("the twelve curved stair heights meet all three seat tops on side %s", side => {
+  const items = blueprint("startrack", 16).geometry.fixedItems;
+  const models = [];
+  const faceOf = item => {
+    const model = createFurniture(item.kind, { plankScaleY: item.scaleY, color: item.color });
+    models.push(model);
+    model.position.set(item.x, 0, item.z);
+    model.rotation.y = item.rotation * Math.PI / 2;
+    model.scale.y = item.scaleY;
+    model.updateMatrixWorld(true);
+    return model.getObjectByName("stair-tread") ?? model.getObjectByName("curved-bench-seat");
+  };
+  const ray = new THREE.Raycaster();
+  const topAt = (face, x, z) => {
+    ray.set(new THREE.Vector3(x, 4, z), new THREE.Vector3(0, -1, 0));
+    return ray.intersectObject(face)[0]?.point.y;
+  };
+  try {
+    const steps = items.filter(item => item.x === side * 10.4).sort((a, b) => a.z - b.z);
+    // The two narrow pieces of the front landing are level with one another.
+    expect(steps.map(item => Math.round(assetType(item).walkableHeight * item.scaleY / .21)))
+      .toEqual([1, 2, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    let previous;
+    for (const step of steps) {
+      const shape = furnitureFootprint(step, footprint(step));
+      const face = faceOf(step);
+      const height = assetType(step).walkableHeight * step.scaleY;
+      for (const x of [step.x - .65, step.x, step.x + .65]) {
+        const front = curveCenterAt(shape, x) - shape.halfStrip;
+        expect(topAt(face, x, front + .02)).toBeCloseTo(height);
+        if (previous) expect(topAt(previous.face, x, front - .02)).toBeCloseTo(previous.height);
+      }
+      previous = { height, face };
+      const row = { "0.42": "bench-front", "1.47": "bench-middle", "2.52": "bench-back" }[height.toFixed(2)];
+      if (!row) continue;
+      const seat = faceOf(items.find(item => item.id === row));
+      const seam = side * 9.6, center = curveCenterAt(shape, seam);
+      for (const offset of [-.10, 0, .10]) {
+        expect(topAt(face, seam + side * .025, center + offset)).toBeCloseTo(height);
+        expect(topAt(seat, seam - side * .025, center + offset)).toBeCloseTo(height);
+      }
+    }
+  } finally { models.forEach(disposeObject); }
+});
+
+test("the right stair rail turns around the rack and joins the back rail without crossing the landing", () => {
+  const plan = blueprint("startrack", 16);
+  const shell = createRoomShell(createInitialRoom("startrack", { blueprint: plan }));
+  try {
+    const ends = {};
+    for (const { id, points } of plan.geometry.handrails) {
+      const bars = shell.getObjectByName(id).getObjectByName("guard-handrail");
+      expect(bars.count).toBe((points.length - 1) * 2);
+      const matrix = new THREE.Matrix4();
+      for (let i = 1; i < points.length; i++) {
+        for (const [bar, height] of [.51, 1.02].entries()) {
+          bars.getMatrixAt((i - 1) * 2 + bar, matrix);
+          for (const [index, end] of [-.5, .5].entries()) {
+            const [x, floor, z] = points[i - 1 + index];
+            const actual = new THREE.Vector3(0, 0, end).applyMatrix4(matrix);
+            expect(actual.distanceTo(new THREE.Vector3(x, floor + height, z))).toBeLessThan(.0001);
+          }
+        }
+      }
+      ends[id] = [points[0], points.at(-1)];
+    }
+    expect(ends["right-stair-rail"][1]).toEqual(ends["rack-front-rail"][0]);
+    expect(ends["rack-front-rail"][1]).toEqual(ends["upper-deck-side-rail"][0]);
+    expect(ends["upper-deck-side-rail"][1]).toEqual(ends["bleacher-back-rail"][1]);
+    expect(shell.getObjectByName("rack-front-rail").getObjectByName("guard-mounting-arm")).toBeDefined();
+    expect(shell.getObjectByName("av-rack-head")).toBeDefined();
+  } finally { disposeObject(shell); }
 });
 
 test("the stainless planter wraps six usable seats around an open soil bed and a three-dimensional tree", () => {

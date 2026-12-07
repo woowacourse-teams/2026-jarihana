@@ -1,3 +1,4 @@
+import { handrailCrossesFootprint } from "./roomHandrails";
 import { pinnedBlueprintSchema } from "../../features/group-space/api.js";
 import { canAddFurniture, furnitureType } from "../../features/group-space/furnitureCatalog.js";
 import { validateOutdoors } from "./roomOutdoors.js";
@@ -217,6 +218,8 @@ function canPlaceInLayout(item, items, layout, facilities, version = 9, keepSave
   }
   if (!isMounted(item) && layout.stairs && footprintsOverlap(bounds, layout.stairs, 0.08)) return false;
   if (level === 0 && facilities.some((area) => footprintsOverlap(bounds, area))) return false;
+  if (level === 0 && layout.handrails && !layout.fixedItems?.some(fixed => fixed.id === item.id) &&
+    handrailCrossesFootprint(layout, bounds)) return false;
   const paths = level === 1 ? layout.mezzaninePaths : layout.clearPaths;
   if (!isRug(item) && !isMounted(item) && paths.some((area) => footprintsOverlap(bounds, area))) return false;
   return !overlapsFurniture(item, items, version);

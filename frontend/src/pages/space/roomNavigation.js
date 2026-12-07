@@ -1,6 +1,7 @@
 import { PLAYER, boundsForBox, contains, facilityBounds, getRoomLayout, overlaps } from "./roomLayout";
 import { assetType, footprint, isMounted, isUnderlay, placedItemElevation } from "./roomState";
 
+import { touchesHandrail } from "./roomHandrails";
 import { furnitureFootprint, footprintContains, footprintsOverlap } from "./curvedFootprint";
 
 const pointBounds = ({ x, z }) => ({ minX: x, maxX: x, minZ: z, maxZ: z });
@@ -66,6 +67,7 @@ function walkablePosition(position, context, radius = PLAYER.radius) {
   if (!elevated && layout.terrace?.fixtures.some((fixture) => overlaps(bounds, boundsForBox(fixture)))) return false;
   if (layout.walls.some((wall) => overlaps(bounds, boundsForBox(wall)))) return false;
   if ((!elevated || y < 2.5) && facilities.some((area) => overlaps(bounds, area))) return false;
+  if (layout.handrails && touchesHandrail(layout, { ...position, y }, radius, PLAYER.height)) return false;
   return !obstacles.some(obstacle => obstacle.bottom < y + PLAYER.height && obstacle.top > y + 0.05 &&
     footprintsOverlap(bounds, obstacle.bounds));
 }

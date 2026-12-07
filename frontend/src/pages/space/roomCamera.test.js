@@ -68,11 +68,15 @@ test.each([1.8, 2.2, .7, .46])("the indoor grandstand camera keeps all three row
   expect(camera.position.z).toBeLessThan(screen.maxZ);
   expect(camera.near).toBeLessThan(.1);
   if (aspect > 1) {
-    const tip = new THREE.Vector3(14.4, 1.68, 4.15 - 2.4 * (14.4 / 9.6) ** 2 - .35);
+    const tip = new THREE.Vector3(14.4, 2.52, 4.15 - 2.4 * (14.4 / 9.6) ** 2 - .35);
     expect(Math.abs(tip.project(camera).x)).toBeLessThan(1);
+    for (const rail of plan.geometry.handrails.filter(rail => rail.id.endsWith("stair-rail"))) {
+      const [x, y, z] = rail.points[0];
+      expect(Math.abs(new THREE.Vector3(x, y, z).project(camera).x)).toBeLessThan(.98);
+    }
   }
   for (const [index, z] of [.45, 2.30, 4.15].entries()) {
-    const y = .42 + index * .63;
+    const y = .42 + index * 1.05;
     const center = new THREE.Vector3(0, y, z).project(camera);
     const x = aspect < .5 ? 5.3 : 7.1;
     const side = new THREE.Vector3(x, y, z - 2.4 * (x / 9.6) ** 2).project(camera);

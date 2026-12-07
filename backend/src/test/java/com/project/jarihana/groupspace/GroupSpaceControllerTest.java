@@ -309,19 +309,19 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
     @DisplayName("스타트렉 도면을 교체하면 넓어진 발표 광장과 연장된 상단 좌석을 함께 저장한다")
     void savesAndRestoresStartrack() {
         var response = given().get("/group-spaces/blueprints/startrack/default").then().statusCode(200)
-                .body("data.blueprintRef.version", equalTo(15))
-                .body("data.geometry.fixedItems.size()", equalTo(21))
+                .body("data.blueprintRef.version", equalTo(16))
+                .body("data.geometry.fixedItems.size()", equalTo(30))
                 .body("data.geometry.fixedItems.find { it.id == 'planter-bench' }", nullValue())
                 .body("data.defaultRoom.version", equalTo(11))
                 .body("data.geometry.building.minZ", equalTo(-12))
                 .body("data.geometry.walls[0].z", equalTo(-12))
                 .body("data.geometry.facilityWalk.find { it.id == 'screen-plinth' }.minZ", equalTo(-10.55f))
-                .body("data.geometry.facilityWalk.find { it.id == 'right-stair-rail' }.maxZ", equalTo(-0.8f))
+                .body("data.geometry.handrails.find { it.id == 'right-stair-rail' }.points.size()", equalTo(12))
                 .body("data.defaultRoom.items.findAll { it.kind == 'startrackPlank' }.size()", equalTo(3))
                 .extract().asString();
         ObjectNode room = (ObjectNode) mapper.readTree(response).path("data").path("defaultRoom");
         given().get("/group-spaces/furniture-catalog").then().statusCode(200)
-                .body("data.items.findAll { it.collection == 'startrack' && !it.placeable }.size()", equalTo(12))
+                .body("data.items.findAll { it.collection == 'startrack' && !it.placeable }.size()", equalTo(16))
                 .body("data.items.find { it.kind == 'startrackPlanterBench' }.placeable", equalTo(true))
                 .body("data.items.find { it.kind == 'startrackPlank' }.interaction.seatCount", equalTo(10))
                 .body("data.items.find { it.kind == 'startrackLandingPlank' }.interaction.seatCount", equalTo(1))
@@ -333,9 +333,9 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
         save(leader, ROOM, 0).then().statusCode(200);
         ObjectNode replacement = mapper.createObjectNode().put("expectedRevision", 1).put("replaceLayout", true);
         replacement.set("room", room);
-        replacement.putObject("blueprintRef").put("templateKey", "startrack").put("version", 15);
+        replacement.putObject("blueprintRef").put("templateKey", "startrack").put("version", 16);
         request(leader).body(replacement.toString()).put(path()).then().statusCode(200)
-                .body("data.blueprintRef.version", equalTo(15))
+                .body("data.blueprintRef.version", equalTo(16))
                 .body("data.blueprintRef.templateKey", equalTo("startrack"));
         request(member).get(path()).then().statusCode(200)
                 .body("data.room.items.find { it.id == 'planter-bench' }.kind", equalTo("startrackPlanterBench"))
@@ -343,9 +343,9 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
                 .body("data.room.items.find { it.id == 'wing-deck' }", nullValue())
                 .body("data.room.items.find { it.id == 'landing-bench' }.rotation", equalTo(2))
                 .body("data.room.items.find { it.id == 'wing-bench' }.rotation", equalTo(2))
-                .body("data.room.items.find { it.id == 'step-right-8' }.scaleZ", equalTo(2.59f))
-                .body("data.room.items.findAll { it.kind == 'startrackStep' }.size()", equalTo(16))
-                .body("data.room.items.find { it.id == 'bench-back' }.scaleY", equalTo(2))
+                .body("data.room.items.find { it.id == 'step-right-8' }.scaleY", equalTo(2.0f))
+                .body("data.room.items.findAll { it.kind.endsWith('StairLanding') }.size()", equalTo(3))
+                .body("data.room.items.find { it.id == 'bench-back' }.scaleY", equalTo(3))
                 .body("data.room.items.find { it.id == 'bench-back' }.rotation", equalTo(2));
 
         ((ObjectNode) room.path("items").get(0)).put("level", 1);
@@ -394,8 +394,8 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
         save(leader, ROOM, 0).then().statusCode(200);
         save(leader, empty.toString(), 1).then().statusCode(400);
         save(leader, room.toString(), 1).then().statusCode(200)
-                .body("data.blueprintRef.version", equalTo(15))
-                .body("data.geometry.fixedItems.size()", equalTo(21));
+                .body("data.blueprintRef.version", equalTo(16))
+                .body("data.geometry.fixedItems.size()", equalTo(30));
     }
 
     @Test

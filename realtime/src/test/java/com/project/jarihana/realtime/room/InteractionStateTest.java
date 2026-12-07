@@ -72,13 +72,16 @@ class InteractionStateTest {
         }
     }
 
-    @Test
-    void allThirtyThreePlankSlotsCanBeOccupiedAtOnceAndProjectDistinctLegacyPositions() {
-        var blueprint = TestBlueprints.runtime("15:startrack");
+    @ParameterizedTest
+    @ValueSource(ints = {15, 16})
+    void allPlankAndStairLandingSlotsCanBeOccupiedAtOnceAndProjectDistinctLegacyPositions(int version) {
+        var blueprint = TestBlueprints.runtime(version + ":startrack");
         var layout = new LayoutCatalog().read(1, 1, blueprint.defaultRoom(), blueprint, TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);
         room = new RoomState("7", layout, 40, 100);
         int number = 0;
-        for (String id : List.of("bench-front", "bench-middle", "bench-back", "landing-bench", "wing-bench")) {
+        var fixedSeatIds = blueprint.geometry().path("fixedItems").valueStream().map(item -> item.path("id").asString())
+                .filter(id -> layout.assets().get(id).has("seatable")).toList();
+        for (String id : fixedSeatIds) {
             var plank = layout.asset(id, "seatable");
             for (int slot = 0; slot < plank.seatCount(); slot++) {
                 String member = Integer.toString(++number);
@@ -91,14 +94,36 @@ class InteractionStateTest {
             }
         }
         var participants = room.participants();
-        assertThat(participants).hasSize(33);
+        int expected = version == 15 ? 33 : 36;
+        assertThat(participants).hasSize(expected);
         assertThat(participants).extracting(p -> p.seat()).doesNotHaveDuplicates().doesNotContainNull();
         var legacy = JsonMapper.builder().build().valueToTree(room.snapshot("ROOM_STATE", "1", "tab", 1000, false))
                 .path("participants");
-        assertThat(legacy.valueStream().map(p -> p.path("position")).distinct().count()).isEqualTo(33);
+        assertThat(legacy.valueStream().map(p -> p.path("position")).distinct().count()).isEqualTo(expected);
         assertThat(legacy.get(0).path("position").path("y").asDouble()).isCloseTo(0.085, org.assertj.core.data.Offset.offset(1e-6));
         assertThatThrownBy(() -> room.command("2", "tab", Map.of("action", "SIT", "assetId", "bench-front", "slot", 0), 1000))
                 .hasMessage("OCCUPIED");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"step-left-7", "step-right-7", "step-left-12", "landing-bench"})
+    void walkToTheLandingSitStandAndDescend(String id) {
+        var blueprint = TestBlueprints.runtime("16:startrack");
+        var layout = new LayoutCatalog().read(1, 1, blueprint.defaultRoom(), blueprint, TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);
+        room = new RoomState("7", layout, 10, 100);
+        room.join(TestRooms.admission("1"), "a", 1000);
+        var seat = layout.asset(id, "seatable");
+        var anchor = seat.world(seat.seatPositions().getFirst());
+        moveTo(-12, -4.5);
+        moveTo(anchor.x(), -4.5);
+        moveTo(anchor.x(), anchor.z());
+        long now = 1000 + room.actor("1", "a").lastMoveSeq() * 100;
+        assertThat(room.actor("1", "a").position().y()).isEqualTo(seat.interactionFloor());
+        room.command("1", "a", Map.of("action", "SIT", "assetId", id, "slot", 0), now);
+        assertThat(room.actor("1", "a").seat().assetId()).isEqualTo(id);
+        room.command("1", "a", Map.of("action", "STAND"), now);
+        moveTo(anchor.x(), -4.5);
+        assertThat(room.actor("1", "a").position().y()).isZero();
     }
 
     private static double upperAisle(double x) {

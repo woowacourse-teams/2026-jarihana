@@ -92,14 +92,19 @@ export function createStartrackBench(kit, color) {
   return kit.group;
 }
 
+function curvedSection({ width, depth, curveRise, curveCenterX }) {
+  const profile = curveProfile(width, depth, curveRise, curveCenterX);
+  return { halfSpan: width / 2, centerAt: x => curveCenterAt(profile, x), spanZ: profile.spanZ,
+    stripDepth: 2 * profile.halfStrip };
+}
+
 // The top of this single board is both the walking surface and the seat.
 export function createStartrackPlank(kit, definition, scaleY, color = "#b2d749") {
-  const { width, depth, curveRise, curveCenterX, walkableHeight } = definition;
-  const halfSpan = width / 2;
-  const profile = curveProfile(width, depth, curveRise, curveCenterX);
-  const section = { halfSpan, centerAt: x => curveCenterAt(profile, x), spanZ: profile.spanZ };
+  const { width, walkableHeight } = definition;
+  const section = curvedSection(definition);
+  const { halfSpan } = section;
   const thickness = 0.105;
-  const top = curvedBoard(2 * profile.halfStrip, section, thickness, 0, 0.012);
+  const top = curvedBoard(section.stripDepth, section, thickness, 0, 0.012);
   top.scale(1, 1 / scaleY, 1);
   const seat = kit.mesh(top, color, 0, walkableHeight - thickness / scaleY, 0);
   seat.name = "curved-bench-seat";
@@ -173,6 +178,18 @@ export function createStartrackStep(kit, color = "#9e9a90") {
   tread.name = "stair-tread";
   tread.userData.customFinish = true;
   kit.box(1.53, 0.003, 0.032, "#737973", 0, 0.599, -0.447, 0.001).name = "tread-grip";
+  return kit.group;
+}
+
+export function createStartrackCurvedStep(kit, definition, scaleY, color = "#b2d749") {
+  const section = curvedSection(definition);
+  const thickness = 0.045 / scaleY;
+  const riser = definition.walkableHeight - thickness;
+  kit.mesh(curvedBoard(section.stripDepth, section, riser), "#a6a59d", 0, 0, 0).name = "stair-riser";
+  const tread = kit.mesh(curvedBoard(section.stripDepth, section, thickness), color, 0, riser, 0);
+  tread.name = "stair-tread";
+  tread.userData.customFinish = true;
+  tread.material.userData.receivesWindowLight = true;
   return kit.group;
 }
 
@@ -551,6 +568,41 @@ function addLandingRail(root, bounds, box) {
     box("landing-rail-post", 0.065, 1.02, 0.065, "#919d99", x, 2.19, postZ, rail);
 }
 
+function addGuardRail(root, { id, points }, steel, sharedPosts, box) {
+  const rail = new THREE.Group();
+  rail.name = id;
+  root.add(rail);
+  const beams = new THREE.InstancedMesh(new THREE.BoxGeometry(0.065, 0.055, 1), steel, (points.length - 1) * 2);
+  beams.name = "guard-handrail";
+  beams.castShadow = beams.receiveShadow = true;
+  rail.add(beams);
+  const transform = new THREE.Object3D();
+  let lastPost = null;
+  for (const [i, [x, floor, z]] of points.entries()) {
+    // Tessellating the bend needs more points than supporting the handrail does.
+    if (!lastPost || i === points.length - 1 || Math.hypot(x - lastPost[0], z - lastPost[1]) >= 1.45) {
+      const key = points[i].join(",");
+      if (!sharedPosts.has(key)) {
+        box("guard-post", 0.065, 1.02, 0.065, "#a2ada6", x, floor + 0.51, z, rail);
+        sharedPosts.add(key);
+      }
+      if (id === "rack-front-rail")
+        box("guard-mounting-arm", 0.085, 0.065, 0.52, "#919d99", x, floor - 0.0325, z + 0.22, rail);
+      lastPost = [x, z];
+    }
+    if (!i) continue;
+    const [lastX, lastFloor, lastZ] = points[i - 1];
+    const dx = x - lastX, dz = z - lastZ, dy = floor - lastFloor;
+    transform.rotation.set(-Math.atan2(dy, Math.hypot(dx, dz)), Math.atan2(dx, dz), 0, "YXZ");
+    transform.scale.z = Math.hypot(dx, dy, dz);
+    for (const [bar, height] of [0.51, 1.02].entries()) {
+      transform.position.set((x + lastX) / 2, (floor + lastFloor) / 2 + height, (z + lastZ) / 2);
+      transform.updateMatrix();
+      beams.setMatrixAt((i - 1) * 2 + bar, transform.matrix);
+    }
+  }
+}
+
 function addMonitorStation(root, bounds, box, integrated = false) {
   const station = new THREE.Group();
   station.name = "startrack-monitor-station";
@@ -883,7 +935,13 @@ function addCeilingServices(root, roof, b, box) {
 }
 
 export function addStartrackInterior(root, roof, layout, box) {
-  const raised = layout.facilityWalk?.some(area => area.id === "upper-deck-side-rail");
+  const { handrails = [] } = layout;
+  const raised = handrails.length > 0 || layout.facilityWalk?.some(area => area.id === "upper-deck-side-rail");
+  if (handrails.length) {
+    const steel = new THREE.MeshStandardMaterial({ color: "#b5c0b9", metalness: 0.48, roughness: 0.4 });
+    const posts = new Set();
+    for (const rail of handrails) addGuardRail(root, rail, steel, posts, box);
+  }
   for (const area of layout.facilityWalk || []) {
     switch (area.id) {
     case "screen-plinth": addScreen(root, area, box); break;

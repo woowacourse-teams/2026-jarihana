@@ -11,8 +11,8 @@ describe("walkable clubhouse", () => {
     const spawn = roomSpawn(room);
     const aisle = moveWalker(spawn, { x: x - spawn.x, z: 0 }, room);
     expect(aisle.x).toBeCloseTo(x);
-    const front = moveWalker(aisle, { x: 0, z: -3 - aisle.z }, room);
-    expect(front.z).toBeCloseTo(-3);
+    const front = moveWalker(aisle, { x: 0, z: -4.6 - aisle.z }, room);
+    expect(front.z).toBeCloseTo(-4.6);
     const center = moveWalker(front, { x: -front.x, z: 0 }, room);
     expect(center.x).toBeCloseTo(0);
     expect(roomZoneAt(center.x, center.z, room)).toBe("스타트렉 발표 광장");
@@ -60,6 +60,45 @@ describe("walkable clubhouse", () => {
     expect(moveWalker(landing, { x: 0, z: ground.z - landing.z }, room)).toEqual({
       x, z: expect.closeTo(ground.z), y: 0
     });
+  });
+
+  test.each(["left", "right"])("the %s flight reaches all three tiers without a jump", side => {
+    const plan = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack", 16);
+    const room = createInitialRoom("startrack", { blueprint: plan });
+    const x = side === "left" ? -10.4 : 10.4;
+    const ground = { x, y: 0, z: -4.6 };
+    let walker = ground;
+    const path = [];
+    for (const [row, step, height] of [["bench-front", 2, .42], ["bench-middle", 7, 1.47], ["bench-back", 12, 2.52]]) {
+      const landing = room.items.find(item => item.id === (step === 12 && side === "right" ? "landing-bench" : `step-${side}-${step}`));
+      const rowItem = room.items.find(item => item.id === row);
+      // Leave room for the player's shoulders at the outer rail on the upper landing.
+      const crossingZ = landing.z - (step === 12 && side === "left" ? .12 : 0);
+      walker = moveWalker(walker, { x: 0, z: crossingZ - walker.z }, room, path);
+      expect(walker.y).toBeCloseTo(height);
+      let onRow = walker;
+      const insideX = x > 0 ? 9.1 : -9.1;
+      const insideZ = crossingZ + 2.4 * (x ** 2 - insideX ** 2) / 9.6 ** 2;
+      onRow = moveWalker(onRow, { x: insideX - x, z: insideZ - onRow.z }, room);
+      expect(onRow).toEqual({ x: expect.closeTo(insideX), y: expect.closeTo(height), z: expect.closeTo(insideZ) });
+      expect(Math.abs(onRow.z - (rowItem.z + 1.2 - 2.4 * (onRow.x / 9.6) ** 2))).toBeLessThan(.925);
+    }
+    expect([...new Set(path.map(p => Math.round(p.y * 100)))]).toEqual(Array.from({ length: 13 }, (_, i) => i * 21));
+    expect(moveWalker(walker, { x: 0, z: ground.z - walker.z }, room)).toEqual({ ...ground, z: expect.closeTo(ground.z) });
+  });
+
+  test("a direct crossing from a lower row stops below the next tier", () => {
+    const plan = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack", 16);
+    const room = createInitialRoom("startrack", { blueprint: plan });
+    for (const [z, y] of [[.45, .42], [2.3, 1.47]]) {
+      const end = moveWalker({ x: 0, y, z }, { x: 0, z: 1.85 }, room);
+      expect(end.y).toBeCloseTo(y);
+      expect(end.z).toBeLessThanOrEqual(z + .925);
+    }
+    const rail = plan.geometry.handrails.find(entry => entry.id === "rack-front-rail");
+    const [x, y, z] = rail.points[2];
+    expect(isWalkablePosition({ x, y, z: z + .1 }, room)).toBe(false);
+    expect(isWalkablePosition({ x, y, z: z + .85 }, room)).toBe(true);
   });
 
   test("movement trace preserves turns and bounded collision-approved microsteps", () => {
