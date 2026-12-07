@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { readAvatarAppearance } from "../../../public/sparring-arena/src/avatar-appearance.js";
 import { createWalkingCharacters } from "../../../public/sparring-arena/src/walking-characters.js";
 import { geometryVersion, getRoomLayout, PLAYER, roomSpawn, roomZoneAt } from "./roomLayout";
-import { isWalkablePosition, moveWalker, walkFloorHeight } from "./roomNavigation";
+import { isWalkablePosition, moveWalker, walkFloorHeight, WALK_STEP_HEIGHT } from "./roomNavigation";
 import { animateMascot, createMascot, createWalkProp, disposeObject, poseMascotGrip, updateWalkPropAppearance } from "./roomModels";
 import { drawClubhouseAvatar, placeAvatarProp } from "./clubhouseAvatar.js";
 import { createCupLift, cupLiftAmount, isCup } from "./cupLift.js";
@@ -17,6 +17,7 @@ import { availableSeat, sharedInteractionTarget } from "./roomCapabilities.js";
 const WALK_VIEWS = new Set(["firstPerson", "thirdPerson"]);
 const SPRINT_KEYS = new Set(["ShiftLeft", "ShiftRight"]);
 const JUMP_SPEED = 4.5;
+const STARTRACK_JUMP_SPEED = 6.4;
 const GRAVITY = 18;
 const WALK_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]);
 const MOVEMENT_KEYS = new Set([...WALK_KEYS, "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
@@ -422,7 +423,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     if (jumpHeight || jumpVelocity) return;
     if (realtime && seated) { sharedCommand({ action: "STAND" }); return; }
     stand();
-    jumpVelocity = JUMP_SPEED;
+    jumpVelocity = getRoom().template === "startrack" ? STARTRACK_JUMP_SPEED : JUMP_SPEED;
     if (!frame) frame = requestAnimationFrame(tick);
   }
 
@@ -578,10 +579,13 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     const zone = roomZoneAt(position.x, position.z, getRoom(), floorHeight);
     if (zone !== lastZone) { lastZone = zone; onPosition?.({ ...position, zone }); }
     if (realtime && !applyingServer && !seated) {
-      const sent = realtime.connection.move({ x: position.x, y: floorHeight + jumpHeight, z: position.z, yaw, locomotion,
-        path: movementPath.length ? movementPath : [{ x: position.x, y: floorHeight, z: position.z }] }, lastLocomotion !== locomotion && locomotion === "idle");
+      // A batch can include the landing frame as well as the airborne crossing.
+      const climbed = movementPath.some((p, i) => i > 0 && p.y - movementPath[i - 1].y > WALK_STEP_HEIGHT);
+      const motion = climbed ? "jumping" : locomotion;
+      const sent = realtime.connection.move({ x: position.x, y: floorHeight + jumpHeight, z: position.z, yaw, locomotion: motion,
+        path: movementPath.length ? movementPath : [{ x: position.x, y: floorHeight, z: position.z }] }, climbed || (lastLocomotion !== motion && motion === "idle"));
       if (sent) movementPath.length = 0;
-      lastLocomotion = locomotion;
+      lastLocomotion = motion;
     }
     render(moving);
   }
@@ -598,10 +602,13 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     }
     stand();
     const length = Math.hypot(forward, sideways) || 1;
+    const floor = position.y ?? 0;
+    const feet = floor + jumpHeight;
     position = moveWalker(position, {
       x: (Math.sin(yaw) * forward + Math.cos(yaw) * sideways) * distance / length,
       z: (-Math.cos(yaw) * forward + Math.sin(yaw) * sideways) * distance / length
-    }, getRoom(), realtime ? movementPath : undefined);
+    }, getRoom(), realtime ? movementPath : undefined, jumpHeight > 0 ? feet : undefined);
+    if (Math.abs(position.y - floor) > WALK_STEP_HEIGHT) jumpHeight = Math.max(0, feet - position.y);
   }
 
   function tick(time) {

@@ -1111,6 +1111,44 @@ test("jump correction keeps the path on the floor instead of adding jump height 
   } finally { walk.dispose(); }
 });
 
+test("jumping mounts each Star Track tier and walking forward drops smoothly through all three", () => {
+  const plan = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack", 16);
+  const room = bindRoomBlueprint(createInitialRoom("startrack", { blueprint: plan }),
+    { ...plan, spawn: { x: 0, y: 0, z: -1.4 } });
+  const { walk, container } = setup([], "startrack", { getRoom: () => room });
+  const sent = [];
+  let time = 0;
+  const framesFor = count => { for (let i = 0; i < count; i++) advance(time += 16); };
+  const key = (type, code) => container.dispatchEvent(new KeyboardEvent(type, { code }));
+  try {
+    walk.update("firstPerson", room.avatarColor);
+    walk.setRealtime({ connection: { ready: () => true, move: packet => {
+      sent.push({ ...packet, floor: packet.path.at(-1).y });
+      return true;
+    } }, store: { getState: () => ({}), serverNow: () => time } });
+    key("keydown", "KeyS");
+    for (const height of [.42, 1.47, 2.52]) {
+      framesFor(38);
+      expect(sent.at(-1).floor).toBeLessThan(height);
+      key("keydown", "Space");
+      framesFor(42);
+      expect(sent.at(-1).floor).toBeCloseTo(height);
+      expect(sent.at(-1).y).toBeCloseTo(height);
+    }
+    key("keyup", "KeyS");
+    const descent = sent.length;
+    key("keydown", "KeyW");
+    framesFor(135);
+    expect(sent.at(-1).y).toBe(0);
+    expect([...new Set(sent.slice(descent).map(frame => +frame.floor.toFixed(2)))]).toEqual([2.52, 1.47, .42, 0]);
+    for (const [i, frame] of sent.entries()) {
+      if (!i) continue;
+      expect(Math.abs(frame.y - sent[i - 1].y)).toBeLessThan(.12);
+      if (frame.floor - sent[i - 1].floor > .4) expect(frame.locomotion).toBe("jumping");
+    }
+  } finally { walk.dispose(); }
+});
+
 test("shared movement ends with idle and looking around does not report walking", () => {
   const { walk, container } = setup();
   const move = jest.fn();

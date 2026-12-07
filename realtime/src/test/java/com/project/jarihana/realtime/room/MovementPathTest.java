@@ -3,7 +3,9 @@ package com.project.jarihana.realtime.room;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.project.jarihana.realtime.layout.LayoutCatalog;
 import com.project.jarihana.realtime.layout.RoomLayout;
+import com.project.jarihana.realtime.layout.TestBlueprints;
 import com.project.jarihana.realtime.room.domain.RoomState;
 import com.project.jarihana.realtime.room.domain.RuleViolation;
 import com.project.jarihana.realtime.room.domain.Vec3;
@@ -55,6 +57,42 @@ class MovementPathTest {
         var around = path(start, new Vec3(-1, 0, 1), new Vec3(1, 0, 1), end);
         assertThat(room.move("1", "a", 2, payload(around), 2000)).isTrue();
         assertThat(room.participants().getFirst().position()).isEqualTo(end);
+    }
+
+    @Test
+    void groundedWaypointsRequireAJumpUpOneBenchAndAllowWalkingDown() {
+        var blueprint = TestBlueprints.runtime("16:startrack");
+        var layout = new LayoutCatalog().read(1, 1, blueprint.defaultRoom(), blueprint,
+                TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);
+        var front = new Vec3(0, 0.42, 1.32);
+        var middle = new Vec3(0, 1.47, 1.42);
+        var room = new RoomState("7", new RoomLayout(1, 1, layout.assets(), layout.geometry(), front, layout.itemRules()), 10, 100);
+        room.join(TestRooms.admission("1"), "a", 1000);
+
+        var ascent = payload(List.of(point(front), point(middle)));
+        assertThatThrownBy(() -> room.move("1", "a", 1, ascent, 2000))
+                .isInstanceOfSatisfying(RuleViolation.class, error -> assertThat(error.reason()).isEqualTo("BLOCKED_PATH"));
+        var twoRows = new ArrayList<>(List.of(point(front), point(middle)));
+        for (int i = 1; i <= 19; i++) {
+            double z = middle.z() + i * .1;
+            twoRows.add(point(new Vec3(0, layout.floorAt(new Vec3(0, 0, z)), z)));
+        }
+        var skipped = payload(twoRows);
+        skipped.put("locomotion", "jumping");
+        assertThatThrownBy(() -> room.move("1", "a", 2, skipped, 2000))
+                .isInstanceOfSatisfying(RuleViolation.class, error -> assertThat(error.reason()).isEqualTo("BLOCKED_PATH"));
+
+        ascent.put("locomotion", "jumping");
+        assertThat(room.move("1", "a", 3, ascent, 2000)).isTrue();
+        twoRows.addFirst(point(middle));
+        var downThenUpTwoRows = payload(twoRows);
+        downThenUpTwoRows.put("locomotion", "jumping");
+        assertThatThrownBy(() -> room.move("1", "a", 4, downThenUpTwoRows, 2500))
+                .isInstanceOfSatisfying(RuleViolation.class, error -> assertThat(error.reason()).isEqualTo("BLOCKED_PATH"));
+        var descent = payload(List.of(point(middle), point(front)));
+        descent.put("locomotion", "walking");
+        assertThat(room.move("1", "a", 5, descent, 2600)).isTrue();
+        assertThat(room.participants().getFirst().position()).isEqualTo(front);
     }
 
     @Test

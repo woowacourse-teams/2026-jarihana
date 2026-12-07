@@ -5,10 +5,14 @@ import com.project.jarihana.realtime.room.domain.Vec3;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import tools.jackson.databind.JsonNode;
 
 public record RoomLayout(long revision, long catalogGeneration, Map<String, RoomAsset> assets, JsonNode geometry, Vec3 arrival,
         JsonNode itemRules) {
+
+    private static final Set<String> SEATING_PLANKS = Set.of("startrackPlank", "startrackLandingPlank", "startrackWingPlank");
+    private static final double MAX_PLANK_STEP = 1.05 + 0.000001;
 
     public RoomLayout { assets = Map.copyOf(assets); }
 
@@ -133,18 +137,36 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
     }
 
     public boolean pathAllowed(Vec3 from, Vec3 to, boolean jumping) {
+        return pathAllowed(from, to, jumping, floorAt(from));
+    }
+
+    public boolean pathAllowed(Vec3 from, Vec3 to, boolean jumping, double lowestFloor) {
         int steps = Math.max(1, (int) Math.ceil(Math.hypot(to.x() - from.x(), to.z() - from.z()) / 0.15));
-        Vec3 previous = from;
+        Vec3 previous = new Vec3(from.x(), floorAt(from), from.z());
         for (int step = 1; step <= steps; step++) {
             double ratio = (double) step / steps;
             Vec3 sample = new Vec3(from.x() + (to.x() - from.x()) * ratio, previous.y(), from.z() + (to.z() - from.z()) * ratio);
             double ground = floorAt(sample);
-            if (Math.abs(ground - floorAt(previous)) > 0.4) return false;
             Vec3 point = new Vec3(sample.x(), ground, sample.z());
+            double rise = ground - previous.y();
+            if (Math.abs(rise) > 0.4) {
+                if (Math.abs(rise) > MAX_PLANK_STEP || (rise > 0 && (!jumping || ground - lowestFloor > MAX_PLANK_STEP))) return false;
+                if (!onSeatingPlank(rise > 0 ? point : previous)) return false;
+            }
             if (!valid(point, false)) return false;
+            lowestFloor = Math.min(lowestFloor, ground);
             previous = point;
         }
         return valid(to, jumping) && Math.abs(floorAt(to) - floorAt(previous)) < 0.4;
+    }
+
+    private boolean onSeatingPlank(Vec3 ground) {
+        for (RoomAsset asset : assets.values()) {
+            if (!SEATING_PLANKS.contains(asset.kind())) continue;
+            double top = asset.position().y() + asset.platformHeight() * asset.scaleY();
+            if (Math.abs(top - ground.y()) <= 0.000001 && asset.footprint().intersects(ground, 0)) return true;
+        }
+        return false;
     }
 
     private static boolean intersectsHandrail(Vec3 actor, JsonNode start, JsonNode end) {

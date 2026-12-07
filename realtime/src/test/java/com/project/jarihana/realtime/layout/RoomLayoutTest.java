@@ -179,7 +179,7 @@ class RoomLayoutTest {
     }
 
     @Test
-    void bothCurvedStairsReachAllThreeRowsInEitherDirectionAndRowFacesCannotBeJumped() {
+    void bothCurvedStairsReachAllThreeRowsAndEachRowFaceAllowsAJumpUpOrAWalkDown() {
         var blueprint = TestBlueprints.runtime("16:startrack");
         var layout = catalog.read(1, 1, blueprint.defaultRoom(), blueprint, TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);
         for (int side : List.of(-1, 1)) {
@@ -201,12 +201,17 @@ class RoomLayoutTest {
                 }
             }
         }
-        for (String id : List.of("bench-middle", "bench-back")) {
+        double lower = 0;
+        for (String id : List.of("bench-front", "bench-middle", "bench-back")) {
             var row = layout.asset(id, "seatable");
             double lip = row.position().z() + 1.2 - 0.925;
-            double upper = row.interactionFloor(), lower = upper - 1.05;
-            assertThat(layout.pathAllowed(new Vec3(0, lower + 0.5625, lip - 0.15),
-                    new Vec3(0, upper, lip + 0.15), true)).as("jump directly onto %s", id).isFalse();
+            double upper = row.interactionFloor();
+            var below = new Vec3(0, lower, lip - 0.15);
+            var above = new Vec3(0, upper, lip + 0.15);
+            assertThat(layout.pathAllowed(below, above, false)).as("walk up %s", id).isFalse();
+            assertThat(layout.pathAllowed(below, above, true)).as("jump onto %s", id).isTrue();
+            assertThat(layout.pathAllowed(above, below, false)).as("walk off %s", id).isTrue();
+            lower = upper;
         }
         assertThat(layout.valid(new Vec3(14.2, 2.52, -1.0), false)).as("wing end handrail").isFalse();
     }

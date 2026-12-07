@@ -7,6 +7,9 @@ import { furnitureFootprint, footprintContains, footprintsOverlap } from "./curv
 const pointBounds = ({ x, z }) => ({ minX: x, maxX: x, minZ: z, maxZ: z });
 const stairHeight = (stairs, z) => (stairs.maxZ - z) / (stairs.maxZ - stairs.minZ) * stairs.height;
 const collisionContexts = new WeakMap();
+const tierKinds = new Set(["startrackPlank", "startrackWingPlank", "startrackLandingPlank"]);
+export const WALK_STEP_HEIGHT = 0.4;
+const MAX_TIER_STEP = 1.05 + 1e-6;
 
 function collisionContext(room) {
   // Room edits replace the room snapshot, so all steps in one snapshot can reuse its geometry.
@@ -17,7 +20,8 @@ function collisionContext(room) {
   for (const item of room.items) {
     const type = assetType(item);
     const bounds = furnitureFootprint(item, footprint(item));
-    if (type?.walkableHeight) platforms.push({ bounds, level: item.level || 0, height: type.walkableHeight * (item.scaleY || 1) });
+    if (type?.walkableHeight) platforms.push({ bounds, level: item.level || 0, height: type.walkableHeight * (item.scaleY || 1),
+      tier: tierKinds.has(item.kind) });
     if (!isUnderlay(item) && !isMounted(item)) {
       const bottom = placedItemElevation(item, room);
       obstacles.push({ bounds, bottom, top: bottom + (type?.height || 1.7) * (item.scaleY || 1) });
@@ -72,7 +76,7 @@ function walkablePosition(position, context, radius = PLAYER.radius) {
     footprintsOverlap(bounds, obstacle.bounds));
 }
 
-export function moveWalker(position, delta, room, path) {
+export function moveWalker(position, delta, room, path, airborneY) {
   if (![position.x, position.z, position.y ?? 0, delta.x, delta.z].every(Number.isFinite)) return { ...position };
   const context = collisionContext(room);
   const next = { ...position };
@@ -83,10 +87,14 @@ export function moveWalker(position, delta, room, path) {
   const dz = delta.z / steps;
   function tryStep(x, z) {
     const candidate = { ...next, x, z };
-    {
-      candidate.y = floorHeight(candidate, context);
-      // Follow the staircase, but never teleport up or fall from a deck edge.
-      if (Math.abs(candidate.y - next.y) > 0.4) return;
+    candidate.y = floorHeight(candidate, context);
+    const rise = candidate.y - next.y;
+    if (Math.abs(rise) > WALK_STEP_HEIGHT) {
+      if (Math.abs(rise) > MAX_TIER_STEP) return;
+      if (rise > 0 && !(airborneY >= candidate.y)) return;
+      if (rise < 0 && airborneY - candidate.y > 1.2) return;
+      const higher = rise > 0 ? candidate : next;
+      if (!context.platforms.some(p => p.tier && p.height === higher.y && footprintContains(p.bounds, pointBounds(higher)))) return;
     }
     if (walkablePosition(candidate, context)) Object.assign(next, candidate);
   }
