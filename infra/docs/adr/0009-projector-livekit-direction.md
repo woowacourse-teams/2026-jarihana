@@ -1,6 +1,6 @@
 # 0009. 프로젝터 화면 공유는 LiveKit SFU를 사용한다
 
-상태: 방향 채택 · 로컬 화면 공유 구현 · 운영 배치와 네트워크 구성 미정
+상태: 로컬 화면 공유 구현 · 공용 realtime EC2 선택 배포 · AWS 적용과 외부망 검증 대기
 
 날짜: 2026-11-13
 
@@ -61,11 +61,11 @@ coturn은 STUN·TURN 서버의 기존 오픈소스 구현이다. 선택하면 �
 
 HTTP·WebSocket 시그널링에는 요청 경로가 있으므로 경로별 프록시가 가능하다. 반면 일반적인 WebRTC 미디어의 ICE/UDP·ICE/TCP와 TURN/TLS는 HTTP의 `/path`를 전달하지 않는다. Nginx의 HTTP `location`으로 구분할 경로가 없다. TURN/TLS가 443을 사용해도 HTTPS 요청이 되는 것은 아니다. CloudFront의 WebSocket 지원 역시 HTTP Upgrade 경로에 대한 지원이다. [AWS WebSocket 동작](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/distribution-working-with.websockets.html), [LiveKit 포트 구분](https://docs.livekit.io/transport/self-hosting/ports-firewall/)
 
-따라서 현재의 CloudFront behavior에 `/livekit` 같은 prefix만 추가해서 영상 경로까지 완성할 수 없다. 시그널링을 CloudFront에 둘지 별도 도메인·프록시에 둘지도 아직 정하지 않았다. 미디어는 브라우저가 도달 가능한 LiveKit 또는 TURN 등의 종단점을 별도로 마련해야 한다. EC2에 직접 연결하는 방식 외에 적절한 L4 로드밸런서나 관리형 서비스도 검토할 수 있지만, 현재 선택한 배포 구성은 없다.
+2026-11-13 논의에서는 CloudFront behavior에 `/livekit` 경로를 추가하는 안을 검토했다. 영상 전달에는 브라우저가 도달할 수 있는 WebRTC 종단점이 필요하다. 2026-12-07에 정한 배치에서는 별도 미디어 도메인에 ALB를 두고, 미디어는 EC2로 직접 전달한다.
 
 “SFU가 방화벽에 막힌다”는 말은 SFU라는 제품을 특별히 차단한다는 뜻이 아니다. 사용하는 프로토콜·목적지 포트·출발지 정책에 따라 허용 여부가 달라진다는 뜻이다. TURN과 HTTPS도 차단될 수 있다. TURN/TLS는 일부 제한된 망에서 연결 선택지를 늘릴 수 있지만 방화벽 통과를 보장하지 않는다. 지금 확보한 80·8080 허용만으로 M3 연결 성공을 단정하지 않는다.
 
-## 운영 포트 논의
+## 2026-11-13 운영 포트 논의
 
 브라우저 사용자에게 인바운드 포트포워딩을 설정하게 하는 설계는 아니다. 브라우저가 접속할 서버 종단점과 서버의 인바운드 허용 정책을 결정해야 한다. 브라우저가 쓰는 임시 로컬 포트 수와 서버에서 공개할 포트 수는 다른 질문이다.
 
@@ -95,4 +95,10 @@ LiveKit 기본값을 검토할 때 나온 번호는 다음과 같다. 전부 반
 
 realtime은 아지트 WebSocket으로 받은 요청에서 프로젝터 점유 상태와 모임 권한을 검사하고 발표자·시청자에게 각각 LiveKit 접속 토큰을 발급한다. 발표자 브라우저는 화면 영상 한 트랙을 SFU에 게시한다. realtime은 LiveKit의 서명된 게시 이벤트를 받아 같은 방에 송출 시작을 알린다. 같은 방에 있는 다른 모임원·모임장의 브라우저는 송출 시작을 받으면 시청 권한을 자동으로 요청하고 SFU의 화면 트랙을 해당 3D 스크린에 재생한다. 발표 중에 입장하면 입장 스냅샷에서 진행 중인 공유를 확인해 같은 절차로 구독한다. 명령별 권한, 60초 준비 기한과 종료 조건은 [실시간 계약 v1](../../../docs/clubhouse-realtime-contract-v1.md#프로젝터-화면-공유)에 기록했다.
 
-로컬 LiveKit은 같은 컴퓨터에서 사용할 루프백 주소를 미디어 후보로 제공한다. 1.13.10에서 시그널링 TCP 7880과 ICE/UDP 7882는 루프백에 바인딩하고 ICE/TCP 7881 리스너는 모든 인터페이스에서 연결을 받는다. 운영 EC2 기종·수용량, TLS·도메인, TURN 경유를 포함한 외부망 연결 품질은 운영 배치 전 검증할 항목으로 남는다. [로컬 LiveKit 설정](../../realtime/livekit-local.yaml)
+로컬 LiveKit은 같은 컴퓨터에서 사용할 루프백 주소를 미디어 후보로 제공한다. 1.13.10에서 시그널링 TCP 7880과 ICE/UDP 7882는 루프백에 바인딩하고 ICE/TCP 7881 리스너는 모든 인터페이스에서 연결을 받는다. [로컬 LiveKit 설정](../../realtime/livekit-local.yaml)
+
+## 2026-12-07 공용 EC2 배포 설정
+
+개발과 운영이 사용하는 기존 realtime EC2에 LiveKit을 Compose 서비스로 추가한다. ALB가 미디어 도메인의 HTTPS/WSS를 받아 LiveKit의 TCP 7880에 전달한다. WebRTC 미디어는 EC2의 Elastic IP와 UDP 7882 또는 TCP 7881을 사용한다. Spring과 LiveKit 사이 관리 API·웹훅은 Docker 내부 네트워크에서 연결한다. TURN은 설정하지 않았다.
+
+AWS의 도메인·TLS·보안 그룹을 준비한 뒤 저장소 변수로 LiveKit을 활성화한다. 실제 사용자 네트워크에서의 연결 품질과 Spring이 함께 실행되는 EC2의 수용량은 검증이 필요하다. [활성화 및 복원 절차](../../realtime/README.md#공용-ec2에서-화면-공유-켜기)

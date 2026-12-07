@@ -23,12 +23,38 @@
 
 준비 잡은 설정을 EC2의 메모리 파일시스템 `/dev/shm`에 실행 번호와 시도 번호별로 저장한다. 배포 잡이 끝날 때 삭제하며, 강제 종료로 남은 설정은 다음 준비 잡이 1시간 경과 후 정리한다. 재시도할 때는 **Re-run all jobs**를 선택해 이번 시도의 설정을 다시 준비한다.
 
+## 공용 EC2에서 화면 공유 켜기
+
+`REALTIME_LIVEKIT_ENABLED=true`로 배포하면 기존 realtime EC2에서 Spring, Alloy와 함께 LiveKit이 실행된다. Spring은 Docker 네트워크에서 `http://livekit:7880`으로 관리 API를 호출하고, LiveKit은 같은 네트워크에서 `http://realtime:8080/internal/livekit/webhooks`로 서명된 이벤트를 보낸다. 개발과 운영 브라우저는 같은 LiveKit에 접속하며 서버가 미디어 방 이름에 환경을 포함한다.
+
+| AWS 리소스 | 필요한 설정 |
+| --- | --- |
+| 기존 realtime EC2 | 인터넷에서 들어오는 미디어가 도달할 수 있는 퍼블릭 서브넷과 Elastic IP를 사용한다. EC2 보안 그룹에 사용자 네트워크에서 들어오는 UDP `7882`와 TCP `7881`을 허용한다. 공개 서비스라면 소스는 `0.0.0.0/0`이다. |
+| 인터넷 공개 ALB | 같은 리전의 ACM 인증서를 HTTPS `443` 리스너에 연결한다. 미디어 호스트의 요청을 기존 realtime EC2의 HTTP `7880` 대상 그룹으로 전달하고, `GET /`를 상태 확인 경로로 사용한다. ALB 보안 그룹은 사용자 네트워크의 TCP `443`을 받고, EC2 보안 그룹의 TCP `7880`은 ALB 보안 그룹에서만 받는다. |
+| Route 53 | ACM 인증서에 포함된 미디어 도메인의 A 별칭 레코드를 ALB로 연결한다. 미디어 후보에는 ALB 주소 대신 EC2의 Elastic IP를 제공한다. |
+
+브라우저는 `wss://<미디어 도메인>`에서 시그널링하고 EC2의 UDP `7882` 또는 TCP `7881`로 LiveKit SFU에 직접 연결한다. 현재 TURN은 꺼져 있다. 기존 `/ws/realtime`은 CloudFront와 Spring의 TCP `8080` 경로를 계속 사용한다. [LiveKit 포트 안내](https://docs.livekit.io/transport/self-hosting/ports-firewall/) · [ALB 리스너 안내](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-listeners.html)
+
+AWS 경로를 준비한 뒤 GitHub **Settings → Secrets and variables → Actions**의 저장소 범위에 다음 값을 등록한다.
+
+| 종류 | 이름 | 값 |
+| --- | --- | --- |
+| Variable | `LIVEKIT_PUBLIC_HOST` | `media.example.com`처럼 프로토콜 없이 입력한 미디어 도메인 |
+| Variable | `LIVEKIT_PUBLIC_IP` | realtime EC2의 Elastic IPv4 |
+| Secret | `LIVEKIT_API_SECRET` | `openssl rand -hex 32`로 생성한 64자리 16진수 키 |
+| Variable | `REALTIME_LIVEKIT_ENABLED` | 위 설정을 마친 뒤 `true` |
+
+값을 등록한 뒤 `develop`의 **Realtime Deploy**를 실행한다. 이 배포는 개발·운영이 공유하는 realtime 컨테이너를 교체한다. 배포가 끝나면 ALB 대상 상태와 외부에서 `https://<미디어 도메인>/` 응답을 확인한다. 화면 공유를 쓸 환경에는 기존 백엔드 배포로 Flyway V52가 적용되어야 한다. 두 개의 다른 외부 네트워크에서 발표·시청을 검증하고 기존 realtime의 CPU·메모리·네트워크 사용량을 확인한다.
+
+배포 검사는 Spring과 LiveKit의 로컬 HTTP 응답을 확인하고, 실패하면 마지막 성공 이미지와 Compose·LiveKit 설정을 복원한다. 스냅샷은 그때의 Docker 설정 파일을 보관하며 Actions 변수와 비밀값은 배포 시점의 값을 사용한다. LiveKit을 끄려면 `REALTIME_LIVEKIT_ENABLED=false`로 재배포하고, LiveKit 사용 상태로 복원할 가능성이 있는 동안에는 도메인·IP·비밀값을 유지한다.
+
 ## 로컬 빌드와 설정 확인
 
 1. JDK 21·Node 24·Docker를 준비한다.
 2. `realtime/`에서 `./gradlew test bootJar`를 실행한다. 이미지 빌드 방법과 앱의 제한값은 [realtime README](../../realtime/README.md)를 따른다.
 3. [예제 설정](.env.example)을 로컬 설정 파일로 복사하고 검증용 값과 이미지 digest를 입력한다.
 4. 저장소 루트에서 `docker compose --env-file <설정파일> -f infra/realtime/compose.yaml config --quiet`로 확인한다.
+5. `bash infra/realtime/verify-livekit-compose.sh`로 선택 배포 Compose와 실제 LiveKit 컨테이너의 관리 API 인증을 확인한다. 로컬의 TCP `7880`·`7881`과 UDP `7882`가 비어 있어야 한다.
 
 브라우저와 CloudFront 사이에서 TLS를 처리하고 CloudFront에서 EC2까지는 평문 HTTP를 사용한다. EC2 보안 그룹의 TCP 8080 소스를 CloudFront origin-facing 관리형 접두사 목록으로 제한한다. Compose가 EC2의 8080을 컨테이너의 8080에 연결한다.
 
