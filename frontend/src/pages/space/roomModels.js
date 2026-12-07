@@ -7,7 +7,7 @@ import { createReferenceFurnishing } from "./referenceFurnishings";
 import { createDiningBandAsset } from "./diningBandAssets";
 import { createStudyPhotoAsset } from "./studyPhotoAssets";
 import { createCommonFunctionAsset } from "./commonFunctionModels";
-import { createStartrackBench, createStartrackDeckExtension, createStartrackStep, createStartrackTier } from "./startrackInterior";
+import { createStartrackBench, createStartrackDeckExtension, createStartrackPlank, createStartrackStep, createStartrackTier } from "./startrackInterior";
 import { createStartrackPlanterBench } from "./startrackPlanterBench";
 import { createClubhouseArchitecture } from "./clubhouseArchitecture";
 import * as THREE from "three";
@@ -379,7 +379,7 @@ function createMusicConsole() {
   return kit.group;
 }
 
-export function createFurniture(kind, { color, food = "pizza", accentColor, matColor, variant = 0, suspension, panelBacking = 0 } = {}) {
+export function createFurniture(kind, { color, food = "pizza", accentColor, matColor, variant = 0, suspension, panelBacking = 0, plankScaleY = 1 } = {}) {
   if (kind === "lowEdgeLight") {
     const light = new THREE.Group();
     light.name = kind;
@@ -405,6 +405,8 @@ export function createFurniture(kind, { color, food = "pizza", accentColor, matC
   if (kind === "table") return createTable(color || PALETTE.lightWood);
   if (kind === "bookshelf") return createBookshelf(color || PALETTE.wood);
   if (kind === "memory") return createMemory(color || PALETTE.darkWood);
+  if (["startrackPlank", "startrackLandingPlank", "startrackWingPlank"].includes(kind))
+    return createStartrackPlank(modelKit(kind), furnitureType(kind), plankScaleY, color);
   if (["startrackBench", "startrackCurvedBench", "startrackLandingBench", "startrackWingBench"].includes(kind))
     return createStartrackBench(modelKit(kind), color);
   if (["startrackTier", "startrackCurvedTier", "startrackWingDeck"].includes(kind))

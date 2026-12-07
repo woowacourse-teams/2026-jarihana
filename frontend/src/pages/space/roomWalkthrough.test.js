@@ -840,7 +840,7 @@ test("shared pickup waits for authority and a removed seat restores the server s
 test.each([
   ["bench-front", 0, 0], ["bench-middle", 5, 0.84], ["bench-back", 9, 1.68]
 ])("entering and leaving %s at seat %s keeps the visitor on its curved aisle", (id, slot, ground) => {
-  const plan = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack");
+  const plan = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack", 14);
   const room = createInitialRoom("startrack", { blueprint: plan });
   const bench = room.items.find(item => item.id === id);
   expect(placedItemElevation(bench, room)).toBeCloseTo(ground);
@@ -877,8 +877,44 @@ test.each([
   } finally { walk.dispose(); }
 });
 
+test.each([false, true])("an unlocked visitor can click either numbered place on the same bench (playing=%s)", async playing => {
+  const plan = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack", 15);
+  const room = createInitialRoom("startrack", { blueprint: plan });
+  const bench = room.items.find(item => item.id === "bench-front");
+  const target = itemInteraction(bench, 0, false, room);
+  const position = { x: 0.2, y: 0, z: target.seatAnchors[4].z - 1.2 };
+  const actor = { memberId: "1", position, yaw: Math.PI, avatarColor: room.avatarColor, locomotion: "idle", pose: "relaxed" };
+  const state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", participants: [actor], items: [], assets: {} };
+  const command = jest.fn().mockResolvedValue({});
+  const walk = createWalkthrough(new THREE.Scene(), document.createElement("div"), {
+    getRoom: () => room, getObstacles: () => [], getInteractionTargets: () => [target], render: jest.fn()
+  });
+  const surface = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 400 }),
+    setPointerCapture: jest.fn(), hasPointerCapture: () => true, releasePointerCapture: jest.fn() };
+  try {
+    walk.update("firstPerson", room.avatarColor, true, { playing });
+    walk.resize(800, 400);
+    walk.setRealtime({ connection: { command, move: jest.fn() }, store: { getState: () => state, serverNow: () => 0 } });
+    walk.applyRealtimeState(state);
+    for (let i = 0; i < 4; i++) walk.command("lookDown");
+    walk.camera.updateMatrixWorld();
+    for (const slot of [4, 5]) {
+      const seat = target.seatAnchors[slot];
+      const pixel = new THREE.Vector3(seat.x, target.maxY, seat.z).project(walk.camera);
+      expect(Math.max(Math.abs(pixel.x), Math.abs(pixel.y))).toBeLessThan(1);
+      const event = { currentTarget: surface, button: 0, pointerType: "mouse", pointerId: 1,
+        clientX: (pixel.x + 1) * 400, clientY: (1 - pixel.y) * 200 };
+      walk.onDown(event);
+      walk.onUp({ ...event, type: "pointerup" });
+      expect(command).toHaveBeenLastCalledWith({ action: "SIT", assetId: bench.id, slot });
+      await Promise.resolve();
+      await Promise.resolve();
+    }
+  } finally { walk.dispose(); }
+});
+
 test("a shared visitor takes the next reachable upper seat after another visitor and faces the presentation", async () => {
-  const plan = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack");
+  const plan = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack", 14);
   const room = createInitialRoom("startrack", { blueprint: plan });
   const bench = room.items.find(item => item.id === "bench-back");
   const floor = placedItemElevation(bench, room);

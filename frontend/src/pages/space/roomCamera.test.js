@@ -3,7 +3,7 @@ import { getRoomLayout } from "./roomLayout";
 import { getDioramaBounds } from "./islandLayout";
 import { frameGrandstandCamera, frameRoomCamera, frameRoomCameraFlight, frameRoomFrontCamera, setRoomFrontLens } from "./roomCamera";
 import { DEFAULT_ROOM_ZOOM } from "./roomCameraZoom";
-import { createInitialRoom, placedItemElevation } from "./roomState";
+import { assetType, createInitialRoom } from "./roomState";
 
 function framed(template, options = {}) {
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
@@ -41,9 +41,9 @@ test("the open Star Track preview and orbit reveal all three rows across the scr
   const blueprint = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack");
   const layout = blueprint.geometry;
   const room = createInitialRoom("startrack", { blueprint });
-  const rows = room.items.filter(item => item.kind === "startrackCurvedBench");
+  const rows = room.items.filter(item => item.kind === "startrackPlank");
   expect(rows).toHaveLength(3);
-  const seatHeight = row => placedItemElevation(row, room) + 0.5;
+  const seatHeight = row => assetType(row).walkableHeight * row.scaleY;
   const orbit = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
   frameRoomCamera(orbit, { layout, template: "startrack", aspect: 1.7, zoom: DEFAULT_ROOM_ZOOM });
   for (const camera of [framedFront("startrack", 1.7, layout), framedFront("startrack", 0.65, layout), orbit]) {
@@ -68,11 +68,11 @@ test.each([1.8, 2.2, .7, .46])("the indoor grandstand camera keeps all three row
   expect(camera.position.z).toBeLessThan(screen.maxZ);
   expect(camera.near).toBeLessThan(.1);
   if (aspect > 1) {
-    const tip = new THREE.Vector3(14.4, 2.18, 4.15 - 2.4 * (14.4 / 9.6) ** 2 - .35);
+    const tip = new THREE.Vector3(14.4, 1.68, 4.15 - 2.4 * (14.4 / 9.6) ** 2 - .35);
     expect(Math.abs(tip.project(camera).x)).toBeLessThan(1);
   }
   for (const [index, z] of [.45, 2.30, 4.15].entries()) {
-    const y = .5 + index * .84;
+    const y = .42 + index * .63;
     const center = new THREE.Vector3(0, y, z).project(camera);
     const x = aspect < .5 ? 5.3 : 7.1;
     const side = new THREE.Vector3(x, y, z - 2.4 * (x / 9.6) ** 2).project(camera);

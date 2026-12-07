@@ -312,23 +312,31 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     sharedPose = "relaxed";
   }
 
+  function interactionForRay(ray) {
+    const targets = getInteractionTargets();
+    const state = realtime?.store.getState();
+    const interactive = state ? targets.map(target => sharedInteractionTarget(target, state)).filter(Boolean)
+      : targets.filter(target => !target.sharedOnly);
+    return aimedInteraction(interactive, position, ray, getRoom());
+  }
+
   function interactionInView() {
     if (!acceptsInput() || jumpHeight || approaching) return null;
     if (seated) return seatedTarget;
     if (!getInteractionTargets) return null;
     sight.origin.copy(camera.position);
     camera.getWorldDirection(sight.direction);
-    const targets = getInteractionTargets();
-    return aimedInteraction(realtime ? targets.map((target) => sharedInteractionTarget(target, realtime.store.getState())).filter(Boolean) : targets.filter((target) => !target.sharedOnly), position, sight, getRoom());
+    return interactionForRay(sight);
   }
 
   function interactionAtPointer(event) {
-    if (!playMode || !acceptsInput() || !getInteractionTargets || jumpHeight || approaching || seated) return null;
+    if (!acceptsInput() || !getInteractionTargets || jumpHeight || approaching || seated) return null;
     const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
+    if (!width || !height) return null;
     pointerNdc.set((event.clientX - left) / width * 2 - 1, 1 - (event.clientY - top) / height * 2);
     cameraRay.setFromCamera(pointerNdc, camera);
-    const targets = getInteractionTargets();
-    return aimedInteraction(realtime ? targets.map((target) => sharedInteractionTarget(target, realtime.store.getState())).filter(Boolean) : targets.filter((target) => !target.sharedOnly), position, cameraRay.ray, getRoom());
+    const target = interactionForRay(cameraRay.ray);
+    return playMode || target?.aimedSeat ? target : null;
   }
 
   function interact(target = interactionInView()) {
@@ -416,7 +424,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   }
 
   function highlightInteraction(target) {
-    if (!playMode || view !== "thirdPerson" || menu || !Number.isFinite(target?.minY)) {
+    if ((!playMode && !target?.aimedSeat) || view !== "thirdPerson" || menu || !Number.isFinite(target?.minY)) {
       if (targetOutline) targetOutline.visible = false;
       return;
     }
@@ -431,8 +439,13 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     }
     if (targetOutline.visible && targetOutline.userData.target === target) return;
     targetOutline.userData.target = target;
-    targetOutline.position.set(target.x, (target.minY + target.maxY) / 2, target.z);
-    targetOutline.scale.set(target.width + 0.08, target.maxY - target.minY + 0.08, target.depth + 0.08);
+    if (target.aimedSeat) {
+      targetOutline.position.set(target.aimedSeat.x, target.aimedSeat.y + 0.02, target.aimedSeat.z);
+      targetOutline.scale.set(0.75, 0.06, 0.6);
+    } else {
+      targetOutline.position.set(target.x, (target.minY + target.maxY) / 2, target.z);
+      targetOutline.scale.set(target.width + 0.08, target.maxY - target.minY + 0.08, target.depth + 0.08);
+    }
     targetOutline.visible = true;
   }
 
@@ -557,7 +570,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     }
     const next = interactionInView();
     highlightInteraction(next);
-    if (next !== nearby) {
+    if (next !== nearby && !(next?.aimedSeat && next.aimedSeat === nearby?.aimedSeat)) {
       nearby = next;
       publishInteraction();
     }
@@ -934,7 +947,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       if (!acceptsInput() || menu || approaching || pointerLocked) return true;
       container.focus({ preventScroll: true });
       const target = event.button === 0 ? interactionAtPointer(event) : null;
-      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, targetId: target?.id };
+      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, targetId: target?.id, slot: target?.aimedSeat?.slot };
       event.currentTarget.setPointerCapture(event.pointerId);
       if (event.pointerType === "mouse" && !target) lockPointer();
       return true;
@@ -951,12 +964,12 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     },
     onUp(event) {
       if (!active()) return false;
-      const targetId = pointer?.id === event.pointerId ? pointer.targetId : null;
+      const pressed = pointer?.id === event.pointerId ? pointer : null;
       if (pointer?.id === event.pointerId) pointer = null;
       if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-      if (targetId && event.type === "pointerup") {
+      if (pressed?.targetId && event.type === "pointerup") {
         const target = interactionAtPointer(event);
-        if (target?.id === targetId) interact(target);
+        if (target?.id === pressed.targetId && target.aimedSeat?.slot === pressed.slot) interact(target);
       }
       return true;
     },

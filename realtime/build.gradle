@@ -36,7 +36,7 @@ tasks.named('processTestResources') {
         include 'V*__versioned_space_blueprints.sql', 'V*__space_furniture_catalog.sql',
                 'V*__space_blueprint_runtime.sql', 'V*__space_furniture_interactions.sql',
                 'V*__space_portable_item_catalog.sql', 'V*__startrack_clubhouse.sql', 'V*__curved_startrack_grandstand.sql',
-                'V*__extended_startrack_grandstand.sql', 'V*__fixed_startrack_grandstand.sql'
+                'V*__extended_startrack_grandstand.sql', 'V*__fixed_startrack_grandstand.sql', 'V*__walkable_startrack_planks.sql'
         rename(/^V\d+__(.+)$/, '$1')
         duplicatesStrategy = DuplicatesStrategy.FAIL
     }

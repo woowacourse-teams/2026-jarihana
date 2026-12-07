@@ -41,11 +41,16 @@ public final class LayoutCatalog {
         if (definition.isMissingNode()) throw new RuleViolation("UNSUPPORTED_ASSET");
         JsonNode rules = definition.path("interaction");
         List<String> features = strings(rules.path("capabilities"));
+        double elevation = elevation(item, geometry, instances, furniture, new HashSet<>());
         boolean useFloor = features.contains("surface") || features.contains("seatable");
         double interactionFloor = useFloor
                 ? floorElevation(item, geometry, instances, furniture) : 0;
+        if (features.contains("seatable") && definition.hasNonNull("walkableHeight")) {
+            interactionFloor = elevation
+                    + definition.path("walkableHeight").asDouble() * scale(item, "scaleY");
+        }
         return asset(item.path("id").asString(), kind, definition,
-                new Vec3(item.path("x").asDouble(), elevation(item, geometry, instances, furniture, new HashSet<>()), item.path("z").asDouble()),
+                new Vec3(item.path("x").asDouble(), elevation, item.path("z").asDouble()),
                 item.path("rotation").asDouble(), scale(item, "scaleX"), scale(item, "scaleY"), scale(item, "scaleZ"),
                 !definition.hasNonNull("mount") && !underlay(definition), interactionFloor);
     }

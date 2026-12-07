@@ -9,6 +9,7 @@ import { curveCenterAt, curveProfile } from "../../features/group-space/curvePro
 import { assetScale, localToWorld } from "./assetCustomization.js";
 import { seatedAvatarPlacement, usableSeatCount } from "./seatedAvatar.js";
 
+const SEAT_REACH = 2.2;
 const FEATURE_LABELS = { dashboard: "공지 읽기", activities: "활동 기록 보기", info: "모임 정보 보기", music: "음악 열기" };
 const WATER = { id: "water", label: "물 주기", action: "space_plant_water" };
 const FLOWER_CHOICES = [
@@ -46,10 +47,18 @@ export function itemInteraction(item, elevation, occupied, room) {
   const turned = item.rotation % 2 === 1;
   const curve = size.curveRise && curveProfile(turned ? depth : width, turned ? width : depth,
     size.curveRise * (item.scaleZ ?? 1), (size.curveCenterX ?? 0) * (item.scaleX ?? 1));
+  const scaleY = item.scaleY ?? 1;
+  const platformHeight = (size.walkableHeight ?? 0) * scaleY;
+  const seatAnchors = definition.seatPositions?.slice(0, seatCount).map(([x, z], slot) => ({
+    ...localToWorld(item, x, z), y: seatedAvatarPlacement(item, slot, room).surfaceY, slot
+  }));
   return {
-    id: item.id, item, name, x: item.x, z: item.z, width, depth, floor: seatCount ? elevation : item.level === 1 ? getRoomLayout(room).mezzanine?.height || 0 : 0,
+    ...(seatAnchors?.length && { seatAnchors }),
+    ...(platformHeight && { platformHeight }),
+    id: item.id, item, name, x: item.x, z: item.z, width, depth, floor: seatCount ? elevation + platformHeight : item.level === 1 ? getRoomLayout(room).mezzanine?.height || 0 : 0,
     ...(curve && { hitAreas: curvedSections(furnitureFootprint(item, size)), curve }),
-    minY: elevation, maxY: elevation + height * (item.scaleY || 1),
+    minY: platformHeight ? elevation + platformHeight - 0.105 : elevation,
+    maxY: seatAnchors?.length ? Math.max(...seatAnchors.map(anchor => anchor.y)) : elevation + height * scaleY,
     label: seatCount ? "앉기" : feature ? FEATURE_LABELS[feature] : plant ? "화분 돌보기" : drinks.length ? "커피 내리기" : snacks.length ? "간식 고르기" : "사용하기",
     action: seatCount ? "space_seat_sit" : undefined,
     sharedOnly: !seatCount && !feature && !plant && !carry,
@@ -69,11 +78,18 @@ export function lightInteraction(position) {
 const wallBounds = new WeakMap();
 const targetBounds = new Box3();
 const hit = new Vector3();
+const aimPoint = new Vector3();
+
+function withinInteractionHeight(target, y) {
+  if (Math.abs(target.floor - y) <= (target.seatCount ? 0.4 : 1.2)) return true;
+  return target.platformHeight > 0 && target.platformHeight <= 0.5 &&
+    Math.abs(target.floor - target.platformHeight - y) <= 0.01;
+}
 
 export function aimedInteraction(targets, position, sight, room) {
   let nearest = null, nearestDistance = Infinity;
   for (const target of targets) {
-    if (Math.abs(target.floor - (position.y || 0)) > (target.seatCount ? 0.4 : 1.2)) continue;
+    if (!withinInteractionHeight(target, position.y ?? 0)) continue;
     const dx = target.x - position.x, dz = target.z - position.z;
     const distance = Math.hypot(Math.max(0, Math.abs(dx) - target.width / 2), Math.max(0, Math.abs(dz) - target.depth / 2));
     if (distance > 1.7) continue;
@@ -85,6 +101,7 @@ export function aimedInteraction(targets, position, sight, room) {
       if (hitDistance < nearestDistance) {
         nearest = target;
         nearestDistance = hitDistance;
+        aimPoint.copy(hit);
       }
     }
   }
@@ -100,7 +117,13 @@ export function aimedInteraction(targets, position, sight, room) {
   for (const wall of wallBounds.get(room)) {
     if (sight.intersectBox(wall, hit) && sight.origin.distanceToSquared(hit) < nearestDistance) return null;
   }
-  return nearest;
+  if (!nearest.seatAnchors) return nearest;
+  const distanceToAim = seat => (seat.x - aimPoint.x) ** 2 + (seat.z - aimPoint.z) ** 2;
+  const byAim = nearest.seatAnchors.slice().sort((a, b) => distanceToAim(a) - distanceToAim(b));
+  const withinReach = anchor => Math.hypot(anchor.x - position.x, anchor.z - position.z) <= SEAT_REACH;
+  if (!withinReach(byAim[0])) return null;
+  const aimedSeat = byAim.find(anchor => withinReach(anchor) && !nearest.occupiedSlots?.has(anchor.slot));
+  return aimedSeat ? { ...nearest, aimedSeat, label: `${aimedSeat.slot + 1}번 자리에 앉기` } : null;
 }
 
 export function nearestSeat(target, position, room, occupiedSlots = new Set()) {
@@ -112,17 +135,19 @@ export function nearestSeat(target, position, room, occupiedSlots = new Set()) {
   const distance = (point) => Math.hypot(point.x - position.x, point.z - position.z);
   const clearance = PLAYER.radius + 0.08;
   const slotPositions = capabilitiesFor(item.kind).seatPositions;
-  if (Math.abs((position.y ?? 0) - floor) > 0.4) return null;
-  const seats = Array.from({ length: seatCount }, (_, slot) =>
-    occupiedSlots.has(slot) ? null : seatedAvatarPlacement(item, slot, room))
+  if (!withinInteractionHeight(target, position.y ?? 0)) return null;
+  const slots = target.aimedSeat ? [target.aimedSeat.slot] : Array.from({ length: seatCount }, (_, slot) => slot);
+  const seats = slots.map(slot => occupiedSlots.has(slot) ? null : seatedAvatarPlacement(item, slot, room))
     .filter(Boolean).sort((a, b) => distance(a.position) - distance(b.position));
   for (const { localX, localZ, slot, viewYaw, pitch, radial } of seats) {
     const x = localX * sx, z = localZ * sz;
     const anchor = slotPositions && point(x, z);
-    const inReach = candidate => !anchor || Math.hypot(candidate.x - anchor.x, candidate.z - anchor.z) <= 2.2;
+    const inReach = candidate => !anchor || Math.hypot(candidate.x - anchor.x, candidate.z - anchor.z) <= SEAT_REACH;
     if (!inReach(position)) continue;
     let candidates;
-    if (radial) {
+    if (target.platformHeight) {
+      candidates = [position];
+    } else if (radial) {
       // Walk up to the outside edge in front of this seat, along its radius from the tree.
       const factor = Math.min((width + clearance) / Math.abs(x), (depth + clearance) / Math.abs(z));
       candidates = [point(x * factor, z * factor)];
@@ -141,7 +166,7 @@ export function nearestSeat(target, position, room, occupiedSlots = new Set()) {
       .sort((a, b) => distance(a) - distance(b))
       .find((candidate) => {
         const delta = { x: candidate.x - position.x, z: candidate.z - position.z };
-        if (Math.hypot(delta.x, delta.z) > 2.2) return false;
+        if (Math.hypot(delta.x, delta.z) > SEAT_REACH) return false;
         const reached = moveWalker(position, delta, room);
         return Math.hypot(reached.x - candidate.x, reached.z - candidate.z) < 0.04;
       });

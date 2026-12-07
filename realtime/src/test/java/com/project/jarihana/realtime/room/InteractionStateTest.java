@@ -72,6 +72,35 @@ class InteractionStateTest {
         }
     }
 
+    @Test
+    void allThirtyThreePlankSlotsCanBeOccupiedAtOnceAndProjectDistinctLegacyPositions() {
+        var blueprint = TestBlueprints.runtime("15:startrack");
+        var layout = new LayoutCatalog().read(1, 1, blueprint.defaultRoom(), blueprint, TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);
+        room = new RoomState("7", layout, 40, 100);
+        int number = 0;
+        for (String id : List.of("bench-front", "bench-middle", "bench-back", "landing-bench", "wing-bench")) {
+            var plank = layout.asset(id, "seatable");
+            for (int slot = 0; slot < plank.seatCount(); slot++) {
+                String member = Integer.toString(++number);
+                var local = plank.seatPositions().get(slot);
+                Vec3 onPlank = plank.world(new Vec3(local.x(), plank.platformHeight(), local.z()));
+                assertThat(layout.valid(onPlank, false)).as("%s slot %d", id, slot).isTrue();
+                room.join(TestRooms.admission(member), "tab", 1000);
+                room.put(room.actor(member, "tab").stand(onPlank, 1000));
+                room.command(member, "tab", Map.of("action", "SIT", "assetId", id, "slot", slot), 1000);
+            }
+        }
+        var participants = room.participants();
+        assertThat(participants).hasSize(33);
+        assertThat(participants).extracting(p -> p.seat()).doesNotHaveDuplicates().doesNotContainNull();
+        var legacy = JsonMapper.builder().build().valueToTree(room.snapshot("ROOM_STATE", "1", "tab", 1000, false))
+                .path("participants");
+        assertThat(legacy.valueStream().map(p -> p.path("position")).distinct().count()).isEqualTo(33);
+        assertThat(legacy.get(0).path("position").path("y").asDouble()).isCloseTo(0.085, org.assertj.core.data.Offset.offset(1e-6));
+        assertThatThrownBy(() -> room.command("2", "tab", Map.of("action", "SIT", "assetId", "bench-front", "slot", 0), 1000))
+                .hasMessage("OCCUPIED");
+    }
+
     private static double upperAisle(double x) {
         return 4.15 - 2.4 * Math.pow(x / 9.6, 2) - 0.97;
     }

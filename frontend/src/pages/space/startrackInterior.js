@@ -92,6 +92,34 @@ export function createStartrackBench(kit, color) {
   return kit.group;
 }
 
+// The top of this single board is both the walking surface and the seat.
+export function createStartrackPlank(kit, definition, scaleY, color = "#b2d749") {
+  const { width, depth, curveRise, curveCenterX, walkableHeight } = definition;
+  const halfSpan = width / 2;
+  const profile = curveProfile(width, depth, curveRise, curveCenterX);
+  const section = { halfSpan, centerAt: x => curveCenterAt(profile, x), spanZ: profile.spanZ };
+  const thickness = 0.105;
+  const top = curvedBoard(2 * profile.halfStrip, section, thickness, 0, 0.012);
+  top.scale(1, 1 / scaleY, 1);
+  const seat = kit.mesh(top, color, 0, walkableHeight - thickness / scaleY, 0);
+  seat.name = "curved-bench-seat";
+  seat.userData.customFinish = true;
+  seat.material.roughness = 0.39;
+  seat.material.userData.receivesWindowLight = true;
+
+  const legHeight = walkableHeight - thickness / scaleY;
+  const supports = Math.max(2, Math.round(width / 2.3) + 1);
+  const posts = [];
+  for (let i = 0; i < supports; i++) {
+    const x = THREE.MathUtils.lerp(-halfSpan + 0.36, halfSpan - 0.36, i / (supports - 1));
+    for (const inset of [-0.56, 0.56]) posts.push([x, legHeight / 2, section.centerAt(x) + inset]);
+  }
+  const steel = kit.material("#b0b5ac", 0.4);
+  steel.metalness = 0.46;
+  fixedInstances(kit.group, "bench-post", new THREE.BoxGeometry(0.095, legHeight, 0.095), steel, posts);
+  return kit.group;
+}
+
 export function createStartrackTier(kit, color = "#a3a7a1") {
   const section = gallerySections[kit.group.name];
   const swept = kit.group.name !== "startrackTier";
@@ -141,7 +169,9 @@ export function createStartrackDeckExtension(kit, color = "#a3a7a1") {
 
 export function createStartrackStep(kit, color = "#9e9a90") {
   kit.box(1.6, 0.56, 1, "#8f8d84", 0, 0.28, 0, 0.005).name = "stair-riser";
-  kit.box(1.6, 0.04, 1, color, 0, 0.58, 0, 0.006).name = "stair-tread";
+  const tread = kit.box(1.6, 0.04, 1, color, 0, 0.58, 0, 0.006);
+  tread.name = "stair-tread";
+  tread.userData.customFinish = true;
   kit.box(1.53, 0.003, 0.032, "#737973", 0, 0.599, -0.447, 0.001).name = "tread-grip";
   return kit.group;
 }

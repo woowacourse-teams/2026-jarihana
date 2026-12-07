@@ -145,6 +145,40 @@ class RoomLayoutTest {
     }
 
     @Test
+    void eachOpenPlankIsAccessibleFromTheSideStairsAndConnectsToItsWholeRow() {
+        var blueprint = TestBlueprints.runtime("15:startrack");
+        var layout = catalog.read(1, 1, blueprint.defaultRoom(), blueprint, TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);
+        for (var id : List.of("bench-front", "bench-middle", "bench-back")) {
+            var plank = layout.asset(id, "seatable");
+            var floor = plank.platformHeight() * plank.scaleY();
+            assertThat(plank.interactionFloor()).isEqualTo(floor);
+            assertThat(plank.seatReachable(plank.world(plank.seatPositions().getFirst()), 0)).isEqualTo(id.equals("bench-front"));
+            // Cross the seam from the tread that is level with this board.
+            double aisleOffset = id.equals("bench-middle") ? -0.18 : 0;
+            double edgeZ = plank.position().z() - 1.2 + aisleOffset;
+            var stairs = new Vec3(-10.4, 0, edgeZ);
+            var landing = new Vec3(stairs.x(), layout.floorAt(stairs), stairs.z());
+            assertThat(layout.pathAllowed(new Vec3(-10.4, 0, -3.1), landing, false)).as("left stairs to %s", id).isTrue();
+            Vec3 previous = landing;
+            for (int step = 0; step <= 96; step++) {
+                double x = -9.6 + step * 0.2;
+                double offset = aisleOffset;
+                if (id.equals("bench-middle") && x > 0) offset -= 0.605 * x / 9.6;
+                Vec3 point = new Vec3(x, floor, plank.position().z() + 1.2 + offset - 2.4 * Math.pow(x / 9.6, 2));
+                assertThat(layout.pathAllowed(previous, point, false)).as("%s at x=%.2f", id, x).isTrue();
+                previous = point;
+            }
+        }
+        Vec3 previous = new Vec3(10.4, 0, -3.1);
+        for (int step = 0; step <= 40; step++) {
+            double x = 10.4 + 0.08 * step;
+            Vec3 point = new Vec3(x, 1.68, 4.15 - 2.4 * Math.pow(x / 9.6, 2));
+            assertThat(layout.pathAllowed(previous, point, false)).as("right stairs to rack-side extension at %.2f", x).isTrue();
+            previous = point;
+        }
+    }
+
+    @Test
     void rotatedScaledPlatformsSupportOnlyFurnitureWithinTheirCurvedStrip() {
         var surface = new AssetFootprint(3, -2, 1, 12, 5, 3);
         var supported = new AssetFootprint(3, -2, 3, 12, 4, -3);

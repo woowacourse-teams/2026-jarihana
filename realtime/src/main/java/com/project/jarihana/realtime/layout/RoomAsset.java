@@ -38,7 +38,9 @@ public record RoomAsset(String id, String kind, Vec3 position, double rotation, 
     }
 
     public boolean seatReachable(Vec3 point, int slot) {
-        if (slot < 0 || slot >= seatCount || Math.abs(point.y() - interactionFloor) > 0.4) return false;
+        boolean atLowPlatform = platformHeight > 0 && platformHeight * scaleY <= 0.5
+                && Math.abs(point.y() - position.y()) <= 0.01;
+        if (slot < 0 || slot >= seatCount || (!atLowPlatform && Math.abs(point.y() - interactionFloor) > 0.4)) return false;
         if (seatPositions.isEmpty()) return withinReach(point);
         Vec3 seat = world(seatPositions.get(slot));
         return Math.hypot(seat.x() - point.x(), seat.z() - point.z()) <= 2.2;

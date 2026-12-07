@@ -2,12 +2,13 @@ import { blueprint } from "../../../tests/fixtures/clubhouse-seeds.cjs";
 import previousRooms from './fixtures/rooms-v9.json';
 import { localToWorld, transformAttachedItems } from './assetCustomization';
 import { footprintContains, footprintsOverlap, furnitureFootprint } from "./curvedFootprint";
+import { walkFloorHeight } from "./roomNavigation";
 import { bindRoomBlueprint, boundsForBox, getRoomLayout, PLAYER, ROOM_BLUEPRINT, roomSpawn, roomZoneAt } from "./roomLayout";
 import { createLegacyFacilityItems } from "./legacyFacilityCatalog";
 import {
   ATMOSPHERE_PRESETS, TEMPLATE_ATMOSPHERES, CATALOG, DEFAULT_ATMOSPHERE, MAX_ITEMS, MAX_PHOTO_LENGTH, ROOM_TEMPLATES, STORAGE_KEY, applyRoomTemplate, canPlace,
   createInitialRoom, findOpenPosition, footprint, historyReducer, isFixedMapItem, isSafeRecordLink,
-  loadRoom, placedItemElevation, readSavedRoom, saveRoom, snapPosition, validateRoom
+  loadRoom, readSavedRoom, saveRoom, snapPosition, validateRoom
 } from "./roomState";
 
 describe("space placement", () => {
@@ -171,8 +172,8 @@ describe("hobby clubhouse templates", () => {
     const layout = getRoomLayout(room);
     expect(layout.mezzanine).toBeUndefined();
     expect(roomZoneAt(0, -3, room)).toBe("스타트렉 발표 광장");
-    const benches = room.items.filter(item => item.kind === "startrackCurvedBench").sort((a, b) => a.z - b.z);
-    expect(benches.map(item => placedItemElevation(item, room))).toEqual([0, 0.84, 1.68]);
+    const benches = room.items.filter(item => item.kind === "startrackPlank").sort((a, b) => a.z - b.z);
+    expect(benches.map(item => walkFloorHeight({ x: 0, z: item.z + 1.2 }, room))).toEqual([0.42, 1.05, 1.68]);
     for (const row of benches) {
       const { width } = footprint(row);
       expect(width).toBeGreaterThanOrEqual((layout.building.maxX - layout.building.minX) * 0.6);
@@ -190,7 +191,7 @@ describe("hobby clubhouse templates", () => {
     expect(canPlace({ ...chair, z: (plinth.minZ + plinth.maxZ) / 2 }, room.items, room)).toBe(false);
     for (const id of ["landing-bench", "wing-bench"]) {
       const extension = room.items.find(item => item.id === id);
-      expect(placedItemElevation(extension, room)).toBeCloseTo(1.68);
+      expect(walkFloorHeight(extension, room)).toBeCloseTo(1.68);
       expect(canPlace(extension, room.items, room)).toBe(true);
     }
     expect(validateRoom({ ...room, items: [{ ...chair, level: 1 }] })).toBeNull();

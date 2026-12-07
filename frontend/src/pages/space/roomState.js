@@ -183,7 +183,8 @@ function overlapsFurniture(item, items, version = 9) {
   return items.some((other) => {
     if (item.parentId && other.id === item.parentId || other.parentId && other.parentId === item.id) return false;
     if (Boolean(item.parentId) !== Boolean(other.parentId) || item.parentId && (item.parentId !== other.parentId || (item.surfaceIndex || 0) !== (other.surfaceIndex || 0))) return false;
-    if (other.id === item.id || isRug(other) || isMounted(other) || (other.level || 0) !== (item.level || 0)) return false;
+    if (other.id === item.id || isMounted(other) || (other.level || 0) !== (item.level || 0)) return false;
+    if (isRug(other) && !assetType(other).interaction?.seatCount) return false;
     if (assetType(item)?.connectedSurface && assetType(other)?.connectedSurface) return false;
     const otherSize = footprint(other, version);
     return footprintsOverlap(furnitureFootprint(item, size), furnitureFootprint(other, otherSize), -0.02);

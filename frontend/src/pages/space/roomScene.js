@@ -6,7 +6,7 @@ import { setSurfaceColor } from "./woodSurfaceMaps";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { capabilitiesFor, furnitureType } from "../../features/group-space/furnitureCatalog.js";
-import { ACCENT_COLORS, CATALOG, placedItemElevation, DEFAULT_ATMOSPHERE, THEMES, canPlace, footprint, isFixedMapItem, snapPosition } from "./roomState";
+import { assetType, ACCENT_COLORS, CATALOG, placedItemElevation, DEFAULT_ATMOSPHERE, THEMES, canPlace, footprint, isFixedMapItem, snapPosition } from "./roomState";
 import { climbingPanelBacking, createFurniture, createMascot, createRoomShell, disposeObject } from "./roomModels";
 import { createRoomLighting } from "./roomLighting";
 import { createRoomSceneLights } from "./roomSceneLights";
@@ -996,13 +996,14 @@ export function createRoomScene(container, callbacks) {
       }
       const suspension = item.kind === "hangingLamp" ? Math.max(0.1, ((item.level || 0) === 0 && plan.mezzanine && item.x >= plan.mezzanine.minX && item.x <= plan.mezzanine.maxX && item.z >= plan.mezzanine.minZ && item.z <= plan.mezzanine.maxZ ? plan.mezzanine.height : plan.building.height) - elevation) / (item.scaleY || 1) : undefined;
       const panelBacking = climbingPanelBacking(item, room, plan);
-      const modelKey = [room.template, item.kind, color, room.matColor, room.accentColor, item.variant, item.finish, suspension, panelBacking, ["diningTable", "foodPlates"].includes(item.kind) ? room.food : ""].join(":");
+      const plankScaleY = assetType(item)?.walkableHeight && capabilitiesFor(item.kind).seatCount ? item.scaleY : undefined;
+      const modelKey = [plankScaleY, room.template, item.kind, color, room.matColor, room.accentColor, item.variant, item.finish, suspension, panelBacking, ["diningTable", "foodPlates"].includes(item.kind) ? room.food : ""].join(":");
       if (object && object.userData.modelKey !== modelKey) {
         disposeObject(object); objects.delete(item.id); object = null;
       }
       if (!object) {
         furnishingsChanged = true;
-        object = createFurniture(item.kind, { color, food: room.food, accentColor: room.accentColor, matColor: room.matColor, variant: item.variant, suspension, panelBacking });
+        object = createFurniture(item.kind, { color, food: room.food, accentColor: room.accentColor, matColor: room.matColor, variant: item.variant, suspension, panelBacking, plankScaleY });
         object.userData.originalScale = object.scale.clone();
         applyAssetAppearance(object, { ...item, color: item.kind === "lowEdgeLight" ? undefined : color });
         applyBakedFurnitureOcclusion(object, item.kind);

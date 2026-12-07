@@ -3,7 +3,7 @@ import { climbingPanelBacking, createFurniture, createRoomShell, disposeObject }
 import seatModelAnchors from "./seatModelAnchors.json";
 import { blueprint } from "../../../tests/fixtures/clubhouse-seeds.cjs";
 import { boundsForBox, contains, getRoomLayout } from "./roomLayout";
-import { CATALOG, ROOM_TEMPLATES, canPlace, createInitialRoom, footprint, validateRoom, placedItemElevation } from "./roomState";
+import { CATALOG, ROOM_TEMPLATES, assetType, canPlace, createInitialRoom, footprint, validateRoom, placedItemElevation } from "./roomState";
 
 test("band ceiling absorbers use their own editable model and survive a room round trip", () => {
   const room = createInitialRoom("band");
@@ -327,6 +327,39 @@ test("the V13 upper row follows one continuous curve across the top stair and be
     models.forEach(disposeObject);
     disposeObject(shell);
   }
+});
+
+test("the three lime rows and rack landing are open underneath and share their walkable seat tops", () => {
+  const { geometry } = blueprint("startrack", 15);
+  const boards = geometry.fixedItems.filter(item => assetType(item).interaction?.seatCount);
+  const stairs = geometry.fixedItems.filter(item => item.kind === "startrackStep");
+  expect(boards.map(item => item.id)).toEqual(["bench-front", "bench-middle", "bench-back", "landing-bench", "wing-bench"]);
+  expect(stairs).toHaveLength(16);
+  expect(geometry.fixedItems.length).toBe(boards.length + stairs.length);
+  const ray = new THREE.Raycaster();
+  for (const [index, item] of boards.entries()) {
+    const type = assetType(item);
+    const model = createFurniture(item.kind, { plankScaleY: item.scaleY });
+    try {
+      model.position.set(item.x, 0, item.z);
+      model.scale.y = item.scaleY;
+      model.rotation.y = item.rotation * Math.PI / 2;
+      model.updateMatrixWorld(true);
+      const face = model.getObjectByName("curved-bench-seat");
+      const posts = model.getObjectByName("bench-post");
+      expect(model.children).toEqual([face, posts]);
+      expect(face.material.color.getHexString()).toBe("b2d749");
+      const bounds = new THREE.Box3().setFromObject(face);
+      expect(bounds.max.y - bounds.min.y).toBeCloseTo(0.105);
+      expect(new THREE.Box3().setFromObject(posts).min.y).toBeCloseTo(0);
+      for (const [x, z] of type.interaction.seatPositions) {
+        const origin = model.localToWorld(new THREE.Vector3(x, 4, z));
+        ray.set(origin, new THREE.Vector3(0, -1, 0));
+        expect(ray.intersectObject(face)[0].point.y).toBeCloseTo([0.42, 1.05, 1.68, 1.68, 1.68][index]);
+      }
+    } finally { disposeObject(model); }
+  }
+  for (const step of stairs) expect(step.color).toBe("#b2d749");
 });
 
 test("the stainless planter wraps six usable seats around an open soil bed and a three-dimensional tree", () => {

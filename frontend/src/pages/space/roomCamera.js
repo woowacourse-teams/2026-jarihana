@@ -48,17 +48,17 @@ export function frameRoomFrontCamera(camera, { layout, template, aspect }) {
 export function frameGrandstandCamera(camera, layout, aspect, zoom) {
   const wall = layout.facilityWalk.find(area => area.id === "screen-plinth");
   if (!wall) return;
-  const centerX = (wall.minX + wall.maxX) / 2;
   const wingRail = layout.facilityWalk.find(area => area.id === "upper-deck-side-rail");
+  const screenCenter = (wall.minX + wall.maxX) / 2;
+  const centerX = wingRail ? THREE.MathUtils.lerp(screenCenter, wingRail.maxX, 0.21) : screenCenter;
   const cameraZ = wall.minZ + 0.64;
   const targetZ = layout.building.maxZ - 4;
-  // Keep the same downward viewing angle when the screen moves farther from the seats.
-  camera.position.set(centerX, 1.92 + (targetZ - cameraZ) * Math.tan(THREE.MathUtils.degToRad(10)), cameraZ);
-  camera.lookAt(centerX, 1.92, targetZ);
+  camera.position.set(centerX, 3.45, cameraZ);
+  camera.lookAt(centerX, 1.35, targetZ);
   camera.aspect = aspect;
-  // Preserve the sweep on a phone, limiting the vertical angle in very tall viewports.
+  // Frame the three rows from the screen, leaving the AV-side extension in view.
   const horizontalSpan = wingRail
-    ? Math.max(1.42, (wingRail.maxX - centerX) / (wingRail.maxZ - cameraZ) * 1.1)
+    ? Math.max(1.12, (wingRail.maxX - centerX) / (wingRail.maxZ - cameraZ) * 1.14)
     : 1.42;
   const halfHeight = THREE.MathUtils.clamp(horizontalSpan / aspect, 0.45, 2.1);
   camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(halfHeight));

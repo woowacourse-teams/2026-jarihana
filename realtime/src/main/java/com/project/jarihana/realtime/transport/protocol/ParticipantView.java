@@ -51,6 +51,17 @@ public final class ParticipantView {
 
         private static LegacySeat project(ParticipantState actor, RoomAsset asset) {
             int slot = actor.seat().slot();
+            if (asset.platformHeight() > 0 && slot < asset.seatPositions().size()) {
+                Vec3 local = asset.seatPositions().get(slot);
+                Vec3 center = asset.world(local);
+                double scale = Math.min(1, Math.min(asset.scaleX(), asset.scaleZ()));
+                Vec3 position = new Vec3(center.x(), asset.interactionFloor() - 0.34 * scale + 0.005, center.z());
+                var footprint = asset.footprint();
+                double slope = 8 * footprint.rise() * (local.x() * asset.scaleX() - footprint.centerX())
+                        / (footprint.width() * footprint.width());
+                double yaw = Math.PI + Math.atan(slope) - asset.rotation() * Math.PI / 2;
+                return new LegacySeat(asset.id(), slot, position, actor.position(), yaw);
+            }
             JsonNode anchor = ANCHORS.path(asset.kind()).path(slot);
             Vec3 local = new Vec3(anchor.path("x").asDouble(0), anchor.path("y").asDouble(asset.height() / 2)
                     + anchor.path("avatarOffsetY").asDouble(0) / asset.scaleY(), anchor.path("z").asDouble(0));
