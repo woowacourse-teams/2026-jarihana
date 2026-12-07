@@ -66,12 +66,19 @@ const floorPlan = geometries.get("startrack:15");
 const facilityWalk = floorPlan.facilityWalk.filter(area => !handrails.some(rail => rail.id === area.id));
 geometries.set("startrack:16", { ...floorPlan, fixedItems: stairFixed, handrails, facilityWalk, facilityPlacement: facilityWalk });
 startrackRooms.set(16, { ...startrackRoom, items: [...stairFixed, ...startrackRooms.get(15).items.filter(item => !fixedIds.has(item.id))] });
+const screenMigration = sql("freestanding_startrack_screen.sql");
+const plinth = startrackSeed("screen_plinth", screenMigration);
+const screenFacilities = facilityWalk.map(area => area.id === plinth.id ? plinth : area);
+geometries.set("startrack:17", { ...geometries.get("startrack:16"), facilityWalk: screenFacilities, facilityPlacement: screenFacilities });
+const planterPosition = startrackSeed("planter_position", screenMigration);
+startrackRooms.set(17, { ...startrackRoom, items: startrackRooms.get(16).items.map(item =>
+  item.id === "planter-bench" ? { ...item, ...planterPosition } : item) });
 for (const [, template, version, geometry] of sql("versioned_space_blueprints.sql")
   .matchAll(/\('(\w+)', (\d+), 1, '(.+?)'::jsonb\)/g)) {
   geometries.set(template + ":" + version, JSON.parse(geometry.replaceAll("''", "'")));
 }
 
-const latestBlueprintVersion = { lounge: 12, startrack: 16 };
+const latestBlueprintVersion = { lounge: 12, startrack: 17 };
 function blueprint(templateKey, version = latestBlueprintVersion[templateKey] ?? 11) {
   const geometry = geometries.get(templateKey + ":" + version);
   if (!geometry) throw new Error("Missing seeded blueprint " + templateKey + ":" + version);

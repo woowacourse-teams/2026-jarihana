@@ -181,12 +181,15 @@ describe("hobby clubhouse templates", () => {
       expect(row.rotation).toBe(2); // The seated avatar faces -Z, toward the screen.
       expect(canPlace({ id: "seat", kind: "stool", rotation: 0, x: 0, z: row.z + 1.2 }, room.items, room)).toBe(false);
     }
-    const chair = { id: "seat", kind: "stool", x: 0, z: -8, rotation: 0 };
+    const chair = { id: "seat", kind: "stool", x: 0, z: -7.6, rotation: 0 };
     expect(canPlace(chair, room.items, room)).toBe(true);
     const plinth = layout.facilityWalk.find(area => area.id === "screen-plinth");
-    const oldPlinth = blueprint("startrack", 12).geometry.facilityWalk.find(area => area.id === "screen-plinth");
     expect(layout.building.minZ).toBe(-12);
-    expect(plinth.maxZ).toBeCloseTo(oldPlinth.maxZ - 4);
+    expect(plinth).toMatchObject({ minX: -4.85, maxX: 4.85, minZ: -10.55, maxZ: -8.15 });
+    const besideOldPlinth = { ...chair, x: -4.2, z: -9.5 };
+    const previous = createInitialRoom("startrack", { blueprint: blueprint("startrack", 16) });
+    expect(canPlace(besideOldPlinth, previous.items, previous)).toBe(true);
+    expect(canPlace(besideOldPlinth, room.items, room)).toBe(false);
     expect(canPlace({ ...chair, z: -5.7 }, room.items, room)).toBe(false); // Leave the central aisle clear.
     expect(canPlace({ ...chair, z: (plinth.minZ + plinth.maxZ) / 2 }, room.items, room)).toBe(false);
     for (const id of ["landing-bench", "wing-bench"]) {

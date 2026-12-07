@@ -140,6 +140,37 @@ test.each([
   }
 });
 
+test("the wide Star Track plinth supports the freestanding screen in front of the wall", () => {
+  const plan = blueprint("startrack", 17);
+  const shell = createRoomShell(createInitialRoom("startrack", { blueprint: plan }));
+  try {
+    shell.updateMatrixWorld(true);
+    const frame = new THREE.Box3().setFromObject(shell.getObjectByName("display-frame"));
+    const platform = shell.getObjectByName("screen-plinth");
+    const plinth = new THREE.Box3().setFromObject(platform);
+    const feet = shell.getObjectsByProperty("name", "display-foot");
+    expect(feet).toHaveLength(2);
+    expect(frame.max.x - frame.min.x).toBeCloseTo(8.6);
+    expect(plinth.min.x).toBeLessThan(frame.min.x);
+    expect(plinth.max.x).toBeGreaterThan(frame.max.x);
+    expect(frame.min.z - plan.geometry.building.minZ).toBeGreaterThan(1);
+    expect(frame.min.z).toBeGreaterThan(plinth.min.z);
+    expect(frame.max.z).toBeLessThan(plinth.max.z);
+    for (const name of ["ventilation-duct", "supply-air-trunk", "ceiling-grid-runner"]) {
+      for (const mesh of shell.getObjectsByProperty("name", name)) {
+        expect(frame.intersectsBox(new THREE.Box3().setFromObject(mesh))).toBe(false);
+      }
+    }
+    for (const foot of feet) {
+      const support = new THREE.Box3().setFromObject(foot);
+      const center = support.getCenter(new THREE.Vector3());
+      const ray = new THREE.Raycaster(center, new THREE.Vector3(0, -1, 0));
+      expect(ray.intersectObject(platform)[0].point.y).toBeCloseTo(support.min.y);
+      expect(support.max.y).toBeCloseTo(frame.min.y);
+    }
+  } finally { disposeObject(shell); }
+});
+
 test("the curved bench has an uninterrupted sitting surface between adjacent seat pairs", () => {
   const bench = createFurniture("startrackCurvedBench");
   try {

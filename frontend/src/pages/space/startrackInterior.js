@@ -248,23 +248,29 @@ function addScreen(root, bounds, box) {
   plan.lineTo(halfSpan, -0.47);
   plan.absellipse(0, -0.47, halfSpan, nose, 0, -Math.PI, true);
   plan.closePath();
-  const plinth = new THREE.Mesh(slab(plan, 0.22), new THREE.MeshStandardMaterial({
-    color: "#a9a69d", roughness: 0.48, metalness: 0.15
-  }));
+  const width = 8.6;
+  const freestanding = halfSpan >= width / 2;
+  const top = new THREE.MeshStandardMaterial({ color: "#a9a69d", roughness: 0.48, metalness: 0.15 });
+  const plinth = new THREE.Mesh(slab(plan, 0.22), freestanding
+    ? [top, new THREE.MeshStandardMaterial({ color: "#a6aaab", roughness: 0.32, metalness: 0.68 })] : top);
   plinth.name = "screen-plinth";
   plinth.castShadow = plinth.receiveShadow = true;
   display.add(plinth);
-  const wall = root.getObjectByName("startrack-back-wall-construction");
-  const width = 8.6;
   const activeWidth = width - 0.08, activeHeight = activeWidth * 9 / 16;
   const height = activeHeight + 0.08, centerY = 0.29 + height / 2;
-  const frame = box("display-frame", width, height, 0.14, "#333a3e", 0, centerY, 0.19, wall);
+  const mount = freestanding ? display : root.getObjectByName("startrack-back-wall-construction");
+  const frameZ = freestanding ? 0.45 : 0.19;
+  if (freestanding) {
+    for (const x of [-3.1, 3.1]) box("display-foot", 0.24, 0.07, 0.48, "#52585c", x, 0.255, frameZ, display);
+  }
+  const frame = box("display-frame", width, height, 0.14, "#333a3e", 0, centerY, frameZ, mount);
   const slide = presentationSlide();
   const pixels = new THREE.Mesh(new THREE.PlaneGeometry(activeWidth, activeHeight),
     new THREE.MeshBasicMaterial({ color: slide ? "#ffffff" : "#1c302e", map: slide, toneMapped: false }));
   pixels.name = "presentation-screen";
   pixels.position.z = 0.071;
   frame.add(pixels);
+  if (freestanding) return display.position.z + frameZ + 0.2;
 }
 
 function addConcretePiers(parent, name, points, radius, height, walkthroughOnly = false) {
@@ -830,7 +836,7 @@ function addDuctElbow(parent, steel, x, y, z, box) {
   return branch;
 }
 
-function addCeilingServices(root, roof, b, box) {
+function addCeilingServices(root, roof, b, box, screenClearanceZ) {
   const width = b.maxX - b.minX, depth = b.maxZ - b.minZ;
   const zMid = (b.maxZ + b.minZ) / 2;
   const rear = new THREE.Group();
@@ -875,7 +881,7 @@ function addCeilingServices(root, roof, b, box) {
     .rotateZ(Math.PI / 2), hanger, [[pipeX - pipeLength / 2 + 0.08, pipeY, pipeZ], [pipeX + pipeLength / 2 - 0.08, pipeY, pipeZ]]);
   const cantilevers = [-13.95, -9.85, -5.75, 0, 5.75, 9.85, 13.95].map(x => [x, b.height - 0.515, b.minZ + 0.98]);
   fixedInstances(rear, "rear-cantilevers", new THREE.BoxGeometry(0.082, 0.08, 1.75), hanger, cantilevers);
-  const serviceStart = b.minZ + 1.22, serviceEnd = b.maxZ - 0.12;
+  const serviceStart = screenClearanceZ ?? b.minZ + 1.22, serviceEnd = b.maxZ - 0.12;
   const length = serviceEnd - serviceStart, centerZ = (serviceStart + serviceEnd) / 2;
   for (const [x, radius] of [[-3.8, 0.24], [5.3, 0.17]]) {
     const tube = new THREE.CylinderGeometry(radius, radius, length, 24);
@@ -910,8 +916,9 @@ function addCeilingServices(root, roof, b, box) {
   const perimeter = addDuctElbow(rear, steel, b.minX + 4.3, b.height - 0.69, b.minZ + 0.64, box);
   for (const x of [-3.24, -1.14])
     box("wall-duct-bracket", 0.09, 0.09, 0.84, "#616b67", x, -0.27, -0.25, perimeter);
+  const gridStart = screenClearanceZ ?? b.minZ + 0.08, gridEnd = b.maxZ - 0.08;
   for (let x = b.minX + 1.5; x < b.maxX; x += 3.75)
-    box("ceiling-grid-runner", 0.06, 0.075, depth - 0.16, "#384142", x, b.height - 0.69, zMid, roof);
+    box("ceiling-grid-runner", 0.06, 0.075, gridEnd - gridStart, "#384142", x, b.height - 0.69, (gridStart + gridEnd) / 2, roof);
   const lens = new THREE.MeshStandardMaterial({ color: "#e1e1d7", roughness: 0.68 });
   const lensCount = 8, pitch = (width - 0.48) / lensCount;
   const lenses = new Map([[rear, [[], []]], [roof, [[], []]]]);
@@ -943,9 +950,10 @@ export function addStartrackInterior(root, roof, layout, box) {
     const posts = new Set();
     for (const rail of handrails) addGuardRail(root, rail, steel, posts, box);
   }
+  let screenClearanceZ;
   for (const area of layout.facilityWalk || []) {
     switch (area.id) {
-    case "screen-plinth": addScreen(root, area, box); break;
+    case "screen-plinth": screenClearanceZ = addScreen(root, area, box); break;
     case "bleacher-back-rail": addBleacherRail(root, area, box, raised); break;
     case "left-stair-rail":
     case "right-stair-rail": addStairRail(root, area, box, raised); break;
@@ -963,5 +971,5 @@ export function addStartrackInterior(root, roof, layout, box) {
   if (layout.island?.walkable) addCampusOffices(root, layout.island.walkable);
   // The shared light switch has a freestanding post on the open approach.
   box("light-switch-post", 0.22, 1.57, 0.09, "#8c9890", -0.38, 0.785, layout.building.maxZ - 0.055, roof);
-  addCeilingServices(root, roof, layout.building, box);
+  addCeilingServices(root, roof, layout.building, box, screenClearanceZ);
 }
