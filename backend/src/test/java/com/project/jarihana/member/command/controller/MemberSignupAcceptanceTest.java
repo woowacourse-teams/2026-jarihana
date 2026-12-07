@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * 가입 완료는 Request Body가 아니라 가입 세션의 githubId로 회원을 만든다.
  *
- * <p>가입 화면은 닉네임만 받는다. 크루 여부는 요청 값이 아니라 크루 명단에 그 githubId가 있는지로 정한다.
+ * <p>가입 화면은 닉네임과 아바타 외형을 받는다. 크루 여부는 요청 값이 아니라 크루 명단에 그 githubId가 있는지로 정한다.
  *
  * <p>가입 세션은 쿠키 자격 증명이므로 상태를 바꾸는 이 요청에는 CSRF 토큰이 필요하다.
  * 프론트엔드가 하듯 응답으로 받은 XSRF-TOKEN 쿠키를 헤더에 다시 실어 보낸다.
@@ -79,6 +79,54 @@ class MemberSignupAcceptanceTest extends IntegrationTestSupport {
         assertThat(memberRepository.findByGithubId(GITHUB_ID)).get()
                 .extracting(Member::getMemberType)
                 .isEqualTo(MemberType.MEMBER);
+    }
+
+    @DisplayName("가입 시 선택한 아바타를 발급된 쿠키로 바로 조회한다.")
+    @Test
+    void saveSelectedAvatarOnSignup() {
+        // Given
+        String sessionId = signupSessionFixture.create(GITHUB_ID);
+        Map<String, Object> appearance = Map.ofEntries(
+                Map.entry("version", 1), Map.entry("hair", "bob"), Map.entry("skin", "tan"),
+                Map.entry("hairColor", "chestnut"), Map.entry("face", "oval"), Map.entry("eyes", "round"),
+                Map.entry("eyebrows", "bold"), Map.entry("nose", "round"), Map.entry("mouth", "smile"),
+                Map.entry("glasses", "square"), Map.entry("outfit", "coral"), Map.entry("handheld", "book")
+        );
+
+        // When
+        ExtractableResponse<Response> response = signup(sessionId, Map.of("crewName", "도담", "appearance", appearance));
+
+        // Then
+        assertThat(response.statusCode()).isEqualTo(HttpStatus.CREATED.value());
+        ExtractableResponse<Response> avatar = currentAvatar(response);
+        assertThat(avatar.jsonPath().getBoolean("data.customized")).isTrue();
+        assertThat(avatar.jsonPath().<String, Object>getMap("data.appearance")).containsAllEntriesOf(appearance);
+    }
+
+    @DisplayName("지원하지 않는 아바타로 가입하면 회원을 생성하지 않고 같은 가입 세션으로 재시도할 수 있다.")
+    @Test
+    void retrySignupAfterInvalidAppearance() {
+        // Given
+        String sessionId = signupSessionFixture.create(GITHUB_ID);
+
+        // When
+        ExtractableResponse<Response> response = signup(sessionId,
+                Map.of("crewName", "도담", "appearance", Map.of("version", 1, "hair", "unknown")));
+
+        // Then
+        assertThat(response.statusCode()).isEqualTo(HttpStatus.BAD_REQUEST.value());
+        assertThat(response.jsonPath().getString("error.code")).isEqualTo("INVALID_PARAMETER");
+        assertThat(memberRepository.findByGithubId(GITHUB_ID)).isEmpty();
+        ExtractableResponse<Response> retried = signup(sessionId, body("도담"));
+        assertThat(retried.statusCode()).isEqualTo(HttpStatus.CREATED.value());
+        assertThat(currentAvatar(retried).jsonPath().getBoolean("data.customized")).isFalse();
+    }
+
+    private ExtractableResponse<Response> currentAvatar(ExtractableResponse<Response> signup) {
+        return RestAssured.given()
+                .cookie(authCookieProperties.accessTokenName(), signup.cookie(authCookieProperties.accessTokenName()))
+                .when().get("/members/me/avatar")
+                .then().statusCode(200).extract();
     }
 
     @DisplayName("크루 명단에 있는 GitHub 사용자는 입력한 닉네임과 명단의 기수, 과정으로 크루로 가입한다.")

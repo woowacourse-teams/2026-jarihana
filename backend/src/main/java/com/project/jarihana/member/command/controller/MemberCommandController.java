@@ -48,7 +48,8 @@ public class MemberCommandController {
         MemberSignupCommand command = new MemberSignupCommand(
                 signupSession.githubId(servletRequest).orElse(null),
                 request.crewName(),
-                request.memberType()
+                request.memberType(),
+                request.appearance() == null ? null : request.appearance().toAppearance()
         );
         MemberSignupResult result = memberCommandService.signup(command);
         signupSession.invalidate(servletRequest);
