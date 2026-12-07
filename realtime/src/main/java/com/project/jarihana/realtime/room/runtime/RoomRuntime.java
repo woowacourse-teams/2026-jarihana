@@ -203,7 +203,7 @@ public final class RoomRuntime {
             if (closed || peer.isClosed() || peers.get(memberId) != peer) return;
             try {
                 state.updateRole(memberId, peer.generation(), role);
-                if (!RoomScreenSharing.isMember(role) && screenSharing.removeParticipant(memberId)) broadcast();
+                if (screenSharing.updateRole(memberId, role)) broadcast();
             } catch (RuleViolation error) { peer.close(4001, error.code()); }
         });
     }
