@@ -40,6 +40,16 @@ test("an unfinished map stays inactive", () => {
   expect(christmasPlacement(blueprint({ snowmen: [{ ...snowmen[0], id: "snowman-2" }, snowmen[1]] }))).toBeNull();
 });
 
+test("maps loaded before and after the expansion retain the original gift IDs", () => {
+  const expanded = [...gifts, ...Array.from({ length: 10 }, (_, index) => ({ id: `gift-${index + 11}`, x: index, z: 20 }))];
+  const original = christmasPlacement(blueprint()).gifts;
+  const placement = christmasPlacement(blueprint({ gifts: expanded }));
+  expect(placement.gifts.slice(0, 10)).toEqual(original);
+  expect(placement.gifts).toHaveLength(20);
+  expect(placement.gifts.at(-1).id).toBe("gift-20");
+  expect(christmasPlacement(blueprint({ gifts: [...expanded.slice(1), { ...gifts[0], id: "gift-21" }] }))).toBeNull();
+});
+
 test("extra wanted snowmen keep their authored outfit and poster", () => {
   const other = {
     id: "snowman-wanted-silk-hat", x: 4, z: 9, hat: "top", scarf: "#377f5a", prop: "cane",

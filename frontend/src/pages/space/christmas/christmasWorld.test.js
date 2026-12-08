@@ -27,15 +27,45 @@ beforeEach(() => {
 });
 afterEach(() => { runtime?.dispose(); runtime = undefined; jest.restoreAllMocks(); });
 
-test("finds hide only the viewer's gift and retain other event interactions", () => {
+test("only the viewer's discoveries open their boxes and remove their interaction targets", () => {
   const scene = new THREE.Scene();
   runtime = createChristmasWorld(scene, configuration, jest.fn());
   expect(scene.getObjectByName("christmas-tree").rotation.y).toBe(1.2);
+  expect(runtime.targets().map(target => target.christmasKind)).toEqual(["tree", "snowman"]);
+  runtime.setState({ myGiftIds: [], ornaments: [], giftRanking: [{ count: 1, giftIds: ["gift-1"] }] });
   expect(runtime.targets().map(target => target.christmasKind)).toEqual(["tree", "gift", "gift", "snowman"]);
+  const firstGift = scene.getObjectByName("gift-1");
+  expect(firstGift.getObjectByName("gift-lid").rotation.x).toBe(0);
   runtime.setState({ myGiftIds: ["gift-1"], ornaments: [] });
+  expect(firstGift.visible).toBe(true);
+  expect(firstGift.getObjectByName("gift-lid").rotation.x).toBeLessThan(-Math.PI / 2);
+  expect(scene.getObjectByName("gift-2").getObjectByName("gift-lid").rotation.x).toBe(0);
   expect(runtime.targets().filter(target => target.christmasKind === "gift").map(target => target.christmasId)).toEqual(["gift-2"]);
   runtime.setState({ myGiftIds: [], ornaments: [] });
+  expect(firstGift.getObjectByName("gift-lid").rotation.x).toBe(0);
   expect(runtime.targets().filter(target => target.christmasKind === "gift")).toHaveLength(2);
+});
+
+test("gift glow plays at the newly opened box and does not replay on state refresh", () => {
+  const scene = new THREE.Scene();
+  runtime = createChristmasWorld(scene, configuration, jest.fn());
+  const state = { myGiftIds: ["gift-1"], ornaments: [] };
+  runtime.setState(state);
+  expect(runtime.giftGlowActive()).toBe(false);
+
+  runtime.playGiftGlow("gift-1");
+  const glow = scene.getObjectByName("christmas-gift-glow");
+  expect(glow.parent.name).toBe("gift-1");
+  expect(runtime.giftGlowActive()).toBe(true);
+  const camera = new THREE.PerspectiveCamera();
+  const building = { minX: -1, maxX: 1, minZ: -1, maxZ: 1, height: 4 };
+  runtime.animate(1000, camera, building);
+  runtime.animate(1300, camera, building);
+  expect(runtime.giftGlowActive()).toBe(true);
+  runtime.animate(2700, camera, building);
+  runtime.setState({ ...state });
+  expect(runtime.giftGlowActive()).toBe(false);
+  expect(glow.parent.getObjectByName("gift-lid").rotation.x).toBeLessThan(-Math.PI / 2);
 });
 
 test("scoreboard attaches to the real screen, updates data, and restores its original material", () => {
@@ -76,6 +106,15 @@ test("notice board highlights on focus and shows live hunt progress", () => {
   runtime.setState({ myGiftIds: ["gift-1"], snowmanWinner: { nickname: "모카" } });
   expect(context.fillText).toHaveBeenCalledWith("내 기록 1 / 2", expect.any(Number), expect.any(Number), expect.any(Number));
   expect(context.fillText).toHaveBeenCalledWith("최초 발견 · 모카", expect.any(Number), expect.any(Number), expect.any(Number));
+  runtime.setState({ myGiftIds: ["gift-1"] }, true);
+  runtime.setTarget(target);
+  expect(runtime.targets()).toEqual([]);
+  expect(glow.visible).toBe(false);
+  expect(scene.getObjectByName("christmas-tree")).toBeDefined();
+  expect(scene.getObjectByName("gift-1").getObjectByName("gift-lid").rotation.x).toBe(0);
+  expect(context.fillText).toHaveBeenCalledWith("모임원만 이벤트에 참여할 수 있어요.", 500, 465, 850);
+  runtime.setState({ myGiftIds: [] });
+  expect(runtime.targets().map(({ christmasKind }) => christmasKind)).toContain("gift");
 });
 
 test("aiming from the yard selects the visible letter mesh and highlights just the letter", async () => {
@@ -116,6 +155,8 @@ test("aiming from the yard selects the visible letter mesh and highlights just t
   expect(setLetterRim).toHaveBeenLastCalledWith(ornament, true, true);
   runtime.setTarget(null);
   expect(setLetterRim).toHaveBeenLastCalledWith(ornament, true, false);
+  runtime.setState({ ornaments: [{ slot: "r1-01", author: "하나", type: "letter", message: "메리 크리스마스!" }] }, true);
+  expect(runtime.letterAt(ray(0, 12))).toBeNull();
 });
 
 test("hundreds of snowmen use shared draw batches and follow the assigned color", () => {

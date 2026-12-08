@@ -1,26 +1,23 @@
 import { useId, useState } from "react";
 import { Button, Modal, Tabs } from "../../../shared/ui/index.js";
-import { findSnowmanWinner, GIFT_TOTAL } from "../../../features/group-space/christmasPlacement.js";
+import { findSnowmanWinner } from "../../../features/group-space/christmasPlacement.js";
 import { thumbs } from "./tree/tree-assets.js";
 import "./christmas-status-board.css";
-
-const entryMilestones = [1, 5, 10];
 
 function GiftProgress({ gifts, found }) {
   const [showHint, setShowHint] = useState(false);
   const hintId = useId();
   const giftHint = gifts.find(({ id, hint }) => hint && !found.includes(id))?.hint;
-  const entries = entryMilestones.filter((threshold) => found.length >= threshold).length;
 
   return <section className="christmas-status-gifts" aria-labelledby="christmas-board-gifts">
     <header className="christmas-status-card__header">
       <h3 id="christmas-board-gifts">내 선물 상자</h3>
-      <strong className="christmas-status-gift-count" aria-label={`내가 찾은 선물 ${found.length}개 / ${GIFT_TOTAL}개`}>
-        {found.length} / {GIFT_TOTAL}
+      <strong className="christmas-status-gift-count" aria-label={`내가 찾은 선물 ${found.length}개 / ${gifts.length}개`}>
+        {found.length} / {gifts.length}
       </strong>
     </header>
     <ol className="christmas-status-gift-slots" aria-label="선물 상자별 발견 현황">
-      {Array.from({ length: GIFT_TOTAL }, (_, index) => {
+      {Array.from({ length: gifts.length }, (_, index) => {
         const number = index + 1;
         const discovered = found.includes(`gift-${number}`);
         return <li key={number} data-found={discovered}>
@@ -30,14 +27,14 @@ function GiftProgress({ gifts, found }) {
       })}
     </ol>
     <div className="christmas-status-reward">
-      <p className="christmas-status-entries"><span>내 응모권</span><strong>{entries}장</strong></p>
-      <p className="christmas-status-note">1·5·10번째 선물을 찾으면 한 장씩 받아요.</p>
+      <p><strong>가장 많이 찾은 크루에게 상품을 드려요.</strong></p>
+      <p className="christmas-status-note">이벤트 종료 시 크루 집계로 순위를 확인해요. 같은 개수라면 그 개수에 먼저 도달한 크루가 앞서요.</p>
     </div>
     <button className="christmas-status-clue-button" type="button" aria-expanded={showHint}
       aria-controls={hintId} data-ph-capture-attribute-action="christmas_status_gift_hint_toggle"
       onClick={() => setShowHint(!showHint)}>선물 힌트 {showHint ? "닫기" : "보기"}</button>
     <p className="christmas-status-hint" id={hintId} hidden={!showHint}>
-      {found.length === GIFT_TOTAL ? "숨겨진 선물 상자를 모두 찾았어요." : giftHint ?? "아직 등록된 선물 힌트가 없어요."}
+      {found.length === gifts.length ? "숨겨진 선물 상자를 모두 찾았어요." : giftHint ?? "아직 등록된 선물 힌트가 없어요."}
     </p>
   </section>;
 }

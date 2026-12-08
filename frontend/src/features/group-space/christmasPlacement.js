@@ -2,7 +2,6 @@ import { z } from "zod";
 import { moundHeightAt, moundSurfaces } from "./moundSurface.js";
 
 export const CHRISTMAS_TEMPLATE = "startrack-christmas";
-export const GIFT_TOTAL = 10;
 export const WANTED_SNOWMAN = "snowman-wanted";
 const WANTED_CLUES = ["빨간 귀마개", "파란 목도리", "손에 든 금빛 별"];
 
@@ -16,7 +15,7 @@ const wantedPoster = z.object({
   sighting: clue
 });
 const isAdditionalWanted = (id) => /^snowman-wanted-[a-z0-9][a-z0-9-]*$/.test(id);
-const gift = point.extend({ id: z.string().regex(/^gift-(?:[1-9]|10)$/), hint: clue });
+const gift = point.extend({ id: z.string().regex(/^gift-(?:[1-9]|1[0-9]|20)$/), hint: clue });
 const snowman = point.extend({
   id: z.string().regex(/^snowman-[a-z0-9-]{1,32}$/),
   body: z.enum(["round", "tall"]).optional(),
@@ -31,7 +30,8 @@ const placementSchema = z.object({
   tree: point.extend({ height: z.number().min(3).max(18).optional() }),
   noticeBoard: point.optional(),
   wantedSighting: clue,
-  gifts: z.array(gift).length(GIFT_TOTAL).refine(uniqueIds),
+  gifts: z.array(gift).min(10).max(20).refine((gifts) =>
+    uniqueIds(gifts) && gifts.every(({ id }) => Number(id.slice("gift-".length)) <= gifts.length)),
   snowmen: z.array(snowman).min(2).max(400).refine(uniqueIds)
     .refine((entries) => entries.some(({ id }) => id === WANTED_SNOWMAN))
 });

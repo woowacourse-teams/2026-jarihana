@@ -22,6 +22,14 @@
   box-shadow: 0 3px 12px #091c196b;
 }
 
+.christmas-progress--guest {
+  margin: 0;
+  padding: .48rem .8rem;
+  font-size: .82rem;
+  text-align: center;
+  pointer-events: none;
+}
+
 .christmas-progress__tile {
   display: flex;
   align-items: center;
@@ -41,6 +49,7 @@
 .christmas-progress__tile:focus-visible { background: #2d5046; }
 .christmas-progress__tile:focus-visible { outline: 2px solid #f9d892; outline-offset: -2px; }
 .christmas-progress__tile--wanted { background: #26453c; }
+.christmas-progress__tile--guide { color: #ffe0a0; font-size: .75rem; font-weight: 700; }
 .christmas-progress__tile img { display: block; flex: none; object-fit: contain; }
 .christmas-progress__detail { display: grid; gap: 2px; white-space: nowrap; }
 .christmas-progress__label { color: #f3e9d2; font-size: .68rem; font-weight: 700; line-height: 1.15; }
@@ -73,6 +82,8 @@
 @media (max-width: 380px) {
   .christmas-progress__tile { padding-inline: .35rem; }
   .christmas-progress__tile--gifts > img { width: 24px; height: 24px; }
+  .christmas-progress__tile--guide { flex-direction: column; justify-content: center; gap: .12rem; }
+  .christmas-progress__tile--guide svg { width: 16px; height: 16px; }
 }
 
 .christmas-event-notice {

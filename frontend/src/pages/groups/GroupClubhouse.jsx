@@ -235,7 +235,7 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
     <div className="group-clubhouse__frontage" ref={frontageRef} inert={orientationBlocked}>
       <div className="group-clubhouse__scene" id="group-clubhouse-scene" ref={sceneRef}>
         <Suspense fallback={<div className="route-loading"><Skeleton aria-label="우리 모임 공간 불러오는 중" /></div>}>
-          <GroupSpaceLoader groupId={groupId} memberId={memberId} clubhouse={clubhouse} onSavedLayout={onSavedLayout} setup={setup} />
+          <GroupSpaceLoader groupId={groupId} memberId={memberId} isMember={isMember} clubhouse={clubhouse} onSavedLayout={onSavedLayout} setup={setup} />
         </Suspense>
         <ClubhouseLoading />
       </div>

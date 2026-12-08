@@ -1,7 +1,9 @@
-import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { BookOpen } from "lucide-react";
 import { Button, Modal } from "../../../shared/ui/index.js";
-import { findSnowmanWinner, GIFT_TOTAL } from "../../../features/group-space/christmasPlacement.js";
+import { findSnowmanWinner } from "../../../features/group-space/christmasPlacement.js";
 import { ChristmasStatusBoard } from "./ChristmasStatusBoard.jsx";
+import { ChristmasGuide } from "./ChristmasGuide.jsx";
 import { thumbs } from "./tree/tree-assets.js";
 import { createYardLetterDialog } from "./tree/tree-letter-dialog.js";
 import "./christmas-activities.css";
@@ -9,12 +11,31 @@ import "./tree/tree-editor.css";
 
 const TreeEditor = lazy(() => import("./ChristmasTreeEditor.jsx").then(({ ChristmasTreeEditor }) => ({ default: ChristmasTreeEditor })));
 
-export function useChristmasActivities(event, active) {
+export function useChristmasActivities(event, { active, giftCount, guideMemberId }) {
   const [selection, setSelection] = useState(null);
   const [feedback, setFeedback] = useState("");
+  const [openedGiftId, setOpenedGiftId] = useState(null);
   const inFlight = useRef(false);
+  const checkedGuideKey = useRef(null);
   const state = event?.state;
   const dialog = active ? selection : null;
+
+  useEffect(() => {
+    if (guideMemberId == null || selection) return;
+    const key = `jarihana:startrack-christmas:guide:${guideMemberId}`;
+    if (checkedGuideKey.current === key) return;
+    const frame = requestAnimationFrame(() => {
+      checkedGuideKey.current = key;
+      try {
+        if (window.localStorage.getItem(key) === "seen") return;
+        window.localStorage.setItem(key, "seen");
+      } catch {
+        // The guide still works while browser storage is unavailable.
+      }
+      setSelection((current) => current ?? { kind: "guide" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [guideMemberId, selection]);
 
   function dismiss() {
     setSelection(null);
@@ -25,9 +46,10 @@ export function useChristmasActivities(event, active) {
     inFlight.current = true;
     try {
       const result = await event.submit({ type: "FIND_GIFT", targetId: id });
+      if (result.outcome === "GIFT_FOUND") setOpenedGiftId(id);
       setFeedback(result.outcome === "GIFT_ALREADY_FOUND"
         ? "이미 찾은 선물이에요."
-        : `선물을 찾았어요! ${result.state.myGiftIds.length}/${GIFT_TOTAL}`);
+        : `선물을 찾았어요! ${result.state.myGiftIds.length}/${giftCount}`);
     } catch {
       setFeedback("선물을 기록하지 못했어요. 다시 상호작용해 주세요.");
     } finally {
@@ -36,7 +58,12 @@ export function useChristmasActivities(event, active) {
   }
 
   function interact(kind, id) {
-    if (!active || dialog || inFlight.current || event.saving) return;
+    if (!active || dialog) return;
+    if (kind === "guide") {
+      setSelection({ kind });
+      return;
+    }
+    if (inFlight.current || event.saving) return;
     setFeedback("");
     if (kind === "tree") setSelection({ kind });
     else if (kind === "screen") setSelection({ kind, initialTab: id === "wanted" ? "wanted" : "gifts" });
@@ -77,7 +104,7 @@ export function useChristmasActivities(event, active) {
     }
   }
 
-  return { dialog, feedback, interact, dismiss, confirmSnowman, saveOrnament };
+  return { dialog, feedback, openedGiftId, interact, dismiss, confirmSnowman, saveOrnament };
 }
 
 function YardLetter({ record, canEdit, onSave, onClose }) {
@@ -97,26 +124,31 @@ function YardLetter({ record, canEdit, onSave, onClose }) {
   return <div ref={host} data-ph-private />;
 }
 
-function ChristmasProgress({ state, targets, onOpen }) {
-  const gifts = state?.myGiftIds.length;
+function ChristmasProgress({ state, gifts, targets, onOpen }) {
+  const discoveredIds = new Set(state?.myGiftIds);
+  for (const { giftIds } of state?.giftRanking ?? []) {
+    for (const id of giftIds ?? []) discoveredIds.add(id);
+  }
+  const giftCount = gifts.length;
+  const discoveredCount = gifts.filter(({ id }) => discoveredIds.has(id)).length;
   const wanted = targets.map(({ id, wantedPoster }) => ({
     poster: wantedPoster, found: Boolean(findSnowmanWinner(state, id))
   }));
   const next = wanted.find(({ found }) => !found) ?? wanted[0];
   const found = state ? wanted.filter((entry) => entry.found).length : undefined;
-  const giftTotal = gifts ?? "–";
+  const giftTotal = state ? discoveredCount : "–";
   const wantedTotal = found ?? "–";
 
   return <div className="christmas-progress" role="group" aria-label="크리스마스 이벤트 현황">
     <button className="christmas-progress__tile christmas-progress__tile--gifts" type="button" aria-haspopup="dialog"
-      aria-label={`선물 상자 현황 · ${giftTotal}/${GIFT_TOTAL} 발견`} data-ph-capture-attribute-action="christmas_status_open"
+      aria-label={`선물 상자 현황 · 모임 전체 ${giftTotal}/${giftCount} 발견`} data-ph-capture-attribute-action="christmas_status_open"
       onClick={() => onOpen("screen", "gifts")}>
       <img src={thumbs.gift} alt="" width="30" height="30" />
       <span className="christmas-progress__detail">
         <span className="christmas-progress__label">선물 상자</span>
-        <strong className="christmas-progress__count">{giftTotal}<small>/{GIFT_TOTAL}</small></strong>
+        <strong className="christmas-progress__count">{giftTotal}<small>/{giftCount} 총 발견</small></strong>
         <span className="christmas-progress__meter" aria-hidden="true">
-          {Array.from({ length: GIFT_TOTAL }, (_, index) => <span key={index} data-found={index < (gifts ?? 0)} />)}
+          {Array.from({ length: giftCount }, (_, index) => <span key={index} data-found={index < discoveredCount} />)}
         </span>
       </span>
     </button>
@@ -131,6 +163,12 @@ function ChristmasProgress({ state, targets, onOpen }) {
         <strong className="christmas-progress__count">{wantedTotal}<small>/{wanted.length} 발견</small></strong>
       </span>
     </button>}
+    <button className="christmas-progress__tile christmas-progress__tile--guide" type="button" aria-haspopup="dialog"
+      aria-label="이벤트 가이드" data-ph-capture-attribute-action="christmas_guide_open"
+      onClick={() => onOpen("guide")}>
+      <BookOpen size={19} aria-hidden="true" />
+      <span>가이드</span>
+    </button>
   </div>;
 }
 
@@ -139,7 +177,9 @@ export function ChristmasActivities({ event, activities, configuration, memberId
   const { state, saving, queryFailed, reload } = event;
   const snowmanWinner = dialog?.kind === "snowman" ? findSnowmanWinner(state, dialog.id) : undefined;
   return <>
-    {showProgress && <ChristmasProgress state={state} targets={configuration.wantedSnowmen} onOpen={interact} />}
+    {(showProgress || dialog?.kind === "guide") && <ChristmasProgress state={state} gifts={configuration.gifts} targets={configuration.wantedSnowmen}
+      onOpen={interact} />}
+    {dialog?.kind === "guide" && <ChristmasGuide giftCount={configuration.gifts.length} wantedCount={configuration.wantedSnowmen.length} onClose={dismiss} />}
     {feedback && dialog?.kind !== "snowman" && <p className="christmas-event-notice" role="status" data-ph-private>{feedback}</p>}
     {dialog?.kind === "tree" && !state && <Modal open title="트리 꾸미기" onClose={dismiss} closeAction="christmas_tree_close">
       {queryFailed ? <>

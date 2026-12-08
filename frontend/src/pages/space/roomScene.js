@@ -471,16 +471,21 @@ export function createRoomScene(container, callbacks) {
       }, time);
       if (previewKeys.size || (motionRequested && !continuousMotion && settleTimer === undefined)) render();
     }
-    if (christmasWorld && !document.hidden && !reduceMotion?.matches) {
+    if (christmasWorld?.giftGlowActive() && !document.hidden) render();
+    else if (christmasWorld && !document.hidden && !reduceMotion?.matches) {
       christmasTimer = window.setTimeout(render, 50);
     }
   }
 
   function setChristmasEvent(next) {
+    const previousOpenedGift = christmasEvent?.openedGiftId;
     christmasEvent = next;
     const key = next?.configuration ? JSON.stringify(next.configuration) : null;
     if (key === christmasConfigurationKey) {
-      christmasWorld?.setState(next?.state);
+      christmasWorld?.setState(next?.state, next?.readOnly);
+      if (next?.openedGiftId && next.openedGiftId !== previousOpenedGift) {
+        christmasWorld?.playGiftGlow(next.openedGiftId);
+      }
       if (room) rebuildInteractionTargets();
       walkthrough.refreshInteractions();
       render();
@@ -501,7 +506,7 @@ export function createRoomScene(container, callbacks) {
         renderer.shadowMap.needsUpdate = true;
         render();
       });
-      christmasWorld.setState(christmasEvent.state);
+      christmasWorld.setState(christmasEvent.state, christmasEvent.readOnly);
       christmasWorld.attachScreen(shell);
       rebuildInteractionTargets();
       walkthrough.refreshInteractions();
@@ -690,7 +695,7 @@ export function createRoomScene(container, callbacks) {
 
   function interactWithTarget(target, choice, action) {
     if (target.christmasKind) {
-      callbacks.onChristmasInteraction?.(target.christmasKind, target.christmasId);
+      if (!christmasEvent?.readOnly) callbacks.onChristmasInteraction?.(target.christmasKind, target.christmasId);
       return;
     }
     if (target.feature) {
@@ -750,7 +755,7 @@ export function createRoomScene(container, callbacks) {
       }
     }
     const layout = getRoomLayout(nextRoom);
-    const floorPlan = roomArchitectureStyle(nextRoom) === "startrack" && geometryVersion(nextRoom) === 19;
+    const floorPlan = roomArchitectureStyle(nextRoom) === "startrack" && geometryVersion(nextRoom) >= 19;
     const winterYard = floorPlan && Boolean(layout.christmasScenery);
     shell = floorPlan ? createStartrackFloor(false, winterYard).root : createRoomShell({ floorColor: colors.floor, wallColor: colors.wall,
       [ROOM_BLUEPRINT]: nextRoom[ROOM_BLUEPRINT], template: nextRoom.template, version: nextRoom.version, atmosphere: nextRoom.atmosphere, onSurfaceReady: render, accentColor: nextRoom.accentColor, matColor: nextRoom.matColor });

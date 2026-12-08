@@ -66,15 +66,15 @@ class ChristmasEventAcceptanceTest extends IntegrationTestSupport {
                 .body("data.outcome", equalTo("GIFT_FOUND"));
         action(leader, "FIND_GIFT", "gift-1").then().statusCode(200)
                 .body("data.outcome", equalTo("GIFT_ALREADY_FOUND"));
-        action(crew, "FIND_GIFT", "gift-2").then().statusCode(200);
+        action(crew, "FIND_GIFT", "gift-20").then().statusCode(200);
         action(crew, "FIND_GIFT", "gift-1").then().statusCode(200)
-                .body("data.state.giftRanking[0].giftIds", equalTo(List.of("gift-2", "gift-1")));
+                .body("data.state.giftRanking[0].giftIds", equalTo(List.of("gift-20", "gift-1")));
         // Then
         request(leader).get(path()).then().statusCode(200)
                 .body("data.myGiftIds", equalTo(List.of("gift-1")))
                 .body("data.giftRanking[0].nickname", equalTo("루돌프"))
                 .body("data.giftRanking[0].count", equalTo(2))
-                .body("data.giftRanking[0].giftIds", equalTo(List.of("gift-2", "gift-1")))
+                .body("data.giftRanking[0].giftIds", equalTo(List.of("gift-20", "gift-1")))
                 .body("data.giftRanking[1].giftIds", equalTo(List.of("gift-1")))
                 .body("data.giftRanking[1].rank", equalTo(2));
         Group another = createGroup("다른 모임");
@@ -86,7 +86,7 @@ class ChristmasEventAcceptanceTest extends IntegrationTestSupport {
                 .body("data.state.giftRanking.size()", equalTo(1))
                 .body("data.state.giftRanking[0].giftIds", equalTo(List.of("gift-3")));
         request(leader).get(path()).then().statusCode(200)
-                .body("data.giftRanking[0].giftIds", equalTo(List.of("gift-2", "gift-1")))
+                .body("data.giftRanking[0].giftIds", equalTo(List.of("gift-20", "gift-1")))
                 .body("data.giftRanking[1].giftIds", equalTo(List.of("gift-1")));
         assertThat(jdbc.queryForObject("select count(*) from group_christmas_action", Long.class)).isEqualTo(4);
     }
@@ -206,7 +206,7 @@ class ChristmasEventAcceptanceTest extends IntegrationTestSupport {
         given().get(path()).then().statusCode(401);
         request(outsider).get(path()).then().statusCode(403);
         action(outsider, "FIND_GIFT", "gift-1").then().statusCode(403);
-        action(leader, "FIND_GIFT", "gift-11").then().statusCode(400);
+        action(leader, "FIND_GIFT", "gift-21").then().statusCode(400);
         action(leader, "CHECK_SNOWMAN", "gift-1").then().statusCode(400);
         saveOrnament(leader, "r8-04", "bell", "실패").then().statusCode(400);
         saveOrnament(leader, "r4-01", "unknown", "실패").then().statusCode(400);

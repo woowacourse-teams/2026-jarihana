@@ -30,7 +30,7 @@
 
 | type | 추가 입력 | 처리 결과 |
 | --- | --- | --- |
-| `FIND_GIFT` | `targetId`가 `gift-1`부터 `gift-10` | 첫 발견 `GIFT_FOUND`, 본인의 재시도 `GIFT_ALREADY_FOUND` |
+| `FIND_GIFT` | `targetId`가 `gift-1`부터 `gift-20` | 첫 발견 `GIFT_FOUND`, 본인의 재시도 `GIFT_ALREADY_FOUND` |
 | `CHECK_SNOWMAN` | `targetId`가 `snowman-`으로 시작하는 영문 소문자·숫자·하이픈 ID, 접두사 뒤 1~40자 | 해당 수배 대상의 첫 발견 `SNOWMAN_WON`, 이미 발견 `SNOWMAN_ALREADY_FOUND`, 수배 대상 외 ID `SNOWMAN_WRONG` |
 | `SAVE_ORNAMENT` | `ornament` | 등록·수정 `ORNAMENT_SAVED` |
 | `REMOVE_ORNAMENT` | 없음 | 본인의 장식 제거 `ORNAMENT_REMOVED` |

@@ -99,7 +99,7 @@ export function createChristmasNoticeBoard({ x, y = 0, z, rotation = 0 }) {
   face.position.set(0, 1.91, .121);
   group.add(face);
 
-  function update({ found = 0, total = 10, winner = "", wantedCount = 1, wantedFound = 0, loading = false } = {}) {
+  function update({ found = 0, total = 10, winner = "", wantedCount = 1, wantedFound = 0, loading = false, readOnly = false } = {}) {
     context.fillStyle = "#16382f";
     context.fillRect(0, 0, 1000, 660);
     context.strokeStyle = "#ad844c";
@@ -113,6 +113,15 @@ export function createChristmasNoticeBoard({ x, y = 0, z, rotation = 0 }) {
     context.fillStyle = "#fff0ca";
     context.font = "800 68px sans-serif";
     context.fillText("크리스마스 현황판", 500, 118, 790);
+
+    if (readOnly) {
+      drawGift(context, 412, 284);
+      drawSnowman(context, 588, 284);
+      context.font = "700 43px sans-serif";
+      context.fillText("모임원만 이벤트에 참여할 수 있어요.", 500, 465, 850);
+      texture.needsUpdate = true;
+      return;
+    }
 
     for (const [index, title, value] of [
       [0, "선물 찾기", loading ? "불러오는 중" : `내 기록 ${found} / ${total}`],

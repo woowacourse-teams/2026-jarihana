@@ -54,7 +54,7 @@ public class ChristmasEventCommandService {
         }
         boolean valid = switch (command.type()) {
             case FIND_GIFT -> command.ornament() == null && command.targetId() != null
-                    && command.targetId().matches("gift-([1-9]|10)");
+                    && command.targetId().matches("gift-([1-9]|1[0-9]|20)");
             case CHECK_SNOWMAN -> command.ornament() == null && command.targetId() != null
                     && command.targetId().matches("snowman-[a-z0-9-]{1,40}");
             case SAVE_ORNAMENT -> command.targetId() == null && command.ornament() != null;
