@@ -100,11 +100,25 @@
 }
 .christmas-status-gift-count {
   color: var(--ribbon);
-  font-size: 1.55rem;
+  font-size: clamp(.75rem, 3vw, 1rem);
   line-height: 1;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+
+.christmas-status-gift-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem .65rem;
+  margin: .7rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: .75rem;
+}
+.christmas-status-gift-legend li { display: flex; align-items: center; gap: .25rem; color: var(--gift-mark); }
+.christmas-status-gifts [data-discovery="mine"] { --gift-mark: #69451b; }
+.christmas-status-gifts [data-discovery="crew"] { --gift-mark: #255547; }
+.christmas-status-gifts [data-discovery="unseen"] { --gift-mark: #705c46; }
 
 .christmas-status-gift-slots {
   display: grid;
@@ -118,9 +132,10 @@
 .christmas-status-gift-slots li {
   display: grid;
   justify-items: center;
-  align-content: center;
+  align-content: start;
   position: relative;
   min-height: clamp(3.1rem, 11vw, 4.7rem);
+  padding: .25rem .15rem;
   border: 1px dashed #c7b7a0;
   border-radius: .3rem;
   color: #705c46;
@@ -130,11 +145,21 @@
   font-variant-numeric: tabular-nums;
 }
 
-.christmas-status-gift-slots li[data-found="true"] {
+.christmas-status-gift-slots li[data-discovery="mine"] {
   border: 1px solid #b58f51;
   color: #68461f;
   background: radial-gradient(ellipse at 50% 55%, #fff2c8, #edd6a1);
   box-shadow: inset 0 0 0 2px #fff2cc;
+}
+.christmas-status-gift-slots li[data-discovery="crew"] {
+  border: 1px solid #679381;
+  color: var(--gift-mark);
+  background: #dcece0;
+}
+.christmas-status-gift-mark {
+  position: absolute;
+  inset: .2rem .2rem auto auto;
+  color: var(--gift-mark);
 }
 .christmas-status-gift-slots img {
   display: block;
@@ -143,8 +168,31 @@
 }
 .christmas-status-gift-slots li:nth-child(3n + 2) img { filter: hue-rotate(104deg); }
 .christmas-status-gift-slots li:nth-child(3n) img { filter: hue-rotate(221deg); }
-.christmas-status-gift-slots li[data-found="false"] img { filter: grayscale(.8) opacity(.48); }
+.christmas-status-gift-slots li[data-discovery="unseen"] img { filter: grayscale(.8) opacity(.48); }
 .christmas-status-gift-number { line-height: 1.25; }
+.christmas-status-gift-finders {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: .18rem;
+  width: 100%;
+  margin-top: .2rem;
+  color: #1f4e40;
+  font-size: clamp(.63rem, 2.5vw, .76rem);
+  line-height: 1.3;
+  text-align: center;
+}
+.christmas-status-gift-finders > span:not(.ui-sr-only) {
+  max-width: 100%;
+  padding: .12rem .28rem;
+  border-radius: .25rem;
+  background: #edf6ee;
+  overflow-wrap: anywhere;
+}
+.christmas-status-gift-finders > span[data-own="true"] {
+  color: #624019;
+  background: #fff5d5;
+}
 
 .christmas-status-reward { display: grid; gap: .25rem; margin-bottom: .8rem; }
 .christmas-status-reward strong { color: var(--ribbon); }

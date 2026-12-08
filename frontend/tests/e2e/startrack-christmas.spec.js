@@ -123,7 +123,7 @@ test("the notice board shows personal progress and each crew member's discoverie
   const state = {
     myGiftIds: ["gift-1", "gift-3"],
     giftRanking: [
-      { memberId: 2, nickname: "하나", count: 3, rank: 1, giftIds: ["gift-2", "gift-5", "gift-8"] },
+      { memberId: 2, nickname: "하나", count: 4, rank: 1, giftIds: ["gift-1", "gift-2", "gift-5", "gift-8"] },
       { memberId: leader.id, nickname: leader.crewName, count: 2, rank: 2, giftIds: ["gift-1", "gift-3"] }
     ],
     snowmanWinner: null,
@@ -138,10 +138,14 @@ test("the notice board shows personal progress and each crew member's discoverie
   await page.keyboard.press("e");
   const board = page.getByRole("dialog", { name: "크리스마스 현황판" });
   const gifts = board.getByRole("tabpanel", { name: "선물 상자" });
-  await expect(gifts.getByText("2 / 20")).toBeVisible();
-  await expect(gifts.locator("[data-found=true]")).toHaveCount(2);
-  await expect(gifts.locator("[data-found=false]")).toHaveCount(18);
-  await expect(gifts.getByRole("listitem").nth(2)).toHaveAttribute("data-found", "true");
+  await expect(gifts.getByText("내 기록 2 / 20")).toBeVisible();
+  const slots = gifts.getByRole("list", { name: "선물 상자별 발견 현황" });
+  await expect(slots.locator('[data-discovery="mine"]')).toHaveCount(2);
+  await expect(slots.locator('[data-discovery="crew"]')).toHaveCount(3);
+  await expect(slots.locator('[data-discovery="unseen"]')).toHaveCount(15);
+  await expect(slots.getByRole("listitem").first().getByText(`${leader.crewName} (나)`)).toBeVisible();
+  await expect(slots.getByRole("listitem").first().getByText("하나")).toBeVisible();
+  await expect(slots.getByRole("listitem").nth(1).getByText("하나")).toBeVisible();
   await expect(gifts.locator("img").first()).toHaveJSProperty("complete", true);
   await expect(gifts.getByText("가장 많이 찾은 크루에게 상품을 드려요.")).toBeVisible();
   await board.screenshot({ path: testInfo.outputPath("notice-board-gifts.png") });
@@ -178,7 +182,7 @@ test("the notice board shows personal progress and each crew member's discoverie
   await expect(silk.getByText("미르", { exact: true })).toBeVisible();
   await board.getByRole("tab", { name: "크루 집계" }).click();
   const records = board.getByRole("tabpanel", { name: "크루 집계" });
-  await expect(records.getByText("발견한 상자 · 2번, 5번, 8번")).toBeVisible();
+  await expect(records.getByText("발견한 상자 · 1번, 2번, 5번, 8번")).toBeVisible();
   await expect(records.getByText("모카", { exact: true })).toBeVisible();
   await expect(records.getByText("미르", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");

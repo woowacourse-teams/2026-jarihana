@@ -212,6 +212,6 @@ export function ChristmasActivities({ event, activities, configuration, memberId
         </div>}
     </Modal>}
     {dialog?.kind === "screen" && <ChristmasStatusBoard configuration={configuration} event={event}
-      initialTab={dialog.initialTab} onClose={dismiss} />}
+      initialTab={dialog.initialTab} memberId={memberId} onClose={dismiss} />}
   </>;
 }
