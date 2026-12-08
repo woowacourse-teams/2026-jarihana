@@ -193,7 +193,7 @@ export function StandaloneSpaceStudioPage() {
   return <SpaceStudioPage initialBlueprint={blueprint.data} onLoadBlueprint={fetchDefaultSpaceBlueprint} catalogData={catalog.data} />;
 }
 
-export function SpaceStudioPage({ canPlaceCrewDisplay, initialRoom, initialBlueprint, sharedRoom, layoutRevision = 0, memberId, onLayoutChange, catalogData, onCatalogChange, layoutError, onSave, onLoadBlueprint, canEdit: editPermission = true, groupContext, savedAt, clubhouse }) {
+export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initialBlueprint, sharedRoom, layoutRevision = 0, memberId, onLayoutChange, catalogData, onCatalogChange, layoutError, onSave, onLoadBlueprint, canEdit: editPermission = true, groupContext, savedAt, clubhouse }) {
   const webPreview = clubhouse?.presentation === "web";
   const canEdit = !webPreview && editPermission && (!clubhouse || clubhouse.mode === "decorate");
   const playMode = Boolean(clubhouse && !webPreview && !canEdit);
@@ -352,24 +352,21 @@ export function SpaceStudioPage({ canPlaceCrewDisplay, initialRoom, initialBluep
   const selectedTemplateAvailable = templates.some(({ id }) => id === pendingTemplate);
   const activeTemplate = templates.find(({ id }) => id === room.template);
   const templateName = activeTemplate?.name || layout.displayName || room.template;
-  const canAddCrewBench = canEdit && canPlaceCrewDisplay && room.template === "startrack" &&
-    !room.items.some(item => item.kind === STARTRACK_CREW_BENCH);
-  const canAddCatalogItem = kind => canAddFurniture(kind, room.version) &&
-    (kind !== STARTRACK_CREW_BENCH || canAddCrewBench);
+  const canChooseCatalogItem = kind => canAddFurniture(kind, room.version) &&
+    (kind !== STARTRACK_CREW_BENCH || (canChooseCrewBench && room.template === "startrack"));
   const collections = new Map(COMMON_COLLECTIONS);
   if (category === "furniture") {
-    const available = new Set(CATALOG.filter(item => item.category === "furniture" && canAddCatalogItem(item.kind))
+    const available = new Set(CATALOG.filter(item => item.category === "furniture" && canChooseCatalogItem(item.kind))
       .map(item => item.collection || "common"));
     for (const { id, name } of templates) if (available.has(id)) collections.set(id, name);
     for (const id of available) if (!collections.has(id)) collections.set(id, id);
   }
   const surfaceTheme = THEMES.find((entry) => entry.id === room.theme) || THEMES[0];
-  const editableItems = room.items.filter(item => !isFixedMapItem(room, item.id) &&
-    (item.kind !== STARTRACK_CREW_BENCH || canPlaceCrewDisplay));
+  const editableItems = room.items.filter((item) => !isFixedMapItem(room, item.id));
   const selected = editableItems.find((item) => item.id === selectedId);
   const selectedType = furnitureType(selected?.kind);
   const selectedPanel = commonFunctionForItem(selected) && COMMON_FUNCTION_ASSETS.find(({ feature }) => feature === selectedType?.interaction?.panel);
-  const canDuplicate = Boolean(selected && canAddCatalogItem(selected.kind) &&
+  const canDuplicate = Boolean(selected && canAddFurniture(selected.kind, room.version) &&
     room.items.every(item => item.parentId !== selected.id || canAddFurniture(item.kind, room.version)));
   const dirty = !sameRoom(room, savedRoom);
   const [receivedRoom, setReceivedRoom] = useState(initialRoom);
@@ -677,26 +674,19 @@ export function SpaceStudioPage({ canPlaceCrewDisplay, initialRoom, initialBluep
   }
 
   function addItem(kind) {
-    if (!canAddCatalogItem(kind)) return;
+    if (!canChooseCatalogItem(kind)) return;
     if (room.items.length >= MAX_ITEMS) { announce(`가구는 ${MAX_ITEMS}개까지 놓을 수 있어요.`, true); return; }
-    const exhibit = kind === STARTRACK_CREW_BENCH;
-    const area = exhibit ? "yard" : kind === "memory"
-      ? (activeFloorView === "mezzanine" ? "mezzanine" : "building") : activePlacementArea;
+    const area = kind === "memory" ? (activeFloorView === "mezzanine" ? "mezzanine" : "building") : activePlacementArea;
     const selectedSurface = furnitureType(kind)?.prop && selected && furnitureType(selected.kind)?.surfaces.length ? selected : null;
     const attached = selectedSurface ? findSurfacePosition(kind, selectedSurface) : null;
-    const yard = layout.yard;
-    const exhibitArea = exhibit && yard && { ...yard, minX: Math.max(yard.minX, -16), maxX: Math.min(yard.maxX, 16),
-      maxZ: Math.min(yard.maxZ, yard.minZ + 11) };
-    const position = attached || (exhibitArea && findOpenPosition(kind, room.items, room, exhibitArea)) ||
-      findOpenPosition(kind, room.items, room, area);
+    const position = attached || findOpenPosition(kind, room.items, room, area);
     if (!position) { announce("빈자리가 부족해요. 가구를 옮기거나 정리해 주세요.", true); return; }
     const item = { kind, ...position, id: crypto.randomUUID(), rotation: position.rotation || 0 };
     if (kind === "memory") { item.title = "새로운 추억"; item.note = ""; item.photo = ""; item.link = ""; }
     cancelPhotoRequest();
     changeRoom({ ...room, items: [...room.items, item] });
-    if (exhibit) changePlacementArea("yard");
     setSelectedId(item.id);
-    if (!exhibit && hasMezzanine && activeFloorView !== "all") setFloorView(item.level === 1 ? "mezzanine" : "ground");
+    if (hasMezzanine && activeFloorView !== "all") setFloorView(item.level === 1 ? "mezzanine" : "ground");
   }
 
   function findSurfacePosition(kind, parent, existingId, customization) {
@@ -1464,7 +1454,7 @@ export function SpaceStudioPage({ canPlaceCrewDisplay, initialRoom, initialBluep
             <button type="button" aria-pressed={activePlacementArea === "yard"} data-ph-capture-attribute-action="space_place_yard"
               onClick={() => changePlacementArea("yard")}>마당에 놓기</button>
           </div>}
-          {(category === "furniture" || category === "memories") && CATALOG.filter((item) => canAddCatalogItem(item.kind) && item.category === category &&
+          {(category === "furniture" || category === "memories") && CATALOG.filter((item) => canChooseCatalogItem(item.kind) && item.category === category &&
             (category !== "furniture" || (assetCollection === "all" || (item.collection || "common") === assetCollection) &&
               item.name.includes(assetSearch.trim()))).map((item) => {
             const Icon = ITEM_ICONS[item.kind] || Box;

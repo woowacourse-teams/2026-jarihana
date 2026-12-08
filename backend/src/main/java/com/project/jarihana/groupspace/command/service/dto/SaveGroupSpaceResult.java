@@ -5,4 +5,4 @@ import java.time.LocalDateTime;
 import tools.jackson.databind.JsonNode;
 
 public record SaveGroupSpaceResult(JsonNode room, long revision, boolean canEdit, LocalDateTime updatedAt,
-                                boolean canPlaceStartrackCrewDisplay, BlueprintRef blueprintRef, JsonNode geometry, JsonNode spawn, JsonNode defaultAtmosphere) {}
+                                BlueprintRef blueprintRef, JsonNode geometry, JsonNode spawn, JsonNode defaultAtmosphere) {}

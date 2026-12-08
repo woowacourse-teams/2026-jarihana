@@ -100,7 +100,6 @@ export const groupSpaceSchema = z.object({
   room: z.record(z.string(), z.unknown()).nullable(),
   revision: z.number().int().nonnegative(),
   canEdit: z.boolean(),
-  canPlaceStartrackCrewDisplay: z.boolean().optional(),
   updatedAt: localDateTimeSchema.nullable()
 }).refine((space) => (space.room !== null || space.revision === 0) &&
   Boolean(space.blueprintRef) === Boolean(space.geometry) && Boolean(space.blueprintRef) === Boolean(space.spawn) &&

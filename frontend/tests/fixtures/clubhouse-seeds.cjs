@@ -32,7 +32,7 @@ const [, switchVersion, switchDefinition] = interactionMigration.match(
   /SELECT 'room-general-light-switch', MAX\(display_order\) \+ 1, (\d+), false,\s*'([^']+)'::jsonb/
 );
 const [, crewBenchKind, crewBenchVersion, crewBenchDefinition] = sql("startrack_crew_bench_exhibit.sql").match(
-  /SELECT '([^']+)', MAX\(display_order\) \+ 1, (\d+), false,\s*'([^']+)'::jsonb/
+  /SELECT '([^']+)', MAX\(display_order\) \+ 1, (\d+), true,\s*'([^']+)'::jsonb/
 );
 const furnitureCatalog = [
   ...JSON.parse(sql("space_furniture_catalog.sql").split("$catalog$")[1]),
