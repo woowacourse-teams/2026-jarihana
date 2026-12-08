@@ -189,6 +189,57 @@ test("the wide Star Track plinth supports the freestanding screen in front of th
   } finally { disposeObject(shell); }
 });
 
+test("the Star Track counter front meets the front of the lowest riser at full desk height", () => {
+  const plan = blueprint("startrack");
+  const shell = createRoomShell(createInitialRoom("startrack", { blueprint: plan }));
+  const firstTread = plan.geometry.fixedItems.find(item => item.id === "step-right-1");
+  const right = createFurniture(firstTread.kind, { plankScaleY: firstTread.scaleY, color: firstTread.color });
+  right.position.set(firstTread.x, 0, firstTread.z);
+  right.rotation.y = firstTread.rotation * Math.PI / 2;
+  right.scale.y = firstTread.scaleY;
+  const left = createFurniture("startrackLeftStairTread");
+  try {
+    const desk = shell.getObjectByName("av-counter");
+    const riser = right.getObjectByName("stair-riser");
+    const finish = riser.material;
+    shell.updateMatrixWorld(true);
+    right.updateMatrixWorld(true);
+    const [stairX, , stairZ] = plan.geometry.handrails.find(rail => rail.id === "right-stair-rail").points[0];
+    const riserBounds = new THREE.Box3().setFromObject(riser, true);
+    const deskVertices = desk.geometry.attributes.position;
+    const vertex = new THREE.Vector3();
+    let tipDistance = Infinity;
+    const riserCorner = new THREE.Vector3(stairX, 0.95, stairZ);
+    for (let i = 0; i < deskVertices.count; i++) {
+      vertex.fromBufferAttribute(deskVertices, i).applyMatrix4(desk.matrixWorld);
+      tipDistance = Math.min(tipDistance, vertex.distanceTo(riserCorner));
+    }
+    expect(stairX).toBeCloseTo(riserBounds.max.x, 4);
+    expect(stairZ).toBeCloseTo(riserBounds.min.z, 4);
+    expect(tipDistance).toBeLessThan(0.001);
+    const faceAt = (model, x) => new THREE.Raycaster(
+      new THREE.Vector3(x, 0.1, stairZ - 4), new THREE.Vector3(0, 0, 1)
+    ).intersectObject(model)[0].point.z;
+    const stairCurve = [-1.2, -0.8, -0.4].map(dx => faceAt(riser, stairX + dx));
+    const deskCurve = [0.4, 0.8, 1.2, 1.6, 2].map(dx => faceAt(desk, stairX + dx));
+    const step = stairCurve[2] - stairCurve[1];
+    const curvature = stairCurve[2] - 2 * stairCurve[1] + stairCurve[0];
+    for (let i = 0; i < deskCurve.length; i++) {
+      const n = i + 2;
+      expect(deskCurve[i]).toBeCloseTo(stairCurve[2] + n * step + n * (n + 1) / 2 * curvature, 2);
+    }
+
+    const fascia = shell.getObjectByName("counter-raised-front");
+    expect(new THREE.Box3().setFromObject(fascia).max.y).toBeCloseTo(1.08);
+    expect(right.getObjectByName("stair-tread").material.color.getHexString()).toBe(firstTread.color.slice(1));
+    expect(finish.color.getHex()).toBe(desk.material.color.getHex());
+    expect(finish.roughness).toBe(desk.material.roughness);
+    expect(left.getObjectByName("stair-riser").material.color.getHex()).not.toBe(finish.color.getHex());
+  } finally {
+    [shell, right, left].forEach(disposeObject);
+  }
+});
+
 test("published surface and obstacle dimensions position the plinth and screen independently", () => {
   const plan = blueprint("startrack", 17);
   const geometry = { ...plan.geometry, facilityWalk: plan.geometry.facilityWalk.map(area => area.id !== "screen-plinth" ? area : {

@@ -311,7 +311,7 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
     @DisplayName("스타트렉 도면을 교체하면 넓어진 발표 광장과 연장된 상단 좌석을 함께 저장한다")
     void savesAndRestoresStartrack() {
         var response = given().get("/group-spaces/blueprints/startrack/default").then().statusCode(200)
-                .body("data.blueprintRef.version", equalTo(17))
+                .body("data.blueprintRef.version", equalTo(18))
                 .body("data.geometry.fixedItems.size()", equalTo(30))
                 .body("data.geometry.fixedItems.find { it.id == 'planter-bench' }", nullValue())
                 .body("data.defaultRoom.version", equalTo(11))
@@ -323,6 +323,9 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
                 .body("data.geometry.facilityWalk.find { it.id == 'screen-plinth' }.obstacle.width", equalTo(8.6f))
                 .body("data.geometry.facilityPlacement.find { it.id == 'screen-plinth' }.maxZ", equalTo(-8.15f))
                 .body("data.geometry.handrails.find { it.id == 'right-stair-rail' }.points.size()", equalTo(12))
+                .body("data.geometry.facilityWalk.find { it.id == 'presenter-counter' }.renderBounds.minZ", equalTo(-5.495f))
+                .body("data.geometry.facilityPlacement.find { it.id == 'bleacher-av-rack' }.minZ", equalTo(-3.25f))
+                .body("data.defaultRoom.items.find { it.id == 'step-right-1' }.color", equalTo("#aaa8a0"))
                 .body("data.defaultRoom.items.findAll { it.kind == 'startrackPlank' }.size()", equalTo(3))
                 .extract().asString();
         ObjectNode room = (ObjectNode) mapper.readTree(response).path("data").path("defaultRoom");
@@ -340,9 +343,9 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
         save(leader, ROOM, 0).then().statusCode(200);
         ObjectNode replacement = mapper.createObjectNode().put("expectedRevision", 1).put("replaceLayout", true);
         replacement.set("room", room);
-        replacement.putObject("blueprintRef").put("templateKey", "startrack").put("version", 17);
+        replacement.putObject("blueprintRef").put("templateKey", "startrack").put("version", 18);
         request(leader).body(replacement.toString()).put(path()).then().statusCode(200)
-                .body("data.blueprintRef.version", equalTo(17))
+                .body("data.blueprintRef.version", equalTo(18))
                 .body("data.blueprintRef.templateKey", equalTo("startrack"));
         request(member).get(path()).then().statusCode(200)
                 .body("data.room.items.find { it.id == 'planter-bench' }.kind", equalTo("startrackPlanterBench"))
@@ -402,7 +405,7 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
         save(leader, ROOM, 0).then().statusCode(200);
         save(leader, empty.toString(), 1).then().statusCode(400);
         save(leader, room.toString(), 1).then().statusCode(200)
-                .body("data.blueprintRef.version", equalTo(17))
+                .body("data.blueprintRef.version", equalTo(18))
                 .body("data.geometry.fixedItems.size()", equalTo(30));
     }
 

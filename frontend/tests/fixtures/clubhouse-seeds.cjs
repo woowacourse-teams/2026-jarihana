@@ -83,12 +83,26 @@ geometries.set("startrack:17", { ...geometries.get("startrack:16"), facilityPlac
 const planterPosition = startrackSeed("planter_position", screenMigration);
 startrackRooms.set(17, { ...startrackRoom, items: startrackRooms.get(16).items.map(item =>
   item.id === "planter-bench" ? { ...item, ...planterPosition } : item) });
+const counterMigration = sql("align_startrack_counter_with_stairs.sql");
+const counter = startrackSeed("counter_bounds", counterMigration);
+const [counterFirst, ...counterReturns] = startrackSeed("counter_walk", counterMigration);
+const rack = startrackSeed("rack_bounds", counterMigration);
+const alignCounter = area => area.id === "presenter-counter" ? { ...area, ...counterFirst, renderBounds: counter }
+  : area.id === "bleacher-av-rack" ? { ...area, ...rack } : area;
+const finishStair = item => ["startrackRightStairTread", "startrackRightStairLanding"].includes(item.kind)
+  ? { ...item, color: counterMigration.match(/'(#[0-9a-f]{6})'::text AS tread_finish/)[1] } : item;
+const priorStartrack = geometries.get("startrack:17");
+geometries.set("startrack:18", { ...priorStartrack,
+  facilityWalk: [...priorStartrack.facilityWalk.map(alignCounter), ...counterReturns],
+  facilityPlacement: [...priorStartrack.facilityPlacement.map(alignCounter), ...counterReturns],
+  fixedItems: priorStartrack.fixedItems.map(finishStair) });
+startrackRooms.set(18, { ...startrackRooms.get(17), items: startrackRooms.get(17).items.map(finishStair) });
 for (const [, template, version, geometry] of sql("versioned_space_blueprints.sql")
   .matchAll(/\('(\w+)', (\d+), 1, '(.+?)'::jsonb\)/g)) {
   geometries.set(template + ":" + version, JSON.parse(geometry.replaceAll("''", "'")));
 }
 
-const latestBlueprintVersion = { lounge: 12, startrack: 17 };
+const latestBlueprintVersion = { lounge: 12, startrack: 18 };
 function blueprint(templateKey, version = latestBlueprintVersion[templateKey] ?? 11) {
   const geometry = geometries.get(templateKey + ":" + version);
   if (!geometry) throw new Error("Missing seeded blueprint " + templateKey + ":" + version);

@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class CrewAvatarOperationsTest {
+    private static final String CREW_AVATAR_MIGRATION_VERSION = "66";
     private static final String CAMPAIGN = "crew-avatars-2026";
     private static final Pattern MAPPING_ROW = Pattern.compile("(?m)^\\s*\\('([0-9]+)',\\s*'([^']+)',\\s*\\$avatar\\$");
     private static final String UNMAPPED_GITHUB_ID = "999999999999999999999";
@@ -151,8 +152,8 @@ class CrewAvatarOperationsTest {
     @Test
     void migrationDoesNotApplyProductionMappingInDevelopmentDatabase() throws Exception {
         try (var development = WorkerPostgres.createDatabase("jarihana_dev")) {
-            assertThat(Flyway.configure().dataSource(development.dataSource()).load().migrate().targetSchemaVersion)
-                    .isEqualTo("66");
+            assertThat(crewAvatarFlyway(development.dataSource()).migrate().targetSchemaVersion)
+                    .isEqualTo(CREW_AVATAR_MIGRATION_VERSION);
             var devJdbc = new JdbcTemplate(development.dataSource());
             assertThat(devJdbc.queryForObject("select count(*) from crew_avatar_preset", Integer.class)).isZero();
             assertThat(devJdbc.queryForObject("select count(*) from member_avatar", Integer.class)).isZero();
@@ -164,7 +165,11 @@ class CrewAvatarOperationsTest {
     }
 
     private Flyway flyway() {
-        return Flyway.configure().dataSource(database.dataSource()).load();
+        return crewAvatarFlyway(database.dataSource());
+    }
+
+    private static Flyway crewAvatarFlyway(DataSource dataSource) {
+        return Flyway.configure().dataSource(dataSource).target(CREW_AVATAR_MIGRATION_VERSION).load();
     }
 
     private ExecResult rollback(boolean apply) throws Exception {
