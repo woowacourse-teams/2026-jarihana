@@ -54,10 +54,10 @@ describe("walkable clubhouse", () => {
       facilityWalk: [{ level: 1, walkSurface: { ...area, shape: "rect", height: .28 },
         obstacle: { x: 1, z: 0, width: .5, depth: .5 } }] };
     const room = { ...createInitialRoom("startrack", { blueprint: { ...plan, geometry } }), items: [] };
-    expect(walkFloorHeight({ x: 0, y: 3.8, z: 0 }, room)).toBeCloseTo(4.08);
-    expect(walkFloorHeight({ x: 0, y: 0, z: 0 }, room)).toBe(0);
-    expect(isWalkablePosition({ x: 1, y: 0, z: 0 }, room)).toBe(true);
-    expect(isWalkablePosition({ x: 1, y: 4.08, z: 0 }, room)).toBe(false);
+    expect(walkFloorHeight({ x: 0, y: 0, z: 0 }, room)).toBeCloseTo(.28);
+    expect(walkFloorHeight({ x: 0, y: -3.8, z: 0 }, room)).toBe(-3.8);
+    expect(isWalkablePosition({ x: 1, y: -3.8, z: 0 }, room)).toBe(true);
+    expect(isWalkablePosition({ x: 1, y: .28, z: 0 }, room)).toBe(false);
   });
 
   test("the published 13F spawn and the stairs down to the library are walkable", () => {
