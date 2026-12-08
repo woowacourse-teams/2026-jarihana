@@ -2,7 +2,7 @@
 
 Java 21 / Spring Boot 기반 독립 애플리케이션이다. 개발과 운영의 `backend/`는 각 환경의 JWT 발급과 가구 배치 저장을 담당한다. 이 서버는 발급 환경에 맞는 PostgreSQL에서 입장 권한과 가구 배치를 조회하고 공통 `/ws/realtime` 경로로 입퇴장, 이동, 좌석, 물건과 가구 상호작용을 동기화한다.
 
-구조를 선택한 이유와 트레이드오프는 [아키텍처·결정 이력](../docs/clubhouse-realtime-architecture.md), 서버 경계는 [인프라 ADR 0007](../infra/docs/adr/0007-clubhouse-realtime-service.md), 배포는 [인프라 ADR 0008](../infra/docs/adr/0008-shared-realtime-deployment.md)에 기록한다. [인프라 ADR 0009](../infra/docs/adr/0009-projector-livekit-direction.md)의 발표 스크린은 로컬 LiveKit 설정을 활성화하면 사용할 수 있다. realtime은 발표자 점유와 발표·시청 권한을 확인하고 LiveKit 웹훅으로 방의 공유 상태를 갱신한다. 영상은 LiveKit과 브라우저 사이에서 전송한다. [로컬 실행 방법](../infra/realtime/README.md#같은-컴퓨터에서-발표-스크린-실행하기)
+구조를 선택한 이유와 트레이드오프는 [아키텍처·결정 이력](docs/clubhouse-realtime-architecture.md), 서버 경계는 [인프라 ADR 0007](../infra/docs/adr/0007-clubhouse-realtime-service.md), 배포는 [인프라 ADR 0008](../infra/docs/adr/0008-shared-realtime-deployment.md)에 기록한다. [인프라 ADR 0009](../infra/docs/adr/0009-projector-livekit-direction.md)의 발표 스크린은 로컬 LiveKit 설정을 활성화하면 사용할 수 있다. realtime은 발표자 점유와 발표·시청 권한을 확인하고 LiveKit 웹훅으로 방의 공유 상태를 갱신한다. 영상은 LiveKit과 브라우저 사이에서 전송한다. [로컬 실행 방법](../infra/realtime/README.md#같은-컴퓨터에서-발표-스크린-실행하기)
 
 ```sh
 cd realtime
@@ -29,7 +29,7 @@ Spring 설정 `realtime.*`로 제한값을 조절할 수 있다. 기본 제한�
 
 ## 상태와 순서
 
-공통 메시지 규격은 [실시간 v1 계약](../docs/clubhouse-realtime-contract-v1.md)에 있다. 가구 상호작용 규칙은 입장 환경의 `space_furniture_catalog.definition.interaction`에서, 휴대 소품 규칙은 `space_portable_item_catalog.definition`에서 읽는다. 상판 `surface.slots`와 수납 `storage.capacity`는 서로 다른 0부터 시작하는 슬롯 범위와 점유를 갖는다. 상판·수납 소품은 가구 ID와 슬롯으로 관리하고 WebSocket 응답에는 기존 클라이언트 호환을 위한 월드 좌표도 계산해 보낸다.
+공통 메시지 규격은 [실시간 v1 계약](docs/clubhouse-realtime-contract-v1.md)에 있다. 가구 상호작용 규칙은 입장 환경의 `space_furniture_catalog.definition.interaction`에서, 휴대 소품 규칙은 `space_portable_item_catalog.definition`에서 읽는다. 상판 `surface.slots`와 수납 `storage.capacity`는 서로 다른 0부터 시작하는 슬롯 범위와 점유를 갖는다. 상판·수납 소품은 가구 ID와 슬롯으로 관리하고 WebSocket 응답에는 기존 클라이언트 호환을 위한 월드 좌표도 계산해 보낸다.
 
 방마다 bounded mailbox 하나에서 상태를 변경한다. DB 조회와 WebSocket 송신은 별도 bounded executor를 사용한다. 연속 MOVE는 command 경계를 넘지 않고 최신 입력으로 합치며 출력 movement도 control 메시지 경계 뒤에서만 합친다. 초기 snapshot을 먼저 큐에 넣고 이후 full state와 movement frame을 보낸다. `roomEpoch`, 연결 generation, 배치 revision, command ID와 move sequence가 오래된 요청을 거부한다. command 결과는 사용자별 128개/60초 보관하며 중복 적용을 막는다. 같은 사용자 새 연결이 기존 연결을 교체하고, 오래된 인증 응답은 새 연결을 교체하지 못한다.
 

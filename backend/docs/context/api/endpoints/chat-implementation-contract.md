@@ -5,7 +5,7 @@
 새 참여자는 이전 이력을 볼 수 있으며 가입 전 메시지는 미확인 수에서 제외한다.
 
 계정 활성 기준의 채팅 푸시 보류와 상태 저장소 선택은
-[백엔드 ADR 0030](../backend/docs/adr/0030-account-activity-and-unlogged-chat-push.md)에 기록한다.
+[백엔드 ADR 0030](../../../adr/0030-account-activity-and-unlogged-chat-push.md)에 기록한다.
 V32에서 `member_activity`만 UNLOGGED로 전환한다. 번호 변경 전의 로컬 적용 기록은 ADR에 남긴다.
 PostgreSQL 비정상 종료 후 재보고 전까지 잠깐 추가 푸시가 갈 수 있다는 영향은 결정자가 수용했다.
 
@@ -72,7 +72,7 @@ Message:
 알림 payload는 모임 ID만 포함하며 푸시에 채팅 본문을 표시하지 않는다.
 알림 클릭은 본인 알림과 현재 채팅 접근 권한을 확인한 뒤 해당 모임 채팅방으로 연결한다.
 종 알림함의 목록·미읽음 수·전체 읽음에는 채팅 알림을 포함하지 않는다. 채팅 미읽음 수는 채팅 API에서 제공한다.
-버전별 필터링과 구독 호환 규칙은 [알림 API 계약](../backend/docs/context/api/endpoints/notifications.md)을 따른다.
+버전별 필터링과 구독 호환 규칙은 [알림 API 계약](notifications.md)을 따른다.
 
 ### PUT /api/groups/{groupId}/chat/read
 

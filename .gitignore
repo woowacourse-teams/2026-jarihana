@@ -44,6 +44,7 @@ _workspace/
 .claude/
 
 ### Local agent session artifacts ###
+/docs/superpowers/
 /backend/docs/superpowers/
 /.omo/
 /frontend/.omo/
