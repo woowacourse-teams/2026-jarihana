@@ -885,13 +885,19 @@ export function createRoomScene(container, callbacks) {
     greetingLayer.getObjectByName("yard-greeters-overflow").visible = !presentedFrontage;
   }
 
+  function clearGreetings() {
+    if (!greetingLayer) return;
+    greetingLayer.userData.disposeAvatars();
+    disposeObject(greetingLayer);
+    greetingLayer = null;
+  }
+
   function rebuildGreetings() {
-    if (greetingLayer) {
-      disposeObject(greetingLayer);
-      greetingLayer = null;
-    }
+    clearGreetings();
     if (!room || realtime || !greetingMembers.length) return;
-    greetingLayer = createRoomGreeters(room, greetingMembers, presentedFrontage && roomArchitectureStyle(room) === "startrack");
+    greetingLayer = createRoomGreeters(
+      room, greetingMembers, presentedFrontage && roomArchitectureStyle(room) === "startrack", updateLighting.applyMaterial
+    );
     scene.add(greetingLayer);
     updateGreetingVisibility();
   }
@@ -1431,8 +1437,8 @@ export function createRoomScene(container, callbacks) {
       if (room && !templateFrame) updateScene(room, selectedId, view, zoom, floorView, cameraReset, flight?.job);
     },
     setSpeech(messages) { speechMessages = messages; rebuildSpeech(); render(); },
-    setGreetingMembers(memberIds = []) {
-      greetingMembers = memberIds;
+    setGreetingMembers(members = []) {
+      greetingMembers = members;
       rebuildGreetings();
       if (room) updateRoomLighting(true);
       render();
@@ -1493,6 +1499,7 @@ export function createRoomScene(container, callbacks) {
       sky.dispose();
       sceneLights.dispose();
       startrackReflections?.dispose();
+      clearGreetings();
       disposeObject(scene);
       renderer.dispose();
       renderer.forceContextLoss();

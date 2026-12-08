@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { readAvatarAppearance } from "../../../public/sparring-arena/src/avatar-appearance.js";
 
 import { cursorPageSchema, entityIdSchema, localDateTimeSchema } from "../common/schemas.js";
 import { groupRoleSchema } from "../group/index.js";
@@ -111,6 +112,7 @@ export const groupMemberSchema = z.object({
   generation: z.number().int().positive().nullable(),
   course: courseSchema.nullable(),
   avatarUrl: z.string().url().optional(),
+  avatarAppearance: z.unknown().transform(readAvatarAppearance).optional(),
   role: groupRoleSchema,
   joinedAt: localDateTimeSchema
 });

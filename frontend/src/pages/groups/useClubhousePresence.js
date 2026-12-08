@@ -5,14 +5,27 @@ import { useInfiniteGroupMembers } from "../../features/member/index.js";
 import { SPEECH_DURATION_MS } from "../space/clubhouseInteractions.js";
 
 export function useClubhousePresence(group, auth, { listen, isMember, previewSeats = 0 }) {
-  const members = useInfiniteGroupMembers(group.id, { forGreeters: listen || previewSeats > 0 });
+  const members = useInfiniteGroupMembers(group.id, { forGreeters: true });
   const { fetchNextPage, hasNextPage, isFetching, isError } = members;
+  const leaderId = group.leader?.memberId;
+  const hasLeader = Number.isSafeInteger(leaderId) && leaderId > 0;
+  const roster = useMemo(() => {
+    const byId = new Map();
+    for (const page of members.data?.pages ?? []) {
+      for (const member of page.items) byId.set(member.memberId, member);
+    }
+    return byId;
+  }, [members.data]);
   const greetingMembers = useMemo(() => {
-    const ids = [group.leader?.memberId, ...(members.data?.pages ?? []).flatMap((page) => page.items.map((member) => member.memberId))];
-    return [...new Set(ids.filter((id) => Number.isSafeInteger(id) && id > 0))];
-  }, [group.leader?.memberId, members.data]);
+    if (!hasLeader) return [...roster.values()];
+    const membersById = new Map(roster);
+    const leader = membersById.get(leaderId) ?? { memberId: leaderId };
+    membersById.delete(leaderId);
+    return [leader, ...membersById.values()];
+  }, [hasLeader, leaderId, roster]);
 
-  const needsMembers = listen || greetingMembers.length < previewSeats;
+  const needsLeader = hasLeader && !roster.has(leaderId);
+  const needsMembers = listen || needsLeader || greetingMembers.length < previewSeats;
   useEffect(() => {
     if (needsMembers && hasNextPage && !isFetching && !isError) void fetchNextPage();
   }, [needsMembers, fetchNextPage, hasNextPage, isFetching, isError]);

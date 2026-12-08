@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { createWalkingCharacters } from "../../../public/sparring-arena/src/walking-characters.js";
+import { drawClubhouseAvatar } from "./clubhouseAvatar";
 import { getDioramaBounds } from "./islandLayout";
 import { getRoomLayout, roomSpawn } from "./roomLayout";
 import { createMascot } from "./roomModels";
@@ -52,21 +54,41 @@ function placeGrandstandMembers(room, memberIds) {
   }));
 }
 
-export function createRoomGreeters(room, memberIds, seated = false) {
+export function createRoomGreeters(room, members, seated = false, prepareMaterial) {
+  const appearances = new Map(members.map(({ memberId, avatarAppearance }) => [memberId, avatarAppearance]));
+  const memberIds = [...appearances.keys()];
+  const avatarBatches = [];
   const layer = new THREE.Group();
   layer.name = "yard-greeters";
   const positions = seated ? placeGrandstandMembers(room, memberIds) : placeYardGreeters(room, memberIds);
-  const model = positions.length ? createMascot({ color: "#ffffff", pose: seated ? "seated" : "greeting" }) : null;
-  model?.updateMatrixWorld(true);
+  layer.userData.disposeAvatars = () => avatarBatches.forEach((batch) => batch.dispose());
+  let mascot;
 
   for (const inDiorama of [true, false]) {
     const group = new THREE.Group();
     group.name = inDiorama ? "diorama-greeters" : "yard-greeters-overflow";
     layer.add(group);
-    const entries = positions.filter((entry) => entry.inDiorama === inDiorama);
+    const placedMembers = positions.filter((entry) => entry.inDiorama === inDiorama);
+    group.userData.memberIds = placedMembers.map(({ memberId }) => memberId);
+    const customized = placedMembers.filter(({ memberId }) => appearances.get(memberId));
+    if (customized.length) {
+      const avatars = createWalkingCharacters(group, customized.length, { lightweight: true, prepareMaterial });
+      avatarBatches.push(avatars);
+      const position = new THREE.Vector3();
+      customized.forEach(({ memberId, x, y = 0, z, scale, rotation = 0 }, index) => {
+        drawClubhouseAvatar(avatars, index, appearances.get(memberId), position.set(x, y, z), scale, rotation, {
+          seated, stride: 0, greeting: !seated, time: 0
+        });
+      });
+    }
+
+    const entries = placedMembers.filter(({ memberId }) => !appearances.get(memberId));
     if (!entries.length) continue;
 
-    group.userData.memberIds = entries.map(({ memberId }) => memberId);
+    if (!mascot) {
+      mascot = createMascot({ color: "#ffffff", pose: seated ? "seated" : "greeting" });
+      mascot.updateMatrixWorld(true);
+    }
     const transform = new THREE.Object3D();
     const matrices = entries.map(({ x, y = 0, z, scale, rotation = 0 }) => {
       transform.position.set(x, y, z);
@@ -77,7 +99,7 @@ export function createRoomGreeters(room, memberIds, seated = false) {
     });
     const outfits = entries.map(({ memberId }) => new THREE.Color(defaultOutfit(memberId)));
     const instance = new THREE.Matrix4();
-    model.traverse((part) => {
+    mascot.traverse((part) => {
       if (!part.isMesh) return;
       const batch = new THREE.InstancedMesh(part.geometry, part.material, entries.length);
       batch.name = part.name;
