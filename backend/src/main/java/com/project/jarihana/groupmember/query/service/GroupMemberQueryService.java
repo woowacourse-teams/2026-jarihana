@@ -9,6 +9,10 @@ import com.project.jarihana.groupmember.query.repository.dto.GroupMemberListProj
 import com.project.jarihana.groupmember.query.repository.dto.GroupMemberListSearchCriteria;
 import com.project.jarihana.groupmember.query.service.dto.GroupMemberListQuery;
 import com.project.jarihana.groupmember.query.service.dto.GroupMemberListResult;
+import com.project.jarihana.member.domain.AvatarAppearance;
+import com.project.jarihana.member.domain.MemberAvatar;
+import com.project.jarihana.member.query.repository.MemberAvatarQueryRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
@@ -16,17 +20,18 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
+@RequiredArgsConstructor
 public class GroupMemberQueryService {
 
     private static final int MAX_SIZE = 100;
 
     private final GroupMemberListRepository groupMemberListRepository;
 
-    public GroupMemberQueryService(GroupMemberListRepository groupMemberListRepository) {
-        this.groupMemberListRepository = groupMemberListRepository;
-    }
+    private final MemberAvatarQueryRepository memberAvatarQueryRepository;
 
     public GroupMemberListResult findGroupMembers(Long groupId, GroupMemberListQuery query) {
         validateRequest(groupId, query);
@@ -47,14 +52,21 @@ public class GroupMemberQueryService {
         String nextCursor = page.hasNext()
                 ? encodeCursor(projections.get(projections.size() - 1))
                 : null;
+        Map<Long, AvatarAppearance> appearances = query.includeAvatar() && !projections.isEmpty()
+                ? memberAvatarQueryRepository.findAllById(projections.stream().map(GroupMemberListProjection::memberId).toList())
+                        .stream().collect(Collectors.toMap(MemberAvatar::getId, MemberAvatar::getAppearance))
+                : Map.of();
         return new GroupMemberListResult(
-                projections.stream().map(GroupMemberQueryService::toResult).toList(),
+                projections.stream().map(item -> toResult(item, appearances.get(item.memberId()))).toList(),
                 nextCursor,
                 page.hasNext()
         );
     }
 
-    private static GroupMemberListResult.Item toResult(GroupMemberListProjection projection) {
+    private static GroupMemberListResult.Item toResult(
+            GroupMemberListProjection projection,
+            AvatarAppearance avatarAppearance
+    ) {
         return new GroupMemberListResult.Item(
                 projection.groupMemberId(),
                 projection.memberId(),
@@ -64,7 +76,8 @@ public class GroupMemberQueryService {
                 GithubAvatarUrl.from(projection.githubId()),
                 projection.course() == null ? null : projection.course().name(),
                 projection.role().name(),
-                projection.joinedAt()
+                projection.joinedAt(),
+                avatarAppearance
         );
     }
 

@@ -6,7 +6,8 @@ import jakarta.validation.constraints.Min;
 
 public record GroupMemberListRequest(
         String cursor,
-        @Min(1) @Max(100) Integer size
+        @Min(1) @Max(100) Integer size,
+        Boolean includeAvatar
 ) {
 
     public GroupMemberListRequest {
@@ -15,6 +16,6 @@ public record GroupMemberListRequest(
     }
 
     public GroupMemberListQuery toQuery() {
-        return new GroupMemberListQuery(cursor, size);
+        return new GroupMemberListQuery(cursor, size, Boolean.TRUE.equals(includeAvatar));
     }
 }

@@ -9,7 +9,10 @@ import com.project.jarihana.groupmember.query.repository.dto.GroupMemberListProj
 import com.project.jarihana.groupmember.query.repository.dto.GroupMemberListSearchCriteria;
 import com.project.jarihana.groupmember.query.service.dto.GroupMemberListQuery;
 import com.project.jarihana.groupmember.query.service.dto.GroupMemberListResult;
+import com.project.jarihana.member.domain.AvatarAppearance;
 import com.project.jarihana.member.domain.Course;
+import com.project.jarihana.member.domain.MemberAvatar;
+import com.project.jarihana.member.query.repository.MemberAvatarQueryRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -25,6 +28,8 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class GroupMemberQueryServiceTest {
 
@@ -32,7 +37,8 @@ class GroupMemberQueryServiceTest {
     private static final LocalDateTime JOINED_AT = LocalDateTime.of(2026, 8, 19, 10, 0);
 
     private final FakeGroupMemberListRepository repository = new FakeGroupMemberListRepository();
-    private final GroupMemberQueryService service = new GroupMemberQueryService(repository);
+    private final MemberAvatarQueryRepository avatars = mock(MemberAvatarQueryRepository.class);
+    private final GroupMemberQueryService service = new GroupMemberQueryService(repository, avatars);
 
     private static Stream<String> invalidCursors() {
         return Stream.of(
@@ -64,7 +70,7 @@ class GroupMemberQueryServiceTest {
         ));
 
         // When
-        GroupMemberListResult result = service.findGroupMembers(GROUP_ID, new GroupMemberListQuery(null, 2));
+        GroupMemberListResult result = service.findGroupMembers(GROUP_ID, new GroupMemberListQuery(null, 2, false));
 
         // Then
         assertThat(result.items()).containsExactly(
@@ -91,6 +97,26 @@ class GroupMemberQueryServiceTest {
         );
         assertThat(decodeCursor(result.nextCursor())).isEqualTo("2026-08-19T10:00|101");
         assertThat(result.hasNext()).isTrue();
+    }
+
+    @DisplayName("아바타를 요청한 페이지에서 저장된 외형을 회원 ID로 결합한다.")
+    @Test
+    void attachesSavedAppearancesByMemberId() {
+        // Given
+        repository.registerGroup(GROUP_ID);
+        repository.givenPage(new GroupMemberListPage(List.of(
+                projection(102L, 202L, "마루", Course.FRONTEND, GroupMemberRole.MEMBER, JOINED_AT.plusHours(1)),
+                projection(101L, 201L, "가온", Course.BACKEND, GroupMemberRole.LEADER, JOINED_AT)
+        ), false));
+        AvatarAppearance appearance = AvatarAppearance.basic();
+        when(avatars.findAllById(List.of(202L, 201L))).thenReturn(List.of(MemberAvatar.of(201L, appearance)));
+
+        // When
+        GroupMemberListResult result = service.findGroupMembers(GROUP_ID, new GroupMemberListQuery(null, 2, true));
+
+        // Then
+        assertThat(result.items()).extracting(GroupMemberListResult.Item::avatarAppearance)
+                .containsExactly(null, appearance);
     }
 
     private static GroupMemberListProjection projection(
@@ -126,7 +152,7 @@ class GroupMemberQueryServiceTest {
         String cursor = encodeCursor("2026-08-19T11:00|102");
 
         // When
-        GroupMemberListResult result = service.findGroupMembers(GROUP_ID, new GroupMemberListQuery(cursor, 20));
+        GroupMemberListResult result = service.findGroupMembers(GROUP_ID, new GroupMemberListQuery(cursor, 20, false));
 
         // Then
         assertThat(repository.lastCriteria()).isEqualTo(new GroupMemberListSearchCriteria(
@@ -146,7 +172,7 @@ class GroupMemberQueryServiceTest {
     @ParameterizedTest
     void rejectsInvalidGroupId(Long groupId) {
         // Given
-        GroupMemberListQuery query = new GroupMemberListQuery(null, 20);
+        GroupMemberListQuery query = new GroupMemberListQuery(null, 20, false);
 
         // When / Then
         assertInvalidParameter(() -> service.findGroupMembers(groupId, query));
@@ -174,7 +200,7 @@ class GroupMemberQueryServiceTest {
     @ParameterizedTest
     void rejectsInvalidSize(int size) {
         // Given
-        GroupMemberListQuery query = new GroupMemberListQuery(null, size);
+        GroupMemberListQuery query = new GroupMemberListQuery(null, size, false);
 
         // When / Then
         assertInvalidParameter(() -> service.findGroupMembers(GROUP_ID, query));
@@ -185,7 +211,7 @@ class GroupMemberQueryServiceTest {
     @ParameterizedTest
     void rejectsInvalidCursor(String cursor) {
         // Given
-        GroupMemberListQuery query = new GroupMemberListQuery(cursor, 20);
+        GroupMemberListQuery query = new GroupMemberListQuery(cursor, 20, false);
 
         // When / Then
         assertInvalidParameter(() -> service.findGroupMembers(GROUP_ID, query));
@@ -195,7 +221,7 @@ class GroupMemberQueryServiceTest {
     @Test
     void rejectsUnknownGroup() {
         // Given
-        GroupMemberListQuery query = new GroupMemberListQuery(null, 20);
+        GroupMemberListQuery query = new GroupMemberListQuery(null, 20, false);
 
         // When / Then
         assertThatThrownBy(() -> service.findGroupMembers(GROUP_ID, query))

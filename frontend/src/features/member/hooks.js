@@ -16,7 +16,7 @@ export function useInfiniteGroupMembers(groupId, { forGreeters = false } = {}) {
   return useInfiniteQuery({
     queryKey: forGreeters ? memberKeys.greeters(groupId) : memberKeys.list(groupId),
     initialPageParam: null,
-    queryFn: ({ pageParam }) => fetchMembers(groupId, { cursor: pageParam }),
+    queryFn: ({ pageParam }) => fetchMembers(groupId, { cursor: pageParam, includeAvatar: forGreeters || undefined }),
     getNextPageParam: getSafeNextCursor,
     enabled: Boolean(groupId)
   });
