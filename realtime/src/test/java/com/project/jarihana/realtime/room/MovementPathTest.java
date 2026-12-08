@@ -54,10 +54,10 @@ class MovementPathTest {
     @Test
     void delayedRouteAroundCornerPassesWhileStraightShortcutFails() throws Exception {
         var room = room();
-        Vec3 start = new Vec3(-1, 0, 0), end = new Vec3(1, 0, 0);
+        Vec3 start = new Vec3(-1, 0, 0), end = new Vec3(.85, 0, 0);
         assertThatThrownBy(() -> room.move("1", "a", 1, payload(path(start, end)), 2000))
                 .isInstanceOfSatisfying(RuleViolation.class, error -> assertThat(error.reason()).isEqualTo("BLOCKED_PATH"));
-        var around = path(start, new Vec3(-1, 0, 1), new Vec3(1, 0, 1), end);
+        var around = path(start, new Vec3(-1, 0, .82), new Vec3(.85, 0, .82), end);
         assertThat(room.move("1", "a", 2, payload(around), 2000)).isTrue();
         assertThat(room.participants().getFirst().position()).isEqualTo(end);
     }
@@ -161,8 +161,36 @@ class MovementPathTest {
         var room = room();
         Vec3 spawn = new Vec3(-1, 0, 0), firstStep = new Vec3(-1, 0, .6);
         assertThat(room.move("1", "a", 1, payload(path(spawn, firstStep)), 1000)).isTrue();
-        var catchUp = path(firstStep, new Vec3(-1, 0, 8.6));
-        assertThat(room.move("1", "a", 2, payload(catchUp), 2400)).isTrue();
+        Vec3 caughtUp = new Vec3(-1, 0, 4.068);
+        var catchUp = path(firstStep, caughtUp);
+        assertThat(room.move("1", "a", 2, payload(catchUp), 1600)).isTrue();
+        var next = path(caughtUp, new Vec3(-1, 0, 4.646));
+        assertThat(room.move("1", "a", 3, payload(next), 1700)).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"8,true", "14.25,false"})
+    void waitingCannotAuthorizeOneLargeMove(double distance, boolean withPath) throws Exception {
+        var room = room();
+        Vec3 start = new Vec3(-1, 0, 0), end = new Vec3(-1, 0, distance);
+        var move = withPath ? payload(path(start, end))
+                : Map.<String, Object>of("x", end.x(), "y", end.y(), "z", end.z(), "yaw", 0, "locomotion", "running");
+
+        assertThatThrownBy(() -> room.move("1", "a", 1, move, 2500))
+                .isInstanceOfSatisfying(RuleViolation.class, error -> assertThat(error.reason()).isEqualTo("SPEED_LIMIT"));
+        assertThat(room.participants().getFirst().position()).isEqualTo(start);
+    }
+
+    @Test
+    void waitingCannotBankEnoughForSeveralMovesAtOnce() throws Exception {
+        var room = room();
+        Vec3 start = new Vec3(-1, 0, 0), limit = new Vec3(-1, 0, 3.5);
+        assertThat(room.move("1", "a", 1, payload(path(start, limit)), 2500)).isTrue();
+        var next = path(limit, new Vec3(-1, 0, 4.078));
+
+        assertThatThrownBy(() -> room.move("1", "a", 2, payload(next), 2500))
+                .isInstanceOfSatisfying(RuleViolation.class, error -> assertThat(error.reason()).isEqualTo("SPEED_LIMIT"));
+        assertThat(room.move("1", "a", 3, payload(next), 2600)).isTrue();
     }
 
     @Test

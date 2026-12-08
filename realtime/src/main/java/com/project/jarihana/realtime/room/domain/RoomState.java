@@ -17,7 +17,7 @@ import java.util.UUID;
 public final class RoomState {
     private static final double MOVE_METERS_PER_SECOND = 9.0;
     private static final double MOVE_INITIAL_MARGIN_METERS = 0.75;
-    private static final double MOVE_BUFFER_SECONDS = 1.5;
+    private static final double MAX_MOVE_DISTANCE_METERS = 3.5;
 
     private final String roomId;
     private final String epoch = UUID.randomUUID().toString();
@@ -94,7 +94,7 @@ public final class RoomState {
         }
         MoveBudget previous = movementBudgets.get(memberId);
         double elapsedSeconds = Math.max(0, now - previous.updatedAt()) / 1000.0;
-        double available = Math.min(MOVE_INITIAL_MARGIN_METERS + MOVE_METERS_PER_SECOND * MOVE_BUFFER_SECONDS,
+        double available = Math.min(MAX_MOVE_DISTANCE_METERS,
                 previous.remaining() + MOVE_METERS_PER_SECOND * elapsedSeconds);
         double horizontal = MovementPath.distance(layout, actor.position(), point, motion.equals("jumping"), payload);
         if (horizontal > available + 0.000001) {
