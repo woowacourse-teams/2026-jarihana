@@ -1008,6 +1008,7 @@ VALUES ('startrack', 19,
     {"id":"floor-seat-192","kind":"startrackFloorSeat","x":-22.290359427107308,"z":-11.673400673400675,"rotation":0},
     {"id":"floor-seat-193","kind":"startrackFloorSeat","x":-23.610359408033823,"z":-10.35340069247416,"rotation":0},
     {"id":"floor-seat-194","kind":"startrackFloorSeat","x":-24.930359388960337,"z":-11.673400673400675,"rotation":0},
+    {"id":"music-console","kind":"musicConsole","x":-23,"z":2,"rotation":0},
     {"id":"common-clubDashboard","kind":"clubDashboard","x":-2.090909090909091,"z":12.656818181818183,"rotation":2},
     {"id":"common-activityBoard","kind":"activityBoard","x":2.909090909090909,"z":12.656818181818183,"rotation":2}
   ]

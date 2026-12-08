@@ -44,6 +44,7 @@ export function createStartrackFloor(includeBlueprint = false) {
   const spawn = { ...planPoint(1111, 825), y: 0 };
   const defaultRoom = { ...stagePlan.room, items: [
     ...geometry.fixedItems,
+    { id: "music-console", kind: "musicConsole", x: -23, z: 2, rotation: 0 },
     { id: "common-clubDashboard", kind: "clubDashboard", x: spawn.x - 2.5, z: buildingBounds.maxZ + 2.15, rotation: 2 },
     { id: "common-activityBoard", kind: "activityBoard", x: spawn.x + 2.5, z: buildingBounds.maxZ + 2.15, rotation: 2 }
   ] };
