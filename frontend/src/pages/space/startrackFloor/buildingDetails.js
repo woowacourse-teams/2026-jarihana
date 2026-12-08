@@ -15,6 +15,13 @@ const palette = {
   duct: "#858a89"
 };
 
+export function createFacadeGlass() {
+  return new THREE.MeshStandardMaterial({
+    color: "#f6f6f3", roughness: 0.15, metalness: 0.10,
+    transparent: true, opacity: 0.18, depthWrite: false
+  });
+}
+
 export function addConcreteFloor(group, surfaces) {
   const map = tileMap();
   const repeatMetres = 1.20;
@@ -63,7 +70,7 @@ export function addLibrary({
     const startX = windowEdges[bay], endX = windowEdges[bay + 1];
     const centerX = (startX + endX) / 2;
     const width = endX - startX - 0.37;
-    lowerBox("#263a45", centerX, minZ + 0.1, width, 0.09, 2.64, 0.57);
+    lowerBox("facade-glass", centerX, minZ + 0.1, width, 0.09, 2.64, 0.57);
     lowerBox(color.concrete, startX, minZ + 0.16, 0.38, 0.26, 3.57);
     lowerBox(palette.frame, centerX, minZ + 0.16, width, 0.12, 0.07, 0.58);
     lowerBox(palette.frame, centerX, minZ + 0.16, width, 0.12, 0.065, 1.39);
@@ -256,13 +263,10 @@ export function createInteriorEnvelope(bounds, color) {
   const lights = [];
   const pipes = [];
   const diffusers = [];
-  const lightColor = "#f7f4e8";
+  const lightColor = "#fff2dd";
   material.set(lightColor, new THREE.MeshBasicMaterial({ color: lightColor, toneMapped: false }));
   material.set(palette.frame, new THREE.MeshStandardMaterial({ color: palette.frame, metalness: 0.30, roughness: 0.36 }));
-  material.set("window", new THREE.MeshStandardMaterial({
-    color: "#1e323c", roughness: 0.19, metalness: 0.60, transparent: true, opacity: 0.70,
-    depthWrite: false, side: THREE.DoubleSide
-  }));
+  material.set("window", createFacadeGlass());
 
   function box(tint, x, z, width, depth, height, bottom) {
     if (!batches.has(tint)) batches.set(tint, []);

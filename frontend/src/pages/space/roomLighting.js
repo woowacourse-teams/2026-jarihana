@@ -59,6 +59,7 @@ export function createRoomLighting(scene) {
   const roomMin = { value: new THREE.Vector3() };
   const roomMax = { value: new THREE.Vector3() };
   const warmWhite = new THREE.Color("#fff1de");
+  const startrackFloorWarmWhite = new THREE.Color("#ffead2");
   const terraceFill = { value: new THREE.Color(0) };
   const terraceBounds = { value: new THREE.Vector4() };
   const landscapeFill = { value: new THREE.Color() };
@@ -201,7 +202,8 @@ uniform vec4 terraceBounds;\n${shader.fragmentShader}`
       // Daylight already fills the open-sided plaza. Let it model the columns and tier undersides.
       const plazaFill = outdoors?.phase === "night" ? 2.85 : 1.45;
       const interiorFill = template === "startrack" ? plazaFill : 3.35;
-      roomFill.value.copy(warmWhite).multiplyScalar(generalLighting ? generalStrength * interiorFill : 0);
+      const interiorTint = shell?.name === "startrack-floor-13" ? startrackFloorWarmWhite : warmWhite;
+      roomFill.value.copy(interiorTint).multiplyScalar(generalLighting ? generalStrength * interiorFill : 0);
       if (outdoors?.phase === "night") {
         // Keep warm light on the facade and greeters through camera changes without lighting the whole lawn.
         const bounds = getDioramaBounds({ building, terrace });

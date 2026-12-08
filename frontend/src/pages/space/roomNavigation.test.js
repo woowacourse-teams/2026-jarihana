@@ -56,6 +56,22 @@ describe("walkable clubhouse", () => {
       .toEqual({ ...landing, z: expect.closeTo(landing.z) });
   });
 
+  test("the published 13F facade allows walking both ways through the yard door only", () => {
+    const plan = blueprint("startrack", 19);
+    const room = createInitialRoom("startrack", { blueprint: plan });
+    const { building, walls } = plan.geometry;
+    const [left, right] = walls.filter(wall => wall.z === building.maxZ);
+    const x = (left.x + left.width / 2 + right.x - right.width / 2) / 2;
+    const inside = { x, y: 0, z: building.maxZ - 1 };
+    const outside = { x, y: 0, z: building.maxZ + 1 };
+
+    expect(moveWalker(inside, { x: 0, z: 2 }, room))
+      .toEqual({ ...outside, z: expect.closeTo(outside.z) });
+    expect(moveWalker(outside, { x: 0, z: -2 }, room))
+      .toEqual({ ...inside, z: expect.closeTo(inside.z) });
+    expect(isWalkablePosition({ ...inside, x: left.x, z: building.maxZ }, room)).toBe(false);
+  });
+
   test("movement follows overlapping rounded surfaces and an offset obstacle with arbitrary facility names", () => {
     const plan = blueprint("startrack", 17);
     const walkSurface = { shape: "roundFront", x: 2, minZ: -7, arcStartZ: -6, halfWidth: 2, radiusZ: 1, height: 0.12 };

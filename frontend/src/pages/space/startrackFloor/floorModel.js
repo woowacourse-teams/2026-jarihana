@@ -3,7 +3,7 @@ import {
   atrium, atriumEdges, buildingBounds, galaxyDoor, libraryElevation, libraryStairs, mechanicalDoor, northFacade,
   openCeilingHeight, planPoint, publicPartitions, restroomSouth, rooms, structuralColumns, westFacade, yardBounds
 } from "./floorPlan";
-import { addConcreteFloor, addLibrary, createInteriorEnvelope } from "./buildingDetails";
+import { addConcreteFloor, addLibrary, createFacadeGlass, createInteriorEnvelope } from "./buildingDetails";
 import { addServiceAreas } from "./serviceAreasModel";
 import { addStartrackSurroundings } from "./startrackSurroundings";
 import { addWorkspaces } from "./workspacesModel";
@@ -29,7 +29,7 @@ export function createFloorModel() {
   const disk = new THREE.CylinderGeometry(0.5, 0.5, 1, 24);
   const leaf = new THREE.IcosahedronGeometry(0.5, 1);
   const pebble = new THREE.SphereGeometry(0.5, 12, 8);
-  const palette = new Map();
+  const palette = new Map([["facade-glass", createFacadeGlass()]]);
   const batches = new Map();
   const pose = new THREE.Object3D();
   const floorSurfaces = [];
@@ -272,7 +272,8 @@ export function createFloorModel() {
   for (const { shape, tint, transforms } of batches.values()) {
     const mesh = new THREE.InstancedMesh(shape, material(tint), transforms.length);
     transforms.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
-    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.castShadow = !mesh.material.transparent;
+    mesh.receiveShadow = true;
     root.add(mesh);
   }
   return { root, interiors, lowerWalkables, seats };
