@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { addConcreteFloor } from "./buildingDetails";
+import { createFloorOcclusion } from "./floorOcclusion";
 import { addStageCamera } from "./startrackDetails";
 import { createFloorModel } from "./floorModel";
 import { createStartrackModel } from "./startrackModel";
@@ -15,7 +17,7 @@ const vector = () => new THREE.Vector3();
 const yardDoorRightX = planPoint(1219, 1253).x;
 
 export function createStartrackFloor(includeBlueprint = false, winterYard = false) {
-  const { root, interiors, seats, lowerWalkables } = createFloorModel(winterYard);
+  const { root, interiors, seats, lowerWalkables, floorSurfaces, wallFootprints } = createFloorModel(winterYard);
   interiors.userData.walkthroughOnly = true;
   const base = createStartrackModel();
   const original = centerOf(stagePlan.building);
@@ -39,6 +41,12 @@ export function createStartrackFloor(includeBlueprint = false, winterYard = fals
   base.add(galleryPlanter);
   root.add(base);
   root.updateMatrixWorld(true);
+  if (!includeBlueprint) {
+    const seatFootprints = seating.children.filter(item => item.userData.itemId?.startsWith("bench-"))
+      .map(item => boundsOf(item.getObjectByName("curved-bench-seat")));
+    const floorOcclusion = createFloorOcclusion(buildingBounds, wallFootprints, seatFootprints);
+    addConcreteFloor(interiors, floorSurfaces, buildingBounds, floorOcclusion);
+  }
   addStageCamera(interiors, boundsOf(screen), openCeilingHeight);
   if (!includeBlueprint) return { root };
   const geometry = floorGeometry({ root, base, stage, screen, seating, seats, lowerWalkables });

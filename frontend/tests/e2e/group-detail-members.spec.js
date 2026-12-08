@@ -32,8 +32,9 @@ for (const width of [360, 768, 1440]) {
     }));
     const cursors = [];
     await page.route("**/api/groups/10/members**", (route) => {
-      const cursor = new URL(route.request().url()).searchParams.get("cursor");
-      cursors.push(cursor);
+      const params = new URL(route.request().url()).searchParams;
+      const cursor = params.get("cursor");
+      if (params.get("includeAvatar") !== "true") cursors.push(cursor);
       return route.fulfill({
         json: {
           success: true,
