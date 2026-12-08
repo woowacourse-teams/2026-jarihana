@@ -1334,6 +1334,116 @@ test("locked mouse clicks reach the lock owner and consume once without affectin
   } finally { walk.dispose(); delete document.pointerLockElement; delete document.exitPointerLock; }
 });
 
+test.each(["locked", "hover"])("empty-hand selection and left click use the latest facing in %s look", async (lookMode) => {
+  const onInteractionChange = jest.fn();
+  const onCapture = jest.fn();
+  const { walk, container } = setup([], "climbing", { onInteractionChange, onCapture });
+  const canvas = container.appendChild(document.createElement("canvas"));
+  canvas.setPointerCapture = jest.fn();
+  canvas.hasPointerCapture = () => false;
+  let owner = null;
+  const changeOwner = next => { owner = next; document.dispatchEvent(new Event("pointerlockchange")); };
+  Object.defineProperty(document, "pointerLockElement", { configurable: true, get: () => owner });
+  document.exitPointerLock = () => changeOwner(null);
+  if (lookMode === "locked") container.requestPointerLock = () => changeOwner(container);
+  const state = { type: "ROOM_SNAPSHOT", roomEpoch: "room", layoutRevision: 1, selfId: "1", assets: {}, items: [],
+    participants: [{ memberId: "1", avatarColor: "#536bd6", position: { x: 0, y: 0, z: 8 }, yaw: 0, heldItemId: null, seat: null }] };
+  const move = jest.fn().mockReturnValue(true), command = jest.fn().mockResolvedValue({});
+  const status = { roomPlay: true };
+  let receivePlay;
+  const press = (key, code) => container.dispatchEvent(new KeyboardEvent("keydown", { key, code }));
+  const down = (pointerType = "mouse") => walk.onDown({ currentTarget: canvas, button: 0, pointerType, pointerId: 1, clientX: 100, clientY: 100 });
+  const click = () => owner ? container.dispatchEvent(new MouseEvent("mousedown", { button: 0 })) : down();
+  const settle = async () => { await Promise.resolve(); await Promise.resolve(); };
+  try {
+    walk.update("firstPerson", "#536bd6", true, { playing: true });
+    walk.setRealtime({ connection: { move, command, ready: () => true }, store: {
+      getState: () => state, getStatus: () => status, serverNow: () => 1000,
+      subscribePlay: listener => { receivePlay = listener; } } });
+    walk.applyRealtimeState(state);
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ playAction: "PUNCH" }));
+    down();
+    expect(command).not.toHaveBeenCalled();
+    press("2", "Digit2");
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ playAction: "THROW_SNOWBALL" }));
+    expect(command).not.toHaveBeenCalled();
+    const turn = new MouseEvent("mousemove", { bubbles: true });
+    Object.defineProperties(turn, { movementX: { value: 100 }, movementY: { value: -50 } });
+    canvas.dispatchEvent(turn);
+    click();
+    expect(move).toHaveBeenLastCalledWith(expect.objectContaining({ yaw: 0.5 }), true);
+    expect(move.mock.invocationCallOrder.at(-1)).toBeLessThan(command.mock.invocationCallOrder[0]);
+    const aimPitch = Math.asin(walk.camera.getWorldDirection(new THREE.Vector3()).y);
+    expect(aimPitch).toBeGreaterThan(0);
+    expect(command.mock.calls).toEqual([[{ action: "THROW_SNOWBALL", aimPitch: expect.closeTo(aimPitch, 5) }]]);
+    await settle();
+    advance(40);
+    receivePlay({ actorId: "1", kind: "SNOWBALL_THROW" });
+    press("1", "Digit1");
+    press("q", "KeyQ");
+    down();
+    expect(command).toHaveBeenCalledTimes(1);
+    advance(519);
+    click();
+    expect(command).toHaveBeenCalledTimes(1);
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ playRecovering: true, feedback: "" }));
+    advance(520);
+    click();
+    expect(command).toHaveBeenLastCalledWith({ action: "PUNCH" });
+    await settle();
+    press("2", "Digit2");
+    walk.applyRealtimeState({ ...state, participants: [{ ...state.participants[0], heldItemId: "c" }],
+      items: [{ id: "c", kind: "camera", remaining: 1 }] });
+    click();
+    expect(onCapture).toHaveBeenCalledTimes(1);
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ playAction: null }));
+    walk.applyRealtimeState(state);
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ playAction: "THROW_SNOWBALL" }));
+    advance(969);
+    click();
+    expect(command).toHaveBeenCalledTimes(2);
+    advance(970);
+    receivePlay({ actorId: "2", kind: "PUNCH", targetId: "1" });
+    receivePlay({ actorId: "1", kind: "SNOWBALL_END" });
+    move.mockReturnValueOnce(false);
+    walk.command("play");
+    expect(command).toHaveBeenCalledTimes(2);
+    down("touch");
+    walk.setInputBlocked(true);
+    click();
+    walk.command("play");
+    walk.setInputBlocked(false);
+    status.roomPlay = false;
+    walk.command("play");
+    expect(command).toHaveBeenCalledTimes(2);
+  } finally { walk.dispose(); delete document.pointerLockElement; delete document.exitPointerLock; }
+});
+
+test("only a play cooldown is silent and rejected swings leave the hand ready", async () => {
+  const onInteractionChange = jest.fn();
+  const { walk } = setup([], "climbing", { onInteractionChange });
+  const state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", items: [], assets: {},
+    participants: [{ memberId: "1", position: { x: 0, y: 0, z: 8 }, yaw: 0, seat: null }] };
+  const cooldown = Object.assign(new Error("잠시 뒤 다시 사용할 수 있어요."), { code: "COOLDOWN" });
+  const command = jest.fn().mockRejectedValue(cooldown);
+  try {
+    walk.update("firstPerson", "#536bd6", true, { playing: true });
+    walk.setRealtime({ connection: { command, move: () => true, ready: () => true }, store: {
+      getState: () => state, getStatus: () => ({ roomPlay: true }), serverNow: () => 1000 } });
+    walk.applyRealtimeState(state);
+    walk.command("play");
+    await Promise.resolve(); await Promise.resolve();
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ feedback: "", playRecovering: false }));
+    command.mockRejectedValueOnce(Object.assign(new Error("연결을 확인해 주세요."), { code: "DISCONNECTED" }));
+    walk.command("play");
+    await Promise.resolve(); await Promise.resolve();
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ feedback: "연결을 확인해 주세요." }));
+    walk.command("greet");
+    await Promise.resolve(); await Promise.resolve();
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ feedback: cooldown.message }));
+  } finally { walk.dispose(); }
+});
+
 test("live portable rules gate held-item shortcuts, HUD actions and camera use", async () => {
   const { spaceCatalog, portableItems } = require("../../../tests/fixtures/clubhouse-seeds.cjs");
   const onInteractionChange = jest.fn();

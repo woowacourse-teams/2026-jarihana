@@ -59,6 +59,20 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
         double floor = floorAt(point);
         if (point.y() < floor - 0.05 || point.y() > floor + (jumping ? 1.2 : 0.05)) return false;
         Vec3 ground = new Vec3(point.x(), floor, point.z());
+        return insideStructure(ground, floor) && assets.values().stream().noneMatch(asset -> asset.blocks(ground));
+    }
+
+    public boolean permitsSnowball(Vec3 point, double floor, double radius) {
+        if (!insideStructure(point, floor)) return false;
+        for (RoomAsset asset : assets.values()) {
+            if (asset.obstacle() && point.y() + radius >= asset.position().y() &&
+                    point.y() - radius <= asset.position().y() + asset.height() * asset.scaleY() &&
+                    asset.footprint().intersects(point, radius)) return false;
+        }
+        return true;
+    }
+
+    private boolean insideStructure(Vec3 point, double floor) {
         JsonNode mezzanine = geometry.path("mezzanine");
         boolean elevated = !mezzanine.isMissingNode() && (floor >= mezzanine.path("height").asDouble() - 0.2 ||
                 inside(geometry.path("stairs"), point.x(), point.z()));
@@ -102,10 +116,10 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
         for (JsonNode rail : geometry.path("handrails")) {
             var points = rail.path("points");
             for (int index = 1; index < points.size(); index++) {
-                if (intersectsHandrail(ground, points.get(index - 1), points.get(index))) return false;
+                if (intersectsHandrail(point, points.get(index - 1), points.get(index))) return false;
             }
         }
-        return assets.values().stream().noneMatch(asset -> asset.blocks(ground));
+        return true;
     }
 
     public Vec3 safe(Vec3 preferred) {

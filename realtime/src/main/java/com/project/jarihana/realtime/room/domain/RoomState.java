@@ -12,12 +12,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /** Mutable state is confined to this room's serial executor. All published values are copies. */
 public final class RoomState {
     private static final double MOVE_METERS_PER_SECOND = 9.0;
     private static final double MOVE_INITIAL_MARGIN_METERS = 0.75;
     private static final double MAX_MOVE_DISTANCE_METERS = 3.5;
+    private static final int MAX_PLAY_EVENTS_PER_STATE = 200;
 
     private final String roomId;
     private final String epoch = UUID.randomUUID().toString();
@@ -29,6 +32,7 @@ public final class RoomState {
     private record MoveBudget(double remaining, long updatedAt) {}
     private final Map<String, MoveBudget> movementBudgets = new LinkedHashMap<>();
     private final InteractionService interactions = new InteractionService();
+    private final RoomPlay play = new RoomPlay();
     private RoomLayout layout;
     private final Map<String, ScreenShare> screenShares = new LinkedHashMap<>();
     private long controlSeq;
@@ -65,6 +69,7 @@ public final class RoomState {
             AssetState.Production production = entry.getValue().production();
             if (production != null && production.memberId().equals(memberId)) entry.setValue(entry.getValue().producing(null));
         }
+        play.leave(memberId);
         participants.remove(memberId);
         movementBudgets.remove(memberId);
         controlSeq++;
@@ -111,6 +116,21 @@ public final class RoomState {
         controlSeq++;
     }
 
+    public RoomPlay.Event play(String action, double aimPitch, ParticipantState actor, Predicate<String> connected, long now) {
+        RoomPlay.Event event = play.start(action, aimPitch, actor, participants.values(), layout, connected, now);
+        controlSeq++;
+        return event;
+    }
+
+    public boolean tickPlay(long now, Predicate<String> connected, Consumer<List<RoomPlay.Event>> publish) {
+        List<RoomPlay.Event> events = play.tick(now, participants.values(), layout, connected);
+        for (int start = 0; start < events.size(); start += MAX_PLAY_EVENTS_PER_STATE) {
+            controlSeq++;
+            publish.accept(events.subList(start, Math.min(start + MAX_PLAY_EVENTS_PER_STATE, events.size())));
+        }
+        return !events.isEmpty();
+    }
+
     public boolean tick(long now) {
         boolean changed = false;
         for (ParticipantState actor : new ArrayList<>(participants.values())) {
@@ -150,6 +170,7 @@ public final class RoomState {
                 !next.itemRules().equals(layout.itemRules())) {
             new LayoutReconciliation().apply(this, next, now);
         }
+        play.clearFlights();
         layout = next;
         controlSeq++;
         return true;

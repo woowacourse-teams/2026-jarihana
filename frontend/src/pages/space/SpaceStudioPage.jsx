@@ -10,6 +10,7 @@ import { RoomPhotoDialog } from "./RoomPhotoDialog.jsx";
 import { ProjectorDialog, ScreenShareList, useScreenShare } from "./ProjectorDialog.jsx";
 import { ScreenShareSettingsDialog } from "./ScreenShareSettingsDialog.jsx";
 import { RoomConnectionToast } from "./RoomConnectionToast.jsx";
+import { listenToRoomPlaySounds } from "./roomPlayAudio.js";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
@@ -235,6 +236,12 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
   const [cameraOpen, setCameraOpen] = useState(!clubhouse);
   const [playOverlayOpen, setPlayOverlayOpen] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
+  const [effectsMuted, setEffectsMuted] = useState(false);
+  const playSoundsEnabled = sceneReady && mediaRuntime && realtimeStatus.roomPlay &&
+    realtimeStatus.status === "connected" && !effectsMuted;
+  useEffect(() => {
+    if (playSoundsEnabled) return listenToRoomPlaySounds(mediaRuntime);
+  }, [playSoundsEnabled, mediaRuntime]);
   const onSceneStatus = clubhouse?.onSceneStatus;
   const updateSceneStatus = useCallback((status) => {
     setSceneReady(status === "ready");
@@ -1100,9 +1107,10 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
           view={playView} onViewChange={changeView} onOpenFeature={clubhouse.onOpenFeature}
           canChat={clubhouse.canChat} unreadCount={clubhouse.unreadCount}
           roomMessages={roomChatEnabled ? roomMessages : undefined} sendRoomChat={roomRealtime.connection.sendChat}
-          roomConnected={realtimeStatus.status === "connected"}
+          roomConnected={realtimeStatus.status === "connected"} roomPlay={shared && realtimeStatus.roomPlay}
           onDecorate={editPermission && clubhouse.canDecorate !== false ? toggleClubhouseMode : undefined}
-          muted={clubhouse.muted} onToggleMuted={clubhouse.toggleMuted}
+          musicMuted={clubhouse.muted} onToggleMusicMuted={clubhouse.toggleMuted}
+          effectsMuted={effectsMuted} onToggleEffectsMuted={() => setEffectsMuted(muted => !muted)}
           generalLighting={generalLighting} onToggleLighting={canToggleLighting ? toggleGeneralLighting : undefined}
           inputBlocked={Boolean(clubhouse.inputBlocked || clubhouse.orientationBlocked || capturedPhoto || openProjector || media.phase === "selecting")} onOverlayChange={setPlayOverlayOpen} ready={sceneReady} />}
 

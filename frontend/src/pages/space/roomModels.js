@@ -1367,8 +1367,12 @@ export function createWalkProp(kind, avatarColor) {
     addCup(kit, 0, 0, 0, ...(colors[kind] || []));
     if (kind === "cup") kit.group.getObjectByName("cup-liquid").visible = false;
   }
+  kit.group.add(createWalkGrip(avatarColor, kind === "book"));
+  return kit.group;
+}
+
+export function createWalkGrip(avatarColor, book = false) {
   const grip = modelKit("first-person-grip");
-  const book = kind === "book";
   for (const side of book ? [-1, 1] : [1]) {
     const x = side * (book ? 0.17 : 0.11);
     const hand = grip.sphere(0.05, 0.042, 0.069, MASCOT_SKIN, x, -0.012, book ? 0.085 : 0.035);
@@ -1378,8 +1382,7 @@ export function createWalkProp(kind, avatarColor) {
     if (sleeve.material === hand.material) sleeve.material = hand.material.clone();
     sleeve.rotation.y = side * 0.28;
   }
-  kit.group.add(grip.group);
-  return kit.group;
+  return grip.group;
 }
 
 export function updateWalkPropAppearance(prop, appearance, avatarColor = "#5369dc") {
@@ -1538,7 +1541,7 @@ export function poseMascotGrip(model, held, seated, amount, consume = 0) {
   return anchor;
 }
 
-export function animateMascot(model, locomotion, time, blended) {
+export function animateMascot(model, locomotion, time, blended, snowPose) {
   const running = blended?.running ?? Number(locomotion === "running");
   const walking = blended?.walking ?? Number(locomotion === "walking");
   const jumping = blended?.jumping ?? Number(locomotion === "jumping");
@@ -1546,17 +1549,24 @@ export function animateMascot(model, locomotion, time, blended) {
   const stride = blended?.stride ?? ((walking + running) * Math.sin(phase));
   const motion = model.getObjectByName("mascot-motion");
   motion.position.y = (1 - Math.cos(phase * 2)) * (running * 0.04 + walking * 0.018);
-  motion.rotation.x = running * 0.17 + jumping * 0.08;
+  motion.rotation.set(running * 0.17 + jumping * 0.08 + (snowPose?.forwardLean ?? 0),
+    snowPose?.torsoTwist ?? 0, snowPose?.lean ?? 0);
+  const squash = (snowPose?.crouch ?? 0) * 0.13;
+  motion.scale.set(1 + squash * 0.45, 1 - squash, 1 + squash * 0.45);
 
   for (const [side, direction] of [["left", 1], ["right", -1]]) {
     const step = stride * direction;
     const leg = model.getObjectByName(`walking-leg-${side}`);
     const arm = model.getObjectByName(`walking-arm-${side}`);
     if (leg) {
-      leg.rotation.x = jumping * (direction > 0 ? -0.62 : 0.38) + step * (0.52 + running * 0.33);
+      leg.rotation.x = jumping * (direction > 0 ? -0.62 : 0.38) + step * (0.52 + running * 0.33) + direction * (snowPose?.lunge ?? 0) * 0.38;
       leg.position.y = 0.44 + Math.max(0, -step) * (0.04 + running * 0.04);
     }
-    if (arm) arm.rotation.x = jumping * -0.72 - step * (0.45 + running * 0.45);
+    if (arm) {
+      arm.rotation.x = jumping * -0.72 - step * (0.45 + running * 0.45) +
+        ((side === "right" ? snowPose?.rightArm : snowPose?.leftArm) ?? 0);
+      arm.rotation.z = (side === "right" ? snowPose?.rightSpread : snowPose?.leftSpread) ?? 0;
+    }
   }
   const hand = model.getObjectByName("greeting-hand");
   if (hand) hand.rotation.z = 0.21 + Math.sin(time / 140) * 0.35;
