@@ -94,29 +94,13 @@
 
 ## 저장과 배포
 
-`V39__member_avatar.sql`은 기본 파츠 컬럼을 만든다.
-기존 `member` 컬럼과 프로필 응답은 유지하고 회원당 하나의 PK/FK·삭제 연쇄 정리를 둔다.
-파츠 컬럼에는 NOT NULL을 두고 허용 값과 누락 확장 파츠의 기본값은 `AvatarCatalog`에서 관리한다.
-생성 입력은 `Map<AvatarCatalog, String>`으로 파츠 종류를 명시한다. 모자 색과 가방 색을 같은 위치 기반 인자로 넘기지 않는다.
-`V53__member_avatar_details.sql`은 `details`를 nullable JSONB로 추가하고 긴 헤어 스타일 ID를 저장하도록 `hair`를 VARCHAR(24)로 확장한다. 이 마이그레이션으로 기존 회원의 외형이 변경되지 않는다.
-도메인 검증을 우회한 직접 SQL은 허용 값 검증을 받지 않는다.
+`V39__member_avatar.sql`은 회원당 아바타 한 행과 회원 삭제 시 연쇄 삭제를 정의한다.
+`V63__member_avatar_details.sql`은 `details`를 nullable JSONB로 추가하고 `hair`의 최대 길이를 24자로 늘린다. 기존 외형 데이터는 유지된다.
+기본 파츠의 허용 값은 `AvatarCatalog`, 상세 꾸미기는 `AvatarDetails`에서 검증한다.
+직접 SQL로 프리셋을 적재할 경우 [크루 아바타 운영 안내](../../../operations/crew-avatars.md)에 따라 배포할 버전의 외형 계약으로 입력을 먼저 검증한다.
 
-이 PR의 이전 V20~V23 아바타 파일은 공유 환경 미배포 상태에서 통합했다.
-포인트 [#589](https://github.com/woowacourse-teams/2026-jarihana/pull/589)의 V33과 공지 재전송 [#602](https://github.com/woowacourse-teams/2026-jarihana/pull/602)의 V34·V35, 상점 [#590](https://github.com/woowacourse-teams/2026-jarihana/pull/590)의 V36·V37, 리듬 작살 번외 난이도 [#614](https://github.com/woowacourse-teams/2026-jarihana/pull/614)의 V38 다음에 아바타 V39를 적용한다.
-실제 적용된 공유 환경의 Flyway 파일을 바꾸는 절차가 아니다.
-예전 PR 스키마를 적용했던 개인 로컬 DB에는 checksum repair·이력 삭제를 하지 말고 새 별도 DB를 사용한다.
-기존 개인 DB와 저장 조합은 보존한다. 공유 환경에 적용된 후에는 후속 마이그레이션으로만 변경한다.
-
-아바타 도입 전 앱은 새 테이블을 사용하지 않고 회원을 조회·생성·수정·삭제할 수 있다.
-앱만 롤백하면 새 테이블과 조합은 남는다. 이미 배포된 이전 번들의 처리까지 소급 변경할 수는 없다.
-이번 클라이언트부터 응답·렌더링의 모르는 파츠만 기본값으로 표시하며 다른 파츠는 보존하고,
-추가 응답 필드는 버린다. 저장 요청의 지원 버전·파츠 허용 값 검증은 엄격하게 유지한다.
-읽기 정규화 자체는 저장하지 않는다. 수정 후 전체 교체하면 표시된 조합으로 저장된다.
-지원하지 않는 외형 버전은 오류로 처리한다.
+클라이언트는 읽을 수 없는 파츠를 표시할 때 기본값으로 대체하며 다른 파츠는 보존한다. 읽기 정규화는 DB에 저장되지 않는다. 편집 후 전체 교체를 요청하면 화면에 선택한 조합을 저장한다. 지원하지 않는 외형 버전은 오류로 처리한다.
 
 검증: `MemberAvatarAcceptanceTest`는 최초 조회·생성·교체·재조회·회원 분리·잘못된 요청 보존·삭제·인증·CSRF를 확인한다.
 `AvatarAppearanceTest.defaultsMissingExtensionPartsInDomain`은 누락 확장 파츠의 도메인 기본값을 검증한다.
-`FlywayBaselineTest.addAvatarPreservesOldMemberOperations`는 리듬 작살 V38까지 적용된 DB에서 아바타 V39로 올린 뒤
-회원·컬럼·이력 보존, 기존 회원 SQL, 기본 파츠 컬럼, NOT NULL을 확인한다.
-V53까지 올린 뒤에는 기존 아바타 행의 보존, 확장한 헤어 ID와 JSONB 저장, 기본 파츠만 수정하는 SQL에서 상세 설정 보존, 회원 삭제 연쇄 정리를 확인한다.
-실제 구버전 앱 이미지 동시 실행과 운영 규모의 FK 생성 잠금 시간은 미검증이다.
+`FlywayBaselineTest.addAvatarPreservesOldMemberOperations`는 V39와 V63 적용 시 기존 아바타 행과 회원 SQL의 호환성, 확장한 헤어 ID와 상세 설정 저장, 회원 삭제 연쇄 정리를 확인한다.

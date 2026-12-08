@@ -50,4 +50,4 @@
 - 이미 `CREW`나 `COACH`인 회원은 명단과 기수, 과정이 달라도 바꾸지 않는다.
 - 인증 시점은 가입, GitHub 로그인, 명단 적재 스크립트 실행 세 곳이다. Refresh Token으로 Access Token만 다시 받을 때는 대조하지 않는다.
 
-`crew_avatar_preset`은 크루 명단의 GitHub 숫자 ID와 스튜디오에서 확정한 캐릭터 ID를 일대일로 연결해 외형을 JSONB로 보관한다. 가입 세션에 연결된 추천을 조회할 때 현재 회원 아바타의 외형 검증을 재사용한다. 가입 화면에서 조합을 선택하면 회원의 아바타로 저장한다. [가입 추천 API](../../api/endpoints/auth-members.md#get-apimembersmesignup-avatar)
+`crew_avatar_preset`은 크루 명단의 GitHub 숫자 ID와 스튜디오에서 확정한 캐릭터 ID를 일대일로 연결해 외형을 JSONB로 보관한다. 가입 세션에 연결된 추천을 조회할 때 현재 회원 아바타의 외형 검증을 재사용한다. 가입 화면에서 조합을 선택하면 회원의 아바타로 저장한다. [가입 추천 API](../../api/endpoints/auth-members.md#get-apimembersmesignup-avatar) · [크루 아바타 운영 안내](../../../operations/crew-avatars.md)

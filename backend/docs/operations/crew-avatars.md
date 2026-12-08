@@ -4,7 +4,7 @@ V63~V65와 새 아바타 렌더러가 적용된 환경에서 먼저 가짜 자�
 
 ## 가입 추천 조합 적재
 
-입력은 BOM 없는 UTF-8 NDJSON이다. 한 줄에 문자열 `github_id`, 스튜디오 `character_id`, 회원 아바타 API 형식의 `appearance`를 담은 JSON 객체 하나를 넣는다. `appearance`에는 기본 파츠까지 포함한다. 허용 파츠와 세부 설정은 현재 배포할 회원 아바타 계약으로 검사한 자료를 사용한다. SQL은 JSON 구조, 필드 길이, 명단 존재 여부, 매핑 중복을 검사한다. 닉네임·GitHub 로그인 이름은 입력에서 제외한다.
+입력은 BOM 없는 UTF-8 NDJSON이다. 한 줄에 문자열 `github_id`, 스튜디오 `character_id`, [회원 아바타 API 형식](../context/api/endpoints/member-avatar.md)의 `appearance`를 담은 JSON 객체 하나를 넣는다. `appearance`에는 기본 파츠까지 포함한다. 허용 파츠와 세부 설정은 현재 배포할 회원 아바타 계약으로 검사한 자료를 사용한다. SQL은 JSON 구조, 필드 길이, 명단 존재 여부, 매핑 중복을 검사한다. 닉네임·GitHub 로그인 이름은 입력에서 제외한다.
 
 ```bash
 # 입력 수와 새로 추가하거나 외형을 갱신할 수를 확인한다.

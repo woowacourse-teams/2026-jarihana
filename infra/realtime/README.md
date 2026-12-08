@@ -71,7 +71,7 @@ Grafana의 **Jarihana → 자리하나 · 아지트 실시간**에서 개발·�
 
 전용 계정은 기존 입장·도면 조회 권한과 함께 `space_blueprint_geometry`, `space_blueprint_movement`, `space_runtime_migration.version`, `space_furniture_catalog_migration.version`, `space_portable_item_catalog_migration.version`, `space_portable_item_catalog(kind, definition)`, `space_furniture_catalog(kind, definition, placeable, display_order, min_room_version)`, `space_blueprint_runtime(template_key, blueprint_version, spawn, default_room)`을 읽을 수 있어야 한다.
 
-상세 아바타는 `V53__member_avatar_details.sql`이 적용되고 DB 계정에 `member_avatar.details` 조회 권한이 있을 때 전달된다. 마이그레이션은 이미 `member_avatar.member_id`와 `member_avatar.hair` 조회 권한을 함께 받은 전용 계정에 `details` 조회 권한을 추가한다. 뒤에 만드는 전용 계정에도 이 컬럼을 조회 권한에 포함한다.
+[실시간 아바타 상세 설정](../../realtime/docs/clubhouse-realtime-contract-v1.md#서버-상태)은 `V63__member_avatar_details.sql`을 적용하고 DB 계정에 `member_avatar.details` 조회 권한을 부여하면 전달된다. 마이그레이션은 `member_avatar.member_id`와 `member_avatar.hair`를 읽을 수 있는 기존 전용 계정에 권한을 추가한다. 신규 전용 계정에도 `details` 조회 권한을 부여한다.
 
 DB의 좌석과 상판 칸 수는 `seat_anchor_count`와 `surface_anchor_count` 범위에서 조정할 수 있다. 이 상한은 프론트 모델의 `seatModelAnchors.json`과 `propSurfaceAnchors.json`에 정의된 좌표 수를 기준으로 한다. 수납 용량은 화면 좌표와 별도로 관리한다.
 
