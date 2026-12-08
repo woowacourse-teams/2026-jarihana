@@ -2,8 +2,8 @@ package com.project.jarihana.member.command.repository;
 
 import com.project.jarihana.support.WorkerPostgres;
 import org.flywaydb.core.Flyway;
-import org.junit.jupiter.api.AutoClose;
-import org.junit.jupiter.api.BeforeAll;
+import org.flywaydb.core.api.FlywayException;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -11,18 +11,20 @@ import org.testcontainers.containers.Container.ExecResult;
 import org.testcontainers.utility.MountableFile;
 import tools.jackson.databind.ObjectMapper;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.Base64;
+import java.util.zip.GZIPOutputStream;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class CrewAvatarOperationsTest {
-    private static final String CAMPAIGN = "crew-photo-1";
-    private static final List<String> SCRIPTS = List.of(
-            "crew-avatar-presets-import.sql", "crew-avatar-apply.sql", "crew-avatar-rollback.sql",
-            "crew-avatar-options.sql", "crew-avatar-write.sql"
-    );
+    private static final String CAMPAIGN = "crew-avatars-2026";
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Map<String, Object> APPEARANCE = Map.ofEntries(
             Map.entry("version", 1), Map.entry("hair", "archedLeaf"), Map.entry("skin", "warm"),
@@ -34,65 +36,63 @@ class CrewAvatarOperationsTest {
             Map.entry("details", Map.of("scar", Map.of("style", "stitched")))
     );
 
-    @AutoClose
-    private static WorkerPostgres.Database database;
-    private static JdbcTemplate jdbc;
-
-    @BeforeAll
-    static void prepareDatabase() throws Exception {
-        database = WorkerPostgres.createDatabase("crew_avatar_operations_test");
-        Flyway.configure().dataSource(database.dataSource()).locations("classpath:db/migration").load().migrate();
-        jdbc = new JdbcTemplate(database.dataSource());
-        for (String script : SCRIPTS) {
-            database.container().copyFileToContainer(
-                    MountableFile.forHostPath(Path.of("db", "operations", script)), "/tmp/" + script
-            );
-        }
-    }
+    private WorkerPostgres.Database database;
+    private JdbcTemplate jdbc;
 
     @BeforeEach
-    void clean() {
-        jdbc.execute("truncate table crew_avatar_campaign, crew_roster, member restart identity cascade");
+    void prepareDatabase() throws Exception {
+        database = WorkerPostgres.createDatabase("crew_avatar_operations_test");
+        Flyway.configure().dataSource(database.dataSource()).locations("classpath:db/migration").target("65").load().migrate();
+        jdbc = new JdbcTemplate(database.dataSource());
+        database.container().copyFileToContainer(
+                MountableFile.forHostPath(Path.of("db", "operations", "crew-avatar-rollback.sql")),
+                "/tmp/crew-avatar-rollback.sql"
+        );
         for (String githubId : List.of("1001", "1002", "1003", "1004")) {
             jdbc.update("insert into crew_roster (github_id, generation, course) values (?, 8, 'BACKEND')", githubId);
         }
     }
 
-    @Test
-    void importDryRunsByDefaultAndRefusesInvalidOrReassignedMatches() throws Exception {
-        assertSuccess(importPresets(false, line("1001", "A01")));
-        assertThat(count("crew_avatar_preset")).isZero();
-        assertSuccess(importPresets(true, line("1001", "A01")));
-
-        assertThat(importPresets(true, line("1001", "A02"), line("1002", "A03")).getExitCode()).isNotZero();
-        assertThat(importPresets(true, line("9999", "A04")).getExitCode()).isNotZero();
-        assertThat(importPresets(true, line("1002", "A01")).getExitCode()).isNotZero();
-        assertThat(importPresets(true, line("1002", "A02"), line("1002", "A03")).getExitCode()).isNotZero();
-        assertThat(importPresets(true, """
-                {"github_id":"1002","character_id":"A02","appearance":{"version":1}}
-                """.strip()).getExitCode()).isNotZero();
-        assertThat(jdbc.queryForList("select character_id from crew_avatar_preset", String.class)).containsExactly("A01");
+    @AfterEach
+    void closeDatabase() throws Exception {
+        if (database != null) {
+            database.close();
+        }
     }
 
     @Test
-    void dryRunsAndRollbacksPreserveExistingAvatarAndRemoveOnlyNewAvatar() throws Exception {
+    void refusesMissingInvalidAndReassignedMatchesWithoutInstallingMigration() throws Exception {
+        jdbc.update("insert into crew_avatar_preset values ('1001', 'A01', '{}')");
+        assertThatThrownBy(() -> flyway("").migrate())
+                .isInstanceOf(FlywayException.class).hasStackTraceContaining("CREW_AVATAR_PRESETS_GZIP");
+        assertThatThrownBy(() -> flyway("invalid").migrate()).isInstanceOf(FlywayException.class);
+        assertThatThrownBy(() -> migrate(line("1001", "A02"), line("1002", "A03")))
+                .isInstanceOf(FlywayException.class);
+        assertThatThrownBy(() -> migrate(line("9999", "A04"))).isInstanceOf(FlywayException.class);
+        assertThatThrownBy(() -> migrate(line("1002", "A01"))).isInstanceOf(FlywayException.class);
+        assertThatThrownBy(() -> migrate(line("1002", "A02"), line("1002", "A03")))
+                .isInstanceOf(FlywayException.class);
+        assertThatThrownBy(() -> migrate("""
+                {"github_id":"1002","character_id":"A02","appearance":{"version":1}}
+                """.strip())).isInstanceOf(FlywayException.class);
+        assertThat(jdbc.queryForList("select character_id from crew_avatar_preset", String.class)).containsExactly("A01");
+        assertThat(jdbc.queryForObject("select count(*) from flyway_schema_history where version = '66'", Integer.class))
+                .isZero();
+    }
+
+    @Test
+    void migrationRegistersSignupPresetsAndBacksUpActiveMemberAvatars() throws Exception {
         long first = insertMember("도담", "1001");
         long second = insertMember("바다", "1002");
         long withdrawn = insertMember("다온", "1003");
         insertMember("라온", "9999");
         jdbc.update("update member set withdrawn_at = localtimestamp where id = ?", withdrawn);
-        assertSuccess(importPresets(true, line("1001", "A01"), line("1002", "A02"), line("1003", "A03"), line("1004", "A04")));
         insertPreviousAvatar(first);
         String before = avatar(first);
 
-        ExecResult dryRun = campaign("apply", false);
-        assertSuccess(dryRun);
-        assertThat(dryRun.getStdout()).contains("would_apply", "has_previous_avatar", "without_active_member");
-        assertThat(count("member_avatar")).isOne();
-        assertThat(count("crew_avatar_assignment")).isZero();
-        assertThat(count("crew_avatar_campaign")).isZero();
-
-        assertSuccess(campaign("apply", true));
+        assertThat(migrate(line("1001", "A01"), line("1002", "A02"),
+                line("1003", "A03"), line("1004", "A04"))).isOne();
+        assertThat(count("crew_avatar_preset")).isEqualTo(4);
         assertThat(count("member_avatar")).isEqualTo(2);
         assertThat(avatar(first)).contains("archedLeaf", "stitched");
         assertThat(avatar(second)).contains("archedLeaf", "stitched");
@@ -102,13 +102,13 @@ class CrewAvatarOperationsTest {
         assertThat(jdbc.queryForObject("select previous_avatar::text from crew_avatar_assignment where member_id = ?", String.class, second))
                 .isNull();
 
-        assertSuccess(campaign("rollback", false));
+        assertSuccess(rollback(false));
         assertThat(count("member_avatar")).isEqualTo(2);
-        assertSuccess(campaign("rollback", true));
+        assertSuccess(rollback(true));
         assertThat(avatar(first)).isEqualTo(before);
         assertThat(count("member_avatar")).isOne();
-        assertSuccess(campaign("rollback", true));
-        assertSuccess(campaign("apply", true));
+        assertSuccess(rollback(true));
+        assertThat(flyway("").migrate().migrationsExecuted).isZero();
         assertThat(count("member_avatar")).isOne();
     }
 
@@ -116,18 +116,17 @@ class CrewAvatarOperationsTest {
     void retryAndRollbackKeepLaterEditsAndDoNotApplyToLaterSignup() throws Exception {
         long first = insertMember("도담", "1001");
         long second = insertMember("바다", "1002");
-        assertSuccess(importPresets(true, line("1001", "A01"), line("1002", "A02"), line("1003", "A03")));
-        assertSuccess(campaign("apply", true));
+        migrate(line("1001", "A01"), line("1002", "A02"), line("1003", "A03"));
         insertMember("다온", "1003");
         jdbc.update("update member_avatar set mouth = 'smile', updated_at = localtimestamp where member_id = ?", first);
         jdbc.update("update member_avatar set updated_at = updated_at + interval '1 second' where member_id = ?", second);
         String changed = avatar(first);
         String sameAppearanceNewRevision = avatar(second);
 
-        assertSuccess(campaign("apply", true));
+        assertThat(flyway("").migrate().migrationsExecuted).isZero();
         assertThat(count("member_avatar")).isEqualTo(2);
         assertThat(count("crew_avatar_assignment")).isEqualTo(2);
-        assertSuccess(campaign("rollback", true));
+        assertSuccess(rollback(true));
         assertThat(avatar(first)).isEqualTo(changed);
         assertThat(avatar(second)).isEqualTo(sameAppearanceNewRevision);
         assertThat(count("member_avatar")).isEqualTo(2);
@@ -139,27 +138,42 @@ class CrewAvatarOperationsTest {
         insertMember("바다", "1002");
         insertPreviousAvatar(first);
         String before = avatar(first);
-        assertSuccess(importPresets(true, line("1001", "A01"), line("1002", "A02")));
-        jdbc.update("update crew_avatar_preset set appearance = appearance - 'hair' where github_id = '1002'");
+        jdbc.execute("alter table member_avatar add constraint test_reject_campaign_hair check (hair <> 'archedLeaf')");
 
-        assertThat(campaign("apply", true).getExitCode()).isNotZero();
+        assertThatThrownBy(() -> migrate(line("1001", "A01"), line("1002", "A02")))
+                .isInstanceOf(FlywayException.class);
+        assertThat(count("crew_avatar_preset")).isZero();
         assertThat(avatar(first)).isEqualTo(before);
         assertThat(count("member_avatar")).isOne();
         assertThat(count("crew_avatar_campaign")).isZero();
         assertThat(count("crew_avatar_assignment")).isZero();
     }
 
-    private ExecResult importPresets(boolean apply, String... lines) throws Exception {
-        return database.container().execInContainer("sh", "-c",
-                "printf '%s\\n' \"$@\" | psql -X -U " + database.container().getUsername() + " -d " + database.name()
-                        + (apply ? " -v apply=true" : "") + " -f /tmp/crew-avatar-presets-import.sql", "crew-avatar-import",
-                String.join("\n", lines));
+    @Test
+    void migrationRegistersSignupOnlyWhenThereAreNoActiveMatches() throws Exception {
+        assertThat(migrate(line("1001", "A01"))).isOne();
+        assertThat(count("crew_avatar_preset")).isOne();
+        assertThat(count("crew_avatar_campaign")).isZero();
+        assertThat(count("member_avatar")).isZero();
     }
 
-    private ExecResult campaign(String operation, boolean apply) throws Exception {
+    private int migrate(String... lines) throws IOException {
+        var compressed = new ByteArrayOutputStream();
+        try (var gzip = new GZIPOutputStream(compressed)) {
+            gzip.write(String.join("\n", lines).getBytes(StandardCharsets.UTF_8));
+        }
+        return flyway(Base64.getEncoder().encodeToString(compressed.toByteArray())).migrate().migrationsExecuted;
+    }
+
+    private Flyway flyway(String manifest) {
+        return Flyway.configure().dataSource(database.dataSource()).locations("classpath:db/migration")
+                .placeholders(Map.of("crewAvatarRequired", "true", "crewAvatarManifest", manifest)).load();
+    }
+
+    private ExecResult rollback(boolean apply) throws Exception {
         return database.container().execInContainer("psql", "-X", "-U", database.container().getUsername(),
                 "-d", database.name(), "-v", "campaign=" + CAMPAIGN, "-v", "apply=" + apply,
-                "-f", "/tmp/crew-avatar-" + operation + ".sql");
+                "-f", "/tmp/crew-avatar-rollback.sql");
     }
 
     private String line(String githubId, String characterId) {
