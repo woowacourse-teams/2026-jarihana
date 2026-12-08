@@ -1140,9 +1140,24 @@ test("F shares the occupied seat and stops only that seat's own screen while E s
   }
 });
 
+test("a sprint that starts just before a frame only moves for the elapsed time", () => {
+  const { walk, container } = setup();
+  try {
+    walk.update("firstPerson", "#536bd6");
+    const start = walk.camera.position.z;
+    advance(100);
+    container.dispatchEvent(new KeyboardEvent("keydown", { code: "ShiftLeft" }));
+    container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW" }));
+    advance(104);
+    expect(start - walk.camera.position.z).toBeCloseTo(PLAYER.speed * 1.7 * .004, 5);
+    advance(112);
+    expect(start - walk.camera.position.z).toBeCloseTo(PLAYER.speed * 1.7 * .012, 5);
+  } finally { walk.dispose(); }
+});
+
 test("rapid shared direction clicks move at walking speed and end at idle", () => {
   const { walk } = setup();
-  const move = jest.fn();
+  const move = jest.fn(() => true);
   const state = { participants: [], items: [], assets: {} };
   try {
     walk.update("firstPerson", "#536bd6");
@@ -1240,7 +1255,7 @@ test("jumping mounts each Star Track tier and walking forward drops smoothly thr
 
 test("shared movement ends with idle and looking around does not report walking", () => {
   const { walk, container } = setup();
-  const move = jest.fn();
+  const move = jest.fn(() => true);
   const state = { participants: [], items: [], assets: {} };
   const realtime = { connection: { move, ready: () => true }, store: { getState: () => state, serverNow: () => 1000 } };
   try {
@@ -1250,7 +1265,11 @@ test("shared movement ends with idle and looking around does not report walking"
     container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW", bubbles: true }));
     advance(100); advance(200);
     expect(move).toHaveBeenLastCalledWith(expect.objectContaining({ locomotion: "walking" }), false);
+    move.mockReturnValueOnce(false);
     container.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyW", bubbles: true }));
+    expect(move).toHaveBeenLastCalledWith(expect.objectContaining({ locomotion: "idle" }), true);
+    move.mockClear();
+    advance(250);
     expect(move).toHaveBeenCalledWith(expect.objectContaining({ locomotion: "idle" }), true);
   } finally { walk.dispose(); }
 });

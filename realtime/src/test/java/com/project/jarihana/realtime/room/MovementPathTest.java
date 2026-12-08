@@ -157,13 +157,22 @@ class MovementPathTest {
     }
 
     @Test
+    void sprintCanUseTheInitialMarginAndCatchUpAfterDelayedDelivery() throws Exception {
+        var room = room();
+        Vec3 spawn = new Vec3(-1, 0, 0), firstStep = new Vec3(-1, 0, .6);
+        assertThat(room.move("1", "a", 1, payload(path(spawn, firstStep)), 1000)).isTrue();
+        var catchUp = path(firstStep, new Vec3(-1, 0, 8.6));
+        assertThat(room.move("1", "a", 2, payload(catchUp), 2400)).isTrue();
+    }
+
+    @Test
     void totalRouteLengthAndSameTimestampPacketsCannotMintSpeed() throws Exception {
         var room = room();
         Vec3 start = new Vec3(-1, 0, 0), far = new Vec3(-1, 0, 2);
         assertThatThrownBy(() -> room.move("1", "a", 1, payload(path(start, far, start)), 1100))
                 .isInstanceOfSatisfying(RuleViolation.class, error -> assertThat(error.reason()).isEqualTo("SPEED_LIMIT"));
-        room.move("1", "a", 2, payload(path(start, new Vec3(-1, 0, .2))), 1000);
-        assertThatThrownBy(() -> room.move("1", "a", 3, payload(path(new Vec3(-1, 0, .2), new Vec3(-1, 0, .4))), 1000))
+        room.move("1", "a", 2, payload(path(start, new Vec3(-1, 0, .5))), 1000);
+        assertThatThrownBy(() -> room.move("1", "a", 3, payload(path(new Vec3(-1, 0, .5), new Vec3(-1, 0, 1))), 1000))
                 .isInstanceOfSatisfying(RuleViolation.class, error -> assertThat(error.reason()).isEqualTo("SPEED_LIMIT"));
     }
 

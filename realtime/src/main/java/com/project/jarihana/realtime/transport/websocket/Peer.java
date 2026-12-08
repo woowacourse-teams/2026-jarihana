@@ -30,8 +30,6 @@ public final class Peer {
     private volatile boolean roomChat;
     private long nextChatAt;
     private volatile boolean joined;
-    private long rateWindow;
-    private int messages;
 
     public Peer(WebSocketSession socket, ObjectMapper mapper, Executor writers, Executor closers, int bytes, long now,
             RealtimeSocketMetrics metrics) {
@@ -43,11 +41,7 @@ public final class Peer {
         outbound = new SessionOutbound(socket, mapper, writers, bytes, reason -> close(4004, reason));
     }
 
-    public synchronized boolean receive(long now) {
-        lastSeen = now;
-        if (now - rateWindow >= 1000) { rateWindow = now; messages = 0; }
-        return ++messages <= 60;
-    }
+    public void markSeen(long now) { lastSeen = now; }
 
     public boolean beginAuth(boolean seatRefs, boolean roomChat) {
         if (!authenticating.compareAndSet(false, true)) return false;

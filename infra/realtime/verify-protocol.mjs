@@ -735,8 +735,30 @@ try {
   await migrateFurnitureInteractions("prod");
   await migratePortableItems("prod");
   sql(`BEGIN; ${changeNotifications} COMMIT;`, environments.prod.databaseName);
+  assert.equal(await checkRuntime(), 0, "The shared server can deploy before production applies the movement migration");
+  const mixedLogOffset = serverLog.length;
+  server = startServer();
+  const mixedPort = await waitFor(() => serverLog.slice(mixedLogOffset).match(/Tomcat started on port (\d+)/)?.[1],
+    "mixed-schema server startup", 45000);
+  for (const environment of Object.keys(environments)) {
+    const client = await connect(`ws://127.0.0.1:${mixedPort}/ws/realtime`, "101", "1", { environment });
+    const position = await checkLiveRoom(client, context(client), environment === "prod" ? productionRevision : 1);
+    const target = { ...position, z: position.z + 0.1 };
+    client.socket.send(JSON.stringify({ type: "MOVE", ...context(client), moveSeq: 1,
+      payload: { ...target, yaw: 0, locomotion: "running" } }));
+    await waitFor(() => client.messages.some(message => message.type === "MOVEMENT_FRAME"
+      && message.participants.some(actor => actor.memberId === "101" && Math.abs(actor.position.z - target.z) < 0.0001)),
+    `${environment} accepts movement before the production migration`);
+    client.socket.close(1000, "LEAVE");
+  }
+  await stopServer(server);
+  server = undefined;
+  receipt.push("both environments can join and move before production applies the movement migration");
   await migrateProjectScreen("prod");
   sql(`BEGIN; ${geometrySql} COMMIT;`, environments.prod.databaseName);
+  sql(`REVOKE SELECT ON space_blueprint_geometry FROM ${environments.prod.reader};`, environments.prod.databaseName);
+  assert.notEqual(await checkRuntime(), 0, "A migrated production database must grant access to the geometry view");
+  sql(`GRANT SELECT ON space_blueprint_geometry TO ${environments.prod.reader};`, environments.prod.databaseName);
   if (previousUrl) {
     for (const environment of Object.keys(environments)) {
       const cold = await connect(previousUrl, "101", "12", { environment });

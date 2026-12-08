@@ -27,6 +27,7 @@ import java.util.Date;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -128,7 +129,7 @@ class RoomRegistryTest {
         JsonNode member = first.joined.get();
         registry.message("room7", Map.of("type", "PING", "roomEpoch", member.path("roomEpoch").asString(),
                 "connectionGeneration", member.path("connectionGeneration").asString()));
-        assertThat(first.pong.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(first.pong.tryAcquire(5, TimeUnit.SECONDS)).isTrue();
         assertThat(first.chat.getCount()).isOne();
     }
 
@@ -174,6 +175,21 @@ class RoomRegistryTest {
         clock.set(6001);
         assertThat(connection.closed.await(5, TimeUnit.SECONDS)).isTrue();
         assertThat(connection.status.get().getCode()).isEqualTo(4005);
+    }
+
+    @Test
+    void acceptsMoreThanSixtyMessagesInOneSecondWithoutClosingTheSocket() throws Exception {
+        Capture connection = socket("a");
+        authenticate(connection, token());
+        assertThat(connection.snapshot.await(5, TimeUnit.SECONDS)).isTrue();
+        JsonNode state = connection.joined.get();
+        var ping = Map.<String, Object>of("type", "PING", "roomEpoch", state.path("roomEpoch").asString(),
+                "connectionGeneration", state.path("connectionGeneration").asString());
+        for (int batch = 0; batch < 10; batch++) {
+            for (int i = 0; i < 8; i++) registry.message("a", ping);
+            assertThat(connection.pong.tryAcquire(8, 5, TimeUnit.SECONDS)).isTrue();
+        }
+        assertThat(connection.status.get()).isNull();
     }
 
     @Test
@@ -231,7 +247,7 @@ class RoomRegistryTest {
             switch (value.path("type").asString()) {
                 case "ROOM_SNAPSHOT" -> { capture.joined.set(value); capture.snapshot.countDown(); }
                 case "ROOM_CHAT" -> capture.chat.countDown();
-                case "PONG" -> capture.pong.countDown();
+                case "PONG" -> capture.pong.release();
             }
             return null;
         }).when(capture.socket).sendMessage(any());
@@ -242,7 +258,8 @@ class RoomRegistryTest {
     private static final class Capture {
         private final WebSocketSession socket;
         private final CountDownLatch snapshot = new CountDownLatch(1), closed = new CountDownLatch(1);
-        private final CountDownLatch chat = new CountDownLatch(1), pong = new CountDownLatch(1);
+        private final CountDownLatch chat = new CountDownLatch(1);
+        private final Semaphore pong = new Semaphore(0);
         private final AtomicReference<JsonNode> joined = new AtomicReference<>();
         private final AtomicReference<CloseStatus> status = new AtomicReference<>();
         private Capture(WebSocketSession socket) { this.socket = socket; }

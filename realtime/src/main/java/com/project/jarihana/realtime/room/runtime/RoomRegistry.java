@@ -106,8 +106,8 @@ public final class RoomRegistry {
     public void message(String socketId, Map<String, Object> message) {
         Peer peer = peers.get(socketId);
         if (peer == null || peer.isClosed()) return;
+        peer.markSeen(clock.millis());
         try {
-            if (!peer.receive(clock.millis())) throw new RuleViolation("RATE_LIMITED");
             String type = Values.text(message, "type");
             if (type.equals("AUTH_JOIN")) {
                 if (Values.number(message, "protocolVersion") != 1) throw new RuleViolation("PROTOCOL_MISMATCH");

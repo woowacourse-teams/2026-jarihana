@@ -47,6 +47,21 @@ test.each(["INVALID_MOVEMENT", "LAYOUT_MISMATCH"])("%s applies the recovery snap
   expect(close).not.toHaveBeenCalled();
   expect(admission).toHaveBeenCalledTimes(1);
 });
+test.each(["error", "close"])("a rate limit delivered by %s retries after the server window", async (delivery) => {
+  const { socket, store, admission } = await setup();
+  if (delivery === "error") socket.receive({ type: "ERROR", code: "RATE_LIMITED", message: "RATE_LIMITED", retryable: false });
+  else socket.close(4001, "RATE_LIMITED");
+  expect(store.getStatus().status).toBe("reconnecting");
+  expect(connection.ready()).toBe(false);
+  jest.advanceTimersByTime(999); await flush();
+  expect(admission).toHaveBeenCalledTimes(1);
+  jest.advanceTimersByTime(1); await flush();
+  expect(admission).toHaveBeenCalledTimes(2);
+  const next = Socket.instances[1];
+  next.open(); next.receive(snapshot({ connectionGeneration: "new" }));
+  expect(connection.ready()).toBe(true);
+  expect(connection.move({ x: 0.1, y: 0, z: 0, yaw: 0, locomotion: "running" })).toBe(true);
+});
 test("connection loss rejects pending action and reconnect does not replay it", async () => {
   const { socket, admission } = await setup();
   const pending = connection.command({ action: "TAKE", assetId: "cabinet", kind: "cookie" });
