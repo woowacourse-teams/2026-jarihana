@@ -64,3 +64,43 @@
 }
 .room-photo-preview { display: block; width: 100%; max-height: 65vh; object-fit: contain; border-radius: .75rem; }
 .room-photo-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
+
+.room-canvas__seat-pin {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, calc(-100% - 8px - var(--seat-pin-lift, 0px)));
+  padding: 3px 9px;
+  border: 2px solid #71ffdc;
+  border-radius: 999px;
+  background: #173c3b;
+  color: white;
+  font-size: 13px;
+  font-weight: 750;
+  line-height: 1.25;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 2px 6px #102d3540;
+}
+.room-canvas__seat-pin:not([data-offscreen])::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 6px solid transparent;
+  border-bottom: 0;
+  border-top: 8px solid #71ffdc;
+}
+.room-canvas__seat-pin[data-raised] { --seat-pin-lift: 68px; }
+.room-canvas__seat-pin[data-raised]::before {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  height: var(--seat-pin-lift);
+  width: 2px;
+  background: #71ffdc;
+  box-shadow: 0 0 0 1px #173c3b;
+  transform: translateX(-50%);
+}
+.room-canvas__seat-pin[data-raised]::after { top: calc(100% + var(--seat-pin-lift)); }

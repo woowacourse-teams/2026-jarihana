@@ -56,3 +56,15 @@ test("visitors do not subscribe and immersive departure releases background room
   expect(session.selectBackgroundRoom).toHaveBeenLastCalledWith(undefined);
   expect(hook.result.current.speechMessages).toEqual([]);
 });
+
+test("a detail preview loads the next roster page only while bench seats remain", () => {
+  const fetchNextPage = jest.fn();
+  useInfiniteGroupMembers.mockReturnValue({ data: { pages: [{ items: [{ memberId: 2 }] }] }, fetchNextPage, hasNextPage: true });
+  const hook = renderHook(({ previewSeats }) => useClubhousePresence(group, auth, { listen: false, isMember: false, previewSeats }), {
+    initialProps: { previewSeats: 3 }
+  });
+  expect(fetchNextPage).toHaveBeenCalledTimes(1);
+  hook.rerender({ previewSeats: 2 });
+  expect(fetchNextPage).toHaveBeenCalledTimes(1);
+  expect(session.selectBackgroundRoom).not.toHaveBeenCalled();
+});

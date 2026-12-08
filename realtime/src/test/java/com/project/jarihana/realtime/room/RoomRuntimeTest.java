@@ -14,6 +14,7 @@ import com.project.jarihana.realtime.TestSettings;
 import com.project.jarihana.realtime.media.ScreenShareMedia;
 import com.project.jarihana.realtime.auth.AdmissionTokenVerifier.Identity;
 import com.project.jarihana.realtime.config.RealtimeEnvironment;
+import com.project.jarihana.realtime.layout.AssetFootprint;
 import com.project.jarihana.realtime.layout.RoomAsset;
 import com.project.jarihana.realtime.layout.RoomLayout;
 import com.project.jarihana.realtime.room.domain.Vec3;
@@ -482,7 +483,8 @@ class RoomRuntimeTest {
         var layout = TestRooms.layout(1, 0);
         Map<String, RoomAsset> assets = new LinkedHashMap<>(layout.assets());
         var screen = new RoomAsset("screen", "projectScreen", new Vec3(0, 0, 1), 0, 1, 1, 1,
-                3, 0.5, 2, Set.of("screenShare"), 0, List.of(), List.of(), 0, false, 0, 0, 0, 0, 0);
+                3, 0.5, 2, Set.of("screenShare"), 0, List.of(), List.of(), List.of(), 0,
+                false, 0, 0, 0, 0, 0, 0, new AssetFootprint(0, 1, 0, 3, 0.5, 0));
         assets.put(screen.id(), screen);
         return new RoomLayout(layout.revision(), layout.catalogGeneration(), assets, layout.geometry(), layout.arrival(), layout.itemRules());
     }

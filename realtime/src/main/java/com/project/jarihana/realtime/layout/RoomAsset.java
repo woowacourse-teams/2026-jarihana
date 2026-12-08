@@ -6,10 +6,12 @@ import java.util.Set;
 
 public record RoomAsset(String id, String kind, Vec3 position, double rotation, double scaleX, double scaleY,
         double scaleZ, double width, double depth, double height, Set<String> capabilities,
-        int seatCount, List<String> supplies, List<String> products, int storageCapacity,
-        boolean obstacle, double platformHeight, int surfaceSlots, double interactionFloor, long productionMs, long cooldownMs) {
+        int seatCount, List<Vec3> seatPositions, List<String> supplies, List<String> products, int storageCapacity,
+        boolean obstacle, double platformHeight, double maxStepHeight, int surfaceSlots, double interactionFloor,
+        long productionMs, long cooldownMs, AssetFootprint footprint) {
     public RoomAsset {
         capabilities = Set.copyOf(capabilities);
+        seatPositions = List.copyOf(seatPositions);
         supplies = List.copyOf(supplies);
         products = List.copyOf(products);
     }
@@ -36,8 +38,13 @@ public record RoomAsset(String id, String kind, Vec3 position, double rotation, 
                 (x * Math.sin(angle) + z * Math.cos(angle)) / scaleZ);
     }
 
-    public boolean seatReachable(Vec3 point) {
-        return withinReach(point) && Math.abs(point.y() - interactionFloor) <= 0.4;
+    public boolean seatReachable(Vec3 point, int slot) {
+        boolean atLowPlatform = platformHeight > 0 && platformHeight * scaleY <= 0.5
+                && Math.abs(point.y() - position.y()) <= 0.01;
+        if (slot < 0 || slot >= seatCount || (!atLowPlatform && Math.abs(point.y() - interactionFloor) > 0.4)) return false;
+        if (seatPositions.isEmpty()) return withinReach(point);
+        Vec3 seat = world(seatPositions.get(slot));
+        return Math.hypot(seat.x() - point.x(), seat.z() - point.z()) <= 2.2;
     }
 
     public boolean reachable(Vec3 point) {
@@ -57,6 +64,10 @@ public record RoomAsset(String id, String kind, Vec3 position, double rotation, 
 
     public boolean blocks(Vec3 point) {
         if (!obstacle || platformHeight > 0) return false;
+        if (footprint.rise() != 0) {
+            return point.y() + 1.7 > position.y() + 0.05 && point.y() < position.y() + height * scaleY - 0.05
+                    && footprint.intersects(point, 0.3);
+        }
         Vec3 local = local(point);
         return point.y() + 1.7 > position.y() + 0.05 && point.y() < position.y() + height * scaleY - 0.05 &&
                 Math.abs(local.x()) < width / 2 + 0.3 / scaleX &&

@@ -18,7 +18,8 @@ final class MovementPath {
             throw new RuleViolation("INVALID_MOVEMENT", "PATH_LIMIT");
         }
         Vec3 previous = Values.point(Values.object(path.getFirst()));
-        if (horizontal(previous, from) > 0.000001 || Math.abs(previous.y() - layout.floorAt(from)) > 0.000001) reject("PATH_START");
+        double lowestFloor = layout.floorAt(from);
+        if (horizontal(previous, from) > 0.000001 || Math.abs(previous.y() - lowestFloor) > 0.000001) reject("PATH_START");
         double distance = 0;
         for (int i = 1; i < path.size(); i++) {
             Vec3 next = Values.point(Values.object(path.get(i)));
@@ -26,7 +27,11 @@ final class MovementPath {
             if (step > 0.150001) reject("STEP_LIMIT");
             Vec3 axis = new Vec3(next.x(), previous.y(), previous.z());
             axis = new Vec3(axis.x(), layout.floorAt(axis), axis.z());
-            if (!layout.pathAllowed(previous, axis, false) || !layout.pathAllowed(axis, next, false)) reject("BLOCKED_PATH");
+            double nextFloor = layout.floorAt(next);
+            if (next.y() > nextFloor + 0.05 ||
+                    !layout.pathAllowed(previous, axis, jumping, lowestFloor) ||
+                    !layout.pathAllowed(axis, next, jumping, Math.min(lowestFloor, axis.y()))) reject("BLOCKED_PATH");
+            lowestFloor = Math.min(lowestFloor, Math.min(axis.y(), nextFloor));
             distance += step;
             previous = next;
         }

@@ -1,0 +1,40 @@
+package com.project.jarihana.realtime.layout;
+
+import com.project.jarihana.realtime.room.domain.RuleViolation;
+import com.project.jarihana.realtime.room.domain.Vec3;
+import tools.jackson.databind.JsonNode;
+
+final class FacilityWalkSurface {
+    private FacilityWalkSurface() {}
+
+    static void validate(JsonNode area) {
+        if (!area.has("walkSurface")) return;
+        JsonNode surface = area.path("walkSurface");
+        if (!"roundFront".equals(surface.path("shape").asString(""))) throw new RuleViolation("INVALID_LAYOUT");
+        number(surface, "x");
+        double minZ = number(surface, "minZ");
+        if (number(surface, "arcStartZ") < minZ || number(surface, "halfWidth") <= 0
+                || number(surface, "radiusZ") <= 0 || number(surface, "height") <= 0) {
+            throw new RuleViolation("INVALID_LAYOUT");
+        }
+        if (area.has("obstacle")) {
+            JsonNode box = area.path("obstacle");
+            number(box, "x");
+            number(box, "z");
+            if (number(box, "width") <= 0 || number(box, "depth") <= 0) throw new RuleViolation("INVALID_LAYOUT");
+        }
+    }
+
+    static double heightAt(JsonNode surface, Vec3 point) {
+        if (surface.isMissingNode() || point.z() < surface.path("minZ").asDouble()) return 0;
+        double dx = (point.x() - surface.path("x").asDouble()) / surface.path("halfWidth").asDouble();
+        double dz = Math.max(0, point.z() - surface.path("arcStartZ").asDouble()) / surface.path("radiusZ").asDouble();
+        return dx * dx + dz * dz <= 1 ? surface.path("height").asDouble() : 0;
+    }
+
+    private static double number(JsonNode object, String key) {
+        JsonNode value = object.path(key);
+        if (!value.isNumber() || !Double.isFinite(value.asDouble())) throw new RuleViolation("INVALID_LAYOUT");
+        return value.asDouble();
+    }
+}

@@ -66,6 +66,7 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
   const avatarAppearance = avatarEnabled && !myAvatar.isError && myAvatar.data?.customized ? myAvatar.data.appearance : undefined;
   const [cameraFlight, setCameraFlight] = useState(null);
   const [sceneStatus, setSceneStatus] = useState("loading");
+  const [previewSeats, setPreviewSeats] = useState(0);
   const [previewExterior, setPreviewExterior] = useState(true);
   const [previewWideAngle, setPreviewWideAngle] = useState(0);
   const [lensOpen, setLensOpen] = useState(false);
@@ -89,7 +90,7 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
   const unreadCount = chatSession?.chat?.rooms.data?.find((room) => String(room.groupId) === String(groupId))?.unreadCount ?? 0;
   const { exhibit, retryExhibit, announcements, retryAnnouncements } = useClubhouseContent(groupId, auth, pinnedIds, expanded);
   const { greetingMembers, speechMessages } =
-    useClubhousePresence(group, auth, { listen: expanded, isMember });
+    useClubhousePresence(group, auth, { listen: expanded, isMember, previewSeats });
 
   const updateBackdrop = useCallback((color, style, outdoors) => setBackdrop({ color, style, outdoors }), []);
   const updateUnsavedSpace = useCallback((dirty, saving) => { unsavedSpace.current = { dirty, saving }; }, []);
@@ -218,7 +219,7 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
     onActivityLinksChange: updateActivityLinks, canChat: isMember, canShareScreen: isMember,
     presentation: expanded ? "immersive" : "web", previewExterior, previewWideAngle, cameraFlight, visitPointerLockRef, onBackdropChange: updateBackdrop,
     onDirtyChange: updateUnsavedSpace, onSceneStatus: setSceneStatus,
-    speechMessages, greetingMembers, avatarAppearance, displayRecord, onRecordDisplayed: ackDisplay,
+    speechMessages, greetingMembers, onPreviewSeats: setPreviewSeats, avatarAppearance, displayRecord, onRecordDisplayed: ackDisplay,
     announcementText: announcements.records[0]?.title ?? "",
     onOpenAnnouncements: () => openWebTab("announcements")
   };

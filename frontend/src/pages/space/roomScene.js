@@ -5,8 +5,9 @@ import { applyAssetAppearance } from "./assetAppearance";
 import { assetScale, transformAttachedItems } from "./assetCustomization";
 import { setSurfaceColor } from "./woodSurfaceMaps";
 import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { capabilitiesFor, furnitureType } from "../../features/group-space/furnitureCatalog.js";
-import { ACCENT_COLORS, CATALOG, placedItemElevation, DEFAULT_ATMOSPHERE, THEMES, canPlace, footprint, snapPosition } from "./roomState";
+import { assetType, ACCENT_COLORS, CATALOG, placedItemElevation, DEFAULT_ATMOSPHERE, THEMES, canPlace, footprint, isFixedMapItem, snapPosition } from "./roomState";
 import { climbingPanelBacking, createFurniture, createMascot, createRoomShell, disposeObject } from "./roomModels";
 import { createRoomLighting } from "./roomLighting";
 import { createRoomSceneLights } from "./roomSceneLights";
@@ -17,16 +18,16 @@ import { createRemotePlayers } from "./roomRemotePlayers.js";
 import { placeSpeechAboveHead, speechSprite } from "./roomSpeech.js";
 import { seatedAvatarPlacement } from "./seatedAvatar.js";
 import { createWalkthrough } from "./roomWalkthrough";
-import { geometryVersion, getRoomLayout, ROOM_BLUEPRINT } from "./roomLayout";
+import { geometryVersion, getRoomLayout, roomArchitectureStyle, ROOM_BLUEPRINT } from "./roomLayout";
 import { getDioramaBounds } from "./islandLayout";
 import { createIslandHorizon } from "./islandHorizon";
 import { createRoomSkyBackdrop, frameRoomBackdrop } from "./roomSkyBackdrop";
 import { createRoomSkyOrb } from "./roomSkyOrb";
-import { frameRoomCamera, frameRoomCameraFlight, frameRoomFrontCamera, setRoomFrontLens } from "./roomCamera";
+import { frameGrandstandCamera, frameRoomCamera, frameRoomCameraFlight, frameRoomFrontCamera, setRoomFrontLens } from "./roomCamera";
 import { createRoomCameraControls } from "./roomCameraControls";
 import { DEFAULT_ROOM_ZOOM } from "./roomCameraZoom";
 import { isWalkablePosition } from "./roomNavigation";
-import { createYardGreeters } from "./roomGreeters";
+import { createRoomGreeters } from "./roomGreeters";
 import { commonFunctionForItem } from "./commonFunctionAssets";
 import { ROOM_LIGHT_SWITCH_ID } from "./clubhouseInteractions";
 import { GARDEN_CHOICES, itemInteraction, lightInteraction } from "./walkInteractions";
@@ -115,10 +116,12 @@ export function createRoomScene(container, callbacks) {
   container.append(renderer.domElement);
 
   const scene = new THREE.Scene();
+  let startrackReflections;
   const camera = new THREE.OrthographicCamera(-10, 10, 7, -7, 0.1, 100);
   const flightCamera = camera.clone();
   const previewCamera = new THREE.PerspectiveCamera(40, 1, 0.08, 160);
   const previewBlendCamera = previewCamera.clone();
+  const grandstandCamera = previewCamera.clone();
   const previewLook = new THREE.Euler(0, 0, 0, "YXZ");
   const previewForward = new THREE.Vector3();
   const previewRight = new THREE.Vector3();
@@ -424,11 +427,12 @@ export function createRoomScene(container, callbacks) {
     const layout = getRoomLayout(room);
     const aspect = width / height;
     const framingZoom = canUseStudioCamera() ? zoom / (1 + studioWideAngle * 0.0035) : zoom;
-    const center = frameRoomCamera(camera, { layout, template: room?.template, view, floorView, aspect, zoom: framingZoom, focusBuilding });
+    const center = frameRoomCamera(camera, { layout, template: roomArchitectureStyle(room), view, floorView, aspect, zoom: framingZoom, focusBuilding });
     cameraControls.frame(center);
+    if (view === "grandstand") frameGrandstandCamera(grandstandCamera, layout, aspect, zoom);
     if (view === "front") {
       if (!previewNavigating) {
-        previewLens = frameRoomFrontCamera(previewCamera, { layout, template: room?.template, aspect });
+        previewLens = frameRoomFrontCamera(previewCamera, { layout, template: roomArchitectureStyle(room), aspect });
         previewLook.setFromQuaternion(previewCamera.quaternion);
       }
       setRoomFrontLens(previewCamera, previewLens, aspect, previewWideAngle);
@@ -622,6 +626,17 @@ export function createRoomScene(container, callbacks) {
     gardenChanges.clear();
     if (shell) { scene.remove(shell); disposeObject(shell); }
     const colors = surfaceColors(nextRoom);
+    if (roomArchitectureStyle(nextRoom) === "startrack" && !startrackReflections) {
+      const studio = new RoomEnvironment();
+      const reflections = new THREE.PMREMGenerator(renderer);
+      try {
+        startrackReflections = reflections.fromScene(studio);
+        startrackReflections.texture.userData.startrackReflections = true;
+      } finally {
+        studio.dispose();
+        reflections.dispose();
+      }
+    }
     shell = createRoomShell({ floorColor: colors.floor, wallColor: colors.wall,
       [ROOM_BLUEPRINT]: nextRoom[ROOM_BLUEPRINT], template: nextRoom.template, version: nextRoom.version, atmosphere: nextRoom.atmosphere, onSurfaceReady: render, accentColor: nextRoom.accentColor, matColor: nextRoom.matColor });
     applyBakedWallOcclusion(shell, nextRoom.template, geometryVersion(nextRoom));
@@ -633,8 +648,8 @@ export function createRoomScene(container, callbacks) {
   }
 
   function revealIsland(amount) {
-    if (!islandGround) return;
     const layout = getRoomLayout(room);
+    if (!islandGround || !layout.island) return;
     const lawn = layout.island.surface;
     const base = getDioramaBounds(layout.building);
     const scaleX = THREE.MathUtils.lerp((base.maxX - base.minX) / (lawn.maxX - lawn.minX), 1, amount);
@@ -817,7 +832,7 @@ export function createRoomScene(container, callbacks) {
       greetingLayer = null;
     }
     if (!room || realtime || !greetingMembers.length) return;
-    greetingLayer = createYardGreeters(room, greetingMembers);
+    greetingLayer = createRoomGreeters(room, greetingMembers, presentedFrontage && roomArchitectureStyle(room) === "startrack");
     scene.add(greetingLayer);
     updateGreetingVisibility();
   }
@@ -906,7 +921,7 @@ export function createRoomScene(container, callbacks) {
     }
     const interactive = callbacks.canInteract?.() ?? true;
     renderer.domElement.style.touchAction = interactive && nextView !== "front" ? "none" : "auto";
-    if (!interactive) {
+    if (!interactive || (drag && isFixedMapItem(nextRoom, drag.id))) {
       cameraControls.reset();
       if (drag && renderer.domElement.hasPointerCapture(drag.pointerId)) renderer.domElement.releasePointerCapture(drag.pointerId);
       drag = null;
@@ -925,7 +940,7 @@ export function createRoomScene(container, callbacks) {
     const greetingLayoutChanged = planChanged || room?.items !== nextRoom.items;
     if (greetingLayoutChanged || room?.version !== nextRoom.version) itemElevations.clear();
     room = nextRoom;
-    selectedId = nextSelectedId;
+    selectedId = isFixedMapItem(room, nextSelectedId) ? null : nextSelectedId;
     const atmosphere = room.atmosphere || DEFAULT_ATMOSPHERE;
     const themeKey = [room.template, geometryVersion(room), room.accentColor, room.matColor, atmosphere.wallMaterial, atmosphere.floorMaterial, atmosphere.wallPatternScale, atmosphere.floorPatternScale].join(":");
     const shellChanged = lastTheme !== themeKey;
@@ -960,7 +975,7 @@ export function createRoomScene(container, callbacks) {
       let object = objects.get(item.id);
       const soft = ["sofa", "armchair", "beanbag", "gameChair", "roundChair", "clubSofa"].includes(item.kind);
       const seatIndex = [...item.id].reduce((sum, character) => sum + character.charCodeAt(0), 0);
-      const palette = room.template === "boardgame" ? ["#456277", "#b4674d", "#7b8861", "#b99a59", "#bc803f", "#556d85"] : ["#888784", "#b29b80", "#697989"];
+      const palette = roomArchitectureStyle(room) === "boardgame" ? ["#456277", "#b4674d", "#7b8861", "#b99a59", "#bc803f", "#556d85"] : ["#888784", "#b29b80", "#697989"];
       const color = soft ? room.accentColor === ACCENT_COLORS[0].value
         ? item.color || (item.kind === "sofa" || item.kind === "clubSofa" ? palette[0] : palette[seatIndex % palette.length]) : item.color || room.accentColor : item.color;
       let elevation = itemElevations.get(item.id);
@@ -970,14 +985,16 @@ export function createRoomScene(container, callbacks) {
       }
       const suspension = item.kind === "hangingLamp" ? Math.max(0.1, ((item.level || 0) === 0 && plan.mezzanine && item.x >= plan.mezzanine.minX && item.x <= plan.mezzanine.maxX && item.z >= plan.mezzanine.minZ && item.z <= plan.mezzanine.maxZ ? plan.mezzanine.height : plan.building.height) - elevation) / (item.scaleY || 1) : undefined;
       const panelBacking = climbingPanelBacking(item, room, plan);
-      const modelKey = [room.template, item.kind, color, room.matColor, room.accentColor, item.variant, item.finish, suspension, panelBacking, ["diningTable", "foodPlates"].includes(item.kind) ? room.food : ""].join(":");
+      const type = assetType(item);
+      const plankScaleY = type?.walkableHeight && type.curveRise ? item.scaleY : undefined;
+      const modelKey = [plankScaleY, room.template, item.kind, color, room.matColor, room.accentColor, item.variant, item.finish, suspension, panelBacking, ["diningTable", "foodPlates"].includes(item.kind) ? room.food : ""].join(":");
       if (object && object.userData.modelKey !== modelKey) {
         if (projection?.assetId === item.id) projector.detach();
         disposeObject(object); objects.delete(item.id); object = null;
       }
       if (!object) {
         furnishingsChanged = true;
-        object = createFurniture(item.kind, { color, food: room.food, accentColor: room.accentColor, matColor: room.matColor, variant: item.variant, suspension, panelBacking });
+        object = createFurniture(item.kind, { color, food: room.food, accentColor: room.accentColor, matColor: room.matColor, variant: item.variant, suspension, panelBacking, plankScaleY });
         object.userData.originalScale = object.scale.clone();
         applyAssetAppearance(object, { ...item, color: item.kind === "lowEdgeLight" ? undefined : color });
         applyBakedFurnitureOcclusion(object, item.kind);
@@ -1031,7 +1048,7 @@ export function createRoomScene(container, callbacks) {
       renderer.shadowMap.needsUpdate = true;
     }
     const frontage = flight ? presentedFrontage : view === "front";
-    updatePresentation(frontage, !frontage && (walking || Boolean(flight?.fromWalking)), interactive);
+    updatePresentation(frontage, !frontage && (walking || view === "grandstand" || Boolean(flight?.fromWalking)), interactive);
     if (greetingLayoutChanged) rebuildGreetings();
     if (!walking || !interactive || greetingLayoutChanged) resetGarden();
     if (roomChanged || shellChanged || avatarsChanged) rebuildInteractionTargets();
@@ -1048,10 +1065,13 @@ export function createRoomScene(container, callbacks) {
   }
 
   function updatePresentation(frontage, walking, interactive) {
+    const greeterPoseChanged = roomArchitectureStyle(room) === "startrack" && presentedFrontage !== frontage;
     presentedFrontage = frontage;
-    horizon.group.visible = !frontage && Boolean(getRoomLayout(room).island);
-    horizon.setEdgeFade(frontage);
+    if (greeterPoseChanged) rebuildGreetings();
     const showExterior = frontage ? callbacks.showPreviewExterior?.() !== false : walking || view === "exterior";
+    const indoorPreview = frontage && roomArchitectureStyle(room) === "startrack" && showExterior;
+    horizon.group.visible = (!frontage || indoorPreview) && Boolean(getRoomLayout(room).island);
+    horizon.setEdgeFade(frontage && !indoorPreview);
     if (showExterior !== presentedExterior) {
       presentedExterior = showExterior;
       renderer.shadowMap.needsUpdate = true;
@@ -1063,11 +1083,11 @@ export function createRoomScene(container, callbacks) {
       else if (object.userData.entrance) object.visible = levelVisible(0);
       else if (object.userData.exteriorOnly) object.visible = showExterior;
       else if (object.userData.exteriorDetail) object.visible = walking || showExterior;
-      else if (object.userData.walkthroughOnly) object.visible = walking || (showExterior && Boolean(object.userData.buildingWall));
+      else if (object.userData.walkthroughOnly) object.visible = walking || indoorPreview || (showExterior && Boolean(object.userData.buildingWall));
       else if (object.userData.overhead) object.visible = walking || floorView === "all";
       else if (object.userData.mezzanine) object.visible = walking || floorView !== "ground";
     });
-    const display = frontage ? getDioramaBounds(getRoomLayout(room)) : null;
+    const display = frontage && roomArchitectureStyle(room) !== "startrack" ? getDioramaBounds(getRoomLayout(room)) : null;
     room.items.forEach((item) => {
       const object = objects.get(item.id);
       const size = footprint(item);
@@ -1089,8 +1109,8 @@ export function createRoomScene(container, callbacks) {
     const atmosphereKey = JSON.stringify([atmosphere, presentedFrontage, outdoorLight, generalLighting]);
     if (force || lastAtmosphere !== atmosphereKey) {
       const { building, terrace } = getRoomLayout(room);
-      updateLighting(outdoorLight ? { ...atmosphere, outdoorLight } : atmosphere, scene, presentedFrontage, room.template,
-        { generalLighting, building, terrace });
+      updateLighting(outdoorLight ? { ...atmosphere, outdoorLight } : atmosphere, scene, presentedFrontage, roomArchitectureStyle(room),
+        { generalLighting, building, terrace, metalReflections: roomArchitectureStyle(room) === "startrack" ? startrackReflections?.texture : undefined });
       skyOrb.update(outdoorLight, outdoorLightSource.position, presentedFrontage);
       renderer.shadowMap.needsUpdate = true;
       lastAtmosphere = atmosphereKey;
@@ -1124,7 +1144,8 @@ export function createRoomScene(container, callbacks) {
     }
     floorPoint(event);
     const editable = callbacks.canEdit?.() ?? true;
-    const id = pickRoomItem(raycaster.intersectObjects([objectLayer, identityLayer, shell].filter(Boolean), true), editable);
+    const hitId = pickRoomItem(raycaster.intersectObjects([objectLayer, identityLayer, shell].filter(Boolean), true), editable);
+    const id = editable && isFixedMapItem(room, hitId) ? null : hitId;
     const item = room.items.find((entry) => entry.id === id);
     if (!item || !editable) {
       cameraControls.onDown(event, id);
@@ -1192,6 +1213,7 @@ export function createRoomScene(container, callbacks) {
   }
 
   function activePreviewCamera() {
+    if (view === "grandstand") return grandstandCamera;
     return view === "front" ? previewCamera : camera;
   }
 
@@ -1405,6 +1427,7 @@ export function createRoomScene(container, callbacks) {
       skyOrb.dispose();
       sky.dispose();
       sceneLights.dispose();
+      startrackReflections?.dispose();
       disposeObject(scene);
       renderer.dispose();
       renderer.forceContextLoss();

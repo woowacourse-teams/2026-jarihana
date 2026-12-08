@@ -10,7 +10,10 @@ import tools.jackson.databind.JsonNode;
 public record RoomLayout(long revision, long catalogGeneration, Map<String, RoomAsset> assets, JsonNode geometry, Vec3 arrival,
         JsonNode itemRules) {
 
-    public RoomLayout { assets = Map.copyOf(assets); }
+    public RoomLayout {
+        assets = Map.copyOf(assets);
+        geometry.path("facilityWalk").forEach(FacilityWalkSurface::validate);
+    }
 
     public boolean itemCapability(String kind, String capability) { return itemRules.path(kind).path(capability).asBoolean(false); }
     public String emptyKind(String kind) {
@@ -38,10 +41,14 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
         double base = inside(mezzanine, point.x(), point.z()) && point.y() >= mezzanine.path("height").asDouble() - 0.2
                 ? mezzanine.path("height").asDouble() : 0;
         double platform = 0;
+        if (base == 0) {
+            for (JsonNode area : geometry.path("facilityWalk")) {
+                platform = Math.max(platform, FacilityWalkSurface.heightAt(area.path("walkSurface"), point));
+            }
+        }
         for (RoomAsset asset : assets.values()) {
             if (asset.platformHeight() <= 0 || Math.abs(asset.position().y() - base) > 0.1) continue;
-            Vec3 local = asset.local(point);
-            if (Math.abs(local.x()) <= asset.width() / 2 && Math.abs(local.z()) <= asset.depth() / 2) {
+            if (asset.footprint().intersects(point, 0)) {
                 platform = Math.max(platform, asset.platformHeight() * asset.scaleY());
             }
         }
@@ -84,8 +91,18 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
         }
         if (!elevated || floor < 2.5) {
             for (JsonNode area : geometry.path("facilityWalk")) {
+                if (area.has("walkSurface")) {
+                    if (area.has("obstacle") && overlaps(area.path("obstacle"), point)) return false;
+                    continue;
+                }
                 if (point.x() + 0.3 > area.path("minX").asDouble() && point.x() - 0.3 < area.path("maxX").asDouble() &&
                         point.z() + 0.3 > area.path("minZ").asDouble() && point.z() - 0.3 < area.path("maxZ").asDouble()) return false;
+            }
+        }
+        for (JsonNode rail : geometry.path("handrails")) {
+            var points = rail.path("points");
+            for (int index = 1; index < points.size(); index++) {
+                if (intersectsHandrail(ground, points.get(index - 1), points.get(index))) return false;
             }
         }
         return assets.values().stream().noneMatch(asset -> asset.blocks(ground));
@@ -128,18 +145,48 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
     }
 
     public boolean pathAllowed(Vec3 from, Vec3 to, boolean jumping) {
+        return pathAllowed(from, to, jumping, floorAt(from));
+    }
+
+    public boolean pathAllowed(Vec3 from, Vec3 to, boolean jumping, double lowestFloor) {
         int steps = Math.max(1, (int) Math.ceil(Math.hypot(to.x() - from.x(), to.z() - from.z()) / 0.15));
-        Vec3 previous = from;
+        Vec3 previous = new Vec3(from.x(), floorAt(from), from.z());
         for (int step = 1; step <= steps; step++) {
             double ratio = (double) step / steps;
             Vec3 sample = new Vec3(from.x() + (to.x() - from.x()) * ratio, previous.y(), from.z() + (to.z() - from.z()) * ratio);
             double ground = floorAt(sample);
-            if (Math.abs(ground - floorAt(previous)) > 0.4) return false;
             Vec3 point = new Vec3(sample.x(), ground, sample.z());
+            double rise = ground - previous.y();
+            if (Math.abs(rise) > 0.4) {
+                if (rise > 0 && !jumping) return false;
+                double requiredStep = rise > 0 ? Math.max(rise, ground - lowestFloor) : -rise;
+                if (!supportsStep(rise > 0 ? point : previous, requiredStep)) return false;
+            }
             if (!valid(point, false)) return false;
+            lowestFloor = Math.min(lowestFloor, ground);
             previous = point;
         }
         return valid(to, jumping) && Math.abs(floorAt(to) - floorAt(previous)) < 0.4;
+    }
+
+    private boolean supportsStep(Vec3 ground, double requiredStep) {
+        for (RoomAsset asset : assets.values()) {
+            if (asset.maxStepHeight() + 0.000001 < requiredStep) continue;
+            double top = asset.position().y() + asset.platformHeight() * asset.scaleY();
+            if (Math.abs(top - ground.y()) <= 0.000001 && asset.footprint().intersects(ground, 0)) return true;
+        }
+        return false;
+    }
+
+    private static boolean intersectsHandrail(Vec3 actor, JsonNode start, JsonNode end) {
+        double x = start.get(0).asDouble(), y = start.get(1).asDouble(), z = start.get(2).asDouble();
+        double dx = end.get(0).asDouble() - x, dz = end.get(2).asDouble() - z;
+        double lengthSquared = dx * dx + dz * dz;
+        double t = lengthSquared == 0 ? 0 : Math.clamp(((actor.x() - x) * dx + (actor.z() - z) * dz) / lengthSquared, 0, 1);
+        double base = y + t * (end.get(1).asDouble() - y);
+        double offsetX = actor.x() - x - t * dx, offsetZ = actor.z() - z - t * dz;
+        return actor.y() + 1.7 > base + 0.05 && actor.y() < base + 1.02
+                && offsetX * offsetX + offsetZ * offsetZ < 0.335 * 0.335;
     }
 
     private static boolean inside(JsonNode bounds, double x, double z) {

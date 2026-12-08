@@ -51,6 +51,8 @@ export function createRoomLighting(scene) {
   const warmGround = new THREE.Color("#c1a080");
   const lampColor = new THREE.Color();
   const windowColor = new THREE.Color();
+  const reflectedSky = new THREE.Color();
+  const windowIrradiance = { value: new THREE.Color() };
   const windowMaterials = new WeakMap();
   const fillMaterials = new WeakSet();
   const roomFill = { value: new THREE.Color() };
@@ -101,13 +103,25 @@ uniform vec4 terraceBounds;\n${shader.fragmentShader}`
     material.onBeforeCompile = (shader, renderer) => {
       prepare.call(material, shader, renderer);
       addDiffuseFill(shader, material);
+      if (material.userData.receivesWindowLight) {
+        shader.uniforms.windowIrradiance = windowIrradiance;
+        shader.fragmentShader = `uniform vec3 windowIrradiance;\n${shader.fragmentShader}`.replace(
+          "#include <lights_fragment_end>", `#include <lights_fragment_end>
+          vec3 windowPosition = cameraPosition - vViewPosition * mat3(viewMatrix);
+          float rearGap = abs(windowPosition.z - roomMin.z), frontGap = abs(windowPosition.z - roomMax.z);
+          float windowFalloff = 1.0 - smoothstep(0.3, 6.8, min(rearGap, frontGap));
+          vec3 toWindow = mat3(viewMatrix) * vec3(0.0, -0.3, rearGap < frontGap ? -0.954 : 0.954);
+          float skyFacing = 0.24 + 0.76 * max(dot(normal, toWindow), 0.0);
+          reflectedLight.indirectDiffuse += windowIrradiance * (windowFalloff * skyFacing) * BRDF_Lambert(material.diffuseColor);`
+        );
+      }
     };
-    material.customProgramCacheKey = () => `${cacheKey}|room-diffuse-fill`;
+    material.customProgramCacheKey = () => `${cacheKey}|room-diffuse-fill${material.userData.receivesWindowLight ? "|window" : ""}`;
     material.needsUpdate = true;
     fillMaterials.add(material);
   }
 
-  function update(atmosphere = DEFAULT_ATMOSPHERE, shell, front = false, template, { generalLighting = true, building, terrace } = {}) {
+  function update(atmosphere = DEFAULT_ATMOSPHERE, shell, front = false, template, { generalLighting = true, building, terrace, metalReflections } = {}) {
     const band = template === "band";
     if (band || template === "photo") {
       // The band's dark finishes need a stronger floor and wall wash.
@@ -142,6 +156,8 @@ uniform vec4 terraceBounds;\n${shader.fragmentShader}`
     let bulbStrength = 0.75 * lampStrength;
     let generalStrength = 0.8;
     const outdoors = atmosphere.outdoorLight;
+    reflectedSky.set("#c1e9ff");
+    let skyStrength = (atmosphere.ambient * 0.85 + atmosphere.sunlight * 0.15) / 100;
     terraceFill.value.setHex(0);
     if (outdoors) {
       const night = outdoors.phase === "night";
@@ -170,7 +186,10 @@ uniform vec4 terraceBounds;\n${shader.fragmentShader}`
       bulbStrength = (night ? 1.25 : 0.85) * lampStrength;
       generalStrength = night ? 1 : twilight ? 0.8 : overcast ? 0.67 : 0.4;
       windowColor.set(night ? "#566b9c" : twilight ? "#e7b497" : overcast ? "#a3b8c6" : "#b4d8ec");
+      reflectedSky.set(night ? "#7997c0" : twilight ? "#edbeac" : overcast ? "#cbdde6" : "#b6e8ff");
+      skyStrength *= night ? 0.035 : twilight ? 0.32 : overcast ? 0.68 : 1.15;
     }
+    windowIrradiance.value.copy(reflectedSky).multiplyScalar(skyStrength * 1.65);
     // Keep the shadow shader variant stable, but stop redrawing its map while disabled.
     const shadows = Boolean(atmosphere.shadows && sun.intensity > 0);
     sun.shadow.intensity = shadows ? 1 : 0;
@@ -179,7 +198,10 @@ uniform vec4 terraceBounds;\n${shader.fragmentShader}`
     if (building) {
       roomMin.value.set(building.minX, -0.025, building.minZ);
       roomMax.value.set(building.maxX, building.height + 0.025, building.maxZ);
-      roomFill.value.copy(warmWhite).multiplyScalar(generalLighting ? generalStrength * 3.35 : 0);
+      // Daylight already fills the open-sided plaza. Let it model the columns and tier undersides.
+      const plazaFill = outdoors?.phase === "night" ? 2.85 : 1.45;
+      const interiorFill = template === "startrack" ? plazaFill : 3.35;
+      roomFill.value.copy(warmWhite).multiplyScalar(generalLighting ? generalStrength * interiorFill : 0);
       if (outdoors?.phase === "night") {
         // Keep warm light on the facade and greeters through camera changes without lighting the whole lawn.
         const bounds = getDioramaBounds({ building, terrace });
@@ -190,9 +212,24 @@ uniform vec4 terraceBounds;\n${shader.fragmentShader}`
     landscapeFill.value.set("#c1d4ff").multiplyScalar(
       outdoors?.phase === "night" ? 0.85 : outdoors?.phase === "dawn" || outdoors?.phase === "dusk" ? 0.28 : 0
     );
+    const reflectionStrength = ambient.intensity * 0.22 + (generalLighting ? lampStrength * 0.14 : 0);
     shell?.traverse((object) => {
       if (building && object.material) {
         for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+          if (material.userData.skyReflectance) {
+            material.emissive.copy(reflectedSky);
+            material.emissiveIntensity = skyStrength * material.userData.skyReflectance;
+          }
+          if (metalReflections && material.metalness >= 0.25) {
+            if (material.envMap !== metalReflections) {
+              material.envMap = metalReflections;
+              material.needsUpdate = true;
+            }
+            material.envMapIntensity = reflectionStrength;
+          } else if (material.envMap?.userData.startrackReflections) {
+            material.envMap = null;
+            material.needsUpdate = true;
+          }
           if (material.aoMap?.userData.roomBakedOcclusion) material.aoMapIntensity = atmosphere.shadows ? 0.8 : 0;
           if (material.isMeshStandardMaterial) applyMaterial(material);
         }
@@ -209,7 +246,7 @@ uniform vec4 terraceBounds;\n${shader.fragmentShader}`
         object.material.emissive.copy(lampColor);
         object.material.emissiveIntensity = generalLighting ? 0.75 : 0;
       }
-      if (object.userData.roomWindow) {
+      if (object.userData.roomWindow && !object.material.userData.skyReflectance) {
         const material = object.material;
         if (!windowMaterials.has(material)) windowMaterials.set(material, {
           color: material.color.clone(), emissive: material.emissive.clone(), emissiveIntensity: material.emissiveIntensity

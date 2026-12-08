@@ -1,24 +1,49 @@
 import { z } from "zod";
 import { localDateTimeSchema } from "../../entities/common/schemas.js";
 import { apiRequest } from "../../shared/api/index.js";
+import { curveProfile } from "./curveProfile.js";
 
 export const MAX_SPACE_BYTES = 2 * 1024 * 1024;
 
 const blueprintRefSchema = z.object({ templateKey: z.string().min(1), version: z.number().int().positive() });
 const bounds = z.object({ minX: z.number(), maxX: z.number(), minZ: z.number(), maxZ: z.number() }).passthrough();
 const wall = z.object({ x: z.number(), z: z.number(), width: z.number(), depth: z.number() }).passthrough();
+const walkSurface = z.object({ shape: z.literal("roundFront"), x: z.number(), minZ: z.number(), arcStartZ: z.number(),
+  halfWidth: z.number().positive(), radiusZ: z.number().positive(), height: z.number().positive()
+}).refine(surface => surface.arcStartZ >= surface.minZ);
+const fixedItem = z.object({
+  id: z.string().min(1), kind: z.string().min(1), x: z.number(), z: z.number(), rotation: z.number().int().min(0).max(3)
+}).passthrough();
 const geometrySchema = z.object({
   building: bounds.extend({ height: z.number() }), entrance: bounds, walls: z.array(wall), clearPaths: z.array(bounds),
+  facilityWalk: z.array(bounds.extend({ walkSurface: walkSurface.optional(),
+    obstacle: wall.extend({ width: z.number().positive(), depth: z.number().positive() }).optional() })).optional(),
   mezzanine: bounds.extend({ height: z.number() }).optional(), stairs: bounds.extend({ height: z.number(), steps: z.number().int().positive() }).optional(),
   mezzaninePaths: z.array(bounds).optional(), exterior: z.array(bounds).optional(),
   pillars: z.array(wall).optional(), railings: z.array(wall).optional(), stairRails: z.array(wall).optional(),
+  handrails: z.array(z.object({
+    id: z.string().min(1), points: z.array(z.tuple([z.number(), z.number(), z.number()])).min(2)
+  })).optional(),
   island: z.object({ surface: bounds, walkable: bounds, bottomY: z.number() }).passthrough().optional(),
-  terrace: bounds.extend({ fixtures: z.array(wall) }).optional()
+  terrace: bounds.extend({ fixtures: z.array(wall) }).optional(),
+  fixedItems: z.array(fixedItem).refine(items => new Set(items.map(item => item.id)).size === items.length).optional()
 }).passthrough().refine((geometry) => !geometry.mezzanine || (geometry.stairs && geometry.mezzaninePaths && geometry.pillars && geometry.railings && geometry.stairRails));
 const spawnSchema = z.object({ x: z.number(), z: z.number() });
 const initialRoomSchema = z.object({ template: z.string(), version: z.number().int(), items: z.array(z.object({}).passthrough()) }).passthrough();
-export const pinnedBlueprintSchema = z.object({ blueprintRef: blueprintRefSchema, geometry: geometrySchema, spawn: spawnSchema });
+const defaultAtmosphere = z.record(z.string(), z.unknown()).nullish();
+export const pinnedBlueprintSchema = z.object({ blueprintRef: blueprintRefSchema, geometry: geometrySchema, spawn: spawnSchema, defaultAtmosphere });
 const blueprintSchema = pinnedBlueprintSchema.extend({ defaultRoom: initialRoomSchema }).refine(blueprint => blueprint.blueprintRef.templateKey === blueprint.defaultRoom.template);
+
+const themeCardsSchema = z.object({
+  templates: z.array(z.object({
+    id: z.string().min(1).max(32), name: z.string().min(1),
+    description: z.string(), facility: z.string(), imageUrl: z.string().min(1).nullish()
+  }))
+});
+
+export function fetchSpaceTemplates(signal) {
+  return apiRequest("group-spaces/blueprints", { schema: themeCardsSchema, signal, cache: "no-cache" });
+}
 
 export function fetchDefaultSpaceBlueprint(templateKey) {
   return apiRequest(`group-spaces/blueprints/${encodeURIComponent(templateKey)}/default`, { schema: blueprintSchema });
@@ -28,12 +53,15 @@ const assetKinds = z.array(z.string());
 const slotCount = z.number().int().positive().max(64);
 const interaction = z.object({
   capabilities: assetKinds,
+  maxStepHeight: z.number().nonnegative().optional(),
   seatCount: slotCount.optional(),
+  seatPositions: z.array(z.tuple([z.number(), z.number()])).max(64).optional(),
   surface: z.object({ slots: slotCount }).optional(),
   storage: z.object({ kinds: assetKinds, capacity: slotCount }).optional(),
   producer: z.object({ kinds: assetKinds }).optional(),
   panel: z.enum(["dashboard", "activities", "music"]).optional()
 }).refine((definition) => (definition.capabilities.includes("seatable") === Boolean(definition.seatCount)) &&
+  (!definition.seatPositions || definition.seatPositions.length >= definition.seatCount) &&
   (definition.capabilities.includes("surface") === Boolean(definition.surface)) &&
   (definition.capabilities.includes("storage") === Boolean(definition.storage)) &&
   (definition.capabilities.includes("producer") === Boolean(definition.producer)) &&
@@ -45,8 +73,9 @@ const furniture = z.object({
   surfaces: z.array(z.number().positive()), collection: z.string().optional(),
   mount: z.enum(["wall", "ceiling"]).optional(), prop: z.boolean().optional(),
   underlay: z.boolean().optional(), connectedSurface: z.boolean().optional(), walkableHeight: z.number().positive().optional(),
-  interaction: interaction.optional()
-});
+  curveRise: z.number().optional(), curveCenterX: z.number().optional(), interaction: interaction.optional()
+}).refine(type => (type.interaction?.maxStepHeight === undefined || type.walkableHeight > 0) && (!type.curveCenterX || Boolean(type.curveRise)) &&
+  curveProfile(type.width, type.depth, type.curveRise ?? 0, type.curveCenterX).halfStrip > 0);
 const portableItem = z.object({
   portable: z.boolean(),
   throwable: z.boolean(),
@@ -67,15 +96,15 @@ export function fetchFurnitureCatalog(signal) {
 
 export const groupSpaceSchema = z.object({
   blueprintRef: blueprintRefSchema.nullish(), geometry: geometrySchema.nullish(),
-  spawn: spawnSchema.nullish(), defaultRoom: initialRoomSchema.nullish(),
+  spawn: spawnSchema.nullish(), defaultRoom: initialRoomSchema.nullish(), defaultAtmosphere,
   room: z.record(z.string(), z.unknown()).nullable(),
   revision: z.number().int().nonnegative(),
   canEdit: z.boolean(),
   updatedAt: localDateTimeSchema.nullable()
 }).refine((space) => (space.room !== null || space.revision === 0) &&
   Boolean(space.blueprintRef) === Boolean(space.geometry) && Boolean(space.blueprintRef) === Boolean(space.spawn) &&
-  (space.room !== null || (space.defaultRoom?.template === "lounge" && space.blueprintRef?.templateKey === "lounge")) &&
-  (!space.blueprintRef || space.blueprintRef.templateKey === (space.room?.template ?? "lounge")));
+  (space.room !== null || Boolean(space.defaultRoom && space.blueprintRef)) &&
+  (!space.blueprintRef || space.blueprintRef.templateKey === ((space.room ?? space.defaultRoom)?.template ?? "lounge")));
 
 export function fetchGroupSpace(groupId) {
   return apiRequest(`groups/${groupId}/space`, { schema: groupSpaceSchema });

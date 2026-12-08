@@ -7,11 +7,13 @@ import { createReferenceFurnishing } from "./referenceFurnishings";
 import { createDiningBandAsset } from "./diningBandAssets";
 import { createStudyPhotoAsset } from "./studyPhotoAssets";
 import { createCommonFunctionAsset } from "./commonFunctionModels";
+import { createStartrackBench, createStartrackCurvedStep, createStartrackDeckExtension, createStartrackPlank, createStartrackStep, createStartrackTier } from "./startrackInterior";
+import { createStartrackPlanterBench } from "./startrackPlanterBench";
 import { createClubhouseArchitecture } from "./clubhouseArchitecture";
 import * as THREE from "three";
 import { furnitureType } from "../../features/group-space/furnitureCatalog.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { CLIMBING, BOARDGAME, geometryVersion, getRoomLayout } from "./roomLayout";
+import { CLIMBING, BOARDGAME, geometryVersion, getRoomLayout, roomArchitectureStyle, ROOM_BLUEPRINT } from "./roomLayout";
 import { createBoardgameFurniture, createBoardgameShell, createBoardgameFacility } from "./boardgameModels";
 import { createBuildingContext } from "./roomBuilding";
 import { CLIMBING_WALL_INNER_FACE } from "./themeArchitecture";
@@ -377,7 +379,7 @@ function createMusicConsole() {
   return kit.group;
 }
 
-export function createFurniture(kind, { color, food = "pizza", accentColor, matColor, variant = 0, suspension, panelBacking = 0 } = {}) {
+export function createFurniture(kind, { color, food = "pizza", accentColor, matColor, variant = 0, suspension, panelBacking = 0, plankScaleY = 1 } = {}) {
   if (kind === "lowEdgeLight") {
     const light = new THREE.Group();
     light.name = kind;
@@ -403,6 +405,17 @@ export function createFurniture(kind, { color, food = "pizza", accentColor, matC
   if (kind === "table") return createTable(color || PALETTE.lightWood);
   if (kind === "bookshelf") return createBookshelf(color || PALETTE.wood);
   if (kind === "memory") return createMemory(color || PALETTE.darkWood);
+  if (["startrackPlank", "startrackLandingPlank", "startrackWingPlank"].includes(kind))
+    return createStartrackPlank(modelKit(kind), furnitureType(kind), plankScaleY, color);
+  if (["startrackBench", "startrackCurvedBench", "startrackLandingBench", "startrackWingBench"].includes(kind))
+    return createStartrackBench(modelKit(kind), color);
+  if (["startrackTier", "startrackCurvedTier", "startrackWingDeck"].includes(kind))
+    return createStartrackTier(modelKit(kind), color);
+  if (kind === "startrackDeckExtension") return createStartrackDeckExtension(modelKit(kind), color);
+  if (["startrackLeftStairTread", "startrackRightStairTread", "startrackLeftStairLanding", "startrackRightStairLanding"].includes(kind))
+    return createStartrackCurvedStep(modelKit(kind), furnitureType(kind), plankScaleY, color);
+  if (kind === "startrackStep") return createStartrackStep(modelKit(kind), color);
+  if (kind === "startrackPlanterBench") return createStartrackPlanterBench(modelKit(kind), color);
   if (kind === "bench") return createBench(color || PALETTE.wood);
   if (kind === "beanbag") return createBeanbag(color || PALETTE.blue);
   if (kind === "diningTable") return createDiningTable(color || PALETTE.lightWood, food);
@@ -1298,15 +1311,18 @@ function createLegacyFacility(kind, { color, panelBacking } = {}) {
 
 export function createRoomShell(options = {}) {
   const layout = getRoomLayout(options);
-  const shell = createRoomShellBase(options, layout);
-  return finishArchitecture(shell, options.template ?? "lounge", layout, options.atmosphere, options.onSurfaceReady);
+  const style = roomArchitectureStyle(options);
+  const shell = createRoomShellBase({ ...options, template: style }, layout);
+  return finishArchitecture(shell, style, layout, options.atmosphere, options.onSurfaceReady);
 }
 
 function createRoomShellBase({
   floorColor = "#cfa77c", wallColor = "#f1dfc3", template = "lounge",
-  accentColor = "#536bd6", atmosphere = {}
+  accentColor = "#536bd6", atmosphere = {}, [ROOM_BLUEPRINT]: blueprint
 } = {}, layout) {
-  if (["dining", "band", "study", "photo", "climbing", "boardgame"].includes(template)) return createClubhouseArchitecture(layout, { template, floorColor, wallColor, atmosphere });
+  if (template !== "lounge" && (blueprint || template !== "generic")) {
+    return createClubhouseArchitecture(layout, { template, floorColor, wallColor, atmosphere });
+  }
   if (template === "climbing") return createClimbingShell({ floorColor, wallColor });
   const kit = modelKit("room-shell");
   if (template === "boardgame") {
@@ -1559,7 +1575,7 @@ export function disposeObject(group) {
   });
   materials.forEach((material) => {
     Object.values(material).forEach((value) => {
-      if (value?.isTexture && !value.userData.roomBakedOcclusion) textures.add(value);
+      if (value?.isTexture && !value.userData.startrackReflections && !value.userData.roomBakedOcclusion) textures.add(value);
     });
   });
   textures.forEach((texture) => texture.dispose());
