@@ -5,8 +5,9 @@ import { ThemeCatalogStatus, ThemePreview } from "./ClubhouseThemePicker.jsx";
 import { useFurnitureCatalog, useSpaceTemplates } from "../../features/group-space/hooks.js";
 import { Button, ErrorState, Skeleton } from "../../shared/ui/index.js";
 import { useRoomRealtime } from "../../features/group-space/realtime/useRoomRealtime.js";
+import { projectorReservation, screenSharesOf } from "../../features/group-space/realtime/protocol.js";
 import { RoomPhotoDialog } from "./RoomPhotoDialog.jsx";
-import { ProjectorDialog, useScreenShare } from "./ProjectorDialog.jsx";
+import { ProjectorDialog, ScreenShareList, useScreenShare } from "./ProjectorDialog.jsx";
 import { ScreenShareSettingsDialog } from "./ScreenShareSettingsDialog.jsx";
 import { RoomConnectionToast } from "./RoomConnectionToast.jsx";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
@@ -203,7 +204,10 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
   const canPresent = Boolean(mediaRuntime && clubhouse.canShareScreen);
   const sceneRealtime = useMemo(() => shared ? { ...roomRealtime, canShareScreen: canPresent } : null,
     [shared, roomRealtime, canPresent]);
-  const { controller, media, share } = useScreenShare(mediaRuntime);
+  const { controller, media, shares } = useScreenShare(mediaRuntime);
+  const projections = useMemo(() => shares.map(({ assetId, seatSlot, shareId }) => ({
+    assetId, seatSlot, shareId, video: media.sessions[shareId]?.projection?.video ?? null
+  })), [shares, media.sessions]);
   const [projector, setProjector] = useState(null);
   const roomChatEnabled = Boolean(playMode && shared && realtimeStatus.roomChat);
   const groupSpeech = clubhouse?.speechMessages;
@@ -309,10 +313,17 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
     ? fixedOutdoors({ phase: fixedPhase, weather: fixedWeather }) : live, [outdoorMode, fixedPhase, fixedWeather, live]);
   const canvasRoom = useMemo(() => announcementText === undefined ? visibleRoom : { ...visibleRoom, notice: announcementText },
     [visibleRoom, announcementText]);
+  const share = projector?.shareId ? shares.find(entry => entry.shareId === projector.shareId)
+    : projectorReservation({ screenShares: shares, selfId: String(memberId) });
   const openProjector = mediaRuntime && projector?.controller === controller
-    ? canvasRoom.items.find(item => item.id === projector.assetId && capabilitiesFor(item.kind).capabilities.includes("screenShare")) : null;
+    ? canvasRoom.items.find(item => item.id === projector.assetId && (projector.shareId
+      ? share?.assetId === item.id
+      : capabilitiesFor(item.kind).capabilities.includes("screenShare"))) : null;
+  const shareListOpen = mediaRuntime && projector?.controller === controller && projector.list && shares.length > 0;
+  const dialogMedia = (share && media.sessions[share.shareId]) ??
+    (media.local?.assetId === openProjector?.id ? media.local : null) ?? { phase: "idle", error: media.error };
   const walkInputBlocked = playMode && Boolean(clubhouse.inputBlocked || playOverlayOpen || capturedPhoto ||
-    openProjector || media.phase === "selecting");
+    openProjector || shareListOpen || media.local?.phase === "selecting");
   const onActivityLinksChange = clubhouse?.onActivityLinksChange;
   useEffect(() => {
     onActivityLinksChange?.(visibleRoom.items.filter((item) => item.kind === "memory" && item.link).map((item) => item.link));
@@ -560,11 +571,10 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
   function openItemFeature(item) {
     const feature = featureForRoomItem(item);
     if (canPresent && capabilitiesFor(item.kind).capabilities.includes("screenShare")) {
-      const active = mediaRuntime.store?.getState().screenShare;
+      const active = projectorReservation(mediaRuntime.store?.getState());
       if (active?.assetId === item.id && active.presenterMemberId === String(memberId)) {
-        if (controller.getState().phase === "idle") controller.release(active.shareId);
-        else controller.stop();
-      } else if (!active && navigator.mediaDevices?.getDisplayMedia) {
+        stopOwnShare(active);
+      } else if (!active && !controller.getState().local && navigator.mediaDevices?.getDisplayMedia) {
         void controller.start(item.id);
       } else {
         setProjector({ assetId: item.id, controller });
@@ -815,10 +825,30 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
     hudToggle.current?.focus();
   }
 
+  function openShareDetails(entry) {
+    setProjector({ assetId: entry.assetId, shareId: entry.shareId, controller });
+  }
+
+  function stopOwnShare(entry) {
+    if (controller.getState().local) controller.stop();
+    else controller.release(entry.shareId);
+  }
+
   function selectSceneItem(id, action) {
+    if (action?.type === "startSeatScreenShare" || action?.type === "stopSeatScreenShare") {
+      if (!canPresent || !mediaRuntime.connection.ready() || !Number.isInteger(action.seatSlot)) return;
+      const state = mediaRuntime.store.getState();
+      const active = screenSharesOf(state).find(entry => entry.presenterMemberId === state.selfId);
+      if (action.type === "startSeatScreenShare") {
+        if (!active && navigator.mediaDevices?.getDisplayMedia) void controller.start(id, { seatSlot: action.seatSlot });
+      } else if (active?.assetId === id && active.seatSlot === action.seatSlot) {
+        stopOwnShare(active);
+      }
+      return;
+    }
     if (action === "screenShareSettings") {
       if (process.env.APP_SCREEN_SHARE_SETTINGS_ENABLED === "true" && canPresent &&
-          !mediaRuntime.store?.getState().screenShare && controller.getState().phase === "idle") {
+          !projectorReservation(mediaRuntime.store?.getState()) && !controller.getState().local) {
         setProjector({ assetId: id, controller, settings: true });
       }
       return;
@@ -1033,13 +1063,15 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
           layoutPending={realtimeStatus.status === "connected" && realtimeStatus.layoutRevision !== layoutRevision} />}
         {pendingLayout && <p className="room-canvas__connection-notice" role="status">다른 곳에서 배치가 저장됐어요. 편집 내용은 유지했어요. 취소하면 새 배치를 불러와요.</p>}
         {capturedPhoto && <RoomPhotoDialog file={capturedPhoto} group={groupContext} onClose={() => setCapturedPhoto(null)} />}
+        {shareListOpen && <ScreenShareList shares={shares} participants={mediaRuntime.store.getState().participants}
+          onSelect={openShareDetails} onClose={() => setProjector(null)} />}
         {openProjector && projector.settings && !share && canPresent &&
           <ScreenShareSettingsDialog onClose={() => setProjector(null)} onShare={(settings) => {
             void controller.start(openProjector.id, settings);
             setProjector(null);
           }} />}
         {openProjector && (!projector.settings || share || !canPresent) && <ProjectorDialog assetId={openProjector.id} memberId={String(memberId)} connected={realtimeStatus.status === "connected"} canPresent={canPresent}
-          share={share} media={media} controller={controller} onClose={() => setProjector(null)}
+          share={share} media={dialogMedia} controller={controller} onClose={() => setProjector(null)}
           onInfo={() => clubhouse.onOpenFeature("info", openProjector)} />}
         {!openProjector && media.error && <div className="room-canvas__connection-notice" role="alert">{media.error}{" "}
           <button type="button" data-ph-capture-attribute-action="space_notice_dismiss" onClick={controller.clearError}>닫기</button>
@@ -1055,11 +1087,11 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
           playMode={playMode} walkInputBlocked={walkInputBlocked} preserveWalkPose={Boolean(clubhouse && !webPreview)}
           studioWideAngle={canEdit && clubhouse ? studioWideAngle : 0} studioCameraTurn={studioCameraTurn}
           onStatusChange={updateSceneStatus} realtime={sceneRealtime} realtimeStatus={realtimeStatus}
-          onCapture={setCapturedPhoto} onSharedLighting={setGeneralLighting} projection={media.projection}
-          presentingScreen={media.phase === "presenting"}
-          onOpenPresentation={share && mediaRuntime ? () => {
-            const screen = canvasRoom.items.find(item => item.id === share.assetId);
-            if (screen) setProjector({ assetId: screen.id, controller });
+          onCapture={setCapturedPhoto} onSharedLighting={setGeneralLighting} projection={projections}
+          presentingScreen={media.local?.phase === "presenting"}
+          onOpenPresentation={shares.length && mediaRuntime ? () => {
+            if (shares.length === 1) openShareDetails(shares[0]);
+            else setProjector({ list: true, controller });
           } : undefined}
           avatarAppearance={clubhouse?.avatarAppearance} activityExhibit={clubhouse?.activityExhibit} speechMessages={speechMessages} roomChatEnabled={roomChatEnabled} greetingMembers={clubhouse?.greetingMembers} cameraFlight={clubhouse?.cameraFlight}
           generalLighting={generalLighting} onTemplateTransition={setTemplateSwitching} />

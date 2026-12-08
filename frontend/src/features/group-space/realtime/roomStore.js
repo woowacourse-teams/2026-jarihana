@@ -1,4 +1,6 @@
-const EMPTY = Object.freeze({ participants: [], items: [], assets: {}, selfId: null });
+import { screenSharesOf } from "./protocol.js";
+
+const EMPTY = Object.freeze({ participants: [], items: [], assets: {}, selfId: null, screenShares: screenSharesOf(null) });
 
 const INTERPOLATION_DELAY_MS = 150;
 
@@ -54,7 +56,7 @@ export function createRoomStore({ now = () => performance.now() } = {}) {
       if (snapshot || message.layoutRevision !== state.layoutRevision) samples.clear();
       const members = new Set(message.participants.map((actor) => actor.memberId));
       for (const memberId of samples.keys()) if (!members.has(memberId)) samples.delete(memberId);
-      state = message;
+      state = { ...message, screenShares: screenSharesOf(message) };
       state.participants.forEach((actor) => sample(actor, message.serverTime));
     }
     const receivedAt = now();

@@ -13,6 +13,7 @@ import { consumptionFrame, detectHeldConsumption } from "./heldConsumption.js";
 import { createWalkSeatMarker } from "./walkSeatMarker";
 import { aimedInteraction, nearbySeatInteraction, nearestSeat, SEATED_CHOICES } from "./walkInteractions";
 import { portableDefinition } from "../../features/group-space/furnitureCatalog.js";
+import { screenSharesOf } from "../../features/group-space/realtime/protocol.js";
 import { availableSeat, sharedInteractionTarget } from "./roomCapabilities.js";
 
 const WALK_VIEWS = new Set(["firstPerson", "thirdPerson"]);
@@ -25,7 +26,7 @@ const GRAVITY = 18;
 const WALK_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]);
 const MOVEMENT_KEYS = new Set([...WALK_KEYS, "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 
-export function createWalkthrough(scene, container, { getRoom, getObstacles, render, onPosition, getInteractionTargets, onInteractionChange, onInteract, onPointerLockChange, onCapture, prepareAvatarMaterial = () => {} }) {
+export function createWalkthrough(scene, container, { getRoom, getObstacles, render, onPosition, getInteractionTargets, onInteractionChange, onInteract, onSeatScreenShare, onPointerLockChange, onCapture, prepareAvatarMaterial = () => {} }) {
   const camera = new THREE.PerspectiveCamera(62, 1, 0.08, 120);
   const keys = new Set();
   const sprintKeys = new Set();
@@ -269,10 +270,28 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
         ? [{ id: "drinking", label: "컵 들기", action: "space_seat_hold_cup" }] : [])];
   }
 
+  function seatScreenAction() {
+    if (!seated || !realtime?.canShareScreen || !realtime.connection.ready() || actionPending) return null;
+    const state = realtime.store.getState();
+    const ownShare = screenSharesOf(state).find(share => share.presenterMemberId === state.selfId);
+    if (ownShare && (ownShare.assetId !== seated.assetId || ownShare.seatSlot !== seated.slot)) return null;
+    if (!ownShare && !navigator.mediaDevices?.getDisplayMedia) return null;
+    return { assetId: seated.assetId, seatSlot: seated.slot, type: ownShare ? "stopSeatScreenShare" : "startSeatScreenShare" };
+  }
+
+  function activateSeatScreen(request) {
+    const current = seatScreenAction();
+    if (!current || request && (request.type !== current.type || request.assetId !== current.assetId ||
+      request.seatSlot !== current.seatSlot)) return false;
+    pauseWalk();
+    onSeatScreenShare?.(current.assetId, { type: current.type, seatSlot: current.seatSlot });
+    return true;
+  }
+
   function publishInteraction() {
     const definition = realtime ? portableDefinition(held) : undefined;
     onInteractionChange?.({ target: nearby, menu, poseChoices: seated ? sharedPoseChoices() : null, held: realtime && !definition ? null : held,
-      throwable: Boolean(definition?.throwable), consumable: Boolean(definition?.consumable),
+      seatScreen: seatScreenAction(), throwable: Boolean(definition?.throwable), consumable: Boolean(definition?.consumable),
       camera: Boolean(definition?.camera), shared: Boolean(realtime), pending: actionPending || consuming, feedback });
   }
 
@@ -732,7 +751,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       if (!event.repeat) interact();
       return;
     }
-    if (event.code === "KeyF" && !event.repeat && openScreenShareSettings()) {
+    if (event.code === "KeyF" && !event.repeat && (seated ? activateSeatScreen() : openScreenShareSettings())) {
       event.preventDefault();
       return;
     }
@@ -993,6 +1012,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
         return;
       }
       if (action === "interact") { interact(); return; }
+      if (action?.type === "startSeatScreenShare" || action?.type === "stopSeatScreenShare") { activateSeatScreen(action); return; }
       if (action === "screenShareSettings") { openScreenShareSettings(); return; }
       if (action === "putAway") { putAway(); return; }
       if (action === "throw") { heldAction("THROW"); return; }

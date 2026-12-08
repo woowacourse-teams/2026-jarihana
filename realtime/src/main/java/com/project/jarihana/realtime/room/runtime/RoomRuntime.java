@@ -178,6 +178,7 @@ public final class RoomRuntime {
                     if (!action.equals("WATCH_SCREEN_SHARE")) broadcast();
                 } else {
                     state.command(memberId, peer.generation(), payload, clock.millis());
+                    screenSharing.expireOrRemoveInvalidAsset(clock.millis());
                     result(peer, commandId, true, "OK", Map.of());
                     broadcast();
                 }

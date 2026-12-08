@@ -1,4 +1,5 @@
 import { capabilitiesFor, portableDefinition } from "../../features/group-space/furnitureCatalog.js";
+import { projectorReservation } from "../../features/group-space/realtime/protocol.js";
 import { seatedAvatarPlacement } from "./seatedAvatar.js";
 import { nearestSeat } from "./walkInteractions.js";
 import propSurfaceAnchors from "./propSurfaceAnchors.json";
@@ -31,7 +32,7 @@ export function availableSeat(target, position, state, room) {
 export function sharedInteractionTarget(target, state) {
   if (target.sharedItem || target.bed) return target.bed ? null : target;
   if (target.projector) {
-    const share = state.screenShare;
+    const share = projectorReservation(state);
     if (share?.assetId === target.id && share.presenterMemberId === state.selfId) {
       return { ...target, label: "발표 종료", action: "space_screen_share_stop" };
     }

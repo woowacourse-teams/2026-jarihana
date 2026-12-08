@@ -1078,6 +1078,68 @@ test("first person, local and remote avatars share the fit of a rotated, scaled 
   } finally { players.dispose(); walk.dispose(); }
 });
 
+test("F shares the occupied seat and stops only that seat's own screen while E still stands", () => {
+  const original = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getDisplayMedia: jest.fn() } });
+  const onSeatScreenShare = jest.fn();
+  const onInteractionChange = jest.fn();
+  const { walk, container } = setup([], "lounge", { onSeatScreenShare, onInteractionChange });
+  const sofa = createInitialRoom("lounge").items.find(item => item.kind === "sofa");
+  const seat = { assetId: sofa.id, slot: 1 };
+  const actor = { memberId: "1", avatarColor: "#536bd6", position: { x: 0, y: 0, z: 8 }, yaw: 0, locomotion: "idle",
+    seat, heldItemId: null, emote: null, pose: "relaxed" };
+  let state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", participants: [actor], items: [], assets: {} };
+  const connection = { ready: jest.fn(() => true), command: jest.fn().mockResolvedValue({}), move: jest.fn() };
+  const runtime = { canShareScreen: true, connection, store: { getState: () => state, serverNow: () => 1000 } };
+  const press = code => container.dispatchEvent(new KeyboardEvent("keydown", { code }));
+  const prompt = () => onInteractionChange.mock.lastCall[0].seatScreen;
+  try {
+    walk.update("thirdPerson", actor.avatarColor);
+    walk.setRealtime(runtime);
+    walk.applyRealtimeState(state);
+    const start = prompt();
+    expect(start).toEqual({ type: "startSeatScreenShare", assetId: sofa.id, seatSlot: 1 });
+    press("KeyF");
+    expect(onSeatScreenShare).toHaveBeenCalledWith(sofa.id, { type: "startSeatScreenShare", seatSlot: 1 });
+    const own = { assetId: sofa.id, seatSlot: 1, presenterMemberId: "1", status: "LIVE" };
+    const neighbor = { ...own, presenterMemberId: "2", seatSlot: 0 };
+    state = { ...state, type: "ROOM_STATE", screenShares: [neighbor, own] };
+    walk.applyRealtimeState(state);
+    walk.command(start);
+    expect(onSeatScreenShare).toHaveBeenCalledTimes(1);
+    walk.command(prompt());
+    expect(onSeatScreenShare).toHaveBeenLastCalledWith(sofa.id, { type: "stopSeatScreenShare", seatSlot: 1 });
+    state = { ...state, screenShares: [neighbor] };
+    walk.applyRealtimeState(state);
+    expect(prompt()).toEqual(start);
+    press("KeyF");
+    expect(onSeatScreenShare).toHaveBeenLastCalledWith(sofa.id, { type: "startSeatScreenShare", seatSlot: 1 });
+    for (const other of [{ ...own, seatSlot: 0 }, { ...own, seatSlot: undefined, assetId: "projector" }]) {
+      state = { ...state, screenShares: [neighbor, other] };
+      walk.applyRealtimeState(state);
+      expect(prompt()).toBeNull();
+      press("KeyF");
+    }
+    state = { ...state, screenShares: [] };
+    connection.ready.mockReturnValue(false);
+    walk.applyRealtimeState(state);
+    expect(prompt()).toBeNull();
+    press("KeyF");
+    runtime.canShareScreen = false;
+    connection.ready.mockReturnValue(true);
+    walk.applyRealtimeState(state);
+    expect(prompt()).toBeNull();
+    press("KeyF");
+    expect(onSeatScreenShare).toHaveBeenCalledTimes(3);
+    press("KeyE");
+    expect(connection.command).toHaveBeenCalledWith({ action: "STAND" });
+  } finally {
+    walk.dispose();
+    if (original) Object.defineProperty(navigator, "mediaDevices", original);
+    else delete navigator.mediaDevices;
+  }
+});
+
 test("rapid shared direction clicks move at walking speed and end at idle", () => {
   const { walk } = setup();
   const move = jest.fn();

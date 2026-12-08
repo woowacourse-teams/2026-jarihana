@@ -127,6 +127,69 @@ test.each(["ROOM_SNAPSHOT", "ROOM_STATE"])("a guest automatically watches a pres
   expect(mockSharedCommand.mock.calls).toEqual([[{ action: "WATCH_SCREEN_SHARE", shareId: "share" }]]);
 });
 
+test("a guest entering during a seat share gets the correct laptop and can reopen its viewing controls", async () => {
+  const props = options();
+  const room = props.initialRoom;
+  const seat = room.items.find(item => item.kind === "sofa");
+  const store = createRoomStore();
+  mockRuntime.store = store;
+  const snapshot = { type: "ROOM_SNAPSHOT", roomEpoch: "epoch", connectionGeneration: "conn", layoutRevision: 1,
+    controlSeq: 1, serverTime: 1000, selfId: "2", participants: [], items: [], assets: {} };
+  const share = { assetId: seat.id, seatSlot: 0, shareId: "laptop", presenterMemberId: "1", status: "LIVE" };
+  store.apply({ ...snapshot, screenShare: share });
+  await act(async () => render(<SpaceStudioPage {...props} memberId="2" canEdit={false} />));
+  expect(sceneProps.projection).toEqual([{ assetId: seat.id, seatSlot: 0, shareId: "laptop", video: null }]);
+  expect(mockSharedCommand.mock.calls).toEqual([[{ action: "WATCH_SCREEN_SHARE", shareId: "laptop" }]]);
+  act(() => sceneProps.onOpenPresentation());
+  expect(screen.getByRole("dialog", { name: "좌석 화면 공유" })).toBeInTheDocument();
+  act(() => store.apply(snapshot));
+  expect(sceneProps.projection).toEqual([]);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("two people on one sofa can select their own laptop details independently", async () => {
+  const props = options();
+  const seat = props.initialRoom.items.find(item => item.kind === "sofa");
+  const store = createRoomStore();
+  mockRuntime.store = store;
+  const shares = ["다온", "지우"].map((name, slot) => ({ assetId: seat.id, seatSlot: slot, shareId: `share-${slot}`,
+    presenterMemberId: String(slot + 1), status: "LIVE" }));
+  const snapshot = { type: "ROOM_SNAPSHOT", selfId: "2", serverTime: 1000, screenShares: shares,
+    participants: [{ memberId: "1", displayName: "다온" }, { memberId: "2", displayName: "지우" }] };
+  store.apply(snapshot);
+  await act(async () => render(<SpaceStudioPage {...props} memberId="2" clubhouse={{ ...props.clubhouse, canShareScreen: true }} />));
+  expect(sceneProps.projection.map(({ shareId, seatSlot }) => [shareId, seatSlot])).toEqual([["share-0", 0], ["share-1", 1]]);
+  act(() => sceneProps.onOpenPresentation());
+  fireEvent.click(screen.getByRole("button", { name: "지우 · 맥북 (좌석 2)" }));
+  fireEvent.click(screen.getByRole("button", { name: "발표 종료" }));
+  expect(mockSharedCommand).toHaveBeenCalledWith({ action: "STOP_SCREEN_SHARE", shareId: "share-1" });
+  act(() => store.apply({ ...snapshot, screenShares: [shares[0]] }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(sceneProps.projection.map(entry => entry.shareId)).toEqual(["share-0"]);
+});
+
+test("the seated share action opens the browser picker next to another share and respects a changed seat", async () => {
+  const props = options();
+  const seat = props.initialRoom.items.find(item => item.kind === "sofa");
+  const store = createRoomStore();
+  mockRuntime.store = store;
+  store.apply({ type: "ROOM_SNAPSHOT", selfId: "1", serverTime: 1000, participants: [{ memberId: "1", seat: { assetId: seat.id, slot: 0 } }],
+    screenShares: [{ assetId: seat.id, seatSlot: 1, shareId: "neighbor", presenterMemberId: "2", status: "LIVE" }] });
+  const devices = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
+  const getDisplayMedia = jest.fn(() => new Promise(() => {}));
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getDisplayMedia } });
+  try {
+    await act(async () => render(<SpaceStudioPage {...props} memberId="1" clubhouse={{ ...props.clubhouse, canShareScreen: true }} />));
+    act(() => sceneProps.onSelect(seat.id, { type: "startSeatScreenShare", seatSlot: 1 }));
+    expect(getDisplayMedia).not.toHaveBeenCalled();
+    act(() => sceneProps.onSelect(seat.id, { type: "startSeatScreenShare", seatSlot: 0 }));
+    expect(getDisplayMedia).toHaveBeenCalledWith({ video: true, audio: false });
+  } finally {
+    if (devices) Object.defineProperty(navigator, "mediaDevices", devices);
+    else delete navigator.mediaDevices;
+  }
+});
+
 test("the common collection repairs a saved room in one undoable edit", () => {
   const props = options();
   props.initialRoom.items = props.initialRoom.items.filter((item) => !["activityBoard", "clubDashboard"].includes(item.kind));
