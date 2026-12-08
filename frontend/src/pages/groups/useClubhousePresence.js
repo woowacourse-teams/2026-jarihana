@@ -4,16 +4,18 @@ import { useChatSession } from "../../features/chat/ChatSessionProvider.jsx";
 import { useInfiniteGroupMembers } from "../../features/member/index.js";
 import { SPEECH_DURATION_MS } from "../space/clubhouseInteractions.js";
 
-export function useClubhousePresence(group, auth, { listen, isMember }) {
-  const members = useInfiniteGroupMembers(group.id, { forGreeters: listen });
+export function useClubhousePresence(group, auth, { listen, isMember, previewSeats = 0 }) {
+  const members = useInfiniteGroupMembers(group.id, { forGreeters: listen || previewSeats > 0 });
   const { fetchNextPage, hasNextPage, isFetching, isError } = members;
-  useEffect(() => {
-    if (listen && hasNextPage && !isFetching && !isError) void fetchNextPage();
-  }, [listen, fetchNextPage, hasNextPage, isFetching, isError]);
   const greetingMembers = useMemo(() => {
     const ids = [group.leader?.memberId, ...(members.data?.pages ?? []).flatMap((page) => page.items.map((member) => member.memberId))];
     return [...new Set(ids.filter((id) => Number.isSafeInteger(id) && id > 0))];
   }, [group.leader?.memberId, members.data]);
+
+  const needsMembers = listen || greetingMembers.length < previewSeats;
+  useEffect(() => {
+    if (needsMembers && hasNextPage && !isFetching && !isError) void fetchNextPage();
+  }, [needsMembers, fetchNextPage, hasNextPage, isFetching, isError]);
 
   const session = useChatSession();
   const roomId = String(group.id);

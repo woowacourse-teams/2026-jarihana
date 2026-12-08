@@ -34,25 +34,47 @@
 API 재시작이나 배치 재저장 없이 이후 조회에 반영된다. 운영 중 신규 배치를 중단할 때는
 가구의 행과 `kind`를 유지하고 `placeable`을 false로 변경한다.
 비활성 가구도 이 응답에 포함되어 이미 배치된 방에서 계속 표시된다.
-저장할 때는 해당 모임의 직전 저장 문서에 동일한 `id`와 `kind`가 있는 비활성 가구만 허용한다.
-해당 인스턴스의 이동·설정 수정·삭제가 가능하며, 삭제를 저장한 뒤에는 다시 추가할 수 없다.
+기존 배치를 편집할 때는 직전 저장 문서에 동일한 `id`와 `kind`가 있는 비활성 가구를 유지할 수 있다.
+도면에 고정되지 않은 해당 가구는 이동·설정 수정·삭제가 가능하며, 삭제를 저장한 뒤에는 다시 추가할 수 없다.
 
-좌석과 상판의 위치는 프론트엔드 모델에 포함된다. DB의 `seat_anchor_count`와
+곡선 가구의 `width`와 `depth`는 좌우 끝을 포함한 외곽 치수(m)다. `curveCenterX`는 가구 중심에서 포물선 꼭짓점까지의 로컬 X축 거리이며 생략하면 0이다.
+`curveRise`는 꼭짓점에서 폭의 절반만큼 옆으로 갔을 때의 로컬 Z축 변위다. 포물선의 일부만 쓰는 가구는 꼭짓점이 가구 밖에 있을 수 있다.
+폭의 절반을 `h`라 하면 `q(x) = curveRise * ((x - curveCenterX)/h)²`이다. 가구 너비 `[-h, h]`에서 이 식의 최솟값과 최댓값을 각각 `lo`, `hi`로 구한다.
+좌판이나 발판의 중심선은 `z = q(x) - (lo + hi)/2`이고, 실제 띠의 앞뒤 폭은 `depth - (hi - lo)`다.
+
+가구에 따라 `interaction.seatPositions`에 슬롯 순서대로 가구 중심 기준의 로컬 좌표 `[x, z]`를 제공한다.
+실시간 서버는 이 좌표를 현재 배치에 맞게 변환해 방문자가 선택한 좌석에 접근할 수 있는지 판정한다.
+좌면 높이와 바라보는 방향, 상판의 위치는 프론트엔드 모델에 포함된다. DB의 `seat_anchor_count`와
 `surface_anchor_count`는 가구별로 배포된 위치의 개수이며 카탈로그 API에는 노출하지 않는다.
 신규 가구에서 두 값을 생략하면 모두 0이다. DB는 `seatCount`와 `surface.slots`가 각 개수를
 넘는 규칙을 거부한다. 운영에서 상한을 올릴 때는 해당 가구의 위치를 먼저 지원 중인 모든
 프론트엔드 빌드에 배포한다. 배포된 상한 안에서 활성 좌석과 상판 칸 수를 조절할 수 있다.
+
+## GET /api/group-spaces/blueprints
+
+모임 생성과 아지트 편집 화면에서 선택할 수 있는 테마를 조회한다. 로그인 없이 호출할 수 있다.
+서버는 `space_blueprint_default`가 가리키는 도면 중 지원하는 도면 형식에 초기 방 문서가 있는 항목을 반환한다.
+새 기본 도면을 등록하면 다음 조회부터 목록에 포함된다.
+
+`data.templates`의 각 항목은 테마 키 `id`, 표시 이름 `name`, 설명 `description`, 시설 안내 `facility`, 카드 이미지 주소 `imageUrl`을 담는다.
+기본 도면 행의 `display_name`이 비었으면 `geometry.displayName`, 테마 키 순으로 이름을 결정한다.
+설명과 시설 안내를 생략하면 빈 문자열, 이미지를 생략하면 `null`이다.
+표시 순서는 `display_order` 오름차순이며, 순서를 지정하지 않은 테마는 마지막에 표시한다. 동순위는 테마 키 순서다.
 
 ## GET /api/group-spaces/blueprints/{templateKey}/default
 
 신규 방 또는 모임장이 직접 선택한 전체 배치 교체에 사용할 기본 도면이다. 공개 GET의
 `data`는 `blueprintRef: {templateKey, version}`, `geometry`, 미터 단위의 시작점 `spawn: {x, z}`와 초기 방 문서 `defaultRoom`을 포함한다.
 이 기본 도면의 배치를 선택하면 편집기는 DB 초기값을 사용한다. 저장된 방의 GET/PUT은 기존 `room`과 시작점을 반환한다.
-그룹 생성 요청에서 테마를 선택하면 서버는 발행된 기본 도면과 신규 배치 가능한 가구를 사용해 배치를 그룹과 함께 저장한다. 이때 배치할 수 없는 가구 위에 놓인 소품도 제외한다.
+그룹 생성 요청에서 테마를 선택하면 서버는 발행된 도면의 고정 항목과 신규 배치 가능한 가구를 사용해 배치를 그룹과 함께 저장한다. 이때 배치할 수 없는 가구 위에 놓인 소품도 제외한다.
 미저장 방의 GET은 `room: null`, `revision: 0`을 유지하고 단층 lounge v11의 `defaultRoom`을 반환한다. 새로 꾸밀 때 선택하는 기본 lounge는 별도 발행된 v12 복층이다.
 지원하는 기존 테마의 벽·층·계단·야외 경계 등 도면 형식 1을 제공한다. 발행한
 도면은 불변이며 변경본은 같은 테마의 새 버전으로 추가한다. 기본 도면을 변경해도
 기존 모임은 저장된 버전을 유지한다. 지원하지 않는 도면 형식은 로드하지 않는다.
+
+도면에 고정 시설이 있으면 `geometry.fixedItems`에 그 목록을 제공한다.
+각 고정 시설은 `defaultRoom.items`에 포함된다. 저장 요청의 `room.items`에도 같은 ID와 필드값으로 모두 포함해야 한다.
+서버는 ID로 대조하므로 항목 순서는 바뀌어도 된다.
 
 ## GET /api/groups/{groupId}/space
 
@@ -64,6 +86,7 @@ API 재시작이나 배치 재저장 없이 이후 조회에 반영된다. 운�
 그룹 생성 시 아지트를 선택했다면 첫 조회부터 `room`, `revision: 1`, 저장된 `blueprintRef`를 반환한다.
 `canEdit`은 현재 구성원이 ACTIVE 모임의 LEADER일 때만 참이다.
 응답의 `blueprintRef`와 `geometry`는 이 방이 사용하는 정확한 도면이다.
+조회와 저장 응답의 `defaultAtmosphere`는 이 도면 버전의 초기 조명·재질 설정이다. 초기 배치가 없는 구버전은 `null`을 반환한다.
 미저장 방의 공유 장면은 호환용 단층 `lounge/11`을 사용하며 첫 설정 화면은 테마별 기본 도면을 조회한다.
 아래 예시는 도면과 초기 배치의 세부 필드를 생략한다.
 
@@ -80,7 +103,7 @@ API 재시작이나 배치 재저장 없이 이후 조회에 반영된다. 운�
 테마의 기본 도면을 보낸다. 모임장이 템플릿 전체를 다시 선택하면 현재 기본 참조와
 전체 교체 배치를 `replaceLayout: true`로 전송한다. 도면 선택 이후 기본 버전이 바뀌면
 409로 거절한다. 참조가 없는 구 클라이언트는 기존 도면과 문서 버전이 일치하는 방만
-저장할 수 있다. 새 좌석 동작이나 에셋 종류는 도면 발행만으로 추가되지 않는다.
+편집할 수 있다. 참조 없이 처음 저장할 때는 구버전 호환 목록에 있는 조합만 당시 도면을 사용하고, 그 밖의 테마는 현재 기본 도면을 사용한다. 새 좌석 동작이나 에셋 종류는 도면 발행만으로 추가되지 않는다.
 성공하면 GET과 동일한 envelope를 반환하고 revision을 1 증가시킨다.
 `updatedAt`은 기존 공통 계약의 Asia/Seoul LocalDateTime 문자열이다.
 
@@ -94,9 +117,9 @@ API 재시작이나 배치 재저장 없이 이후 조회에 반영된다. 운�
 
 | 필드 | 제한 |
 | --- | --- |
-| version | 정수 8~12. v12는 복층 기본 아지트(`lounge`) 전용 |
+| version | 정수 8~12. 선택한 도면의 `defaultRoom.version`과 같아야 한다. 초기 배치가 없는 구버전 도면은 도면 버전을 사용한다. |
 | name | 공백만으로 구성되지 않은 30자 이하 문자열 |
-| template | lounge, climbing, boardgame, dining, band, study, photo (study/photo는 v9 이상) |
+| template | 선택한 도면의 `blueprintRef.templateKey`와 같은 테마 키 |
 | theme | blue, sage, rose, wood, chalk, walnut, rehearsal, studio, gallery (추가 3종은 v9 이상) |
 | avatarColor | #536bd6, #c991ba, #7b9b6d, #d99559 |
 | accentColor, matColor | avatarColor 색상 또는 #7d8b9d |
@@ -107,7 +130,7 @@ API 재시작이나 배치 재저장 없이 이후 조회에 반영된다. 운�
 | items[].id / title / note | 각각 1~80자 / 최대40자 / 최대500자 |
 | items[].x, z | 유한한 수, -64~64 (정확한 배치 가능 여부는 클라이언트 검증) |
 | items[].rotation | 정수 0~3 |
-| items[].level | 생략 또는 0. `lounge`는 v12에서만 1 허용. 다른 테마는 v9 이상, v8은 climbing/boardgame에서 1 허용 |
+| items[].level | 생략 또는 0. 도면에 `geometry.mezzanine`이 있을 때만 1 허용 |
 | items[].color | 생략 또는 #RRGGBB |
 | items[].link | memory에만 허용, 빈 문자열 또는 사용자정보 없는 HTTP(S) 절대 URL, 최대1,000자 |
 | 전체 문서 | 공백을 제거한 JSON UTF-8 바이트 기준 2,097,152바이트 이하 |

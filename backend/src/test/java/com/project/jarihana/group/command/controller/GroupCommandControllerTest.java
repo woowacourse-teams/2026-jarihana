@@ -171,7 +171,7 @@ class GroupCommandControllerTest extends IntegrationTestSupport {
     @DisplayName("선택한 기본 도면과 배치를 모임 생성 즉시 첫 아지트로 조회할 수 있다.")
     @ParameterizedTest
     @CsvSource({"CLUB, lounge, 12", "STUDY, climbing, 11", "CLUB, boardgame, 11", "STUDY, dining, 11",
-            "CLUB, band, 11", "STUDY, study, 11", "CLUB, photo, 11"})
+            "CLUB, band, 11", "STUDY, study, 11", "CLUB, photo, 11", "CLUB, startrack, 17"})
     void createsGroupWithSelectedClubhouse(String type, String template, int version) {
         Member member = memberRepository.save(Member.create("가온", 8, "clubhouse-creator", Course.BACKEND));
         String token = accessTokenProvider.issue(member.getId()).value();
@@ -181,7 +181,7 @@ class GroupCommandControllerTest extends IntegrationTestSupport {
         int groupId = createGroupWithClubhouse(token, csrf, type, roomName + "🎉 모임", template);
 
         var preset = given().get("/group-spaces/blueprints/{template}/default", template)
-                .then().statusCode(200).body("data.defaultRoom.name", is("주말 아지트")).extract();
+                .then().statusCode(200).extract();
         given().cookie(authCookieProperties.accessTokenName(), token)
                 .get("/groups/{groupId}/space", groupId)
                 .then().statusCode(200)
@@ -190,7 +190,7 @@ class GroupCommandControllerTest extends IntegrationTestSupport {
                 .body("data.blueprintRef.templateKey", is(template))
                 .body("data.blueprintRef.version", is(version))
                 .body("data.room.template", is(template))
-                .body("data.room.version", is(version))
+                .body("data.room.version", equalTo(preset.path("data.defaultRoom.version")))
                 .body("data.room.name", is(roomName))
                 .body("data.room.items", equalTo(preset.path("data.defaultRoom.items")))
                 .body("data.geometry", equalTo(preset.path("data.geometry")))

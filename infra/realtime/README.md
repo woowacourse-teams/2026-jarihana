@@ -69,7 +69,7 @@ Grafana의 **Jarihana → 자리하나 · 아지트 실시간**에서 개발·�
 
 `RDS_URL`에 등록된 호스트의 5432 포트로 연결한다. 개발은 `jarihana_dev`, 운영은 `jarihana_prod`를 사용하며 기존 API의 DB 계정으로 접속한다. PostgreSQL이 RDS라면 DB 보안 그룹의 TCP 5432 인바운드 소스를 realtime EC2의 보안 그룹으로 지정하고, EC2에서 DB의 사설 엔드포인트를 쓸 수 있는지 확인한다. 가구·아바타 저장과 스키마 변경은 기존 백엔드가 담당한다.
 
-전용 계정은 기존 입장·도면 조회 권한과 함께 `space_runtime_migration.version`, `space_furniture_catalog_migration.version`, `space_portable_item_catalog_migration.version`, `space_portable_item_catalog(kind, definition)`, `space_furniture_catalog(kind, definition, placeable, display_order, min_room_version)`, `space_blueprint_runtime(template_key, blueprint_version, spawn, default_room)`을 읽을 수 있어야 한다.
+전용 계정은 기존 입장·도면 조회 권한과 함께 `space_blueprint_geometry`, `space_blueprint_movement`, `space_runtime_migration.version`, `space_furniture_catalog_migration.version`, `space_portable_item_catalog_migration.version`, `space_portable_item_catalog(kind, definition)`, `space_furniture_catalog(kind, definition, placeable, display_order, min_room_version)`, `space_blueprint_runtime(template_key, blueprint_version, spawn, default_room)`을 읽을 수 있어야 한다.
 
 DB의 좌석과 상판 칸 수는 `seat_anchor_count`와 `surface_anchor_count` 범위에서 조정할 수 있다. 이 상한은 프론트 모델의 `seatModelAnchors.json`과 `propSurfaceAnchors.json`에 정의된 좌표 수를 기준으로 한다. 수납 용량은 화면 좌표와 별도로 관리한다.
 
@@ -93,7 +93,7 @@ DB의 좌석과 상판 칸 수는 `seat_anchor_count`와 `surface_anchor_count` 
 **준비**
 
 - JDK 21, Node 24와 네이티브 `livekit-server`를 준비한다. 로컬 설정은 LiveKit 1.13.10에서 확인했다. [LiveKit 설치](https://docs.livekit.io/transport/self-hosting/local/)
-- 기존 [백엔드 로컬 실행 절차](../../backend/README.md)를 따라 실제로 로그인할 수 있는 백엔드를 실행한다. 백엔드의 `REALTIME_WEBSOCKET_URL`을 `ws://localhost:8090/ws/realtime`으로 설정한다. 로컬 PostgreSQL에는 `V52__project_screen_sharing.sql`까지 적용한다.
+- 기존 [백엔드 로컬 실행 절차](../../backend/README.md)를 따라 실제로 로그인할 수 있는 백엔드를 실행한다. 백엔드의 `REALTIME_WEBSOCKET_URL`을 `ws://localhost:8090/ws/realtime`으로 설정한다. 로컬 PostgreSQL에는 현재 브랜치의 백엔드 Flyway 마이그레이션을 모두 적용한다.
 - Spring realtime을 실행할 셸에 기존 개발·운영 슬롯의 **서로 다른 로컬 테스트 DB와 입장 키**를 설정한다. 두 슬롯 모두 이 컴퓨터의 테스트용 자격 증명을 사용한다. `DEV` 슬롯은 로컬 백엔드가 쓰는 DB와 키에 맞춘다. 두 슬롯의 변수 목록은 [realtime 설정](../../realtime/README.md#설정)에 있다. 입장 키는 저장소의 [키 생성 도구](derive-token-key.mjs)에 각 로컬 API의 `ACCESS_TOKEN_SECRET`을 표준 입력으로 전달해 생성한다.
 - 같은 모임의 구성원 계정 두 개와, 발표용 프로젝션 스크린(`projectScreen`)이 배치된 아지트를 준비한다.
 

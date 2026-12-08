@@ -36,6 +36,7 @@ public class SecurityConfig {
             "/groups/*/calendar",
             "/groups/*/space",
             "/group-spaces/weather",
+            "/group-spaces/blueprints",
             "/group-spaces/blueprints/*/default",
             "/group-spaces/furniture-catalog",
             "/groups/*/music",

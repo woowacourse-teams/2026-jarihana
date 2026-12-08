@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 final class RuntimeSchema {
     private static final String READ_DATABASE = """
             SELECT EXISTS (
-                SELECT 1 FROM space_blueprint b
+                SELECT 1 FROM space_blueprint_geometry b
                 JOIN space_blueprint_runtime r USING (template_key, blueprint_version)
                 WHERE b.template_key = 'lounge' AND b.blueprint_version = 11 AND b.geometry_schema_version = 1
                   AND jsonb_typeof(b.geometry->'building') = 'object' AND jsonb_typeof(b.geometry->'walls') = 'array'

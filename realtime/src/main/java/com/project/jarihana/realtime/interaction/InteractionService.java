@@ -45,10 +45,10 @@ public final class InteractionService {
         RoomAsset asset = room.layout().asset(Values.text(payload, "assetId"), "seatable");
         Vec3 current = actor.position();
         Vec3 approach = new Vec3(current.x(), room.layout().floorAt(current), current.z());
-        if (!asset.seatReachable(approach)) throw new RuleViolation("TOO_FAR");
-        if (!room.layout().valid(approach, false)) throw new RuleViolation("NO_SAFE_POSITION");
         int slot = Values.slot(payload);
         if (slot >= asset.seatCount()) throw new RuleViolation("INVALID_SLOT");
+        if (!asset.seatReachable(approach, slot)) throw new RuleViolation("TOO_FAR");
+        if (!room.layout().valid(approach, false)) throw new RuleViolation("NO_SAFE_POSITION");
         if (room.participants().stream().anyMatch(other -> !other.memberId().equals(actor.memberId()) && other.seat() != null &&
                 other.seat().assetId().equals(asset.id()) && other.seat().slot() == slot)) throw new RuleViolation("OCCUPIED");
         room.put(actor.sit(new ParticipantState.Seat(asset.id(), slot), approach));

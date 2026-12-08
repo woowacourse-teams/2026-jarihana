@@ -66,6 +66,25 @@ export function createSurfaceMaterial(kind, color, width = 4, depth = 4, pattern
       value = seam ? 0.36 : 0.80 + variation * 0.15 + grain * 0.028 - pore * 0.045 + fine * 0.025;
       height = seam ? 0.05 : 0.55 + grain * 0.055 - pore * 0.1 + fine * 0.025;
       rough = seam ? 0.9 : 0.44 + variation * 0.12 + pore * 0.14;
+    } else if (kind === "castConcrete") {
+      // One tile spans four 2.4 × 1.2 m form panels. The recess dimensions are in metres.
+      const row = Math.floor(v * 2), col = u * 2 + row * 0.5;
+      const a = col % 1, b = v * 2 % 1;
+      const edge = Math.min(Math.min(a, 1 - a) * 2.4, Math.min(b, 1 - b) * 1.2);
+      const joint = 1 - THREE.MathUtils.smoothstep(edge, 0, 0.014);
+      const tieDistance = Math.hypot((Math.abs(a - 0.5) - 0.25) * 2.4, (Math.abs(b - 0.5) - 0.25) * 1.2);
+      const tie = 1 - THREE.MathUtils.smoothstep(tieDistance, 0.017, 0.032);
+      const panel = hash(Math.floor(col) % 2, row, 14);
+      const laitance = noise(u * 7, v * 5, 23);
+      const pore = fine > 0.967 ? 0.06 : 0;
+      value = 0.72 + panel * 0.09 + laitance * 0.10 + cloud * 0.09 + fine * 0.035 - joint * 0.18 - tie * 0.22 - pore;
+      height = 0.43 + cloud * 0.11 + fine * 0.05 - joint * 0.25 - tie * 0.32 - pore;
+      rough = 0.78 + laitance * 0.11 + cloud * 0.07;
+    } else if (kind === "galvanized") {
+      const rolled = noise(u * 8, v * 78, 11);
+      value = 0.88 + cloud * 0.075 + rolled * 0.045;
+      height = 0.47 + rolled * 0.07 + fine * 0.03;
+      rough = 0.69 + cloud * 0.16 + rolled * 0.10;
     } else if (kind === "brick") {
       const row = Math.floor(v * 24), column = (u * 8 + row % 2 * 0.5) % 1;
       const joint = v * 24 % 1 < 0.09 || column < 0.025;
@@ -122,8 +141,8 @@ export function createSurfaceMaterial(kind, color, width = 4, depth = 4, pattern
   }
   const map = texture(albedo, size, true), bumpMap = texture(relief, size), roughnessMap = texture(roughness, size);
   const wood = kind === "oak" || kind === "walnut";
-  const repeatWidth = wood ? plankLength * 2 : kind === "stone" ? tileSize * 4 : 4;
-  const repeatDepth = wood ? plankWidth * 16 : kind === "stone" ? tileSize * 4 : 4;
+  const repeatWidth = kind === "castConcrete" ? 4.8 : wood ? plankLength * 2 : kind === "stone" ? tileSize * 4 : 4;
+  const repeatDepth = kind === "castConcrete" ? 2.4 : wood ? plankWidth * 16 : kind === "stone" ? tileSize * 4 : 4;
   for (const channel of [map, bumpMap, roughnessMap]) {
     channel.repeat.set(width / (repeatWidth * patternScale), depth / (repeatDepth * patternScale));
     if (wood && profile.direction === 1) {

@@ -17,6 +17,7 @@ export const TEMPLATE_SURFACES = Object.freeze({
   dining: { floor: "oak", wall: "plaster" },
   band: { floor: "walnut", wall: "acoustic" },
   study: { floor: "stone", wall: "wallpaper" },
+  startrack: { floor: "concrete", wall: "plaster" },
   photo: { floor: "oak", wall: "limewash" }
 });
 export function resolveSurface(template, surface, selected = "auto") {
