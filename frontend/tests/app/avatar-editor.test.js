@@ -72,14 +72,15 @@ describe('파츠 편집 화면', () => {
     click('얼굴', 'tab');
     const face = within(getByRole(root, 'tabpanel'));
     fireEvent.change(face.getByLabelText('표정 방식'), { target: { value: 'simple' } });
-    expect(face.queryByLabelText('입 모양', { exact: true })).toBeNull();
+    expect(face.queryByRole('button', { name: /^입 모양:/ })).toBeNull();
     click('입', 'tab');
     const mouth = within(getByRole(root, 'tabpanel'));
     expect(mouth.queryByRole('button', { name: '입: 동그란 입' })).toBeNull();
-    fireEvent.change(mouth.getByLabelText('입 모양', { exact: true }), { target: { value: 'v' } });
+    click('입 모양: V자 미소');
+    expect(mouth.getByRole('button', { name: '입 모양: V자 미소' })).toHaveAttribute('aria-pressed', 'true');
     expect(onChange.mock.lastCall[0].details.face).toMatchObject({ preset: 'simple', mouthShape: 'v' });
     click('되돌리기');
-    expect(mouth.getByLabelText('입 모양', { exact: true })).toHaveValue('auto');
+    expect(mouth.getByRole('button', { name: '입 모양: 표정 기본 입' })).toHaveAttribute('aria-pressed', 'true');
     click('표정 방식 바꾸기');
     expect(getByRole(root, 'tab', { name: '얼굴' })).toHaveFocus();
     click('되돌리기');
@@ -92,15 +93,52 @@ describe('파츠 편집 화면', () => {
     fireEvent.change(panel().getByLabelText('표정 방식'), { target: { value: 'round' } });
     click('눈', 'tab');
     expect(panel().getByRole('slider', { name: '눈꺼풀' })).toBeVisible();
-    fireEvent.change(panel().getByLabelText('눈 모양'), { target: { value: 'pupil-rings' } });
+    click('눈 모양: 동공이 있는 타원 고리눈');
     expect(panel().queryByRole('slider', { name: '눈꺼풀' })).toBeNull();
     click('입', 'tab');
     expect(panel().getByLabelText('입 안쪽 색')).not.toBeVisible();
     fireEvent.change(panel().getByRole('slider', { name: '입꼬리' }), { target: { value: '.75' } });
     expect(panel().getByLabelText('입 안쪽 색')).toBeVisible();
-    fireEvent.change(panel().getByLabelText('입 모양'), { target: { value: 'bold-frown' } });
+    click('입 모양: 굵게 꺾인 찡그린 입');
     expect(panel().queryByRole('slider', { name: '입꼬리' })).toBeNull();
     expect(panel().getByLabelText('입 안쪽 색')).not.toBeVisible();
+  });
+
+  it('흉터 카드로 모양을 교체할 때 위치를 보존하고 없음 카드로 제거한다', () => {
+    click('얼굴', 'tab');
+    const panel = within(getByRole(root, 'tabpanel'));
+    click('흉터 모양: 봉합 자국');
+    fireEvent.change(panel.getByLabelText('흉터 위치'), { target: { value: 'right' } });
+    click('흉터 모양: 사선 흉터');
+    expect(editor.getAppearance().details.scar).toMatchObject({ style: 'slash', side: 'right' });
+    click('흉터 모양: 없음');
+    expect(editor.getAppearance().details?.scar).toBeUndefined();
+    expect(panel.queryByLabelText('흉터 위치')).toBeNull();
+    click('되돌리기');
+    expect(panel.getByRole('button', { name: '흉터 모양: 사선 흉터' })).toHaveAttribute('aria-pressed', 'true');
+    expect(panel.getByLabelText('흉터 위치')).toHaveValue('right');
+  });
+
+  it('2D 눈썹 카드로 눈과 입을 보존하며 눈썹만 바꾼다', () => {
+    editor.replace({
+      ...editor.getAppearance(),
+      details: { face: { preset: 'soft-brows', eyeShape: 'dots', mouthShape: 'v' } },
+    });
+    click('눈썹', 'tab');
+    const panel = within(getByRole(root, 'tabpanel'));
+    expect(panel.getByRole('button', { name: '눈썹 모양: 표정 기본 눈썹' })).toHaveAttribute('aria-pressed', 'true');
+    click('눈썹 모양: 굵은 일자 눈썹');
+    expect(editor.getAppearance().details.face).toMatchObject({
+      preset: 'soft-brows', browShape: 'block-brows', eyeShape: 'dots', mouthShape: 'v',
+    });
+    expect(panel.getByRole('slider', { name: '눈썹 길이' })).toBeVisible();
+    click('눈썹 모양: 없음');
+    expect(editor.getAppearance().details.face.browShape).toBe('none');
+    expect(panel.queryByRole('slider', { name: '눈썹 길이' })).toBeNull();
+    click('되돌리기');
+    expect(panel.getByRole('button', { name: '눈썹 모양: 굵은 일자 눈썹' })).toHaveAttribute('aria-pressed', 'true');
+    click('눈썹 모양: 표정 기본 눈썹');
+    expect(editor.getAppearance().details.face.browShape).toBeUndefined();
   });
 
   it('리본 머리핀은 앞머리 가운데에 붙고 망토와 날개는 등에서 바꿀 수 있다', () => {

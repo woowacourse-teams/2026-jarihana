@@ -18,3 +18,7 @@ export const pinColorNames = {
 };
 export const hairDesignNames = {arc:'앞머리 곡선',sideBlend:'옆머리 연결',tipRoundness:'앞머리 끝 둥글기',length:'앞머리 길이',hemCurl:'단발 끝 안쪽 말림',bobLength:'단발 길이',lowerVolume:'중하단 볼륨',jawWrap:'턱 아래 뒷머리 연결'};
 export const hairPercent = value => Math.round((value ?? 0) * 100) + '%';
+export const browNames = {
+  auto: '표정 기본 눈썹', none: '없음', 'arched-brows': '둥근 활눈썹', 'soft-brows': '완만한 곡선 눈썹',
+  'swept-brows': '바깥으로 내려가는 눈썹', 'block-brows': '굵은 일자 눈썹', browed: '짧은 곡선 눈썹', stern: '각진 눈썹',
+};

@@ -1,12 +1,13 @@
 import { EQUIPMENT_COLORS, activeEquipmentColors, equipmentSwatches, isBarefoot } from '../src/equipment-colors.js';
 import { activeHairColors, HAIR_COLORS } from '../src/hair-colors.js';
-import { HAIR_DESIGN_DEFAULTS, supportsHairDesignField, normalizeHairDesign, toStudioAvatarAppearance, avatarDetailsFromStudio, hasDrawnBrows, effectiveSleeveLength, SHIRT_PRINTS, normalizeShirtPrint, PIN_ACCENT, WING_COLORS, ANCHORS, CHEEK_SHAPES, DEFAULT_FACE, DEFAULT_LEG_PATTERN, DEFAULT_SCAR, EYE_SHAPES, FACE_COVERAGES, FACE_PRESETS, LEG_PATTERNS, MAX_BRUSH_POINTS, MAX_STROKES, MOUTH_SHAPES, NOSE_SHAPES, OUTFIT_SHAPES, PATTERNS, SHIRT_STRIPES, SIZED_MOTIFS } from '../src/avatar-details.js';
+import { HAIR_DESIGN_DEFAULTS, supportsHairDesignField, normalizeHairDesign, toStudioAvatarAppearance, avatarDetailsFromStudio, resolvedBrowShape, BROW_SHAPES, effectiveSleeveLength, SHIRT_PRINTS, normalizeShirtPrint, PIN_ACCENT, WING_COLORS, ANCHORS, CHEEK_SHAPES, DEFAULT_FACE, DEFAULT_LEG_PATTERN, DEFAULT_SCAR, EYE_SHAPES, FACE_COVERAGES, FACE_PRESETS, LEG_PATTERNS, MAX_BRUSH_POINTS, MAX_STROKES, MOUTH_SHAPES, NOSE_SHAPES, OUTFIT_SHAPES, PATTERNS, SHIRT_STRIPES, SIZED_MOTIFS } from '../src/avatar-details.js';
 import { AVATAR_PALETTE } from '../src/avatar-appearance.js';
 import { drawFace } from '../src/studio-face.js';
 import { hasFringeDesign } from '../src/studio-fringe.js';
 import { attachmentChoice, attachmentChoices, hasStockHat, isHeadPart, itemSections, matchingAttachmentChoice, partItems } from './avatar-item-options.js';
+import { facePartPreview } from './avatar-face-preview.js';
 
-import { faceNames, cheekNames, eyeNames, hairDesignNames, hairPercent, mouthNames, noseNames, colorNames, outfitNames, legPatternNames, patternNames, kindNames, anchorNames, pinColorNames } from './avatar-details-labels.js';
+import { faceNames, cheekNames, eyeNames, browNames, hairDesignNames, hairPercent, mouthNames, noseNames, colorNames, outfitNames, legPatternNames, patternNames, kindNames, anchorNames, pinColorNames } from './avatar-details-labels.js';
 
 const primaryColors = { skin:'skin', hair:'hairColor', shoes:'shoeColor', hat:'hatColor', bag:'bagColor' };
 const basePalette = { hands:'skin', feet:'skin', top:'outfit', bottom:'outfit', sleeves:'outfit' };
@@ -179,20 +180,47 @@ export function mountAvatarDetails(containers, appearance, { choiceLists, create
   const ink = input('표정 선 색','color',candidate.face?.ink ?? DEFAULT_FACE.ink,value => {
     face().ink = value; syncFaceControls(); updateFace();
   });
-  function chooseFacePart(key,label,choices,names,fallback) {
-    return select(label,candidate.face?.[key] ?? fallback,pairs(choices,names),value => {
+  function faceOptionCards(category, title, key, options, selectedValue, change) {
+    const choices = node('div','','part-options');
+    const cards = options.map(([value, name]) => {
+      const card = createChoice(name, title + ': ' + name, 'avatar_detail_option_change', () => change(value));
+      choices.append(card);
+      return [value, card];
+    });
+    const group = section(category, title, choices, containers.get(category).pickerExtras);
+    return () => {
+      group.hidden = key !== 'scar' && !candidate.face;
+      if (group.hidden) return;
+      const selected = selectedValue();
+      for (const [value, card] of cards) {
+        card.setAttribute('aria-pressed', String(selected === value));
+        if (context) {
+          const image = card.querySelector('img');
+          const src = facePartPreview(key, value, candidate.face);
+          if (image.getAttribute('src') !== src) image.src = src;
+        }
+      }
+    };
+  }
+  function chooseFacePart(category, key, title, values, names, fallback) {
+    return faceOptionCards(category, title, key, pairs(values, names), () => candidate.face?.[key] ?? fallback, value => {
       face()[key] = value;
       syncFaceControls();
       updateFace();
     });
   }
-  const eyeShape = chooseFacePart('eyeShape','눈 모양',EYE_SHAPES,eyeNames,'auto');
+  const syncBrowCards = chooseFacePart('eyebrows','browShape','눈썹 모양',BROW_SHAPES,browNames,'auto');
+  const syncEyeCards = chooseFacePart('eyes','eyeShape','눈 모양',EYE_SHAPES,eyeNames,'auto');
   const underEyeShadow = input('눈 밑 그늘','range',candidate.face?.underEyeShadow ?? 0,value => {
     face().underEyeShadow = value; updateFace();
   },{min:'0',max:'1',step:'.05'});
-  const mouthShape = chooseFacePart('mouthShape','입 모양',MOUTH_SHAPES,mouthNames,'auto');
-  const noseShape = chooseFacePart('noseShape','코 모양',NOSE_SHAPES,noseNames,'none');
-  const cheeks = chooseFacePart('cheeks','볼터치',CHEEK_SHAPES,cheekNames,'auto');
+  const syncMouthCards = chooseFacePart('mouth','mouthShape','입 모양',MOUTH_SHAPES,mouthNames,'auto');
+  const syncNoseCards = chooseFacePart('nose','noseShape','코 모양',NOSE_SHAPES,noseNames,'none');
+  const cheeks = select('볼터치',candidate.face?.cheeks ?? 'auto',pairs(CHEEK_SHAPES,cheekNames),value => {
+    face().cheeks = value;
+    syncFaceControls();
+    updateFace();
+  });
   const cheekColor = input('볼터치 색','color',candidate.face?.cheekColor ?? '#ec8b9f',value => {
     face().cheekColor = value; updateFace();
   });
@@ -238,16 +266,17 @@ export function mountAvatarDetails(containers, appearance, { choiceLists, create
     browColor.lastChild.value = candidate.face?.browColor ?? ink.lastChild.value;
     browThickness.lastChild.value = candidate.face?.browThickness ?? 1;
     browWidth.lastChild.value = candidate.face?.browWidth ?? 1;
-    browWidth.hidden = browThickness.hidden = browColor.hidden = resetBrowColor.hidden = !hasDrawnBrows(candidate.face);
     resetBrowColor.disabled = !candidate.face?.browColor;
     const visibleFace = Boolean(candidate.face);
     for (const section of facePartSections) section.hidden = !visibleFace;
-    browSection.hidden = !hasDrawnBrows(candidate.face);
+    browSection.hidden = resolvedBrowShape(candidate.face) === 'none';
+    syncBrowCards();
     faceSliders.hidden = !visibleFace;
-    for (const [control,key,fallback] of [[eyeShape,'eyeShape','auto'],[mouthShape,'mouthShape','auto'],[noseShape,'noseShape','none'],[cheeks,'cheeks','auto']]) {
-      control.lastChild.value = candidate.face?.[key] ?? fallback;
-      control.lastChild.disabled = !visibleFace;
-    }
+    syncEyeCards();
+    syncNoseCards();
+    syncMouthCards();
+    cheeks.lastChild.value = candidate.face?.cheeks ?? 'auto';
+    cheeks.lastChild.disabled = !visibleFace;
     for (const control of faceSliders.querySelectorAll('input')) control.disabled = !visibleFace;
     const { preset, eyeShape: selectedEye = 'auto', mouthShape: selectedMouth = 'auto', noseShape: selectedNose } = candidate.face ?? {};
     const noEyes = selectedEye === 'none' || (selectedEye === 'auto' && preset === 'blank');
@@ -258,7 +287,7 @@ export function mountAvatarDetails(containers, appearance, { choiceLists, create
     underEyeShadow.hidden = noEyes || selectedEye === 'p-mark' || (selectedEye === 'auto' && preset === 'fizz');
     mouthCurve.hidden = noMouth || selectedMouth === 'bold-frown' || (selectedMouth === 'auto' && preset === 'muzzle');
     mouthColor.hidden = resetMouthColor.hidden = noMouth;
-    ink.hidden = noEyes && noMouth && (!selectedNose || selectedNose === 'none') && !['muzzle','bear-muzzle'].includes(preset);
+    ink.hidden = noEyes && noMouth && browSection.hidden && (!selectedNose || selectedNose === 'none') && !['muzzle','bear-muzzle'].includes(preset);
     mouthColor.lastChild.value = candidate.face?.mouthColor ?? candidate.face?.ink ?? DEFAULT_FACE.ink;
     mouthDimensions.forEach((control,index) => {
       control.hidden = noMouth;
@@ -285,7 +314,7 @@ export function mountAvatarDetails(containers, appearance, { choiceLists, create
     if (value) {
       const current = face();
       current.preset = value;
-      for (const key of ['eyeShape','browColor','browThickness','browWidth','underEyeShadow','eyeRimColor','pupilColor','mouthShape','mouthWidth','mouthHeight','mouthColor','mouthFill','noseShape','cheeks','cheekColor','cheekSize','muzzleColor']) delete current[key];
+      for (const key of ['eyeShape','browShape','browColor','browThickness','browWidth','underEyeShadow','eyeRimColor','pupilColor','mouthShape','mouthWidth','mouthHeight','mouthColor','mouthFill','noseShape','cheeks','cheekColor','cheekSize','muzzleColor']) delete current[key];
     }
     else { candidate.face = null; redo = []; }
     syncFaceControls();
@@ -299,10 +328,9 @@ export function mountAvatarDetails(containers, appearance, { choiceLists, create
     facePartSections.push(group);
     return group;
   }
-  facePart('eyes','2D 눈',[eyeShape,eyelid,eyeSize,underEyeShadow,...eyeColors]);
+  facePart('eyes','2D 눈',[eyelid,eyeSize,underEyeShadow,...eyeColors]);
   const browSection = facePart('eyebrows','2D 눈썹',[browThickness,browWidth,browColor,resetBrowColor]);
-  facePart('nose','2D 코',[noseShape]);
-  facePart('mouth','2D 입',[mouthShape,mouthCurve,...mouthDimensions,mouthColor,resetMouthColor,mouthFill]);
+  facePart('mouth','2D 입',[mouthCurve,...mouthDimensions,mouthColor,resetMouthColor,mouthFill]);
   faceSliders.append(ink,cheeks,cheekColor,cheekSize,muzzleColor);
   syncFaceControls();
   tools.append(input('붓 색','color',brush,value => {brush = value;}),input('굵기','range',width,value => {width = value;},{min:'.002',max:'.12',step:'.001'}),erase,undoButton,redoButton);
@@ -312,20 +340,26 @@ export function mountAvatarDetails(containers, appearance, { choiceLists, create
   section('face','표정',facePanel);
   details('face','직접 그리기',facePreview,Boolean(candidate.face?.strokes.length),'avatar_detail_face_toggle');
   const scarFields = node('div','','edit-controls');
-  function renderScarControls() {
-    const scar = candidate.scar;
-    scarFields.replaceChildren(select('흉터 모양',scar?.style ?? '',[['','없음'],['stitched','봉합 자국'],['slash','사선 흉터']],value => {
+  const scarSettings = section('face','흉터 설정',scarFields,containers.get('face').selected);
+  const syncScarCards = faceOptionCards('face','흉터 모양','scar',
+    [['','없음'],['stitched','봉합 자국'],['slash','사선 흉터']], () => candidate.scar?.style ?? '', value => {
       if (value) candidate.scar = {...DEFAULT_SCAR,...candidate.scar,style:value};
       else delete candidate.scar;
-      renderScarControls(); updateFace();
-    }));
+      syncScarCards();
+      renderScarControls();
+      updateFace();
+    });
+  function renderScarControls() {
+    const scar = candidate.scar;
+    scarSettings.hidden = !scar;
+    scarFields.replaceChildren();
     if (!scar) return;
     scarFields.append(select('흉터 위치',scar.side,[['left','정면에서 왼쪽 뺨'],['right','정면에서 오른쪽 뺨']],value => {scar.side = value;updateFace();}),
       input('흉터 크기','range',scar.size,value => {scar.size = value;updateFace();},{min:'.4',max:'1.6',step:'.05'}),
       input('흉터 색','color',scar.color,value => {scar.color = value;updateFace();}));
   }
+  syncScarCards();
   renderScarControls();
-  section('face','흉터',scarFields);
 
   const coordinates = event => {
     const box = canvas.getBoundingClientRect();

@@ -8,6 +8,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.EnumMap;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -85,6 +86,7 @@ class AvatarAppearanceTest {
             "{\"items\":[{\"id\":\"a\",\"kind\":\"charm\",\"url\":\"/image.png\"}]}",
             "{\"face\":{\"strokes\":[{\"points\":[[0.1,1.1]]}]}}",
             "{\"face\":{\"strokes\":[{\"width\":0.02}]}}",
+            "{\"face\":{\"browShape\":\"unknown\"}}",
             "{\"outfit\":{\"buttonCount\":2.5}}",
             "{\"outfit\":{\"print\":{\"size\":1}}}",
             "{\"hairDesign\":{\"hemCurl\":0.5}}"
@@ -96,6 +98,20 @@ class AvatarAppearanceTest {
         // When / Then
         assertThatThrownBy(() -> AvatarAppearance.of(1, selections, JSON.readTree(details)))
                 .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    @DisplayName("2D 표정의 눈썹 모양은 눈 모양과 독립적으로 저장한다.")
+    void preservesIndependentBrowShape() {
+        // Given
+        var details = JSON.readTree("""
+                {"face":{"preset":"simple","eyeShape":"dots","browShape":"block-brows"}}
+                """);
+        // When
+        var appearance = AvatarAppearance.of(1, AvatarCatalog.basicSelections(), details);
+        // Then
+        assertThat(appearance.getDetails())
+                .containsEntry("face", Map.of("preset", "simple", "eyeShape", "dots", "browShape", "block-brows"));
     }
 
     @Test

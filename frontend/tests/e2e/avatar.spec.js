@@ -302,9 +302,16 @@ test("회원가입에서 각 탭의 2D 표정·흉터·망토·머리핀을 가�
   await page.getByRole("tab", { name: "얼굴", exact: true }).click();
   await openPartSettings(page);
   await page.getByLabel("표정 방식").selectOption("simple");
-  await page.getByLabel("흉터 모양").selectOption("stitched");
+  await page.getByRole("tabpanel").getByRole("button", { name: "파츠 선택", exact: true }).click();
+  await page.getByRole("button", { name: "흉터 모양: 봉합 자국", exact: true }).click();
+  await page.getByRole("tab", { name: "눈썹", exact: true }).click();
+  await page.getByRole("button", { name: "눈썹 모양: 굵은 일자 눈썹", exact: true }).click();
+  await page.getByRole("tab", { name: "눈", exact: true }).click();
+  await page.getByRole("button", { name: "눈 모양: 원형 점눈", exact: true }).click();
+  await page.getByRole("tab", { name: "코", exact: true }).click();
+  await page.getByRole("button", { name: "코 모양: 굽은 코선", exact: true }).click();
   await page.getByRole("tab", { name: "입", exact: true }).click();
-  await page.getByRole("tabpanel").getByLabel("입 모양", { exact: true }).selectOption("v");
+  await page.getByRole("button", { name: "입 모양: V자 미소", exact: true }).click();
   await page.getByRole("tab", { name: "망토·날개", exact: true }).click();
   const cape = page.getByRole("tabpanel").getByRole("button", { name: "망토", exact: true });
   await expect(cape.locator("img")).toBeVisible({ timeout: 30000 });
@@ -331,7 +338,7 @@ test("회원가입에서 각 탭의 2D 표정·흉터·망토·머리핀을 가�
   await expect(page).toHaveURL(/\/my$/);
   const signup = state.requests.find(({ method, path }) => method === "POST" && path === "/members");
   expect(signup.postData.appearance.details).toMatchObject({
-    face: { preset: "simple", mouthShape: "v" },
+    face: { preset: "simple", browShape: "block-brows", eyeShape: "round-dots", noseShape: "curve", mouthShape: "v" },
     scar: { style: "stitched" },
     items: [{ kind: "cape", cut: "train", anchor: "back" }, { kind: "lightning-pin", anchor: "hairRight", size: .97, length: 1 }]
   });
@@ -353,19 +360,24 @@ test("내 아바타의 얼굴과 입 탭에서 저장된 2D 표정·흉터를 �
   await page.goto("/my/avatar");
   await openParts(page);
   await expect(editor(page).getByRole("tab", { name: "얼굴", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(editor(page).getByRole("tabpanel").getByLabel("흉터 모양")).toHaveValue("stitched");
+  await expect(editor(page).getByRole("button", { name: "흉터 모양: 봉합 자국", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await editor(page).getByRole("tab", { name: "눈썹", exact: true }).click();
+  await editor(page).getByRole("button", { name: "눈썹 모양: 둥근 활눈썹", exact: true }).click();
   await editor(page).getByRole("tab", { name: "입", exact: true }).click();
-  const mouth = editor(page).getByRole("tabpanel").getByLabel("입 모양", { exact: true });
-  await expect(mouth).toHaveValue("v");
-  await mouth.selectOption("smile");
+  const mouth = editor(page).getByRole("button", { name: "입 모양: 곡선 미소", exact: true });
+  await expect(editor(page).getByRole("button", { name: "입 모양: V자 미소", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await mouth.click();
   await page.screenshot({ path: "test-results/avatar-details-member-desktop.png", fullPage: true });
   await page.getByRole("button", { name: "저장하기", exact: true }).click();
   await expect(page).toHaveURL(/\/my$/);
   expect(state.avatar.appearance.details.face.mouthShape).toBe("smile");
+  expect(state.avatar.appearance.details.face.browShape).toBe("arched-brows");
   await page.goto("/my/avatar");
   await openParts(page);
+  await editor(page).getByRole("tab", { name: "눈썹", exact: true }).click();
+  await expect(editor(page).getByRole("button", { name: "눈썹 모양: 둥근 활눈썹", exact: true })).toHaveAttribute("aria-pressed", "true");
   await editor(page).getByRole("tab", { name: "입", exact: true }).click();
-  await expect(mouth).toHaveValue("smile");
+  await expect(mouth).toHaveAttribute("aria-pressed", "true");
   expect(state.unexpectedResponses).toEqual([]);
 });
 
