@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Shirt, SlidersHorizontal, Sparkles, UserRound } from "lucide-react";
 import {
   AVATAR_PALETTE,
@@ -8,6 +8,7 @@ import {
 import { AVATAR_PARTS } from "../../../../public/sparring-arena/src/avatar-part-definitions.js";
 import { createAvatarEditor } from "../../../../public/sparring-arena/avatar-studio/avatar-editor.js";
 import "./game-wardrobe.css";
+import "../../../../public/sparring-arena/avatar-studio/avatar-details-editor.css";
 
 const emptyImage = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 const portraits = new WeakMap();
@@ -31,45 +32,51 @@ function getPortrait(renderer, appearance, size = 128, framing = "face") {
   return cache.get(key);
 }
 
-function PresetGrid({ appearance, renderer, disabled, onSelect }) {
+const personalPresetName = "나를 위해 만든 캐릭터";
+
+function PresetGrid({ appearance, recommendedAppearance, renderer, disabled, onSelect }) {
   const [pictures, setPictures] = useState({});
+  const presets = useMemo(() => recommendedAppearance ? [{
+    id: "crew-personal", name: personalPresetName, appearance: recommendedAppearance, personal: true
+  }, ...AVATAR_PRESETS] : AVATAR_PRESETS, [recommendedAppearance]);
   useEffect(() => {
     if (!renderer) return;
     let index = 0;
     let frame;
     function renderNext() {
-      const preset = AVATAR_PRESETS[index++];
+      const preset = presets[index++];
       const image = getPortrait(renderer, preset.appearance, 256);
-      if (image !== emptyImage) setPictures((current) => ({ ...current, [preset.id]: image }));
-      if (index < AVATAR_PRESETS.length) frame = requestAnimationFrame(renderNext);
+      if (image !== emptyImage) setPictures((current) => ({ ...current, [avatarAppearanceKey(preset.appearance)]: image }));
+      if (index < presets.length) frame = requestAnimationFrame(renderNext);
     }
     frame = requestAnimationFrame(renderNext);
     return () => cancelAnimationFrame(frame);
-  }, [renderer]);
+  }, [renderer, presets]);
   const currentKey = avatarAppearanceKey(appearance);
 
   return (
     <div className="gw-preset-grid">
-      {AVATAR_PRESETS.map((preset) => {
+      {presets.map((preset) => {
         const look = preset.appearance;
-        const selected = avatarAppearanceKey(look) === currentKey;
+        const lookKey = avatarAppearanceKey(look);
+        const selected = lookKey === currentKey;
         return (
           <button
             key={preset.id}
             type="button"
-            className="gw-preset"
+            className={preset.personal ? "gw-preset gw-preset--personal" : "gw-preset"}
             disabled={disabled}
             aria-label={preset.name}
             aria-pressed={selected}
-            data-ph-capture-attribute-action="avatar_lab_preset_select"
-            style={{ "--gw-outfit": AVATAR_PALETTE.outfit[look.outfit] }}
+            data-ph-capture-attribute-action={preset.personal ? "avatar_signup_personal_preset_select" : "avatar_lab_preset_select"}
+            style={{ "--gw-outfit": look.details?.colors?.top ?? AVATAR_PALETTE.outfit[look.outfit] }}
             onClick={() => {
               if (!selected) onSelect(look);
             }}
           >
             <span className="gw-portrait" aria-hidden="true">
-              {pictures[preset.id] ? (
-                <img src={pictures[preset.id]} alt="" />
+              {pictures[lookKey] ? (
+                <img src={pictures[lookKey]} alt="" />
               ) : (
                 <UserRound size={34} strokeWidth={1.4} />
               )}
@@ -80,6 +87,7 @@ function PresetGrid({ appearance, renderer, disabled, onSelect }) {
               )}
             </span>
             <span className="gw-preset-copy">
+              {preset.personal && <span className="gw-preset-badge"><Sparkles size={14} aria-hidden="true" /> {personalPresetName}</span>}
               <strong>{AVATAR_PARTS.hair[look.hair].label}</strong>
               <small>
                 <i aria-hidden="true" />
@@ -121,7 +129,7 @@ function PartsEditor({ appearance, renderer, onChange }) {
   return <div ref={root} className="gw-parts" />;
 }
 
-export function GameWardrobe({ appearance, renderer, onChange, disabled = false }) {
+export function GameWardrobe({ appearance, recommendedAppearance, renderer, onChange, disabled = false }) {
   const [mode, setMode] = useState("presets");
   const [openedDetails, setOpenedDetails] = useState(false);
   function switchMode(next) {
@@ -165,6 +173,7 @@ export function GameWardrobe({ appearance, renderer, onChange, disabled = false 
       <div id="gw-presets" className="gw-content" hidden={mode !== "presets"}>
         <PresetGrid
           appearance={appearance}
+          recommendedAppearance={recommendedAppearance}
           renderer={renderer}
           disabled={disabled}
           onSelect={onChange}

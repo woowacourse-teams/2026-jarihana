@@ -14,6 +14,7 @@ import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataRetrievalFailureException;
 import org.springframework.jdbc.core.simple.JdbcClient.StatementSpec;
 import org.springframework.stereotype.Component;
@@ -43,16 +44,19 @@ public final class RoomReadRepository {
             LEFT JOIN group_member gm ON gm.group_id = g.id AND gm.member_id = m.id
             """;
     private static final String ACTIVE_ROOM = "WHERE g.id = :roomId AND g.type IN ('CLUB', 'STUDY') AND g.status = 'ACTIVE'";
-    private static final String ADMISSION_SQL = """
+    private static final String ADMISSION_BASE_SQL = """
             SELECT m.crew_name, COALESCE(gm.role, 'GUEST') AS role, s.room_json, COALESCE(s.revision, 0) AS revision,
                    %s,
                    a.version AS avatar_version, a.hair, a.skin, a.hair_color, a.face, a.eyes, a.eyebrows, a.nose,
-                   a.mouth, a.glasses, a.outfit, a.shoes, a.shoe_color, a.hat, a.hat_color, a.bag, a.bag_color, a.handheld
+                   a.mouth, a.glasses, a.outfit, a.shoes, a.shoe_color, a.hat, a.hat_color, a.bag, a.bag_color, a.handheld,
+                   %s AS avatar_details
             %s
             LEFT JOIN group_space s ON s.group_id = g.id
             LEFT JOIN member_avatar a ON a.member_id = m.id
             %s
-            """.formatted(DATABASE_COLUMNS, ACCESS_TABLES.stripTrailing(), ACTIVE_ROOM);
+            """;
+    private static final String ADMISSION_SQL = admissionSql("a.details");
+    private static final String ADMISSION_LEGACY_SQL = admissionSql("NULL");
     private static final String ACCESS_SQL = """
             SELECT COALESCE(gm.role, 'GUEST') AS role
             %s
@@ -91,9 +95,29 @@ public final class RoomReadRepository {
         for (RealtimeEnvironment environment : RealtimeEnvironment.values()) catalogs.put(environment, new CatalogCache());
     }
 
+    private static String admissionSql(String detailProjection) {
+        return ADMISSION_BASE_SQL.formatted(DATABASE_COLUMNS, detailProjection, ACCESS_TABLES.stripTrailing(), ACTIVE_ROOM);
+    }
+
     public Admission admission(RealtimeEnvironment environment, String roomId, String memberId) {
+        try {
+            return admission(environment, roomId, memberId, ADMISSION_SQL);
+        } catch (DataAccessException error) {
+            // A mixed-version environment can lack the new column or its optional reader grant.
+            if (!(error.getMostSpecificCause() instanceof SQLException sql) || !isUnavailableDetailColumn(sql)) {
+                throw error;
+            }
+            return admission(environment, roomId, memberId, ADMISSION_LEGACY_SQL);
+        }
+    }
+
+    private static boolean isUnavailableDetailColumn(SQLException error) {
+        return "42703".equals(error.getSQLState()) || "42501".equals(error.getSQLState());
+    }
+
+    private Admission admission(RealtimeEnvironment environment, String roomId, String memberId, String sql) {
         long member = Long.parseLong(memberId);
-        return admissionQuery(environment, Long.parseLong(roomId), member)
+        return admissionQuery(environment, Long.parseLong(roomId), member, sql)
                 .query((row, index) -> new Admission(roomId, memberId, row.getString("crew_name"),
                         AVATAR_COLORS.get((int) (member % AVATAR_COLORS.size())), readAvatar(row), row.getString("role"),
                         row.getLong("revision"),
@@ -196,26 +220,28 @@ public final class RoomReadRepository {
     private void verifyReadAccess(RealtimeEnvironment environment, boolean fullCheck) {
         schema.verify(environment, fullCheck);
         // Zero IDs still exercise permissions on every admission and group_space column.
-        admissionQuery(environment, 0, 0).query((row, index) -> row.getString("crew_name")).optional();
+        admissionQuery(environment, 0, 0, ADMISSION_LEGACY_SQL)
+                .query((row, index) -> row.getString("crew_name")).optional();
     }
 
     public void verifyBlueprintMigration() {
         for (RealtimeEnvironment environment : RealtimeEnvironment.values()) verifyReadAccess(environment, true);
     }
 
-    private StatementSpec admissionQuery(RealtimeEnvironment environment, long roomId, long memberId) {
-        return databases.client(environment).sql(ADMISSION_SQL)
+    private StatementSpec admissionQuery(RealtimeEnvironment environment, long roomId, long memberId, String sql) {
+        return databases.client(environment).sql(sql)
                 .param("roomId", roomId).param("memberId", memberId);
     }
 
-    private static AvatarAppearance readAvatar(ResultSet row) throws SQLException {
+    private AvatarAppearance readAvatar(ResultSet row) throws SQLException {
         Integer version = row.getObject("avatar_version", Integer.class);
         if (version == null) return null;
         return new AvatarAppearance(version, row.getString("hair"), row.getString("skin"), row.getString("hair_color"),
                 row.getString("face"), row.getString("eyes"), row.getString("eyebrows"), row.getString("nose"),
                 row.getString("mouth"), row.getString("glasses"), row.getString("outfit"), row.getString("shoes"),
                 row.getString("shoe_color"), row.getString("hat"), row.getString("hat_color"), row.getString("bag"),
-                row.getString("bag_color"), row.getString("handheld"));
+                row.getString("bag_color"), row.getString("handheld"),
+                AvatarDetailsProjection.read(row.getString("avatar_details"), mapper));
     }
 
     private JsonNode readRoom(String roomJson) {

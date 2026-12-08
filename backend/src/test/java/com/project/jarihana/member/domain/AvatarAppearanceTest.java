@@ -3,12 +3,17 @@ package com.project.jarihana.member.domain;
 import com.project.jarihana.common.exception.BusinessException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.json.JsonMapper;
+
 import java.util.EnumMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class AvatarAppearanceTest {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     @Test
     @DisplayName("기본 아바타는 머리와 안경 없이 작은 눈과 코를 가진다.")
@@ -71,5 +76,50 @@ class AvatarAppearanceTest {
         // Then
         assertThat(appearance.getHatColor()).isEqualTo("coral");
         assertThat(appearance.getBagColor()).isEqualTo("navy");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"colors\":{\"skin\":\"red\"}}",
+            "{\"items\":[{\"id\":\"a\",\"kind\":\"charm\"},{\"id\":\"b\",\"kind\":\"cape\"}]}",
+            "{\"items\":[{\"id\":\"a\",\"kind\":\"charm\",\"url\":\"/image.png\"}]}",
+            "{\"face\":{\"strokes\":[{\"points\":[[0.1,1.1]]}]}}",
+            "{\"face\":{\"strokes\":[{\"width\":0.02}]}}",
+            "{\"outfit\":{\"buttonCount\":2.5}}",
+            "{\"outfit\":{\"print\":{\"size\":1}}}",
+            "{\"hairDesign\":{\"hemCurl\":0.5}}"
+    })
+    @DisplayName("상세 파츠는 허용 필드와 범위, 장착 위치 및 머리 모양의 제약을 검증한다.")
+    void rejectsInvalidAvatarDetails(String details) {
+        // Given
+        var selections = AvatarCatalog.basicSelections();
+        // When / Then
+        assertThatThrownBy(() -> AvatarAppearance.of(1, selections, JSON.readTree(details)))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    @DisplayName("얼굴 브러시 전체는 2,048점을 넘길 수 없다.")
+    void limitsTotalBrushPoints() {
+        // Given
+        var details = JSON.createObjectNode();
+        var strokes = details.putObject("face").putArray("strokes");
+        for (int stroke = 0; stroke < 8; stroke++) {
+            var points = strokes.addObject().putArray("points");
+            for (int point = 0; point < 240; point++) {
+                points.addArray().add(0.2).add(0.4);
+            }
+        }
+        var last = strokes.addObject().putArray("points");
+        for (int point = 0; point < 128; point++) {
+            last.addArray().add(0.2).add(0.4);
+        }
+        var selections = AvatarCatalog.basicSelections();
+
+        // When / Then
+        assertThat(AvatarAppearance.of(1, selections, details).getDetails()).isNotEmpty();
+        last.addArray().add(0.2).add(0.4);
+        assertThatThrownBy(() -> AvatarAppearance.of(1, selections, details))
+                .isInstanceOf(BusinessException.class);
     }
 }

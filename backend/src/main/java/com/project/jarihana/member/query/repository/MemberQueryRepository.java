@@ -20,4 +20,12 @@ public interface MemberQueryRepository extends Repository<Member, Long> {
             where m.id = :memberId
             """)
     Optional<MemberProfileProjection> findProfileById(@Param("memberId") Long memberId);
+
+    @Query(value = """
+            SELECT CAST(p.appearance AS text)
+            FROM crew_avatar_preset p
+            WHERE p.github_id = :githubId
+              AND NOT EXISTS (SELECT 1 FROM member m WHERE m.github_id = p.github_id)
+            """, nativeQuery = true)
+    Optional<String> findSignupAvatarPreset(@Param("githubId") String githubId);
 }

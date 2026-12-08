@@ -1,3 +1,4 @@
+import { validateAvatarDetails } from './avatar-details.js';
 import { AVATAR_PARTS } from './avatar-part-definitions.js';
 // Versioned, allowlisted appearance data shared by the arena and the portrait renderer.
 // No member type, scene state, pose, URL or arbitrary geometry belongs in this contract.
@@ -31,7 +32,7 @@ export const AVATAR_PRESETS = Object.freeze([
   Object.freeze({ id: 'ochre', name: '민머리와 머스터드', description: '넓은 얼굴 · 안경 없는 민머리', appearance: make('bald', 'deep', 'ink', 'wide', 'round', 'none', 'ochre') }),
 ]);
 
-export function readAvatarAppearance(value) {
+export function readAvatarParts(value) {
   if (!value || typeof value !== 'object' || value.version !== 1) return null;
   const result = { version: 1 };
   for (const [key, options] of Object.entries(AVATAR_OPTIONS)) {
@@ -41,6 +42,16 @@ export function readAvatarAppearance(value) {
         : AVATAR_BASIC_APPEARANCE[key];
   }
   return result;
+}
+export function readAvatarAppearance(value) {
+  const base = readAvatarParts(value);
+  if (!base || value.details === undefined) return base;
+  try {
+    const details = validateAvatarDetails(base, value.details);
+    return details ? { ...base, details } : base;
+  } catch {
+    return base;
+  }
 }
 export function avatarAppearanceKey(value) {
   const appearance = readAvatarAppearance(value);

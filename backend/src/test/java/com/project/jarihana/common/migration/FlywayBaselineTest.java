@@ -164,12 +164,30 @@ class FlywayBaselineTest extends IntegrationTestSupport {
                 jdbc.update("update member_avatar set handheld = 'futureItem' where member_id = ?", ownerId);
                 assertThatThrownBy(() -> jdbc.update("update member_avatar set hair = null where member_id = ?", ownerId))
                         .isInstanceOf(DataIntegrityViolationException.class);
+                upgraded.validate();
+                assertThat(upgraded.migrate().migrationsExecuted).isZero();
+
+                var avatarDetailsMigration = migrationFiles.stream()
+                        .filter(migration -> migration.script().endsWith("__member_avatar_details.sql"))
+                        .findFirst()
+                        .orElseThrow();
+                var oldAppearance = jdbc.queryForMap("select * from member_avatar where member_id = ?", ownerId);
+                Flyway.configure().dataSource(isolated).schemas(schema)
+                        .locations("classpath:db/migration").target(avatarDetailsMigration.version()).load().migrate();
+                assertThat(jdbc.queryForMap("select * from member_avatar where member_id = ?", ownerId))
+                        .containsAllEntriesOf(oldAppearance).containsEntry("details", null);
+                jdbc.update("""
+                        update member_avatar set hair = 'sparseRadialStrands', details = '{"earExposure":"both"}'::jsonb
+                        where member_id = ?
+                        """, ownerId);
+                jdbc.update("update member_avatar set hair = 'bob' where member_id = ?", ownerId);
+                assertThat(jdbc.queryForObject(
+                        "select details->>'earExposure' from member_avatar where member_id = ?", String.class, ownerId))
+                        .isEqualTo("both");
                 jdbc.update("delete from member where id = ?", ownerId);
                 assertThat(jdbc.queryForObject("select count(*) from member_avatar", Long.class)).isZero();
                 assertThat(jdbc.queryForObject("select crew_name from member where id = ?", String.class, newMemberId))
                         .isEqualTo("하늘");
-                upgraded.validate();
-                assertThat(upgraded.migrate().migrationsExecuted).isZero();
             } finally {
                 connection.setSchema(originalSchema);
             }

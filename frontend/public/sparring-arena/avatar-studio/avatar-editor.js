@@ -1,7 +1,10 @@
 import { AVATAR_PARTS } from '../src/avatar-part-definitions.js';
-import { AVATAR_OPTIONS, AVATAR_PALETTE } from '../src/avatar-appearance.js';
-import { createAvatarDraft } from './avatar-draft.js';
+import { AVATAR_OPTIONS, AVATAR_PALETTE, avatarAppearanceKey } from '../src/avatar-appearance.js';
+import { appearanceWithPart, colorOverrides, createAvatarDraft } from './avatar-draft.js';
 import { createEditorIcon } from './avatar-editor-icons.js';
+import { mountAvatarDetails } from './avatar-details-editor.js';
+
+const PAINTED_FACE_FIELDS = new Set(['eyes', 'eyebrows', 'nose', 'mouth']);
 
 const FIELDS = {
   face: { label: '얼굴형', action: 'avatar_lab_face_change' },
@@ -34,36 +37,87 @@ const CATEGORIES = [
   { id: 'shoes', name: '신발', fields: ['shoes', 'shoeColor'] },
   { id: 'hat', name: '모자', fields: ['hat', 'hatColor'] },
   { id: 'bag', name: '가방', fields: ['bag', 'bagColor'] },
+  { id: 'details', name: '세부 설정', fields: [] },
   { id: 'handheld', name: '소지품', fields: ['handheld'] },
 ];
 
 export function createAvatarEditor(root, { portrait, onChange, initial }) {
   const draft = createAvatarDraft(initial), buttons = new Map(), tabs = [], panels = [];
-  let active = 'hair', pending = 0;
+  const groups = new Map(), paintedLinks = [];
+  let active = draft.get().details ? 'details' : 'hair';
+  let pending = 0, detailPanel, detailsStale = true;
+  const visibleHair = new Set(), readyHair = new WeakMap();
+  const hairObserver = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+      if (isIntersecting) visibleHair.add(target);
+      else visibleHair.delete(target);
+    }
+    if (active === 'hair') thumbnails();
+  });
+  function syncDetails() {
+    if (!detailsStale || active !== 'details') return;
+    const previous = new Map([...detailPanel.querySelectorAll('details')].map(node => [node.firstChild.textContent, node.open]));
+    mountAvatarDetails(detailPanel, draft.get(), appearance => {
+      if (draft.replace(appearance)) sync(false);
+    });
+    for (const node of detailPanel.querySelectorAll('details')) {
+      const title = node.firstChild.textContent;
+      if (previous.has(title)) node.open = previous.get(title);
+    }
+    detailsStale = false;
+  }
   const tablist = document.createElement('div'); tablist.className = 'part-tabs';
   tablist.setAttribute('role', 'tablist'); tablist.setAttribute('aria-label', '꾸밀 부분');
   root.append(tablist);
   function thumbnails() {
     if (pending) cancelAnimationFrame(pending);
-    pending = requestAnimationFrame(() => {
-      pending = 0;
-      const appearance = draft.get();
-      for (const field of CATEGORIES.find(category => category.id === active).fields) {
-        if (AVATAR_PALETTE[field]) continue;
-        for (const [value, button] of buttons.get(field)) {
-          const valueAppearance = { ...appearance, [field]: value };
-          if (field === 'hair') valueAppearance.hat = 'none';
-          const framing = { shoes: 'feet', bag: 'bag', handheld: 'handheld' }[field];
-          button.querySelector('img').src = framing ? portrait(valueAppearance, 128, framing) : portrait(valueAppearance, 128);
-        }
-      }
-    });
-  }
-  function sync() {
+    pending = 0;
     const appearance = draft.get();
-    for (const [field, choices] of buttons) for (const [value, button] of choices) button.setAttribute('aria-pressed', String(appearance[field] === value));
+    const fields = CATEGORIES.find(category => category.id === active).fields;
+    const hairKey = active === 'hair' ? avatarAppearanceKey(appearance) : '';
+    const jobs = fields.filter(field => !AVATAR_PALETTE[field] && !groups.get(field).hidden)
+      .flatMap(field => Array.from(buttons.get(field), ([value, button]) => ({ field, value, button })))
+      .filter(({ field, button }) => field !== 'hair'
+        || ((!hairObserver || visibleHair.has(button)) && readyHair.get(button) !== hairKey));
+    if (!jobs.length) return;
+
+    let index = 0;
+    const perFrame = active === 'hair' ? 1 : 6;
+    function renderNext() {
+      pending = 0;
+      for (const { field, value, button } of jobs.slice(index, index + perFrame)) {
+        const valueAppearance = appearanceWithPart(appearance, field, value);
+        if (field === 'hair') valueAppearance.hat = 'none';
+        const framing = { shoes: 'feet', bag: 'bag', handheld: 'handheld' }[field];
+        const image = button.querySelector('img');
+        image.src = framing ? portrait(valueAppearance, 128, framing) : portrait(valueAppearance, 128);
+        if (field === 'hair') readyHair.set(button, hairKey);
+      }
+      index += perFrame;
+      if (index < jobs.length) pending = requestAnimationFrame(renderNext);
+    }
+    pending = requestAnimationFrame(renderNext);
+  }
+
+  function sync(refreshDetails = true) {
+    const appearance = draft.get();
+    const painted = Boolean(appearance.details?.face);
+    for (const [field, choices] of buttons) {
+      groups.get(field).hidden = painted && PAINTED_FACE_FIELDS.has(field);
+      const overridden = colorOverrides[field]?.some(key => appearance.details?.colors?.[key]);
+      for (const [value, button] of choices) {
+        button.setAttribute('aria-pressed', String(!overridden && appearance[field] === value));
+      }
+    }
+    for (const link of paintedLinks) link.hidden = !painted;
+
     undo.disabled = !draft.canUndo(); redo.disabled = !draft.canRedo(); reset.disabled = draft.isInitial();
-    onChange(appearance); thumbnails();
+    if (refreshDetails) {
+      detailsStale = true;
+      syncDetails();
+    }
+    onChange(appearance);
+    thumbnails();
   }
   function selectCategory(id, focus = false) {
     active = id;
@@ -73,6 +127,7 @@ export function createAvatarEditor(root, { portrait, onChange, initial }) {
       if (chosen && focus) tab.focus();
     }
     for (const panel of panels) panel.hidden = panel.id !== `avatar-panel-${id}`;
+    syncDetails();
     thumbnails();
   }
   for (const category of CATEGORIES) {
@@ -94,9 +149,21 @@ export function createAvatarEditor(root, { portrait, onChange, initial }) {
     panel.classList.toggle('part-panel--mixed', category.fields.length > 1);
     panel.classList.toggle('part-panel--colors', Boolean(AVATAR_PALETTE[category.fields[0]]));
     panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', tab.id);
+    if (category.id === 'details') detailPanel = panel;
+    if (PAINTED_FACE_FIELDS.has(category.id)) {
+      const link = document.createElement('button');
+      link.type = 'button';
+      link.className = 'painted-face-link';
+      link.textContent = '사용 중인 2D 표정 편집';
+      link.dataset.phCaptureAttributeAction = 'avatar_detail_face_open';
+      link.addEventListener('click', () => selectCategory('details', true));
+      paintedLinks.push(link);
+      panel.append(link);
+    }
     for (const field of category.fields) {
       const group = document.createElement('fieldset'), legend = document.createElement('legend');
       legend.textContent = FIELDS[field].label; group.className = 'part-group'; group.append(legend);
+      groups.set(field, group);
       const choices = document.createElement('div'); choices.className = AVATAR_PALETTE[field] ? 'part-colors' : 'part-options';
       const registry = new Map(); buttons.set(field, registry);
       AVATAR_OPTIONS[field].forEach(value => {
@@ -113,6 +180,7 @@ export function createAvatarEditor(root, { portrait, onChange, initial }) {
         const name = document.createElement('span'); name.textContent = AVATAR_PARTS[field][value].label; button.append(name);
         button.addEventListener('click', () => { if (draft.setPart(field, value)) sync(); });
         registry.set(value, button); choices.append(button);
+        if (field === 'hair') hairObserver?.observe(button);
       });
       group.append(choices); panel.append(group);
     }
@@ -131,6 +199,6 @@ export function createAvatarEditor(root, { portrait, onChange, initial }) {
   return {
     replace(appearance) { if (draft.replace(appearance)) sync(); },
     getAppearance: draft.get,
-    dispose() { if (pending) cancelAnimationFrame(pending); root.replaceChildren(); },
+    dispose() { if (pending) cancelAnimationFrame(pending); hairObserver?.disconnect(); root.replaceChildren(); },
   };
 }

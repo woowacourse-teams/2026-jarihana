@@ -93,5 +93,16 @@ export function createCapsuleBatch(scene, capacity, characterFactory = createCha
     const hit = raycaster.intersectObjects(pickMeshes, false).find(entry => postIds[entry.instanceId]);
     return hit?.instanceId ?? null;
   }
-  return { draw, hide, pick, visibleCount: () => postIds.filter(id => id !== null).length };
+  return {
+    draw, hide, pick, visibleCount: () => postIds.filter(id => id !== null).length,
+    dispose() {
+      characters.dispose?.();
+      for (const mesh of meshes) {
+        mesh.removeFromParent();
+        mesh.dispose();
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+      }
+    },
+  };
 }

@@ -903,7 +903,23 @@ try {
   assert.equal(participant(a, "102").avatarAppearance.outfit, "coral");
   assert.equal(participant(productionB, "101").avatarAppearance.outfit, "navy");
   assert.equal(participant(productionB, "102").avatarAppearance, null);
-  sql("UPDATE member_avatar SET outfit = 'ochre', updated_at = now() WHERE member_id = 101;");
+  assert.equal(participant(productionB, "101").avatarAppearance.details, undefined);
+  const details = { face: { mouthShape: "v" }, colors: { top: "#228451" } };
+  const detailMigration = await readMigration("member_avatar_details.sql");
+  const reader = environments.dev.reader;
+  const grants = sql(`
+    CREATE ROLE avatar_unrelated;
+    GRANT SELECT (member_id) ON member_avatar TO avatar_unrelated;
+    BEGIN;
+    ${detailMigration}
+    COMMIT;
+    SELECT has_column_privilege('${reader}', 'member_avatar', 'details', 'SELECT'),
+           has_column_privilege('${reader}', 'member_avatar', 'created_at', 'SELECT'),
+           has_column_privilege('avatar_unrelated', 'member_avatar', 'details', 'SELECT');
+    UPDATE member_avatar SET outfit = 'ochre', details = '${JSON.stringify(details)}'::jsonb, updated_at = now()
+      WHERE member_id = 101;
+  `);
+  assert.equal(grants.trim(), "t|f|f");
 
   const beforeSitting = participant(a, "101");
   assert.equal((await command(a, { action: "SIT", assetId: "seat", slot: 3 })).code, "INVALID_SLOT");
@@ -1078,9 +1094,13 @@ try {
   await waitFor(() => replacement.state.participants.filter((participant) => participant.memberId === "101").length === 1, "replacement identity");
   assert.notEqual(replacement.state.connectionGeneration, a.state.connectionGeneration);
   assert.equal(participant(replacement, "101").avatarAppearance.outfit, "ochre");
+  assert.deepEqual(participant(replacement, "101").avatarAppearance.details, details);
   await waitFor(() => participant(b, "101").avatarAppearance.outfit === "ochre", "observer sees new avatar after rejoin");
+  assert.deepEqual(participant(b, "101").avatarAppearance.details, details);
+  assert.equal(participant(replacement, "102").avatarAppearance.details, undefined);
   assert.equal(participant(productionB, "101").avatarAppearance.outfit, "navy");
-  receipt.push("participant avatars come from the verified environment and refresh on rejoin");
+  assert.equal(participant(productionB, "101").avatarAppearance.details, undefined);
+  receipt.push("participant avatars refresh on rejoin, with optional details visible only in the migrated environment");
   receipt.push("replacement connection survives old close without duplicate avatar");
 
   sql("UPDATE member SET withdrawn_at = now() WHERE id = 102;");

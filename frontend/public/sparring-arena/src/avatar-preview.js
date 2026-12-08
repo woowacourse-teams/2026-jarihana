@@ -3,6 +3,14 @@ import { createWalkingCharacters } from './walking-characters.js';
 import { readAvatarAppearance } from './avatar-appearance.js';
 import { createStudioEnvironment } from './studio-materials.js';
 
+export { drawFace } from './studio-face.js';
+
+const componentFramings = new Set(['feet', 'bag', 'handheld']);
+const groundOffset = appearance => {
+  const item = appearance?.details?.items?.find(item => item.anchor === 'groundSide');
+  return item ? .36 + item.size * .12 : 0;
+};
+
 // One model factory for live full-body previews and fixed, transparent face images.
 export function createAvatarPreview(container, { platformColor = 0xf7f8ed, lightweight = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
@@ -35,6 +43,7 @@ export function createAvatarPreview(container, { platformColor = 0xf7f8ed, light
   portraitCamera.position.set(0, 1.72, 6); portraitCamera.lookAt(0, 1.72, 0);
   const feetCamera = new THREE.OrthographicCamera(-0.5, 0.5, 0.25, -0.25, 0.1, 15);
   feetCamera.position.set(0.7, 1.8, 2.5); feetCamera.lookAt(0, 0.1, 0.07);
+  const bodyCamera = new THREE.OrthographicCamera(-1.52, 1.52, 1.52, -1.52, 0.1, 30);
   const detailCamera = new THREE.OrthographicCamera(-0.60, 0.60, 0.60, -0.60, 0.1, 15);
   // The small, idle MyPage card uses the same geometry with inexpensive lighting.
   const models = createWalkingCharacters(scene, 1, { lightweight }), origin = new THREE.Vector3();
@@ -49,6 +58,14 @@ export function createAvatarPreview(container, { platformColor = 0xf7f8ed, light
       : { stride: pose === 'walk' && moving ? Math.sin(time * 5) : 0,
         stepLift: 0.05, speaking: pose === 'talk' && moving, time };
     models.draw(0, { appearance }, origin, 1, state, yaw);
+    const reach = groundOffset(appearance);
+    platform.scale.x = 1 + reach;
+    platform.rotation.y = yaw;
+    platform.position.set(reach * Math.cos(yaw), -0.06, -reach * Math.sin(yaw));
+    const center = view === 'body' ? reach * Math.cos(yaw) : 0;
+    const targetY = view === 'face' ? 1.72 : 1;
+    camera.position.set(center, view === 'face' ? 1.72 : 1.75, 8);
+    camera.lookAt(center, targetY, 0);
     renderer.render(scene, camera);
   }
   function animate(now) {
@@ -86,29 +103,37 @@ export function createAvatarPreview(container, { platformColor = 0xf7f8ed, light
       const normalized = readAvatarAppearance(value);
       if (!normalized) throw new Error('캐릭터 외형을 확인해 주세요.');
       const ratio = renderer.getPixelRatio();
-      const visibility = models.pickMeshes.map(mesh => mesh.visible);
+      let visibility;
       try {
-        const feet = framing === 'feet';
+        const feet = framing === 'feet', body = framing === 'body';
         renderer.setPixelRatio(1); renderer.setSize(feet ? size * 2 : size, size, false); platform.visible = false;
-        if (feet) for (const mesh of models.pickMeshes) mesh.visible = ['footwear', 'sole'].includes(mesh.userData.avatarMaterial);
+        models.draw(0, { appearance: normalized }, origin, 1, {}, 0);
+        visibility = models.pickMeshes.map(mesh => [mesh, mesh.visible]);
+        if (feet) for (const [mesh] of visibility) mesh.visible &&= ['footwear', 'sole', 'studioFoot', 'studioShoeTrim', 'studioShoeDetail'].includes(mesh.userData.avatarMaterial);
         if (framing === 'bag') {
-          for (const mesh of models.pickMeshes) mesh.visible = mesh.userData.avatarMaterial.startsWith('bag');
+          for (const [mesh] of visibility) mesh.visible &&= mesh.userData.avatarMaterial.startsWith('bag');
           const angle = normalized.bag === 'backpack' ? [1.2, 1.4, -3.5] : normalized.bag === 'shoulder' ? [2.7, 1.3, -1.8] : [0.9, 1.35, 3.4];
           detailCamera.left = -0.60; detailCamera.right = 0.60; detailCamera.top = 0.60; detailCamera.bottom = -0.60;
           detailCamera.position.set(...angle); detailCamera.lookAt(0.12, 1.04, 0); detailCamera.updateProjectionMatrix();
         }
         if (framing === 'handheld') {
-          for (const mesh of models.pickMeshes) mesh.visible = mesh.userData.avatarMaterial.startsWith('item');
+          for (const [mesh] of visibility) mesh.visible &&= mesh.userData.avatarMaterial.startsWith('item');
           const laptop = normalized.handheld === 'laptop', span = laptop ? 0.42 : 0.27;
           detailCamera.left = -span; detailCamera.right = span; detailCamera.top = span; detailCamera.bottom = -span;
           detailCamera.position.set(laptop ? 0.9 : 0.85, 1.65, 3.4);
           detailCamera.lookAt(laptop ? 0.41 : 0.24, laptop ? 1.24 : 1.06, 0.4); detailCamera.updateProjectionMatrix();
         }
-        models.draw(0, { appearance: normalized }, origin, 1, {}, 0);
-        renderer.render(scene, feet ? feetCamera : ['bag', 'handheld'].includes(framing) ? detailCamera : portraitCamera);
+        if (body) {
+          const center = groundOffset(normalized);
+          bodyCamera.position.set(center, 1.58, 8);
+          bodyCamera.lookAt(center, 1.07, 0);
+        }
+        models.showStudioItems(!componentFramings.has(framing));
+        renderer.render(scene, body ? bodyCamera : feet ? feetCamera : componentFramings.has(framing) ? detailCamera : portraitCamera);
         return renderer.domElement.toDataURL('image/png');
       } finally {
-        models.pickMeshes.forEach((mesh, index) => { mesh.visible = visibility[index]; });
+        if (visibility) for (const [mesh, visible] of visibility) mesh.visible = visible;
+        models.showStudioItems(true);
         platform.visible = true; renderer.setPixelRatio(ratio); renderer.setSize(width, height, false); draw();
       }
     },
@@ -117,6 +142,7 @@ export function createAvatarPreview(container, { platformColor = 0xf7f8ed, light
       observer.disconnect(); intersection.disconnect();
       reduced.removeEventListener('change', refresh); document.removeEventListener('visibilitychange', refresh);
       renderer.domElement.removeEventListener('webglcontextlost', contextLost);
+      models.dispose();
       const geometries = new Set(), materials = new Set();
       scene.traverse(object => {
         if (object.geometry) geometries.add(object.geometry);

@@ -290,6 +290,7 @@ export async function installApiFixture(pageInstance, options = {}) {
     activeMember: leader,
     avatar: { customized: false, appearance: { ...AVATAR_BASIC_APPEARANCE } },
     auth: options.auth ?? "authenticated",
+    signupAvatar: options.signupAvatar ?? null,
     errorPath: options.errorPath ?? null,
     errorStatus: options.errorStatus ?? null,
     expireMemberProfileAfterBootstrap: Boolean(options.expireMemberProfileAfterBootstrap),
@@ -411,6 +412,11 @@ export async function installApiFixture(pageInstance, options = {}) {
     if (path === "/members/me/shop/equipment" && method === "GET") {
       if (state.auth !== "authenticated") return json(route, failure("UNAUTHENTICATED"), 401);
       return json(route, success([]));
+    }
+    if (path === "/members/me/signup-avatar" && method === "GET") {
+      return state.auth === "signup-required"
+        ? json(route, success({ appearance: state.signupAvatar }))
+        : json(route, failure("SIGNUP_SESSION_REQUIRED"), 401);
     }
     if (path === "/members/me" && method === "GET") {
       state.memberProfileReads += 1;

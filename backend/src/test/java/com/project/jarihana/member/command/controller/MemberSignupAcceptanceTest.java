@@ -20,6 +20,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.Map;
 
@@ -37,6 +39,7 @@ class MemberSignupAcceptanceTest extends IntegrationTestSupport {
 
     private static final String SIGNUP_PATH = "/members";
     private static final String MY_PROFILE_PATH = "/members/me";
+    private static final String SIGNUP_AVATAR_PATH = "/members/me/signup-avatar";
     private static final String SESSION_COOKIE_NAME = "SESSION";
     private static final String CSRF_COOKIE_NAME = "XSRF-TOKEN";
     private static final String CSRF_HEADER_NAME = "X-XSRF-TOKEN";
@@ -56,6 +59,105 @@ class MemberSignupAcceptanceTest extends IntegrationTestSupport {
 
     @Autowired
     private AccessTokenProvider accessTokenProvider;
+
+    @Autowired
+    private JdbcClient jdbcClient;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @DisplayName("가입 아바타 추천에는 가입 세션이 필요하다.")
+    @Test
+    void rejectSignupAvatarWithoutSignupSession() {
+        ExtractableResponse<Response> response = RestAssured.given()
+                .when().get(SIGNUP_AVATAR_PATH)
+                .then().statusCode(HttpStatus.UNAUTHORIZED.value()).extract();
+
+        assertThat(response.jsonPath().getString("error.code")).isEqualTo("SIGNUP_SESSION_REQUIRED");
+    }
+
+    @DisplayName("가입 세션에 연결된 크루 아바타를 추천하고 선택한 외형을 가입 시 저장한다.")
+    @Test
+    void recommendOwnCrewAvatarAndSaveSelection() {
+        Map<String, Object> appearance = detailedAppearance();
+        saveCrewAvatarPreset(appearance);
+        String sessionId = signupSessionFixture.create(GITHUB_ID);
+
+        ExtractableResponse<Response> recommendation = signupAvatar(sessionId);
+
+        assertThat(recommendation.header(HttpHeaders.CACHE_CONTROL)).contains("no-store");
+        assertThat(recommendation.jsonPath().getMap("data")).containsOnlyKeys("appearance");
+        Map<String, Object> suggested = recommendation.jsonPath().getMap("data.appearance");
+        assertThat(suggested).containsAllEntriesOf(appearance);
+        assertThat(memberRepository.findByGithubId(GITHUB_ID)).isEmpty();
+        ExtractableResponse<Response> signedUp = signup(
+                sessionId, Map.of("crewName", "요크", "appearance", suggested));
+        assertThat(signedUp.statusCode()).isEqualTo(HttpStatus.CREATED.value());
+        assertThat(currentAvatar(signedUp).jsonPath().<String, Object>getMap("data.appearance"))
+                .containsExactlyInAnyOrderEntriesOf(suggested);
+    }
+
+    @DisplayName("다른 크루의 번호를 요청에 넣어도 자기 가입 세션에 연결된 추천만 조회한다.")
+    @Test
+    void ignoreRequestedGithubIdWhenLookingUpRecommendation() {
+        saveCrewAvatarPreset(detailedAppearance());
+        String otherGithubId = "234567";
+        crewRosterFixture.register(otherGithubId, 8, "BACKEND");
+        String sessionId = signupSessionFixture.create(otherGithubId);
+
+        ExtractableResponse<Response> response = RestAssured.given()
+                .cookie(SESSION_COOKIE_NAME, signupSessionFixture.cookieValue(sessionId))
+                .queryParam("githubId", GITHUB_ID)
+                .when().get(SIGNUP_AVATAR_PATH)
+                .then().statusCode(HttpStatus.OK.value()).extract();
+
+        assertThat(response.jsonPath().getMap("data")).containsEntry("appearance", null);
+    }
+
+    @DisplayName("가입을 마친 크루의 남아 있는 가입 세션에서는 추천이 비어 있고 Access Token만으로는 조회할 수 없다.")
+    @Test
+    void rejectRecommendationAfterSignup() {
+        saveCrewAvatarPreset(detailedAppearance());
+        String unusedSession = signupSessionFixture.create(GITHUB_ID);
+        ExtractableResponse<Response> signedUp = signup(signupSessionFixture.create(GITHUB_ID), body("요크"));
+        assertThat(signedUp.statusCode()).isEqualTo(HttpStatus.CREATED.value());
+
+        assertThat(signupAvatar(unusedSession).jsonPath().getMap("data")).containsEntry("appearance", null);
+        assertThat(currentAvatar(signedUp).jsonPath().getBoolean("data.customized")).isFalse();
+        ExtractableResponse<Response> response = RestAssured.given()
+                .cookie(authCookieProperties.accessTokenName(), signedUp.cookie(authCookieProperties.accessTokenName()))
+                .when().get(SIGNUP_AVATAR_PATH)
+                .then().statusCode(HttpStatus.UNAUTHORIZED.value()).extract();
+        assertThat(response.jsonPath().getString("error.code")).isEqualTo("SIGNUP_SESSION_REQUIRED");
+    }
+
+    @DisplayName("저장된 추천이 외형 검증을 통과하지 못하면 추천 없이 가입을 계속할 수 있다.")
+    @Test
+    void allowSignupWithUnavailableRecommendation() {
+        saveCrewAvatarPreset(Map.of("version", 1, "hair", "unknown"));
+        String sessionId = signupSessionFixture.create(GITHUB_ID);
+
+        assertThat(signupAvatar(sessionId).jsonPath().getMap("data")).containsEntry("appearance", null);
+        assertThat(signup(sessionId, body("요크")).statusCode()).isEqualTo(HttpStatus.CREATED.value());
+    }
+
+    private void saveCrewAvatarPreset(Map<String, Object> appearance) {
+        crewRosterFixture.register(GITHUB_ID, 8, "BACKEND");
+        jdbcClient.sql("""
+                INSERT INTO crew_avatar_preset (github_id, character_id, appearance)
+                VALUES (:githubId, 'A01', CAST(:appearance AS jsonb))
+                """)
+                .param("githubId", GITHUB_ID)
+                .param("appearance", objectMapper.writeValueAsString(appearance))
+                .update();
+    }
+
+    private ExtractableResponse<Response> signupAvatar(String sessionId) {
+        return RestAssured.given()
+                .cookie(SESSION_COOKIE_NAME, signupSessionFixture.cookieValue(sessionId))
+                .when().get(SIGNUP_AVATAR_PATH)
+                .then().statusCode(HttpStatus.OK.value()).extract();
+    }
 
     @DisplayName("크루 명단에 없는 GitHub 사용자는 닉네임만으로 기본 멤버로 가입한다.")
     @Test
@@ -81,17 +183,12 @@ class MemberSignupAcceptanceTest extends IntegrationTestSupport {
                 .isEqualTo(MemberType.MEMBER);
     }
 
-    @DisplayName("가입 시 선택한 아바타를 발급된 쿠키로 바로 조회한다.")
+    @DisplayName("가입 시 선택한 아바타와 상세 꾸미기를 발급된 쿠키로 바로 조회한다.")
     @Test
     void saveSelectedAvatarOnSignup() {
         // Given
         String sessionId = signupSessionFixture.create(GITHUB_ID);
-        Map<String, Object> appearance = Map.ofEntries(
-                Map.entry("version", 1), Map.entry("hair", "bob"), Map.entry("skin", "tan"),
-                Map.entry("hairColor", "chestnut"), Map.entry("face", "oval"), Map.entry("eyes", "round"),
-                Map.entry("eyebrows", "bold"), Map.entry("nose", "round"), Map.entry("mouth", "smile"),
-                Map.entry("glasses", "square"), Map.entry("outfit", "coral"), Map.entry("handheld", "book")
-        );
+        Map<String, Object> appearance = detailedAppearance();
 
         // When
         ExtractableResponse<Response> response = signup(sessionId, Map.of("crewName", "도담", "appearance", appearance));
@@ -101,6 +198,19 @@ class MemberSignupAcceptanceTest extends IntegrationTestSupport {
         ExtractableResponse<Response> avatar = currentAvatar(response);
         assertThat(avatar.jsonPath().getBoolean("data.customized")).isTrue();
         assertThat(avatar.jsonPath().<String, Object>getMap("data.appearance")).containsAllEntriesOf(appearance);
+    }
+
+    private static Map<String, Object> detailedAppearance() {
+        return Map.ofEntries(
+                Map.entry("version", 1), Map.entry("hair", "aLineBob"), Map.entry("skin", "tan"),
+                Map.entry("hairColor", "chestnut"), Map.entry("face", "oval"), Map.entry("eyes", "round"),
+                Map.entry("eyebrows", "bold"), Map.entry("nose", "round"), Map.entry("mouth", "smile"),
+                Map.entry("glasses", "square"), Map.entry("outfit", "coral"), Map.entry("handheld", "book"),
+                Map.entry("details", Map.of(
+                        "hairDesign", Map.of("hemCurl", 0.25F),
+                        "outfit", Map.of("shape", "dress", "dressCut", "a-line"),
+                        "colors", Map.of("hairFront", "#714b39", "hairBack", "#36251c")))
+        );
     }
 
     @DisplayName("지원하지 않는 아바타로 가입하면 회원을 생성하지 않고 같은 가입 세션으로 재시도할 수 있다.")

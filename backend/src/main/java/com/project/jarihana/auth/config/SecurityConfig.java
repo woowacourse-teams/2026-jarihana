@@ -69,10 +69,10 @@ public class SecurityConfig {
     };
 
     /**
-     * 가입 세션과 Access Token 중 하나만 있어도 되는 경로다. 필터는 Access Token만 이해하므로
-     * 여기서 통과시키고, 자격 증명이 하나도 없을 때 거부하는 판단은 각 Service가 한다.
+     * 가입 세션을 사용하는 경로다. 필터는 Access Token만 이해하므로 여기서 통과시키고,
+     * 필요한 자격 증명은 각 Service가 확인한다.
      */
-    private static final String[] SESSION_OR_TOKEN_GET_PATHS = {"/members/me"};
+    private static final String[] SESSION_AWARE_GET_PATHS = {"/members/me", "/members/me/signup-avatar"};
     private static final String[] SESSION_OR_TOKEN_POST_PATHS = {
             "/members",
             "/auth/logout"
@@ -115,7 +115,7 @@ public class SecurityConfig {
                         .requestMatchers(PUBLIC_PATHS).permitAll()
                         .requestMatchers(HttpMethod.GET, PUBLIC_GET_PATHS).permitAll()
                         .requestMatchers(HttpMethod.POST, PUBLIC_POST_PATHS).permitAll()
-                        .requestMatchers(HttpMethod.GET, SESSION_OR_TOKEN_GET_PATHS).permitAll()
+                        .requestMatchers(HttpMethod.GET, SESSION_AWARE_GET_PATHS).permitAll()
                         .requestMatchers(HttpMethod.POST, SESSION_OR_TOKEN_POST_PATHS).permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(handling -> handling

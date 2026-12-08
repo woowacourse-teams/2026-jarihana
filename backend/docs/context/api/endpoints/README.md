@@ -120,6 +120,7 @@
 | 인증·회원 | `POST` | `/api/auth/refresh` | `PUBLIC` | Access Token 재발급 |
 | 인증·회원 | `POST` | `/api/members` | `AUTH` | 회원 가입 완료 |
 | 인증·회원 | `GET` | `/api/members/me` | `AUTH` | 내 정보와 가입 완료 여부 조회 |
+| 인증·회원 | `GET` | `/api/members/me/signup-avatar` | 가입 세션 | 본인에게 연결된 가입 아바타 추천 조회 |
 | 인증·회원 | `GET` | `/api/oauth/github/callback` | `PUBLIC` | GitHub OAuth 콜백 처리 |
 | 알림함 | `GET` | `/api/notifications` | `MEMBER` | 본인 알림 목록 조회 |
 | 알림함 | `GET` | `/api/notifications/{id}` | `MEMBER` | 본인 알림과 이동 대상 조회 |

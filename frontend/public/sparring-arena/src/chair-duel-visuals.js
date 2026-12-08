@@ -63,14 +63,7 @@ export function createChairDuelVisuals(scene, stage) {
       if (disposed) return;
       disposed = true;
       chairs.dispose();
-      const geometries = new Set(), materials = new Set();
-      group.traverse(object => {
-        if (object.geometry) geometries.add(object.geometry);
-        for (const material of [object.material, object.customDepthMaterial, object.customDistanceMaterial].flat().filter(Boolean)) materials.add(material);
-        if (object.isInstancedMesh) object.dispose();
-      });
-      geometries.forEach(geometry => geometry.dispose());
-      materials.forEach(material => material.dispose());
+      actors.dispose();
       group.removeFromParent();
     },
   };

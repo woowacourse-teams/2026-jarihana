@@ -1,0 +1,113 @@
+.part-panel [hidden] {
+  display: none !important;
+}
+
+.part-tabs {
+  justify-content: safe center;
+  overflow-x: auto;
+}
+
+.avatar-detail-panel,
+.avatar-detail-panel .edit-more,
+.avatar-detail-panel .face-editor,
+.avatar-detail-panel .edit-face-preview,
+.avatar-detail-panel .edit-items {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+
+.avatar-detail-panel > details,
+.avatar-detail-panel .edit-more > details {
+  padding: 10px 13px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md, 8px);
+  background: var(--color-surface);
+}
+
+.avatar-detail-panel summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.avatar-detail-panel details[open] > summary {
+  margin-bottom: 12px;
+}
+
+.avatar-detail-panel .edit-controls,
+.avatar-detail-panel .edit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 9px 13px;
+  min-width: 0;
+}
+
+.avatar-detail-panel .edit-row {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.avatar-detail-panel .edit-row b {
+  flex-basis: 100%;
+}
+
+.avatar-detail-panel label {
+  display: grid;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.avatar-detail-panel button,
+.avatar-detail-panel select,
+.avatar-detail-panel input[type="text"],
+.avatar-detail-panel input[type="color"],
+.part-panel .painted-face-link {
+  max-width: 100%;
+  min-height: 38px;
+  padding: 5px 9px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md, 8px);
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 13px;
+}
+
+.avatar-detail-panel button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.avatar-detail-panel button[aria-pressed="true"] {
+  background: var(--color-brand-soft);
+  color: var(--color-brand-ink);
+}
+
+.avatar-detail-panel input[type="color"] {
+  width: 52px;
+  padding: 3px;
+}
+
+.avatar-detail-panel input[type="range"] {
+  width: min(130px, 100%);
+  accent-color: var(--color-brand-ink);
+}
+
+.avatar-detail-panel .paint {
+  display: block;
+  width: min(100%, 245px);
+  height: auto;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md, 8px);
+  background: var(--skin);
+  touch-action: none;
+}
+
+.avatar-detail-panel [role="status"]:empty {
+  display: none;
+}

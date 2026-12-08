@@ -213,6 +213,8 @@ export function createComposerCharacters(scene, pixel) {
     if (disposed) return;
     disposed = true;
     for (const shipment of [...shipments]) if (shipment) clear(shipment, false);
+    standing.dispose?.();
+    capsules.dispose?.();
     const geometries = new Set(), materials = new Set();
     group.traverse(object => {
       if (object.geometry) geometries.add(object.geometry);

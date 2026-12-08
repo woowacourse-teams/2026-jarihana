@@ -10,7 +10,7 @@ it('모르는 파츠 하나만 기본값으로 바꾸고 나머지는 보존한�
     expect(readAvatarAppearance({ ...current, [field]: 'futureValue' }))
       .toEqual({ ...current, [field]: AVATAR_BASIC_APPEARANCE[field] });
   }
-  expect(readAvatarAppearance({ ...current, hair: 'crop' }).hair).toBe('bald');
+  expect(readAvatarAppearance({ ...current, hair: 'crop' }).hair).toBe('crop');
 });
 
 it('외형 키는 필드 순서와 관계없이 같고 역할·진영·임의 필드는 버린다', () => {

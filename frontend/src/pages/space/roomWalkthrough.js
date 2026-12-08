@@ -573,10 +573,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     cupLiftMoving = now < cupLift.until;
     let hands;
     if (appearance && avatar.visible) {
-      if (!customAvatar) {
-        customAvatar = createWalkingCharacters(avatar, 1);
-        for (const mesh of customAvatar.pickMeshes) prepareAvatarMaterial(mesh.material);
-      }
+      customAvatar ??= createWalkingCharacters(avatar, 1, { prepareMaterial: prepareAvatarMaterial });
       hands = drawClubhouseAvatar(customAvatar, 0, appearance, avatarOrigin, 1, 0, {
         seated: Boolean(seated), locomotion, stride, held: visualHeld, lift, consume: eating.lift, greeting, time, motion,
       }, selfSpeech ? headTop : null);

@@ -22,7 +22,7 @@
 ```
 
 저장 전과 삭제 후에는 위 기본형을 반환하며 조회로 행을 생성하지 않는다.
-저장 후에는 `customized: true`와 저장한 파츠를 반환한다.
+저장 후에는 `customized: true`와 저장한 파츠를 반환한다. 상세 꾸미기를 저장했다면 `appearance.details`에도 저장값이 포함된다.
 
 ## PUT `/api/members/me/avatar`
 
@@ -34,30 +34,52 @@
 | 필드 | 허용 값 |
 | --- | --- |
 | version | JSON 정수 `1` |
-| hair | curly, parted, bob, long, flowing, bald |
+| hair | `AvatarCatalog.HAIR`에 등록된 헤어 스타일 |
 | skin | pearl, warm, tan, deep |
 | hairColor | ink, chestnut, copper, silver |
-| face | round, oval, wide |
+| face | round, oval, wide, mascot, softTaper |
 | eyes | round, slim, dot |
 | eyebrows | arched, straight, bold |
 | nose | round, small, wide |
 | mouth | smile, flat, open |
-| glasses | none, round, square, sunglasses |
+| glasses | none, round, square, sunglasses, slimOval, uprightRound, thickRound |
 | outfit | mint, coral, cream, navy, lilac, ochre |
-| shoes | sneakers, slipOn, highTop |
+| shoes | sneakers, slipOn, highTop, loafer, panelSlipOn, stripedSlipOn |
 | shoeColor | white, ink, mint, coral |
-| hat | none, cap, bucket, beanie, beret |
+| hat | none, cap, bucket, beanie, beret, sideCap, lowBeanie |
 | hatColor | ink, cream, mint, coral, navy |
-| bag | none, backpack, crossbody, shoulder |
+| bag | none, backpack, crossbody, shoulder, hipPouch, berryPouch |
 | bagColor | ink, cream, mint, coral, navy |
 | handheld | none, hotCoffee, icedCoffee, book, laptop, phone |
+| details | 아래 상세 꾸미기 객체. 생략 또는 null은 상세 꾸미기가 없는 조합 |
 
 신발 필드가 없던 버전 1 요청과의 호환성을 위해 `shoes` 생략·null은 `sneakers`,
 `shoeColor` 생략·null은 `white`로 저장한다.
 `hat` 생략·null은 `none`, `hatColor` 생략·null은 `ink`로 저장한다. 모자와 안경은 독립적으로 선택한다.
 `bag` 생략·null은 `none`, `bagColor` 생략·null은 `ink`, `handheld` 생략·null은 `none`으로 저장한다.
-허용되지 않은 파츠 값, 필수 파츠의 누락·null, 문자열이나 소수 버전, 정의되지 않은 `appearance` 필드는 `400 INVALID_PARAMETER`로 거부한다.
-임의 자산 URL, 위치·크기·자세, 회원 ID는 외형 계약에 없다. 대상 회원은 인증 정보로만 정한다.
+허용되지 않은 파츠 값, 필수 파츠의 누락·null, 문자열이나 소수 버전, 정의되지 않은 외형 필드는 `400 INVALID_PARAMETER`로 거부한다.
+대상 회원은 인증 정보로만 정한다.
+
+### 상세 꾸미기
+
+`details` 아래 각 항목은 선택이다. 모든 상세 꾸미기 값을 지우려면 전체 교체 요청에서 `details`를 생략하거나 `null`을 보낸다.
+
+| 항목 | 저장하는 설정 |
+| --- | --- |
+| colors | 피부, 머리 구역, 옷, 신발, 소품 등의 색 |
+| bodyFinish | 몸 색감의 질감 강도 |
+| face | 등록된 표정과 눈·눈썹·입 등의 모양, 크기, 색, 얼굴 브러시. `null`이면 기본 표정 |
+| earExposure | 귀가 드러나는 방향 |
+| hairDesign | 일부 헤어 스타일의 곡선, 끝 모양과 길이 |
+| scar | 등록된 흉터 스타일, 좌우 방향, 크기와 색 |
+| outfit | 옷 종류와 재단, 소매, 깃, 여밈, 무늬, 상의 프린트 |
+| items | 등록된 소품과 부착 슬롯, 크기와 색 |
+
+가령 기본 파츠에 `"details": {"colors":{"top":"#228451"},"face":{"mouthShape":"v"},"outfit":{"shape":"tee"}}`를 추가해 저장한다.
+색은 `#RRGGBB` 형식이다. 프린트 문구는 한글·영문·숫자·공백·마침표·하이픈을 최대 12자 사용한다.
+얼굴 브러시는 최대 80획, 획당 240점, 얼굴당 총 2,048점이다. 각 점의 좌표는 0과 1 사이다.
+소품은 최대 10개이며 같은 ID나 부착 슬롯을 두 번 사용할 수 없다.
+검증 기준인 개별 옵션과 숫자 범위는 `AvatarDetails`에 정의한다. 자세, 외부 자산 주소, 임의 모델은 저장 대상에서 제외한다.
 
 ## DELETE `/api/members/me/avatar?expectedMemberId=123`
 
@@ -72,12 +94,12 @@
 
 ## 저장과 배포
 
-`V39__member_avatar.sql` 한 파일의 `CREATE TABLE`로 모든 최종 파츠 컬럼을 만든다.
+`V39__member_avatar.sql`은 기본 파츠 컬럼을 만든다.
 기존 `member` 컬럼과 프로필 응답은 유지하고 회원당 하나의 PK/FK·삭제 연쇄 정리를 둔다.
-파츠 컬럼에는 NOT NULL·VARCHAR(16)만 두고 허용 값과 누락 확장 파츠의 기본값은 `AvatarCatalog`에서 관리한다.
-향후 파츠 값이 늘어날 때 DB CHECK를 변경하거나 기존 행을 전수 검사하지 않기 위한 선택이다.
+파츠 컬럼에는 NOT NULL을 두고 허용 값과 누락 확장 파츠의 기본값은 `AvatarCatalog`에서 관리한다.
 생성 입력은 `Map<AvatarCatalog, String>`으로 파츠 종류를 명시한다. 모자 색과 가방 색을 같은 위치 기반 인자로 넘기지 않는다.
-`AvatarAppearance`는 검증된 선택값과 기존 JPA 컬럼 매핑을 유지한다. 기존 종류의 값 추가는 카탈로그만 수정하고, 새 저장 종류를 추가할 때는 컬럼·DTO 매핑도 함께 추가한다. JSONB 전환은 이번 변경에 포함하지 않는다. 도메인 검증을 우회한 직접 SQL은 허용 값 검증을 받지 않는다.
+`V53__member_avatar_details.sql`은 `details`를 nullable JSONB로 추가하고 긴 헤어 스타일 ID를 저장하도록 `hair`를 VARCHAR(24)로 확장한다. 이 마이그레이션으로 기존 회원의 외형이 변경되지 않는다.
+도메인 검증을 우회한 직접 SQL은 허용 값 검증을 받지 않는다.
 
 이 PR의 이전 V20~V23 아바타 파일은 공유 환경 미배포 상태에서 통합했다.
 포인트 [#589](https://github.com/woowacourse-teams/2026-jarihana/pull/589)의 V33과 공지 재전송 [#602](https://github.com/woowacourse-teams/2026-jarihana/pull/602)의 V34·V35, 상점 [#590](https://github.com/woowacourse-teams/2026-jarihana/pull/590)의 V36·V37, 리듬 작살 번외 난이도 [#614](https://github.com/woowacourse-teams/2026-jarihana/pull/614)의 V38 다음에 아바타 V39를 적용한다.
@@ -95,5 +117,6 @@
 검증: `MemberAvatarAcceptanceTest`는 최초 조회·생성·교체·재조회·회원 분리·잘못된 요청 보존·삭제·인증·CSRF를 확인한다.
 `AvatarAppearanceTest.defaultsMissingExtensionPartsInDomain`은 누락 확장 파츠의 도메인 기본값을 검증한다.
 `FlywayBaselineTest.addAvatarPreservesOldMemberOperations`는 리듬 작살 V38까지 적용된 DB에서 아바타 V39로 올린 뒤
-회원·컬럼·이력 보존, 기존 회원 SQL, 최종 파츠 컬럼, NOT NULL, 회원 삭제 연쇄 정리를 확인한다.
+회원·컬럼·이력 보존, 기존 회원 SQL, 기본 파츠 컬럼, NOT NULL을 확인한다.
+V53까지 올린 뒤에는 기존 아바타 행의 보존, 확장한 헤어 ID와 JSONB 저장, 기본 파츠만 수정하는 SQL에서 상세 설정 보존, 회원 삭제 연쇄 정리를 확인한다.
 실제 구버전 앱 이미지 동시 실행과 운영 규모의 FK 생성 잠금 시간은 미검증이다.
