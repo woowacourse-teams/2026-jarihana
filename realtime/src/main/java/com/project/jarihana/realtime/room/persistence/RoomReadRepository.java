@@ -150,20 +150,26 @@ public final class RoomReadRepository {
         var key = new EnvironmentBlueprint(environment, ref);
         var cached = blueprints.get(key);
         if (cached != null) return cached;
-        var blueprint = databases.client(environment).sql("""
-                SELECT b.geometry, r.spawn, r.default_room FROM space_blueprint_geometry b
+        String relation = schema.geometryRelation(environment);
+        var blueprint = readBlueprint(environment, ref, relation);
+        // A room loaded before V60 must pick up the view on its next load.
+        if (RuntimeSchema.GEOMETRY_VIEW.equals(relation)) blueprints.put(key, blueprint);
+        return blueprint;
+    }
+
+    private BlueprintRuntime readBlueprint(RealtimeEnvironment environment, BlueprintRef ref, String relation) {
+        return databases.client(environment).sql("""
+                SELECT b.geometry, r.spawn, r.default_room FROM %s b
                 JOIN space_blueprint_runtime r USING (template_key, blueprint_version)
                 WHERE b.template_key = :template AND b.blueprint_version = :version AND b.geometry_schema_version = 1
                   AND jsonb_typeof(b.geometry->'building') = 'object' AND jsonb_typeof(b.geometry->'walls') = 'array'
-                """).param("template", ref.templateKey()).param("version", ref.version())
+                """.formatted(relation)).param("template", ref.templateKey()).param("version", ref.version())
                 .query((row, index) -> {
                     JsonNode spawn = mapper.readTree(row.getString("spawn"));
                     return new BlueprintRuntime(mapper.readTree(row.getString("geometry")),
                             new Vec3(spawn.path("x").doubleValue(), 0, spawn.path("z").doubleValue()),
                             readRoom(row.getString("default_room")));
                 }).optional().orElseThrow(() -> new DataRetrievalFailureException("Missing or incompatible pinned blueprint"));
-        blueprints.put(key, blueprint);
-        return blueprint;
     }
 
     public RuntimeCatalog catalog(RealtimeEnvironment environment, JsonNode room) {
@@ -225,7 +231,13 @@ public final class RoomReadRepository {
     }
 
     public void verifyBlueprintMigration() {
-        for (RealtimeEnvironment environment : RealtimeEnvironment.values()) verifyReadAccess(environment, true);
+        for (RealtimeEnvironment environment : RealtimeEnvironment.values()) {
+            try {
+                verifyReadAccess(environment, true);
+            } catch (DataAccessException error) {
+                throw new DataRetrievalFailureException("Blueprint preflight failed for " + environment, error);
+            }
+        }
     }
 
     private StatementSpec admissionQuery(RealtimeEnvironment environment, long roomId, long memberId, String sql) {

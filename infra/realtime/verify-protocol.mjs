@@ -735,8 +735,25 @@ try {
   await migrateFurnitureInteractions("prod");
   await migratePortableItems("prod");
   sql(`BEGIN; ${changeNotifications} COMMIT;`, environments.prod.databaseName);
+  assert.equal(await checkRuntime(), 0, "A production database at V51 must pass alongside a development database at V60");
+  const mixedSchemaLogOffset = serverLog.length;
+  server = startServer();
+  const mixedSchemaPort = await waitFor(() => serverLog.slice(mixedSchemaLogOffset).match(/Tomcat started on port (\d+)/)?.[1],
+    "mixed-schema server startup", 45000);
+  const mixedSchemaUrl = `ws://127.0.0.1:${mixedSchemaPort}/ws/realtime`;
+  for (const environment of Object.keys(environments)) {
+    const cold = await connect(mixedSchemaUrl, "101", "1", { environment });
+    assert.equal(cold.state.layoutRevision, environment === "dev" ? 1 : productionRevision);
+    cold.socket.close(1000, "LEAVE");
+  }
+  await stopServer(server);
+  receipt.push("the candidate passes preflight and cold-joins both databases with V60 in development and V51 in production");
   await migrateProjectScreen("prod");
   sql(`BEGIN; ${geometrySql} COMMIT;`, environments.prod.databaseName);
+  const { databaseName: geometryDb, reader: geometryReader } = environments.prod;
+  sql(`REVOKE SELECT ON space_blueprint_geometry FROM ${geometryReader};`, geometryDb);
+  assert.notEqual(await checkRuntime(), 0, "A view that exists but is unreadable must fail preflight");
+  sql(`GRANT SELECT ON space_blueprint_geometry TO ${geometryReader};`, geometryDb);
   if (previousUrl) {
     for (const environment of Object.keys(environments)) {
       const cold = await connect(previousUrl, "101", "12", { environment });

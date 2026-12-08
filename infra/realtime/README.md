@@ -21,6 +21,8 @@
 
 배포 잡은 새 이미지의 `--check-blueprints`로 두 환경의 도면, 기본 배치, 가구·소품 카탈로그와 조회 권한을 검사한다. 이 검사가 실패하면 실행 중인 서버는 계속 요청을 처리한다. 성공하면 이미지 digest로 Compose를 갱신하고 EC2에서 `http://127.0.0.1:8080/healthz`를 확인한다. 이 점검에는 개발과 운영 양쪽 PostgreSQL의 연결과 조회 권한이 포함된다. 실패하면 현재 Actions 설정으로 마지막 성공 이미지, Compose와 Alloy 설정을 복원한다. 첫 배포에는 복원 기록이 없다.
 
+Flyway V60 적용 전에는 기존 `space_blueprint` 테이블에서 도면을 읽고, 적용 후에는 `space_blueprint_geometry` 뷰에서 읽는다. 배포 사전 검사와 방 입장에 같은 규칙이 적용된다. 뷰가 있는 환경에서 조회 권한이 빠져 있으면 배포 사전 검사가 실패하며 로그에 해당 환경(DEV 또는 PROD)이 표시된다.
+
 준비 잡은 설정을 EC2의 메모리 파일시스템 `/dev/shm`에 실행 번호와 시도 번호별로 저장한다. 배포 잡이 끝날 때 삭제하며, 강제 종료로 남은 설정은 다음 준비 잡이 1시간 경과 후 정리한다. 재시도할 때는 **Re-run all jobs**를 선택해 이번 시도의 설정을 다시 준비한다.
 
 ## 공용 EC2에서 화면 공유 켜기
@@ -69,7 +71,7 @@ Grafana의 **Jarihana → 자리하나 · 아지트 실시간**에서 개발·�
 
 `RDS_URL`에 등록된 호스트의 5432 포트로 연결한다. 개발은 `jarihana_dev`, 운영은 `jarihana_prod`를 사용하며 기존 API의 DB 계정으로 접속한다. PostgreSQL이 RDS라면 DB 보안 그룹의 TCP 5432 인바운드 소스를 realtime EC2의 보안 그룹으로 지정하고, EC2에서 DB의 사설 엔드포인트를 쓸 수 있는지 확인한다. 가구·아바타 저장과 스키마 변경은 기존 백엔드가 담당한다.
 
-전용 계정은 기존 입장·도면 조회 권한과 함께 `space_blueprint_geometry`, `space_blueprint_movement`, `space_runtime_migration.version`, `space_furniture_catalog_migration.version`, `space_portable_item_catalog_migration.version`, `space_portable_item_catalog(kind, definition)`, `space_furniture_catalog(kind, definition, placeable, display_order, min_room_version)`, `space_blueprint_runtime(template_key, blueprint_version, spawn, default_room)`을 읽을 수 있어야 한다.
+전용 계정은 기존 입장·도면 조회 권한과 함께 `space_runtime_migration.version`, `space_furniture_catalog_migration.version`, `space_portable_item_catalog_migration.version`, `space_portable_item_catalog(kind, definition)`, `space_furniture_catalog(kind, definition, placeable, display_order, min_room_version)`, `space_blueprint_runtime(template_key, blueprint_version, spawn, default_room)`을 읽을 수 있어야 한다. Flyway V60을 적용한 DB에서는 `space_blueprint_geometry`와 `space_blueprint_movement` 조회 권한도 필요하다.
 
 새 realtime 전용 DB 계정에는 `member_avatar.details` 조회 권한을 포함한다. [V63 마이그레이션](../../backend/src/main/resources/db/migration/V63__member_avatar_details.sql)은 `member_avatar.member_id`와 `member_avatar.hair`에 조회 권한이 있는 기존 전용 계정에 이 권한을 부여한다. 아바타가 입장 메시지에 담기는 방식은 [실시간 계약](../../realtime/docs/clubhouse-realtime-contract-v1.md#서버-상태)을 따른다.
 
