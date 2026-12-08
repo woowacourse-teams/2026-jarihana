@@ -3,14 +3,10 @@ import { COMMON_FUNCTION_ASSETS, commonAssetStatus } from "./commonFunctionAsset
 import { featureForRoomItem } from "./clubhouseInteractions";
 import { applyRoomTemplate, canPlace, createInitialRoom, MAX_ITEMS, restoreCommonFunctionAssets, validateRoom } from "./roomState";
 
-test.each(templateKeys)("%s starts with its functional entrances in valid walkable placements", (template) => {
+test.each(templateKeys)("%s starts with the same functional entrances in valid walkable placements", (template) => {
   const room = createInitialRoom(template, { blueprint: blueprint(template) });
   expect(validateRoom(room)).toEqual(room);
   for (const status of commonAssetStatus(room.items)) {
-    if (template === "startrack" && status.kind === "musicConsole") {
-      expect(status.items).toHaveLength(0);
-      continue;
-    }
     expect(status.items).toHaveLength(1);
     expect(featureForRoomItem(status.items[0])).toBe(status.feature);
     expect(canPlace(status.items[0], room.items, room)).toBe(true);
