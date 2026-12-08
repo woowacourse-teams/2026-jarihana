@@ -202,6 +202,7 @@ function overlapsFurniture(item, items, version = 9) {
 
 function canPlaceInLayout(item, items, layout, facilities, version = 9, keepSavedPlacement = false) {
   const level = item.level ?? 0;
+  if (Math.abs(item.x) > 64 || Math.abs(item.z) > 64) return false;
   if (!validAssetCustomization(item)) return false;
   if (item.parentId) {
     const parent = items.find((other) => other.id === item.parentId);
@@ -210,7 +211,7 @@ function canPlaceInLayout(item, items, layout, facilities, version = 9, keepSave
     if (!keepSavedPlacement && !contains(boundsForBox(surfaceFootprint(parent, item.surfaceIndex || 0, assetType(parent))), boundsForBox({ ...item, ...footprint(item) }))) return false;
   } else if (item.surfaceIndex !== undefined || !keepSavedPlacement && item.elevation && !isMounted(item)) return false;
   if (![0, 1].includes(level) || (level === 1 && !layout.mezzanine)) return false;
-  if (keepSavedPlacement) return Math.abs(item.x) <= 64 && Math.abs(item.z) <= 64;
+  if (keepSavedPlacement) return true;
   const bounds = furnitureFootprint(item, footprint(item, version));
   const areas = level === 1 ? [layout.mezzanine] : [layout.building, ...(layout.exterior || [layout.entrance])];
   const placementAreas = isMounted(item) ? areas.map((area) => ({ ...area,
@@ -239,7 +240,8 @@ export function canPlace(item, items, template = "lounge") {
   if (fixed && usesPublishedSeatAnchors(template)) return true;
   const previous = items.find((entry) => entry.id === item.id);
   const nextItems = previous ? transformAttachedItems(items, item.id, item) : [...items, item];
-  return [item, ...nextItems.filter((entry) => entry.parentId === item.id)].every((entry) =>
+  const attachedItems = item.id ? nextItems.filter((entry) => entry.parentId === item.id) : [];
+  return [item, ...attachedItems].every((entry) =>
     canPlaceInLayout(entry, nextItems, getRoomLayout(template), facilityBounds(template, true), template?.[ROOM_BLUEPRINT] ? template.version : undefined));
 }
 function legacyLayout(layout) {

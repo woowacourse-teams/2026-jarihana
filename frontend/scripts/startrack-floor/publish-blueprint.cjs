@@ -6,7 +6,7 @@ const webpack = require("webpack");
 const { furnitureCatalog } = require("../../tests/fixtures/clubhouse-seeds.cjs");
 
 const migrationPath = path.resolve(__dirname,
-  "../../../backend/src/main/resources/db/migration/V68__replace_startrack_with_thirteenth_floor.sql");
+  "../../../backend/src/main/resources/db/migration/V69__replace_startrack_with_thirteenth_floor.sql");
 
 async function compileScene(outputPath) {
   const scene = path.resolve(__dirname, "../../src/pages/space/startrackFloor/scene.js");

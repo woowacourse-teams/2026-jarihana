@@ -48,7 +48,7 @@ async function defaultBlueprint(templateKey) {
   return blueprint;
 }
 
-function LoadedGroupSpace({ groupId, memberId, group, snapshot, initialRoom, clubhouse, setup, catalogData, onCatalogChange }) {
+function LoadedGroupSpace({ groupId, memberId, canChooseCrewBench, group, snapshot, initialRoom, clubhouse, setup, catalogData, onCatalogChange }) {
   const [layout, setLayout] = useState(() => ({
     room: initialRoom,
     sharedRoom: initialRoom,
@@ -172,6 +172,7 @@ function LoadedGroupSpace({ groupId, memberId, group, snapshot, initialRoom, clu
     <SpaceStudioPage clubhouse={scene} initialRoom={unconfigured && firstDraft ? firstDraft : layout.room} sharedRoom={layout.sharedRoom} layoutRevision={layout.revision} memberId={memberId}
       onLoadBlueprint={loadBlueprint} onLayoutChange={reloadLayout} catalogData={catalogData} onCatalogChange={onCatalogChange}
       layoutError={layoutError} onSave={save} canEdit={canEdit} savedAt={savedAt}
+      canChooseCrewBench={canChooseCrewBench}
       groupContext={{ id: group.id, name: group.name, memberCount: group.memberCount,
         backHref: `/groups/${groupId}`, membersHref: `/groups/${groupId}?tab=members` }} />
     {needsSetup && <ClubhouseSetupDialog {...setup} onSave={saveInitialTemplate} />}
@@ -179,6 +180,9 @@ function LoadedGroupSpace({ groupId, memberId, group, snapshot, initialRoom, clu
 }
 
 export function GroupSpaceLoader({ groupId, memberId, clubhouse, onSavedLayout, setup }) {
+  const { member } = useAuth();
+  // The existing profile uses the numeric GitHub account ID in avatarUrl.
+  const canChooseCrewBench = member?.avatarUrl === "https://avatars.githubusercontent.com/u/33351653";
   const [hasLoaded, setHasLoaded] = useState(false);
   const catalog = useFurnitureCatalog();
   const group = useGroup(groupId);
@@ -212,6 +216,7 @@ export function GroupSpaceLoader({ groupId, memberId, clubhouse, onSavedLayout, 
   if (!hasLoaded) setHasLoaded(true);
   return <LoadedGroupSpace key={`${groupId}:${memberId}`} groupId={groupId} memberId={memberId}
     clubhouse={clubhouse} group={group.data} snapshot={space.data} initialRoom={room} setup={setup}
+    canChooseCrewBench={canChooseCrewBench}
     catalogData={catalogData} onCatalogChange={catalog.refetch} />;
 }
 

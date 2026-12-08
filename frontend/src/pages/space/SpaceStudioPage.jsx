@@ -1,3 +1,4 @@
+import { STARTRACK_CREW_BENCH } from "./startrackCrewExhibit";
 import { canAddFurniture, capabilitiesFor, furnitureType } from "../../features/group-space/furnitureCatalog.js";
 import { useQuery } from "@tanstack/react-query";
 import { fetchDefaultSpaceBlueprint } from "../../features/group-space/api.js";
@@ -192,7 +193,7 @@ export function StandaloneSpaceStudioPage() {
   return <SpaceStudioPage initialBlueprint={blueprint.data} onLoadBlueprint={fetchDefaultSpaceBlueprint} catalogData={catalog.data} />;
 }
 
-export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, layoutRevision = 0, memberId, onLayoutChange, catalogData, onCatalogChange, layoutError, onSave, onLoadBlueprint, canEdit: editPermission = true, groupContext, savedAt, clubhouse }) {
+export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initialBlueprint, sharedRoom, layoutRevision = 0, memberId, onLayoutChange, catalogData, onCatalogChange, layoutError, onSave, onLoadBlueprint, canEdit: editPermission = true, groupContext, savedAt, clubhouse }) {
   const webPreview = clubhouse?.presentation === "web";
   const canEdit = !webPreview && editPermission && (!clubhouse || clubhouse.mode === "decorate");
   const playMode = Boolean(clubhouse && !webPreview && !canEdit);
@@ -351,9 +352,11 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
   const selectedTemplateAvailable = templates.some(({ id }) => id === pendingTemplate);
   const activeTemplate = templates.find(({ id }) => id === room.template);
   const templateName = activeTemplate?.name || layout.displayName || room.template;
+  const canChooseCatalogItem = kind => canAddFurniture(kind, room.version) &&
+    (kind !== STARTRACK_CREW_BENCH || (canChooseCrewBench && room.template === "startrack"));
   const collections = new Map(COMMON_COLLECTIONS);
   if (category === "furniture") {
-    const available = new Set(CATALOG.filter(item => item.category === "furniture" && canAddFurniture(item.kind, room.version))
+    const available = new Set(CATALOG.filter(item => item.category === "furniture" && canChooseCatalogItem(item.kind))
       .map(item => item.collection || "common"));
     for (const { id, name } of templates) if (available.has(id)) collections.set(id, name);
     for (const id of available) if (!collections.has(id)) collections.set(id, id);
@@ -671,7 +674,7 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
   }
 
   function addItem(kind) {
-    if (!canAddFurniture(kind, room.version)) return;
+    if (!canChooseCatalogItem(kind)) return;
     if (editableItemCount(room) >= MAX_ITEMS) { announce(`가구는 ${MAX_ITEMS}개까지 놓을 수 있어요.`, true); return; }
     const area = kind === "memory" ? (activeFloorView === "mezzanine" ? "mezzanine" : "building") : activePlacementArea;
     const selectedSurface = furnitureType(kind)?.prop && selected && furnitureType(selected.kind)?.surfaces.length ? selected : null;
@@ -1451,7 +1454,7 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
             <button type="button" aria-pressed={activePlacementArea === "yard"} data-ph-capture-attribute-action="space_place_yard"
               onClick={() => changePlacementArea("yard")}>마당에 놓기</button>
           </div>}
-          {(category === "furniture" || category === "memories") && CATALOG.filter((item) => canAddFurniture(item.kind, room.version) && item.category === category &&
+          {(category === "furniture" || category === "memories") && CATALOG.filter((item) => canChooseCatalogItem(item.kind) && item.category === category &&
             (category !== "furniture" || (assetCollection === "all" || (item.collection || "common") === assetCollection) &&
               item.name.includes(assetSearch.trim()))).map((item) => {
             const Icon = ITEM_ICONS[item.kind] || Box;

@@ -1,3 +1,4 @@
+import { STARTRACK_CREW_BENCH, addStartrackCrewPlanks, startrackCrewPositions } from "./startrackCrewExhibit";
 import { sharedDoor } from "./sharedDoor.js";
 import { createSurfaceFurniture } from "./surfaceFurniture";
 import { createDetailAsset } from "./detailAssets";
@@ -379,7 +380,19 @@ function createMusicConsole() {
   return kit.group;
 }
 
-export function createFurniture(kind, { color, food = "pizza", accentColor, matColor, variant = 0, suspension, panelBacking = 0, plankScaleY = 1, plankDefinition } = {}) {
+export function createFurniture(kind, { color, food = "pizza", accentColor, matColor, variant = 0, suspension, panelBacking = 0, plankScaleY = 1, plankDefinition, render } = {}) {
+  if (kind === STARTRACK_CREW_BENCH) {
+    const group = new THREE.Group();
+    group.name = kind;
+    const plank = furnitureType("startrackPlank");
+    addStartrackCrewPlanks(group, plank, scaleY => createStartrackPlank(modelKit("startrackPlank"), plank, scaleY, color));
+    if (render) {
+      import("./startrackCrewAvatar/populate")
+        .then(({ populateStartrackCrew }) => populateStartrackCrew(group, startrackCrewPositions(plank), render))
+        .catch(error => console.error("Failed to load the Startrack crew exhibit", error));
+    }
+    return group;
+  }
   if (kind === "lowEdgeLight") {
     const light = new THREE.Group();
     light.name = kind;
@@ -1573,6 +1586,13 @@ export function animateMascot(model, locomotion, time, blended, snowPose) {
 }
 
 export function disposeObject(group) {
+  const exhibits = [];
+  group.traverse(object => {
+    if (object.name === STARTRACK_CREW_BENCH) object.userData.exhibitDisposed = true;
+    if (object.userData.releaseExhibit) exhibits.push(object);
+  });
+  for (const avatar of exhibits) avatar.userData.releaseExhibit();
+
   const geometries = new Set();
   const materials = new Set();
   const textures = new Set();
