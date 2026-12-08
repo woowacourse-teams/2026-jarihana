@@ -9,6 +9,7 @@ export function useRoomRealtime({ groupId, memberId, enabled, layoutRevision, on
     return { memberId, store, connection };
   }, [groupId, memberId]);
   const status = useSyncExternalStore(runtime.store.subscribeStatus, runtime.store.getStatus, runtime.store.getStatus);
+  const messages = useSyncExternalStore(runtime.store.subscribeChat, runtime.store.getChat, runtime.store.getChat);
   useEffect(() => {
     if (!enabled || !memberId) return undefined;
     runtime.connection.start();
@@ -33,5 +34,5 @@ export function useRoomRealtime({ groupId, memberId, enabled, layoutRevision, on
       void onCatalogChange();
     });
   }, [runtime, enabled, onCatalogChange]);
-  return { runtime, status };
+  return { runtime, status, messages };
 }

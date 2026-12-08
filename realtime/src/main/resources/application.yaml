@@ -32,3 +32,10 @@ realtime:
     db-password: ${REALTIME_PROD_DB_PASSWORD:}
   notification-outage-grace: ${REALTIME_LEASE_VALIDITY:60s}
   allowed-origins: ${REALTIME_ALLOWED_ORIGINS:http://localhost:5173}
+
+livekit:
+  url: ${LIVEKIT_URL:}
+  api-url: ${LIVEKIT_API_URL:}
+  api-key: ${LIVEKIT_API_KEY:}
+  api-secret: ${LIVEKIT_API_SECRET:}
+  screen-share-audio-enabled: ${LIVEKIT_SCREEN_SHARE_AUDIO_ENABLED:false}

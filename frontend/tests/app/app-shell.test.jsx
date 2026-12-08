@@ -450,7 +450,7 @@ it("places feedback outside desktop and mobile navigation", () => {
   expect(feedbackButton).toHaveClass("app-feedback-button");
   expect(feedbackButton).toHaveAttribute("data-ph-capture-attribute-action", "feedback_start");
   expect(desktopNavigation).not.toContainElement(feedbackButton);
-  expect(within(screen.getByRole("region", { name: "Contact us" }))
+  expect(within(screen.getByRole("contentinfo"))
     .queryByRole("button", { name: "피드백 남기기" })).not.toBeInTheDocument();
   expect(screen.getAllByRole("button", { name: "피드백 남기기" })).toHaveLength(1);
 

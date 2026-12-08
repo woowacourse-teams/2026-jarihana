@@ -224,6 +224,17 @@ async function migratePortableItems(environment) {
   assert.equal(sql(furnitureQuery, databaseName), before);
 }
 
+async function migrateProjectScreen(environment) {
+  const { databaseName } = environments[environment];
+  const migration = await readMigration("project_screen_sharing.sql");
+  const otherFurniture = "SELECT kind, definition FROM space_furniture_catalog WHERE kind <> 'projectScreen' ORDER BY kind;";
+  const before = sql(otherFurniture, databaseName);
+  sql(`BEGIN; ${migration} COMMIT;`, databaseName);
+  assert.equal(sql(otherFurniture, databaseName), before);
+  assert.equal(sql("SELECT definition #> '{interaction,capabilities}' ? 'screenShare' FROM space_furniture_catalog WHERE kind = 'projectScreen';",
+    databaseName).trim(), "t");
+}
+
 function startServer(extraArgs = [], jar = candidateJar) {
   const environmentSettings = {};
   for (const [environment, { databaseName, reader, password, tokenKey, port }] of Object.entries(environments)) {
@@ -702,10 +713,17 @@ try {
   await migrateBlueprintRuntime("dev", 1);
   await migrateFurnitureInteractions("dev");
   await migratePortableItems("dev");
-  // Apply V51–V59 in Flyway order so movement metadata extends the published fixtures.
-  const movementMigrations = await Promise.all(migrationFiles.filter(file => /^V5[1-9]__/.test(file)).sort()
-    .map(file => readFile(path.join(migrations, file), "utf8")));
-  sql(`BEGIN; ${movementMigrations.join("\n")} COMMIT;`, environments.dev.databaseName);
+  const changeNotifications = await readMigration("space_change_notifications.sql");
+  sql(`BEGIN; ${changeNotifications} COMMIT;`, environments.dev.databaseName);
+  await migrateProjectScreen("dev");
+  const ordered = migrationFiles.filter(file => /^V\d+__/.test(file))
+    .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  const screen = ordered.findIndex(file => file.endsWith("__project_screen_sharing.sql"));
+  const movement = ordered.findIndex(file => file.endsWith("__space_movement_geometry.sql"));
+  assert.ok(screen >= 0 && movement > screen, "Expected the movement schema after screen sharing");
+  const geometrySql = (await Promise.all(ordered.slice(screen + 1, movement + 1)
+    .map(file => readFile(path.join(migrations, file), "utf8")))).join("\n");
+  sql(`BEGIN; ${geometrySql} COMMIT;`, environments.dev.databaseName);
   assert.notEqual(await checkRuntime(), 0, "Both databases must have the room runtime schema and catalog");
   if (previousDev) {
     assert.equal(previousServer.exitCode, null);
@@ -716,7 +734,9 @@ try {
   await migrateBlueprintRuntime("prod", 3);
   await migrateFurnitureInteractions("prod");
   await migratePortableItems("prod");
-  sql(`BEGIN; ${movementMigrations.join("\n")} COMMIT;`, environments.prod.databaseName);
+  sql(`BEGIN; ${changeNotifications} COMMIT;`, environments.prod.databaseName);
+  await migrateProjectScreen("prod");
+  sql(`BEGIN; ${geometrySql} COMMIT;`, environments.prod.databaseName);
   if (previousUrl) {
     for (const environment of Object.keys(environments)) {
       const cold = await connect(previousUrl, "101", "12", { environment });

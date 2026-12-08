@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { createRoomStore } from "../../features/group-space/realtime/roomStore.js";
 import { SpaceStudioPage } from "./SpaceStudioPage";
 import { ROOM_LIGHT_SWITCH_ID } from "./clubhouseInteractions";
 import { DEFAULT_ROOM_ZOOM } from "./roomCameraZoom";
@@ -12,7 +13,8 @@ jest.mock("../../features/group-space/hooks.js", () => ({
   ...jest.requireActual("../../features/group-space/hooks.js"),
   useSpaceTemplates: () => ({ data: require("../../../tests/fixtures/clubhouse-seeds.cjs").themeCards })
 }));
-jest.mock("../../features/group-space/realtime/useRoomRealtime.js", () => ({ useRoomRealtime: () => ({ runtime: { connection: { command: mockSharedCommand } }, status: mockRealtimeStatus }) }));
+const mockRuntime = { connection: { command: mockSharedCommand, ready: () => true } };
+jest.mock("../../features/group-space/realtime/useRoomRealtime.js", () => ({ useRoomRealtime: () => ({ runtime: mockRuntime, status: mockRealtimeStatus, messages: [] }) }));
 jest.mock("react-router", () => ({ Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a> }), { virtual: true });
 jest.mock("../../features/group-music/index.js", () => ({ useGroupMusic: () => ({ openMusic: mockOpenMusic }) }));
 jest.mock("./RoomCanvas", () => ({ RoomCanvas: (props) => { sceneProps = props; return <div data-testid="room-scene" />; } }));
@@ -27,7 +29,12 @@ function options() {
       overlay: <aside aria-label="모임 패널">패널 내용</aside> } };
 }
 
-beforeEach(() => { mockOpenMusic.mockReset(); mockSharedCommand.mockClear(); mockRealtimeStatus = { status: "connected" }; });
+beforeEach(() => {
+  mockOpenMusic.mockReset();
+  mockSharedCommand.mockClear();
+  mockRealtimeStatus = { status: "connected" };
+  delete mockRuntime.store;
+});
 
 test("the building sign follows the actual group name independently of the saved room name", () => {
   const props = options();
@@ -77,6 +84,47 @@ test("common objects open their matching feature without entering decoration", (
   act(() => sceneProps.onSelect(sceneProps.room.items.find((item) => item.kind === "musicConsole").id));
   expect(mockOpenMusic).toHaveBeenCalledTimes(1);
   expect(sceneProps.editable).toBe(false);
+});
+
+test("members can open the projector, keep its information panel, and leave other displays unchanged", () => {
+  const props = options();
+  const room = createInitialRoom("study");
+  const projector = room.items.find(item => item.kind === "projectScreen");
+  const display = room.items.find(item => item.kind === "whiteboard");
+  const clubhouse = { ...props.clubhouse, canShareScreen: true };
+  mockRealtimeStatus = { status: "connected", roomChat: true };
+  render(<SpaceStudioPage {...props} initialRoom={room} memberId="1" clubhouse={clubhouse} />);
+  expect(screen.getByRole("button", { name: /아지트 대화/ })).toBeVisible();
+  act(() => sceneProps.onSelect(projector.id));
+  expect(screen.getByRole("dialog", { name: "발표 스크린" })).toBeInTheDocument();
+  expect(sceneProps.walkInputBlocked).toBe(true);
+  fireEvent.keyDown(document.body, { key: "Enter" });
+  expect(screen.queryByRole("textbox", { name: "아지트 대화 입력" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "모임 정보 보기" }));
+  expect(clubhouse.onOpenFeature).toHaveBeenLastCalledWith("info", projector);
+  expect(screen.queryByRole("dialog", { name: "발표 스크린" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /아지트 대화/ })).toBeVisible();
+  act(() => sceneProps.onSelect(display.id));
+  expect(clubhouse.onOpenFeature).toHaveBeenLastCalledWith("info", display);
+});
+
+test.each(["ROOM_SNAPSHOT", "ROOM_STATE"])("a guest automatically watches a presentation from %s without presenter controls", async (type) => {
+  const props = options();
+  const room = createInitialRoom("study");
+  const projector = room.items.find(item => item.kind === "projectScreen");
+  const store = createRoomStore();
+  mockRuntime.store = store;
+  const snapshot = { type: "ROOM_SNAPSHOT", roomEpoch: "epoch", connectionGeneration: "connection",
+    layoutRevision: 1, controlSeq: 1, serverTime: 1000, selfId: "2", participants: [], items: [], assets: {} };
+  const share = { assetId: projector.id, shareId: "share", presenterMemberId: "1", status: "LIVE" };
+  if (type === "ROOM_STATE") store.apply(snapshot);
+  render(<SpaceStudioPage {...props} initialRoom={room} memberId="2" canEdit={false} />);
+  expect(sceneProps.realtime.canShareScreen).toBe(false);
+  act(() => sceneProps.onSelect(projector.id));
+  expect(props.clubhouse.onOpenFeature).toHaveBeenCalledWith("info", projector);
+  expect(mockSharedCommand).not.toHaveBeenCalled();
+  await act(async () => store.apply({ ...snapshot, type, screenShare: share }));
+  expect(mockSharedCommand.mock.calls).toEqual([[{ action: "WATCH_SCREEN_SHARE", shareId: "share" }]]);
 });
 
 test("the common collection repairs a saved room in one undoable edit", () => {

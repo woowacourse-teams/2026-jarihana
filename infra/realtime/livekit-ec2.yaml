@@ -1,0 +1,9 @@
+port: 7880
+rtc:
+  use_external_ip: false
+  tcp_port: 443
+  force_tcp: true
+webhook:
+  api_key: jarihana-realtime
+  urls:
+    - http://realtime:8080/internal/livekit/webhooks

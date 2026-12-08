@@ -1,5 +1,6 @@
 import { createRoomRendering } from "./roomRendering";
 import { createRoomFrameQuality } from "./roomFrameQuality";
+import { createProjectorSurface } from "./projectorSurface.js";
 import { applyAssetAppearance } from "./assetAppearance";
 import { assetScale, transformAttachedItems } from "./assetCustomization";
 import { setSurfaceColor } from "./woodSurfaceMaps";
@@ -14,6 +15,7 @@ import { createRoomCeilingLighting } from "./roomCeilingLighting";
 import { advanceClubhouseSign, updateClubhouseSign } from "./clubhouseExterior";
 import { applyBakedFurnitureOcclusion, applyBakedWallOcclusion } from "./roomBakedOcclusion";
 import { createRemotePlayers } from "./roomRemotePlayers.js";
+import { placeSpeechAboveHead, speechSprite } from "./roomSpeech.js";
 import { seatedAvatarPlacement } from "./seatedAvatar.js";
 import { createWalkthrough } from "./roomWalkthrough";
 import { geometryVersion, getRoomLayout, roomArchitectureStyle, ROOM_BLUEPRINT } from "./roomLayout";
@@ -91,32 +93,6 @@ function commonFunctionMarker(asset, height) {
   return marker;
 }
 
-function speechSprite(message) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 300;
-  const context = canvas.getContext("2d");
-  context.fillStyle = "#fffaf2";
-  context.beginPath();
-  context.roundRect(8, 8, 496, 264, 24);
-  context.fill();
-  context.beginPath();
-  context.moveTo(232, 270); context.lineTo(256, 298); context.lineTo(280, 270); context.fill();
-  context.textAlign = "left";
-  context.fillStyle = "#775b9b";
-  context.font = '600 24px "Noto Sans KR", sans-serif';
-  context.fillText(`${Array.from(message.memberName || "모임원").slice(0, 16).join("")} · 방금 한 말`, 28, 46, 456);
-  context.fillStyle = "#3f3734";
-  context.font = '500 30px "Noto Sans KR", sans-serif';
-  const characters = Array.from(message.content);
-  for (let line = 0; line < 4; line += 1) context.fillText(characters.slice(line * 15, (line + 1) * 15).join(""), 28, 94 + line * 48, 456);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthWrite: false, toneMapped: false }));
-  sprite.scale.set(5.4, 5.4 * 300 / 512, 1);
-  sprite.position.y = 3.1;
-  return sprite;
-}
 
 export function createRoomScene(container, callbacks) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "default" });
@@ -183,6 +159,12 @@ export function createRoomScene(container, callbacks) {
   scene.add(indicator);
 
   const objects = new Map();
+  const projector = createProjectorSurface(render);
+  let projection;
+  function setScreenProjection(next) {
+    projection = next;
+    projector.set(objects.get(next?.assetId), next?.video);
+  }
   const itemElevations = new Map();
   let shell;
   let signs = [];
@@ -574,7 +556,7 @@ export function createRoomScene(container, callbacks) {
   function rebuildInteractionTargets() {
     const occupied = new Set(realtime ? [] : mascotLayer?.children.map((avatar) => avatar.userData.seatId));
     interactionTargets = room.items.map((item) =>
-      itemInteraction(item, itemElevations.get(item.id) ?? placedItemElevation(item, room), occupied.has(item.id), room)).filter(Boolean);
+      itemInteraction(item, itemElevations.get(item.id) ?? placedItemElevation(item, room), occupied.has(item.id), room, realtime?.canShareScreen)).filter(Boolean);
     const wallSwitch = shell.getObjectByName(ROOM_LIGHT_SWITCH_ID);
     if (wallSwitch && capabilitiesFor(ROOM_LIGHT_SWITCH_ID).capabilities.includes("switchable")) {
       const { x, y, z } = wallSwitch.position;
@@ -599,9 +581,9 @@ export function createRoomScene(container, callbacks) {
     clearWater();
   }
 
-  function interactWithTarget(target, choice) {
+  function interactWithTarget(target, choice, action) {
     if (target.feature) {
-      callbacks.onSelect(target.id);
+      callbacks.onSelect(target.id, action);
       return;
     }
     const pot = objects.get(target.id);
@@ -811,6 +793,8 @@ export function createRoomScene(container, callbacks) {
 
   function rebuildSpeech() {
     [...speechLayer.children].forEach((child) => { speechLayer.remove(child); disposeObject(child); });
+    const selfId = realtime?.store.getState().selfId;
+    walkthrough.setSpeech(selfId && speechMessages.find((message) => String(message.memberId) === selfId), speechSprite);
     if (realtime) remotePlayers.setSpeech(speechMessages, speechSprite);
     if (!room || !speechMessages.length || realtime) return;
     const layout = getRoomLayout(room);
@@ -828,8 +812,10 @@ export function createRoomScene(container, callbacks) {
       const character = createMascot({ color: ["#8067b1", "#73a18a", "#c39260"][seed % 3] });
       character.name = `recent-speaker-${message.memberId}`;
       character.position.set(position.x, position.y, position.z);
-      character.add(speechSprite(message));
+      const bubble = speechSprite(message, true);
+      character.add(bubble);
       speechLayer.add(character);
+      placeSpeechAboveHead(bubble);
     });
     speechLayer.visible = floorView !== "mezzanine" || walkthrough.active();
   }
@@ -979,7 +965,10 @@ export function createRoomScene(container, callbacks) {
     if (lastIdentity !== identityKey) { rebuildIdentity(displayRoom); lastIdentity = identityKey; }
     const ids = new Set(room.items.map((item) => item.id));
     objects.forEach((object, id) => {
-      if (!ids.has(id)) { objectLayer.remove(object); disposeObject(object); objects.delete(id); furnishingsChanged = true; }
+      if (!ids.has(id)) {
+        if (projection?.assetId === id) projector.detach();
+        objectLayer.remove(object); disposeObject(object); objects.delete(id); furnishingsChanged = true;
+      }
     });
     const plan = getRoomLayout(room);
     displayRoom.items.forEach((item) => {
@@ -1000,6 +989,7 @@ export function createRoomScene(container, callbacks) {
       const plankScaleY = type?.walkableHeight && type.curveRise ? item.scaleY : undefined;
       const modelKey = [plankScaleY, room.template, item.kind, color, room.matColor, room.accentColor, item.variant, item.finish, suspension, panelBacking, ["diningTable", "foodPlates"].includes(item.kind) ? room.food : ""].join(":");
       if (object && object.userData.modelKey !== modelKey) {
+        if (projection?.assetId === item.id) projector.detach();
         disposeObject(object); objects.delete(item.id); object = null;
       }
       if (!object) {
@@ -1046,6 +1036,7 @@ export function createRoomScene(container, callbacks) {
         object.userData.photo = item.photo;
       }
     });
+    setScreenProjection(projection);
     showSelection(room.items.find((item) => item.id === selectedId));
     if (resetCamera || zoom !== nextZoom || shellChanged || flightChanged) {
       if (resetCamera) cameraControls.reset();
@@ -1392,13 +1383,14 @@ export function createRoomScene(container, callbacks) {
       remotePlayers.refresh();
       walkthrough.refreshInteractions();
     },
-    setRealtime, capturePhoto,
+    setRealtime, capturePhoto, setScreenProjection,
     requestVisitPointerLock: walkthrough.requestVisitPointerLock,
     setWalkInputBlocked: walkthrough.setInputBlocked,
     chooseWalkInteraction: walkthrough.chooseInteraction,
     command: (action) => { if (callbacks.canInteract?.() !== false) walkthrough.command(action); },
     dispose() {
       disposed = true;
+      projector.detach();
       preparationGeneration += 1;
       cancelAnimationFrame(animationFrame);
       cancelAnimationFrame(templateFrame);

@@ -1476,7 +1476,12 @@ export function createMascot({ color = "#5369dc", pose = "standing", held = null
   }
   kit.sphere(0.37, 0.35, 0.32, skin, 0, 1.24 + lift, 0.01);
   for (const side of [-1, 1]) kit.sphere(0.078, 0.105, 0.069, skin, side * 0.36, 1.21 + lift, 0.02);
-  kit.sphere(0.385, 0.27, 0.315, hair, 0, 1.42 + lift, -0.04);
+  const hairCap = kit.sphere(0.385, 0.27, 0.315, hair, 0, 1.42 + lift, -0.04);
+  const crown = new THREE.Object3D();
+  crown.name = "mascot-crown";
+  crown.position.copy(hairCap.position);
+  crown.position.y += hairCap.scale.y;
+  kit.group.add(crown);
   const locks = [
     [-0.29, 1.39, 0.17, -0.45],
     [-0.13, 1.49, 0.25, -0.5],

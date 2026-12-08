@@ -24,8 +24,10 @@ const context = {
   layoutRevision: z.number().int().nonnegative(), controlSeq: z.number().int().nonnegative(),
   frameSeq: z.number().int().nonnegative(), serverTime: z.number().finite()
 };
+export const ROOM_CHAT_MAX_LENGTH = 200;
 const state = z.object({ ...context, type: z.enum(["ROOM_SNAPSHOT", "ROOM_STATE"]), selfId: id,
-  catalogGeneration: z.number().int().nonnegative().optional(),
+  screenShare: z.object({ assetId: id, shareId: id, presenterMemberId: id, status: z.enum(["PREPARING", "LIVE"]) }).nullish(),
+  catalogGeneration: z.number().int().nonnegative().optional(), roomChat: z.boolean().optional(),
   participants: z.array(participant).max(200), items: z.array(item).max(2000),
   assets: z.record(id, z.object({ open: z.boolean().optional(), on: z.boolean().optional(), wateredAt: z.number().optional(),
     production: z.object({ itemId: id, kind: z.string(), completesAt: z.number() }).passthrough().nullable().optional() }).passthrough()) });
@@ -34,9 +36,17 @@ const result = z.object({ type: z.literal("COMMAND_RESULT"), commandId: id, succ
   code: z.string().nullable().optional(), message: z.string().nullable().optional() }).passthrough();
 const error = z.object({ type: z.literal("ERROR"), code: z.string(), message: z.string(), retryable: z.boolean().optional() });
 const control = z.object({ type: z.enum(["PONG", "ROOM_CLOSED"]), code: z.string().optional(), message: z.string().optional() }).passthrough();
-const serverMessage = z.union([state, frame, result, error, control]);
+const chat = z.object({ ...context, type: z.literal("ROOM_CHAT"), messageId: id, senderId: id,
+  displayName: z.string().max(200), text: z.string().min(1).max(ROOM_CHAT_MAX_LENGTH), commandId: id.optional() });
+const serverMessage = z.union([state, frame, result, error, control, chat]);
 
 const MESSAGES = {
+  SCREEN_SHARE_BUSY: "이미 진행 중인 발표가 있어요.", SCREEN_SHARE_FORBIDDEN: "화면 공유를 사용할 권한이 없어요.",
+  SCREEN_SHARE_NOT_FOUND: "이 발표는 이미 끝났어요.", SCREEN_SHARE_NOT_LIVE: "발표자가 화면을 준비하고 있어요.",
+  SCREEN_SHARE_UNAVAILABLE: "화면 공유 서버를 사용할 수 없어요. 잠시 뒤 다시 시도해 주세요.",
+  CHAT_INVALID_TEXT: `대화는 1~${ROOM_CHAT_MAX_LENGTH}자의 한 줄로 입력해 주세요.`,
+  CHAT_RATE_LIMITED: "메시지를 너무 빨리 보냈어요. 잠시 뒤 다시 보내 주세요.",
+  CHAT_UNAVAILABLE: "아지트 대화에 연결되지 않았어요.",
   TOO_FAR: "물건에 조금 더 가까이 가 주세요.", OCCUPIED: "다른 모임원이 앉아 있는 자리예요.",
   HANDS_FULL: "손에 든 물건을 먼저 내려놓아 주세요.", STORAGE_CLOSED: "문을 먼저 열어 주세요.",
   STORAGE_EMPTY: "남아 있는 물건이 없어요.", SURFACE_FULL: "선반에 이미 물건이 있어요.",

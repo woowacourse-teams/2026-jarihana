@@ -61,7 +61,7 @@ test("returns from login and opens the feedback form automatically", async ({ pa
 for (const width of [390, 768, 1440]) {
   test(`keeps feedback fixed and reveals its label on hover and keyboard focus at ${width}px`, async ({ page }, testInfo) => {
     await installApiFixture(page);
-    await page.setViewportSize({ height: 900, width });
+    await page.setViewportSize({ height: 540, width });
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto("/groups");
 
@@ -75,7 +75,7 @@ for (const width of [390, 768, 1440]) {
     expect(initialBox.width).toBeGreaterThanOrEqual(44);
     expect(initialBox.height).toBeGreaterThanOrEqual(44);
     expect(initialBox.x + initialBox.width).toBeLessThan(width);
-    expect(initialBox.y + initialBox.height).toBeLessThan(900);
+    expect(initialBox.y + initialBox.height).toBeLessThan(540);
     const accessibility = await new AxeBuilder({ page })
       .include(".app-feedback-button")
       .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
@@ -113,7 +113,7 @@ for (const width of [390, 768, 1440]) {
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     const scrollTop = page.getByRole("button", { name: "맨 위로 이동" });
     await expect(scrollTop).toBeVisible();
-    await expect(page.getByRole("region", { name: "Contact us" })
+    await expect(page.getByRole("contentinfo")
       .getByRole("button", { name: "피드백 남기기" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "피드백 남기기", exact: true })).toHaveCount(1);
     const scrolledBox = await button.boundingBox();

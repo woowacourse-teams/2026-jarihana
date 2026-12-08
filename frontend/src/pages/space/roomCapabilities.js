@@ -30,6 +30,17 @@ export function availableSeat(target, position, state, room) {
 
 export function sharedInteractionTarget(target, state) {
   if (target.sharedItem || target.bed) return target.bed ? null : target;
+  if (target.projector) {
+    const share = state.screenShare;
+    if (share?.assetId === target.id && share.presenterMemberId === state.selfId) {
+      return { ...target, label: "발표 종료", action: "space_screen_share_stop" };
+    }
+    if (share || !navigator.mediaDevices?.getDisplayMedia) {
+      return { ...target, label: "발표 스크린 열기", action: "space_projector_open" };
+    }
+    return { ...target, label: "화면 공유", action: "space_screen_share_start",
+      screenShareSettings: process.env.APP_SCREEN_SHARE_SETTINGS_ENABLED === "true" };
+  }
   const definition = capabilitiesFor(target.item?.kind ?? target.id);
   const caps = definition.capabilities;
   if (!caps.length) return target.feature && target.feature !== "light" ? target : null;

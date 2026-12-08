@@ -216,7 +216,7 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
   const clubhouse = {
     mode, canDecorate, onModeChange: changeMode, onOpenFeature: openFeature, activityExhibit: exhibit,
     inputBlocked: Boolean(chatOpen || contentDialog || musicOpen || orientationBlocked), orientationBlocked, unreadCount, muted, toggleMuted,
-    onActivityLinksChange: updateActivityLinks, canChat: isMember,
+    onActivityLinksChange: updateActivityLinks, canChat: isMember, canShareScreen: isMember,
     presentation: expanded ? "immersive" : "web", previewExterior, previewWideAngle, cameraFlight, visitPointerLockRef, onBackdropChange: updateBackdrop,
     onDirtyChange: updateUnsavedSpace, onSceneStatus: setSceneStatus,
     speechMessages, greetingMembers, onPreviewSeats: setPreviewSeats, avatarAppearance, displayRecord, onRecordDisplayed: ackDisplay,

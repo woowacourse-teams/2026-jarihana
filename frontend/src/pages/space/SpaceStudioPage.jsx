@@ -6,6 +6,8 @@ import { useFurnitureCatalog, useSpaceTemplates } from "../../features/group-spa
 import { Button, ErrorState, Skeleton } from "../../shared/ui/index.js";
 import { useRoomRealtime } from "../../features/group-space/realtime/useRoomRealtime.js";
 import { RoomPhotoDialog } from "./RoomPhotoDialog.jsx";
+import { ProjectorDialog, useScreenShare } from "./ProjectorDialog.jsx";
+import { ScreenShareSettingsDialog } from "./ScreenShareSettingsDialog.jsx";
 import { RoomConnectionToast } from "./RoomConnectionToast.jsx";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Link } from "react-router";
@@ -34,7 +36,7 @@ import {
   isFixedMapItem, isSafeRecordLink, loadRoom, readSavedRoom, restoreCommonFunctionAssets, sameRoom, saveRoom, snapPosition, validateRoom
 } from "./roomState";
 import { geometryVersion, getRoomLayout, roomArchitectureStyle, ROOM_BLUEPRINT } from "./roomLayout";
-import { featureForRoomItem, ROOM_LIGHT_SWITCH_ID, ROOM_LIGHT_TOGGLE_ACTION } from "./clubhouseInteractions";
+import { featureForRoomItem, ROOM_LIGHT_SWITCH_ID, ROOM_LIGHT_TOGGLE_ACTION, SPEECH_DURATION_MS } from "./clubhouseInteractions";
 import { COMMON_FUNCTION_ASSETS, commonAssetStatus, commonFunctionForItem } from "./commonFunctionAssets";
 import { prepareRoomPhoto } from "./roomPhoto";
 import "./studio-hud-theme.css";
@@ -194,9 +196,27 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
   const playMode = Boolean(clubhouse && !webPreview && !canEdit);
   const Root = clubhouse ? "section" : "main";
   const sharedRequested = Boolean(groupContext && !webPreview && !canEdit);
-  const { runtime: roomRealtime, status: realtimeStatus } = useRoomRealtime({ groupId: groupContext?.id, memberId, enabled: sharedRequested,
+  const { runtime: roomRealtime, status: realtimeStatus, messages: roomMessages } = useRoomRealtime({ groupId: groupContext?.id, memberId, enabled: sharedRequested,
     layoutRevision, onLayoutChange, onCatalogChange });
   const shared = sharedRequested && realtimeStatus.error?.code !== "REALTIME_DISABLED";
+  const mediaRuntime = shared && playMode ? roomRealtime : null;
+  const canPresent = Boolean(mediaRuntime && clubhouse.canShareScreen);
+  const sceneRealtime = useMemo(() => shared ? { ...roomRealtime, canShareScreen: canPresent } : null,
+    [shared, roomRealtime, canPresent]);
+  const { controller, media, share } = useScreenShare(mediaRuntime);
+  const [projector, setProjector] = useState(null);
+  const roomChatEnabled = Boolean(playMode && shared && realtimeStatus.roomChat);
+  const groupSpeech = clubhouse?.speechMessages;
+  const speechMessages = useMemo(() => {
+    if (!roomChatEnabled || !roomMessages.length) return groupSpeech;
+    const latest = roomMessages.at(-1).receivedAt;
+    const start = roomMessages.findLastIndex((message) => latest - message.receivedAt >= SPEECH_DURATION_MS) + 1;
+    const roomSpeech = roomMessages.slice(start).map((message) => ({
+      memberId: message.senderId, memberName: message.displayName, content: message.text,
+      expiresAt: message.receivedAt + SPEECH_DURATION_MS
+    }));
+    return [...(groupSpeech ?? []), ...roomSpeech].sort((a, b) => a.expiresAt - b.expiresAt);
+  }, [groupSpeech, roomChatEnabled, roomMessages]);
   const canToggleLighting = !shared || capabilitiesFor(ROOM_LIGHT_SWITCH_ID).capabilities.includes("switchable");
   const [capturedPhoto, setCapturedPhoto] = useState(null);
   const { openMusic } = useGroupMusic();
@@ -216,7 +236,6 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
     setSceneReady(status === "ready");
     onSceneStatus?.(status);
   }, [onSceneStatus]);
-  const walkInputBlocked = playMode && Boolean(clubhouse.inputBlocked || playOverlayOpen || capturedPhoto);
   const [generalLighting, setGeneralLighting] = useState(true);
   const hudToggle = useRef(null);
   const [assetCollection, setAssetCollection] = useState("all");
@@ -290,6 +309,10 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
     ? fixedOutdoors({ phase: fixedPhase, weather: fixedWeather }) : live, [outdoorMode, fixedPhase, fixedWeather, live]);
   const canvasRoom = useMemo(() => announcementText === undefined ? visibleRoom : { ...visibleRoom, notice: announcementText },
     [visibleRoom, announcementText]);
+  const openProjector = mediaRuntime && projector?.controller === controller
+    ? canvasRoom.items.find(item => item.id === projector.assetId && capabilitiesFor(item.kind).capabilities.includes("screenShare")) : null;
+  const walkInputBlocked = playMode && Boolean(clubhouse.inputBlocked || playOverlayOpen || capturedPhoto ||
+    openProjector || media.phase === "selecting");
   const onActivityLinksChange = clubhouse?.onActivityLinksChange;
   useEffect(() => {
     onActivityLinksChange?.(visibleRoom.items.filter((item) => item.kind === "memory" && item.link).map((item) => item.link));
@@ -514,7 +537,7 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
 
   function selectItem(id) {
     if (walking || (clubhouse && !canEdit)) {
-      const item = typeof id === "object" ? id : room.items.find((entry) => entry.id === id);
+      const item = typeof id === "object" ? id : canvasRoom.items.find((entry) => entry.id === id);
       if (item) openItemFeature(item);
       return;
     }
@@ -536,7 +559,17 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
 
   function openItemFeature(item) {
     const feature = featureForRoomItem(item);
-    if (feature === "music") {
+    if (canPresent && capabilitiesFor(item.kind).capabilities.includes("screenShare")) {
+      const active = mediaRuntime.store?.getState().screenShare;
+      if (active?.assetId === item.id && active.presenterMemberId === String(memberId)) {
+        if (controller.getState().phase === "idle") controller.release(active.shareId);
+        else controller.stop();
+      } else if (!active && navigator.mediaDevices?.getDisplayMedia) {
+        void controller.start(item.id);
+      } else {
+        setProjector({ assetId: item.id, controller });
+      }
+    } else if (feature === "music") {
       if (groupContext) openMusic();
       else announce("모임에 연결된 아지트에서 음악과 재생목록을 설정할 수 있어요.");
     } else if (feature && clubhouse) clubhouse.onOpenFeature(feature, item);
@@ -782,7 +815,14 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
     hudToggle.current?.focus();
   }
 
-  function selectSceneItem(id) {
+  function selectSceneItem(id, action) {
+    if (action === "screenShareSettings") {
+      if (process.env.APP_SCREEN_SHARE_SETTINGS_ENABLED === "true" && canPresent &&
+          !mediaRuntime.store?.getState().screenShare && controller.getState().phase === "idle") {
+        setProjector({ assetId: id, controller, settings: true });
+      }
+      return;
+    }
     if (id === ROOM_LIGHT_SWITCH_ID) {
       if (walking && !webPreview) toggleGeneralLighting();
       return;
@@ -993,6 +1033,20 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
           layoutPending={realtimeStatus.status === "connected" && realtimeStatus.layoutRevision !== layoutRevision} />}
         {pendingLayout && <p className="room-canvas__connection-notice" role="status">다른 곳에서 배치가 저장됐어요. 편집 내용은 유지했어요. 취소하면 새 배치를 불러와요.</p>}
         {capturedPhoto && <RoomPhotoDialog file={capturedPhoto} group={groupContext} onClose={() => setCapturedPhoto(null)} />}
+        {openProjector && projector.settings && !share && canPresent &&
+          <ScreenShareSettingsDialog onClose={() => setProjector(null)} onShare={(settings) => {
+            void controller.start(openProjector.id, settings);
+            setProjector(null);
+          }} />}
+        {openProjector && (!projector.settings || share || !canPresent) && <ProjectorDialog assetId={openProjector.id} memberId={String(memberId)} connected={realtimeStatus.status === "connected"} canPresent={canPresent}
+          share={share} media={media} controller={controller} onClose={() => setProjector(null)}
+          onInfo={() => clubhouse.onOpenFeature("info", openProjector)} />}
+        {!openProjector && media.error && <div className="room-canvas__connection-notice" role="alert">{media.error}{" "}
+          <button type="button" data-ph-capture-attribute-action="space_notice_dismiss" onClick={controller.clearError}>닫기</button>
+        </div>}
+        {media.audioBlocked && <div className="room-canvas__connection-notice">
+          <button type="button" data-ph-capture-attribute-action="space_screen_share_audio_play" onClick={controller.playAudio}>발표 소리 재생</button>
+        </div>}
         {!clubhouse && <RoomSky outdoors={outdoorLight} />}
         <RoomCanvas editable={canEdit && !saving && !hudHidden && !exterior} focusBuilding={canEdit} room={canvasRoom} catalogData={catalogData} signName={groupContext?.name} outdoorLight={outdoorLight} selectedId={canEdit && !hudHidden && !exterior ? selected?.id ?? null : null} onSelect={selectSceneItem} onMove={moveItem}
           onInvalid={invalidPlacement} interactive={view !== "grandstand" && !clubhouse?.cameraFlight && !clubhouse?.orientationBlocked && !templateSwitching} view={webPreview ? "front" : view} previewExterior={clubhouse?.previewExterior} previewWideAngle={clubhouse?.previewWideAngle} zoom={webPreview ? 1 : zoom} cameraReset={cameraReset} onZoomChange={setZoom} floorView={webPreview || (clubhouse && exterior) ? "all" : activeFloorView} onThumbnails={canEdit && !templateSwitching && (category === "furniture" || category === "memories") ? setThumbnails : undefined}
@@ -1000,18 +1054,25 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
           onExitWalk={playMode ? undefined : () => changeView("perspective")} onWalkPosition={playMode ? undefined : updateWalkPosition}
           playMode={playMode} walkInputBlocked={walkInputBlocked} preserveWalkPose={Boolean(clubhouse && !webPreview)}
           studioWideAngle={canEdit && clubhouse ? studioWideAngle : 0} studioCameraTurn={studioCameraTurn}
-          onStatusChange={updateSceneStatus} realtime={shared ? roomRealtime : null} realtimeStatus={realtimeStatus}
-          onCapture={setCapturedPhoto} onSharedLighting={setGeneralLighting}
-          avatarAppearance={clubhouse?.avatarAppearance} activityExhibit={clubhouse?.activityExhibit} speechMessages={clubhouse?.speechMessages} greetingMembers={clubhouse?.greetingMembers} cameraFlight={clubhouse?.cameraFlight}
+          onStatusChange={updateSceneStatus} realtime={sceneRealtime} realtimeStatus={realtimeStatus}
+          onCapture={setCapturedPhoto} onSharedLighting={setGeneralLighting} projection={media.projection}
+          presentingScreen={media.phase === "presenting"}
+          onOpenPresentation={share && mediaRuntime ? () => {
+            const screen = canvasRoom.items.find(item => item.id === share.assetId);
+            if (screen) setProjector({ assetId: screen.id, controller });
+          } : undefined}
+          avatarAppearance={clubhouse?.avatarAppearance} activityExhibit={clubhouse?.activityExhibit} speechMessages={speechMessages} roomChatEnabled={roomChatEnabled} greetingMembers={clubhouse?.greetingMembers} cameraFlight={clubhouse?.cameraFlight}
           generalLighting={generalLighting} onTemplateTransition={setTemplateSwitching} />
 
-        {playMode && !clubhouse.cameraFlight && <ClubhousePlayHud
+        {playMode && !clubhouse.cameraFlight && <ClubhousePlayHud key={`${groupContext?.id}:${memberId}`}
           view={playView} onViewChange={changeView} onOpenFeature={clubhouse.onOpenFeature}
           canChat={clubhouse.canChat} unreadCount={clubhouse.unreadCount}
+          roomMessages={roomChatEnabled ? roomMessages : undefined} sendRoomChat={roomRealtime.connection.sendChat}
+          roomConnected={realtimeStatus.status === "connected"}
           onDecorate={editPermission && clubhouse.canDecorate !== false ? toggleClubhouseMode : undefined}
           muted={clubhouse.muted} onToggleMuted={clubhouse.toggleMuted}
           generalLighting={generalLighting} onToggleLighting={canToggleLighting ? toggleGeneralLighting : undefined}
-          inputBlocked={clubhouse.inputBlocked} onOverlayChange={setPlayOverlayOpen} ready={sceneReady} />}
+          inputBlocked={Boolean(clubhouse.inputBlocked || clubhouse.orientationBlocked || capturedPhoto || openProjector || media.phase === "selecting")} onOverlayChange={setPlayOverlayOpen} ready={sceneReady} />}
 
         <div className="space-studio__scene-ui" id="space-hud-scene" hidden={hudHidden || webPreview || playMode}>
         {clubhouse && canEdit && <section className="space-studio__view-tools" aria-label="View 도구">
@@ -1311,7 +1372,7 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
 
       {walking ? <footer className="space-studio__walk-dock" hidden={hudHidden || webPreview || walkInputBlocked || Boolean(clubhouse?.cameraFlight)}>
         {!playMode && <div className="space-studio__walk-help"><strong>우리 공간을 걸어 보세요</strong>
-          <p>WASD 이동 · Shift + WASD 달리기 · Space 점프 · 화면 클릭으로 시선 조작 · Esc로 포인터 풀기 · 터치는 드래그</p>
+          <p>WASD 이동 · Shift + WASD 달리기 · Space 점프 · Q로 마우스 선택 · 빈 곳 클릭으로 다시 둘러보기 · 터치는 드래그</p>
           <small>가구를 바라보고 E · 숫자키로 자세나 행동 선택 · R로 소품 내려놓기</small>
         </div>}
         <div className="space-studio__walk-pad" role="toolbar" aria-label="걷기 조작">

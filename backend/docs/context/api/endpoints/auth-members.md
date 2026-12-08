@@ -71,12 +71,19 @@ Refresh Token을 인증 계약에서 확정한 위치로 전달한다. Request B
 
 ```json
 {
-  "crewName": "가온"
+  "crewName": "가온",
+  "appearance": {
+    "version": 1, "hair": "bob", "skin": "tan", "hairColor": "chestnut",
+    "face": "oval", "eyes": "round", "eyebrows": "bold", "nose": "round",
+    "mouth": "smile", "glasses": "square", "outfit": "coral"
+  }
 }
 ```
 
 - `githubId`는 Request Body가 아니라 가입 세션에서 읽는다.
-- 가입 화면은 닉네임(`crewName`)만 보낸다. 크루 여부는 요청 값이 아니라 [크루 명단](../../domain/model/member.md#크루-명단)에 가입 세션의 `githubId`가 있는지로 정한다.
+- 가입 화면은 닉네임(`crewName`)과 선택한 아바타 외형(`appearance`)을 보낸다. 외형을 생략하거나 `null`이면 기본 아바타로 가입하며, 별도의 외형을 저장하지 않는다.
+- `appearance`는 [회원 아바타](member-avatar.md)의 `PUT /api/members/me/avatar`와 같은 버전·파츠 검증을 거친다. 외형은 가입 세션으로 생성한 회원에게 저장한다.
+- 크루 여부는 요청 값이 아니라 [크루 명단](../../domain/model/member.md#크루-명단)에 가입 세션의 `githubId`가 있는지로 정한다.
   - 명단에 있으면 `CREW`로 가입하고 `generation`, `course`는 명단 값을 쓴다. 닉네임은 요청 값을 그대로 쓴다.
   - 명단에 없으면 `MEMBER`(기본 멤버)로 가입한다.
 - `memberType`은 선택이며 `COACH`일 때만 쓴다. 코치는 이전처럼 `generation`, `course` 없이 가입한다. 가입 화면은 코치 선택지를 제공하지 않는다.
@@ -108,6 +115,7 @@ Location: /api/members/12
 ```
 
 #### 부수 효과
+- 회원과 선택한 아바타를 같은 트랜잭션에 저장한다. 외형 검증에 실패하면 회원을 생성하지 않고 같은 가입 세션으로 재시도할 수 있다.
 - 가입 세션을 무효화한다.
 - 이후 일반 API에서 사용할 토큰을 발급한다.
 
@@ -117,7 +125,7 @@ Location: /api/members/12
 | --- | --- | --- |
 | 가입 세션 없음·만료 | `SIGNUP_SESSION_REQUIRED` | 401 |
 | 이미 가입한 GitHub 사용자 | `MEMBER_ALREADY_EXISTS` | 409 |
-| crewName 형식 오류 | `INVALID_PARAMETER` | 400 |
+| crewName 형식 오류 또는 지원하지 않는 아바타 버전·파츠 | `INVALID_PARAMETER` | 400 |
 | 명단 크루의 닉네임이 같은 기수 크루와 중복, 또는 코치명과 크루명 충돌 | `MEMBER_CREW_DUPLICATED` | 409 |
 | 기수가 없는 회원(코치, 기본 멤버)끼리 닉네임 중복 | `MEMBER_CREW_DUPLICATED` | 409 |
 | 알 수 없는 memberType 값 | `INVALID_PARAMETER` | 400 |

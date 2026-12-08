@@ -441,12 +441,15 @@ export async function installApiFixture(pageInstance, options = {}) {
       return route.fulfill({ status: 204 });
     }
     if (path === "/members" && method === "POST") {
+      const { crewName, appearance } = request.postDataJSON();
+      state.activeMember = { ...leader, crewName };
+      if (appearance) state.avatar = { customized: true, appearance };
       state.auth = "authenticated";
       return json(
         route,
         success({
           course: leader.course,
-          crewName: leader.crewName,
+          crewName,
           generation: leader.generation,
           id: leader.id,
           joinedAt: now,

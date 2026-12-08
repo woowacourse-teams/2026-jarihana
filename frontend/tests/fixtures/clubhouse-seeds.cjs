@@ -22,6 +22,12 @@ const grandstandKinds = new Set(startrackSeed("grandstand_kinds", sql("fixed_sta
 const plankSteps = startrackSeed("plank_steps", movementMigration);
 const interactionMigration = sql("space_furniture_interactions.sql");
 const furnitureInteractions = JSON.parse(interactionMigration.split("$interactions$")[1]);
+const screenShareMigration = sql("project_screen_sharing.sql");
+const [, projectorKind] = screenShareMigration.match(/WHERE kind = '([^']+)'/);
+const [, addedCapabilities] = screenShareMigration.match(/\|\| '(\[[^']+\])'::jsonb/);
+const projectorInteraction = furnitureInteractions[projectorKind] ?? { capabilities: [] };
+furnitureInteractions[projectorKind] = { ...projectorInteraction,
+  capabilities: [...projectorInteraction.capabilities, ...JSON.parse(addedCapabilities)] };
 const [, switchVersion, switchDefinition] = interactionMigration.match(
   /SELECT 'room-general-light-switch', MAX\(display_order\) \+ 1, (\d+), false,\s*'([^']+)'::jsonb/
 );

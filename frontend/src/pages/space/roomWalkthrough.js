@@ -6,6 +6,7 @@ import { geometryVersion, getRoomLayout, PLAYER, roomArchitectureStyle, roomSpaw
 import { isWalkablePosition, moveWalker, walkFloorHeight, WALK_STEP_HEIGHT } from "./roomNavigation";
 import { animateMascot, createMascot, createWalkProp, disposeObject, poseMascotGrip, updateWalkPropAppearance } from "./roomModels";
 import { drawClubhouseAvatar, placeAvatarProp } from "./clubhouseAvatar.js";
+import { placeSpeechAboveHead } from "./roomSpeech.js";
 import { createCupLift, cupLiftAmount, isCup } from "./cupLift.js";
 import { fitSeatedAvatar } from "./seatedAvatar.js";
 import { consumptionFrame, detectHeldConsumption } from "./heldConsumption.js";
@@ -16,6 +17,8 @@ import { availableSeat, sharedInteractionTarget } from "./roomCapabilities.js";
 
 const WALK_VIEWS = new Set(["firstPerson", "thirdPerson"]);
 const SPRINT_KEYS = new Set(["ShiftLeft", "ShiftRight"]);
+// Chromium rejects pointer lock for 1250 ms after its native Escape unlock.
+const POINTER_RELOCK_DELAY_MS = 1300;
 const JUMP_SPEED = 4.5;
 const STARTRACK_JUMP_SPEED = 6.4;
 const GRAVITY = 18;
@@ -34,6 +37,9 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   let pitch = 0;
   let view = "perspective";
   let avatar;
+  const speechAnchor = new THREE.Group();
+  const headTop = new THREE.Vector3();
+  let selfSpeech;
   let avatarColor;
   let mascotKey;
   let customAvatar;
@@ -61,8 +67,12 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   let pointer;
   let pointerLocked = false;
   let hoverLook = false;
+  let selectingWithMouse = false;
   let wantsPointerLock = false;
   let pointerUnlockTimer;
+  let pointerRelockAfter = 0;
+  let pointerRelockTimer;
+  let retryPointerLock = false;
   let resumeLookOnFocus = false;
   let lockingForVisit = false;
   let lookDuringFlight = false;
@@ -130,6 +140,9 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
 
   function releasePointerLock() {
     window.clearTimeout(pointerUnlockTimer);
+    window.clearTimeout(pointerRelockTimer);
+    pointerRelockTimer = undefined;
+    retryPointerLock = false;
     wantsPointerLock = false;
     lockingForVisit = false;
     if (hoverLook) {
@@ -146,7 +159,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   }
 
   function suspendWalk() {
-    resumeLookOnFocus ||= wantsPointerLock;
+    resumeLookOnFocus ||= wantsPointerLock || hoverLook;
     releasePointerLock();
     stop();
   }
@@ -154,7 +167,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   function resumeWalkLook() {
     if (!resumeLookOnFocus || !acceptsInput() || document.hidden || !document.hasFocus() ||
       document.pointerLockElement === container || menu) return;
-    lockPointer();
+    lockPointer({ allowRetry: false });
   }
 
   function onCanvasBlur(event) {
@@ -170,11 +183,12 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     }
     if (locked === pointerLocked) return;
     pointerLocked = locked;
-    if (locked) { hoverLook = false; releaseDrag(); }
+    if (locked) { hoverLook = false; selectingWithMouse = false; releaseDrag(); }
     if (!locked && wantsPointerLock) {
       if (document.hidden || !document.hasFocus()) suspendWalk();
       else {
         wantsPointerLock = false;
+        pointerRelockAfter = performance.now() + POINTER_RELOCK_DELAY_MS;
         resumeLookOnFocus = true;
         stop();
         // Chrome can report a tab switch's unlock before blur or visibilitychange.
@@ -185,8 +199,16 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   }
 
   function handlePointerLockError() {
-    if (wantsPointerLock && document.pointerLockElement !== container) {
-      wantsPointerLock = false;
+    if (!wantsPointerLock || document.pointerLockElement === container) return;
+    wantsPointerLock = false;
+    const remaining = pointerRelockAfter - performance.now();
+    if (retryPointerLock && remaining > 0) {
+      retryPointerLock = false;
+      pointerRelockTimer = window.setTimeout(() => {
+        pointerRelockTimer = undefined;
+        if (acceptsInput() && !menu && !approaching && !document.hidden && document.hasFocus()) requestPointerLock();
+      }, remaining);
+    } else if (!pointerRelockAfter) {
       enableHoverLook();
     }
   }
@@ -194,12 +216,13 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   function enableHoverLook() {
     // Some browsers and embedded views deny pointer capture; still accept mouse motion over the canvas.
     releaseDrag();
+    selectingWithMouse = false;
     hoverLook = true;
     onPointerLockChange?.("hover");
   }
 
-  function lockPointer(forVisit = false) {
-    if (inputBlocked || wantsPointerLock || menu || approaching) return;
+  function lockPointer({ forVisit = false, allowRetry = true } = {}) {
+    if (inputBlocked || wantsPointerLock || pointerRelockTimer !== undefined || menu || approaching) return;
     window.clearTimeout(pointerUnlockTimer);
     resumeLookOnFocus = false;
     container.focus({ preventScroll: true });
@@ -208,6 +231,11 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       enableHoverLook();
       return;
     }
+    retryPointerLock = allowRetry && !forVisit;
+    requestPointerLock();
+  }
+
+  function requestPointerLock() {
     wantsPointerLock = true;
     try {
       container.requestPointerLock()?.then(() => {
@@ -383,6 +411,15 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     } else if (realtime && target.hint) showFeedback(target.hint);
   }
 
+  function openScreenShareSettings() {
+    if (menu || seated) return false;
+    const target = interactionInView();
+    if (!target?.screenShareSettings) return false;
+    pauseWalk();
+    onInteract?.(target, undefined, "screenShareSettings");
+    return true;
+  }
+
   function closeInteraction() {
     menu = null;
     syncCamera();
@@ -481,11 +518,13 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     updateWalkPropAppearance(prop, appearance, avatarColor);
     const nextMascotKey = appearance ? null : [avatarColor, Boolean(seated), visualHeld, greeting].join(":");
     if (!avatar || mascotKey !== nextMascotKey) {
+      speechAnchor.removeFromParent();
       disposeAvatar();
       avatar = appearance ? new THREE.Group() : createMascot({ color: avatarColor, pose: seated ? "seated" : greeting ? "greeting" : "standing", held: visualHeld });
       if (appearance) avatar.name = "player-avatar";
       else avatar.traverse((object) => prepareAvatarMaterial(object.material));
       mascotKey = nextMascotKey;
+      avatar.add(speechAnchor);
       scene.add(avatar);
     }
     avatar.position.set(location.x, (location.y || 0) + jumpHeight, location.z);
@@ -540,7 +579,10 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       }
       hands = drawClubhouseAvatar(customAvatar, 0, appearance, avatarOrigin, 1, 0, {
         seated: Boolean(seated), locomotion, stride, held: visualHeld, lift, consume: eating.lift, greeting, time, motion,
-      });
+      }, selfSpeech ? headTop : null);
+    }
+    if (selfSpeech && avatar.visible) {
+      placeSpeechAboveHead(speechAnchor, appearance ? headTop : null);
     }
     if (prop) {
       firstPersonGrip.visible = view === "firstPerson";
@@ -666,8 +708,18 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     if (!acceptsInput() || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.target !== container && event.target !== container.querySelector("canvas")) return;
     if (event.key === "Escape") {
+      selectingWithMouse = false;
       if (menu) closeInteraction();
       pauseWalk();
+      return;
+    }
+    if (event.code === "KeyQ" && (pointerLocked || hoverLook)) {
+      event.preventDefault();
+      if (!event.repeat) {
+        selectingWithMouse = true;
+        pointerRelockAfter = 0;
+        pauseWalk();
+      }
       return;
     }
     if (event.key === "Enter") {
@@ -678,6 +730,10 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     if (event.code === "KeyE") {
       event.preventDefault();
       if (!event.repeat) interact();
+      return;
+    }
+    if (event.code === "KeyF" && !event.repeat && openScreenShareSettings()) {
+      event.preventDefault();
       return;
     }
     if (event.code === "KeyR" && held) {
@@ -760,7 +816,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   }
   function onLockedMouseDown(event) {
     // Pointer lock retargets mouse input to the container, bypassing the canvas listener.
-    if (document.pointerLockElement === container && event.target === container) activateHeldItem(event);
+    if (!selectingWithMouse && document.pointerLockElement === container && event.target === container) activateHeldItem(event);
   }
   function visibility() {
     if (document.hidden) suspendWalk();
@@ -784,6 +840,15 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   return {
     camera, active,
     isMoving: hasMotion,
+    setSpeech(message, makeSprite) {
+      if (message?.content === selfSpeech?.content && message?.memberName === selfSpeech?.memberName) return;
+      for (const child of [...speechAnchor.children]) disposeObject(child);
+      selfSpeech = message;
+      if (message) {
+        speechAnchor.add(makeSprite(message));
+        syncCamera();
+      }
+    },
     setRealtime(value) {
       if (realtime !== value) movementPath.length = 0;
       if (realtime !== value) { consumption = null; consuming = false; previousState = undefined; }
@@ -840,7 +905,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       if (needsAnimation() && !frame) frame = requestAnimationFrame(tick);
     },
     requestVisitPointerLock() {
-      if (view === "front" && controlsEnabled) lockPointer(true);
+      if (view === "front" && controlsEnabled) lockPointer({ forVisit: true });
     },
     refreshInteractions() {
       if (menu) {
@@ -903,6 +968,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       lastTemplate = template;
       avatarColor = color;
       if (!active()) {
+        selectingWithMouse = false;
         hasWalkPose = keepPose;
         if (avatar) avatar.visible = false;
         if (prop) prop.visible = false;
@@ -918,7 +984,16 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     chooseInteraction,
     command(action) {
       if (!acceptsInput()) return;
+      if (action === "resumeMouseLook") {
+        if (!hoverLook && document.pointerLockElement !== container && !menu && !approaching &&
+          !window.matchMedia?.("(pointer: coarse)")?.matches) {
+          resumeLookOnFocus = true;
+          resumeWalkLook();
+        }
+        return;
+      }
       if (action === "interact") { interact(); return; }
+      if (action === "screenShareSettings") { openScreenShareSettings(); return; }
       if (action === "putAway") { putAway(); return; }
       if (action === "throw") { heldAction("THROW"); return; }
       if (action === "consume") { heldAction("CONSUME"); return; }
@@ -951,7 +1026,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     },
     onDown(event) {
       if (!active()) return false;
-      if (activateHeldItem(event)) return true;
+      if (!selectingWithMouse && activateHeldItem(event)) return true;
       if (!acceptsInput() || menu || approaching || pointerLocked) return true;
       container.focus({ preventScroll: true });
       const target = event.button === 0 ? interactionAtPointer(event) : null;
@@ -1001,6 +1076,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       document.removeEventListener("pointerlockerror", handlePointerLockError);
       document.removeEventListener("mousemove", onMouseLook);
       document.removeEventListener("visibilitychange", visibility);
+      disposeObject(speechAnchor);
       disposeAvatar();
       if (targetOutline) disposeObject(targetOutline);
       seatMarker?.dispose();

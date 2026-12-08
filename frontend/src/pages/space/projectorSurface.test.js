@@ -1,0 +1,30 @@
+import { createStudyPhotoAsset } from "./studyPhotoAssets.js";
+import { createProjectorSurface } from "./projectorSurface.js";
+
+test("frames are letterboxed on the presentation surface and its original model returns on stop", () => {
+  const projector = createStudyPhotoAsset("projectScreen");
+  projector.scale.set(1.45, 1.1, 1);
+  const display = createStudyPhotoAsset("projectDisplay");
+  const count = projector.children.length;
+  const video = document.createElement("video");
+  Object.defineProperties(video, { videoWidth: { value: 800 }, videoHeight: { value: 600 } });
+  video.requestVideoFrameCallback = jest.fn().mockReturnValue(1);
+  video.cancelVideoFrameCallback = jest.fn();
+  const surface = createProjectorSurface(jest.fn());
+  surface.set(display, video);
+  expect(video.requestVideoFrameCallback).not.toHaveBeenCalled();
+  surface.set(projector, video);
+  const backing = projector.children.at(-1);
+  const image = backing.children[0];
+  expect(projector.children).toHaveLength(count + 1);
+  expect(image.material.map.image).toBe(video);
+  expect(image.scale.y).toBe(1);
+  expect(image.scale.x * backing.scale.x * projector.scale.x / (backing.scale.y * projector.scale.y)).toBeCloseTo(4 / 3);
+  surface.set(projector, video);
+  expect(projector.children).toHaveLength(count + 1);
+  const dispose = jest.spyOn(image.material.map, "dispose");
+  surface.detach();
+  expect(dispose).toHaveBeenCalledTimes(1);
+  expect(video.cancelVideoFrameCallback).toHaveBeenCalled();
+  expect(projector.children).toHaveLength(count);
+});

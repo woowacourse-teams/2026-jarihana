@@ -12,16 +12,15 @@
 
 ## 배경
 
-ADR 0001은 Refresh Token만 쿠키로 내리고, Access Token은 프론트엔드가
-`POST /api/auth/refresh`로 받아 `Authorization: Bearer` 헤더에 실어 보내기로 했다.
-다음 이유로 그 결정을 다시 검토해야 했다.
+백엔드 ADR 0001에서는 Refresh Token만 쿠키로 전달하기로 했다. 프론트엔드는
+`POST /api/auth/refresh`로 Access Token을 받은 뒤 `Authorization: Bearer` 헤더에 담는다.
+이 방식으로 구현하기 전에 세 가지 문제를 검토했다.
 
-- 헤더 방식은 프론트엔드가 Access Token을 JavaScript가 읽을 수 있는 곳에 보관해야
-  한다. XSS가 발생하면 토큰이 그대로 유출된다.
-- 로그인 리다이렉트가 도착한 뒤 `POST /api/auth/refresh`를 한 번 더 호출해야 첫
-  화면을 그릴 수 있다.
-- 그룹 기능 담당자가 ADR 0001을 근거로 헤더에서 회원 식별자를 꺼내는 코드를
-  준비하고 있어, 전달 경로를 확정하지 않으면 서로 다른 전제로 구현이 갈린다.
+- 헤더에 토큰을 담으려면 프론트엔드는 Access Token을 JavaScript가 읽을 수 있는 곳에 보관해야
+  한다. XSS가 발생하면 토큰이 유출된다.
+- 로그인 후 돌아온 프론트엔드는 첫 화면을 그리기 전에 `POST /api/auth/refresh`를 한 번 더 호출해야 한다.
+- 그룹 기능 담당자는 백엔드 ADR 0001을 바탕으로 헤더에서 회원 ID를 읽는 코드를 준비하고 있었다.
+  토큰을 어디에서 읽을지 확정해야 서로 같은 전제로 구현할 수 있었다.
 
 ADR 0001의 후속 작업에도 "Access Token의 형식과 유효 기간은 별도 ADR로 남긴다"가
 남아 있었다.
@@ -33,7 +32,7 @@ ADR 0001의 후속 작업에도 "Access Token의 형식과 유효 기간은 별�
 2. Access Token은 `HttpOnly` 쿠키로 전달한다. 이름은 `accessToken`, 경로는 `/`,
    유효 기간은 설정값 `jarihana.auth.jwt.validity`(기본 1시간)를 따른다.
    `Authorization: Bearer` 헤더는 사용하지 않는다.
-3. 페이로드에는 아래 세 개만 둔다.
+3. 페이로드에는 회원 ID, 발급 시각, 만료 시각만 담는다.
 
 ```json
 {
@@ -65,11 +64,11 @@ Service, 도메인                 이 리소스에 권한이 있나  실패 시
 - 현재 유일한 역할인 `GroupMemberRole`(LEADER, MEMBER)은 `GroupMember`에 붙은
   그룹별 값이다. 한 회원이 여러 그룹에서 서로 다른 역할을 가지므로 전역 배열로
   표현할 수 없다.
-- 토큰 유효 기간 동안 값이 낡는다. `transferLeadershipTo`로 리더가 바뀌어도 이미
-  발급된 토큰은 그대로다. 그룹 권한에서 낡은 값은 곧 틀린 값이다.
+- 토큰이 만료되기 전에 역할이 바뀔 수 있다. `transferLeadershipTo`로 리더를 위임해도 이미
+  발급한 토큰에는 이전 역할이 남으므로 실제 권한과 일치하지 않는다.
 
-따라서 그룹 권한은 `GroupMember`를 조회해 판단한다. `Member`에 전역 역할(예: 운영자)이
-생기면 그때 클레임 추가를 다시 검토한다.
+따라서 현재 그룹 권한은 `GroupMember`를 조회해 판단한다. 운영자처럼 서비스 전체에 적용되는
+역할을 `Member`에 추가할 때 권한 클레임을 다시 검토한다.
 
 ## 검토한 대안
 

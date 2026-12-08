@@ -32,10 +32,11 @@ export const SEATED_CHOICES = [
 ];
 export const GARDEN_CHOICES = [WATER, ...FLOWER_CHOICES];
 
-export function itemInteraction(item, elevation, occupied, room) {
+export function itemInteraction(item, elevation, occupied, room, canShareScreen = false) {
   const definition = capabilitiesFor(item.kind);
   const seatCount = usableSeatCount(item.kind);
   const feature = featureForRoomItem(item);
+  const projector = canShareScreen && definition.capabilities.includes("screenShare");
   const plant = definition.capabilities.includes("careable");
   const drinks = DRINKS.filter(({ id }) => definition.producer?.kinds.includes(id) && portableDefinition(id));
   const snacks = SNACK_CHOICES.filter(({ id }) => definition.storage?.kinds.includes(id) && portableDefinition(id));
@@ -62,7 +63,7 @@ export function itemInteraction(item, elevation, occupied, room) {
     label: seatCount ? "앉기" : feature ? FEATURE_LABELS[feature] : plant ? "화분 돌보기" : drinks.length ? "커피 내리기" : snacks.length ? "간식 고르기" : "사용하기",
     action: seatCount ? "space_seat_sit" : undefined,
     sharedOnly: !seatCount && !feature && !plant && !carry,
-    feature, seatCount, carry,
+    feature, seatCount, carry, projector,
     choices: plant ? (item.kind === "plant" ? GARDEN_CHOICES : [WATER]) : [...drinks, ...snacks]
   };
 }

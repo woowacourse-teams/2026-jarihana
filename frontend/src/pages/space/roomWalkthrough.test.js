@@ -89,6 +89,33 @@ test("a saved avatar joins the current walk, moves with it and hides in first pe
   }
 });
 
+test("my speech follows the current avatar, stays out of first person and disappears on expiry", () => {
+  const { scene, walk } = setup();
+  const sprite = new THREE.Sprite();
+  const makeSprite = jest.fn(() => sprite);
+  try {
+    walk.update("thirdPerson", "#536bd6");
+    walk.setSpeech({ memberName: "나", content: "반가워요" }, makeSprite);
+    const anchor = sprite.parent;
+    expect(anchor.parent).toBe(scene.getObjectByName("mascot"));
+    expect(anchor.position.y).toBeCloseTo(1.69 + 0.045);
+    walk.setPlayerAppearance({ ...AVATAR_BASIC_APPEARANCE, face: "round", hair: "bald", hat: "none" });
+    expect(anchor.parent).toBe(scene.getObjectByName("player-avatar"));
+    const baldHeight = anchor.position.y;
+    expect(baldHeight).toBeCloseTo(0.82 * (0.78 + 0.91 + 1.13 * 0.32) + 0.045);
+    walk.setPlayerAppearance({ ...AVATAR_BASIC_APPEARANCE, face: "round", hair: "bald", hat: "beanie" });
+    expect(anchor.position.y - baldHeight).toBeCloseTo(0.82 * 1.13 * (0.59 - 0.32));
+    walk.update("firstPerson", "#536bd6");
+    expect(anchor.parent.visible).toBe(false);
+    walk.setSpeech({ memberName: "나", content: "반가워요" }, makeSprite);
+    expect(makeSprite).toHaveBeenCalledTimes(1);
+    walk.setSpeech(undefined, makeSprite);
+    expect(sprite.parent).toBeNull();
+  } finally {
+    walk.dispose();
+  }
+});
+
 test("applying a new architecture revision in the same theme returns the walker to the entrance", () => {
   const scene = new THREE.Scene();
   const container = document.createElement("div");
@@ -1304,4 +1331,109 @@ test("relocking immediately after an unlock cancels the previous delayed pause",
     expect(owner).toBe(container);
     expect(container.requestPointerLock).toHaveBeenCalledTimes(2);
   } finally { walk.dispose(); jest.useRealTimers(); delete document.pointerLockElement; delete document.exitPointerLock; }
+});
+
+test("sharing restores mouse look only after the presenter returns to the room", () => {
+  const onPointerLockChange = jest.fn();
+  const { walk, container } = setup([], "climbing", { onPointerLockChange });
+  const focused = jest.spyOn(document, "hasFocus").mockReturnValue(false);
+  container.requestPointerLock = jest.fn(() => document.dispatchEvent(new Event("pointerlockerror")));
+  try {
+    walk.update("firstPerson", "#536bd6");
+    walk.command("resumeMouseLook");
+    expect(container.requestPointerLock).not.toHaveBeenCalled();
+    focused.mockReturnValue(true);
+    window.dispatchEvent(new Event("focus"));
+    expect(onPointerLockChange).toHaveBeenLastCalledWith("hover");
+    container.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(onPointerLockChange).toHaveBeenLastCalledWith("free");
+  } finally {
+    walk.dispose();
+  }
+});
+
+test.each(["firstPerson", "thirdPerson"])("Q releases %s mouse look and the next scene click immediately resumes it", (view) => {
+  const onPointerLockChange = jest.fn();
+  const { walk, container } = setup([], "climbing", { onPointerLockChange });
+  const canvas = container.appendChild(document.createElement("canvas"));
+  canvas.setPointerCapture = jest.fn();
+  canvas.hasPointerCapture = () => false;
+  const command = jest.fn().mockResolvedValue(undefined);
+  const actor = { memberId: "1", position: { x: 0, y: 0, z: 8 }, yaw: 0, seat: null, heldItemId: "cookie" };
+  const state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", participants: [actor],
+    items: [{ id: "cookie", kind: "cookie", remaining: 1 }], assets: {} };
+  let owner = null;
+  const changeOwner = (element) => {
+    owner = element;
+    document.dispatchEvent(new Event("pointerlockchange"));
+  };
+  Object.defineProperty(document, "pointerLockElement", { configurable: true, get: () => owner });
+  document.exitPointerLock = () => changeOwner(null);
+  container.requestPointerLock = jest.fn(() => changeOwner(container));
+  try {
+    walk.update(view, "#536bd6");
+    walk.setRealtime({ connection: { command, move: jest.fn() }, store: { getState: () => state, serverNow: () => 1000 } });
+    walk.applyRealtimeState(state);
+    walk.command("lockPointer");
+    expect(owner).toBe(container);
+
+    container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyQ" }));
+    expect(owner).toBeNull();
+    expect(onPointerLockChange).toHaveBeenLastCalledWith("free");
+
+    walk.onDown({ currentTarget: canvas, button: 0, pointerType: "mouse", pointerId: 1, clientX: 100, clientY: 100 });
+    expect(command).not.toHaveBeenCalled();
+    expect(container.requestPointerLock).toHaveBeenCalledTimes(2);
+    expect(owner).toBe(container);
+    expect(onPointerLockChange).toHaveBeenLastCalledWith("locked");
+
+    container.dispatchEvent(new MouseEvent("mousedown", { button: 0, bubbles: true }));
+    expect(command).toHaveBeenCalledWith({ action: "CONSUME", itemId: "cookie" });
+  } finally {
+    walk.dispose();
+    delete document.pointerLockElement;
+    delete document.exitPointerLock;
+  }
+});
+
+test.each(["relock", "escape", "blocked"])("a click during the browser unlock cooldown handles %s", (outcome) => {
+  jest.useFakeTimers({ doNotFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+  const onPointerLockChange = jest.fn();
+  const { walk, container } = setup([], "climbing", { onPointerLockChange });
+  const canvas = container.appendChild(document.createElement("canvas"));
+  canvas.setPointerCapture = jest.fn();
+  canvas.hasPointerCapture = () => false;
+  let owner = null;
+  const changeOwner = (element) => {
+    owner = element;
+    document.dispatchEvent(new Event("pointerlockchange"));
+  };
+  Object.defineProperty(document, "pointerLockElement", { configurable: true, get: () => owner });
+  document.exitPointerLock = () => changeOwner(null);
+  container.requestPointerLock = jest.fn()
+    .mockImplementationOnce(() => changeOwner(container))
+    .mockImplementationOnce(() => document.dispatchEvent(new Event("pointerlockerror")))
+    .mockImplementationOnce(() => changeOwner(container));
+  try {
+    walk.update("firstPerson", "#536bd6");
+    walk.command("lockPointer");
+    changeOwner(null);
+    jest.advanceTimersByTime(50);
+    performance.now.mockReturnValue(50);
+    walk.onDown({ currentTarget: canvas, button: 0, pointerType: "mouse", pointerId: 1, clientX: 100, clientY: 100 });
+    walk.onUp({ currentTarget: canvas, type: "pointerup", pointerId: 1 });
+    expect(owner).toBeNull();
+    expect(onPointerLockChange).toHaveBeenLastCalledWith("free");
+
+    if (outcome === "escape") container.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    if (outcome === "blocked") walk.setInputBlocked(true);
+    jest.advanceTimersByTime(1300);
+    expect(owner).toBe(outcome === "relock" ? container : null);
+    expect(container.requestPointerLock).toHaveBeenCalledTimes(outcome === "relock" ? 3 : 2);
+  } finally {
+    walk.dispose();
+    jest.useRealTimers();
+    delete document.pointerLockElement;
+    delete document.exitPointerLock;
+  }
 });

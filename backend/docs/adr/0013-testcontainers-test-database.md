@@ -12,14 +12,14 @@
 
 ## 배경
 
-[ADR 0012](0012-database-schema-management.md)의 결정 6에 따라 자동화 테스트의 DBMS를 H2에서
-PostgreSQL로 옮기기로 했다(2026-08-27 팀 결정). 남은 문제는 테스트용 PostgreSQL을 **누가, 언제
-실행하는가**였다.
+[백엔드 ADR 0012](0012-database-schema-management.md)의 결정 6에 따라 2026-08-27에 테스트용
+DBMS를 H2에서 PostgreSQL로 바꾸기로 했다. 그다음에는 테스트용 PostgreSQL을 누가 언제 실행할지
+정해야 했다.
 
-처음에는 로컬 개발용 Docker Compose 구성을 테스트에도 재사용하기로 했다(ADR 0012의 2026-09-02 개정).
-테스트 코드는 컨테이너를 관리하지 않고, 개발자와 CI가
-[`docker-compose-local.yaml`](../../docker-compose-local.yaml)로 컨테이너를 미리 실행해 두는 방식이다.
-그런데 이 방식에는 두 가지 문제가 있었다.
+백엔드 ADR 0012의 2026-09-02 개정에서는 로컬 개발용 Docker Compose를 테스트에도 쓰기로 했다.
+개발자와 CI가 [`docker-compose-local.yaml`](../../docker-compose-local.yaml)로 컨테이너를 먼저
+실행하면 테스트 코드가 그 DB에 연결하는 방식이다. 이렇게 하면 개발 데이터와 테스트 데이터가 섞이고,
+테스트 전에 컨테이너를 시작하는 절차가 필요해진다.
 
 - **테스트가 개발 데이터를 지운다.** `docker-compose-local.yaml`은 `jarihana` 데이터베이스 하나만 만들고
   볼륨으로 유지한다. 테스트가 이 데이터베이스를 쓰면
@@ -28,8 +28,8 @@ PostgreSQL로 옮기기로 했다(2026-08-27 팀 결정). 남은 문제는 테�
 - **`./gradlew test`만으로는 테스트가 돌지 않는다.** 개발자가 테스트 전에 컨테이너를 직접 실행해야 하고,
   이를 잊으면 테스트가 실패한다. CI에도 컨테이너를 띄우는 단계를 따로 넣어야 한다.
 
-팀은 2026-09-14 [Discussion #220](https://github.com/woowacourse-teams/2026-jarihana/discussions/220)에서
-Docker Compose로 테스트 컨테이너를 만드는 방식과 Testcontainers를 쓰는 방식을 투표로 비교했다.
+2026-09-14 팀은 [Discussion #220](https://github.com/woowacourse-teams/2026-jarihana/discussions/220)에서
+Docker Compose와 Testcontainers 중 어느 방식으로 테스트 컨테이너를 관리할지 투표했다.
 
 | 선택지 | 득표 |
 | --- | --- |
@@ -41,16 +41,15 @@ Docker Compose로 테스트 컨테이너를 만드는 방식과 Testcontainers�
 
 자동화 테스트의 PostgreSQL은 Testcontainers로 실행한다.
 
-테스트가 시작될 때 컨테이너를 만들고 끝나면 정리한다. 개발자는 Docker만 켜 두면 `./gradlew test` 하나로
-테스트를 실행할 수 있다. 로컬 개발 DB는 지금처럼 `docker-compose-local.yaml`로 실행하며 테스트와 공유하지
-않는다.
+테스트를 시작할 때 컨테이너를 만들고, 끝나면 정리한다. Docker가 실행 중이면 개발자는
+`./gradlew test`로 바로 테스트할 수 있다. 로컬 개발 DB는 `docker-compose-local.yaml`로 따로 실행한다.
 
 ## 도입 이유
 
 1. **테스트가 개발 데이터를 건드리지 않는다.** 테스트 DB는 테스트를 실행할 때마다 새로 만들어지고 끝나면
    사라진다. 개발 DB를 지키려고 테스트 전용 데이터베이스를 따로 만들고 관리할 필요가 없다.
-2. **테스트 전에 준비할 것이 없다.** 컨테이너를 미리 띄우는 절차가 사라진다. 컨테이너를 꺼 둔 개발자나
-   저장소를 처음 받은 사람도 같은 명령으로 바로 테스트를 실행한다.
+2. **테스트가 컨테이너를 직접 시작한다.** 개발 DB 컨테이너가 꺼져 있거나 저장소를 처음 받은 경우에도
+   Docker가 켜져 있으면 같은 명령으로 실행할 수 있다.
 3. **로컬과 CI가 같은 방식으로 테스트한다.** 테스트가 컨테이너를 직접 띄우므로 CI에 컨테이너 실행 단계를
    따로 두지 않는다. 로컬은 Compose, CI는 다른 수단을 쓰는 식으로 환경마다 구성이 갈라지지 않는다.
 4. **느려지는 비용은 감수할 수 있다.** Testcontainers는 테스트를 실행할 때마다 컨테이너를 띄우므로

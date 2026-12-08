@@ -101,6 +101,8 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
         given().get("/group-spaces/furniture-catalog").then().statusCode(200)
                 .header("Cache-Control", equalTo("no-store"))
                 .body("data.interactionCatalogVersion", equalTo(1))
+                .body("data.items.findAll { it.interaction?.capabilities?.contains('screenShare') }.kind",
+                        equalTo(List.of("projectScreen")))
                 .body("data.items.find { it.kind == 'sofa' }.interaction.seatCount", equalTo(3))
                 .body("data.items.find { it.kind == 'cafeCabinet' }.interaction.surface.slots", equalTo(1))
                 .body("data.items.find { it.kind == 'cafeCabinet' }.interaction.storage.capacity", equalTo(8))

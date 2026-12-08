@@ -307,7 +307,7 @@ export function createWalkingCharacters(scene, capacity, { lightweight = false }
   }
   const hangPivot = new THREE.Vector3(), rotatedHangPivot = new THREE.Vector3();
   const hangRotation = new THREE.Quaternion(), hangAxis = new THREE.Vector3(0, 0, 1);
-  function draw(index, post, position, size, pose, yaw = 0, capsuleRotation = null) {
+  function draw(index, post, position, size, pose, yaw = 0, capsuleRotation = null, headTop = null) {
     const appearance = readAvatarAppearance(post?.appearance);
     const appearanceKey = appearance ? JSON.stringify(appearance) : '';
     const variant = appearance ? 2 + AVATAR_OPTIONS.hair.indexOf(appearance.hair) : characterVariant(post);
@@ -443,6 +443,15 @@ export function createWalkingCharacters(scene, capacity, { lightweight = false }
       updateSelectedMatrices(rig.root);
     }
     scene.updateWorldMatrix(true, false);
+    if (headTop && appearance) {
+      const hat = AVATAR_PARTS.hat[appearance.hat].traits;
+      const hairShape = AVATAR_PARTS.hair[appearance.hair].traits.shape;
+      const surface = accessorySculpt[hat.crown] ?? avatarSculpt[hairShape] ?? avatarSculpt.avatarFace;
+      if (!surface.boundingBox) surface.computeBoundingBox();
+      let height = surface.boundingBox.max.y * (surface === avatarSculpt.avatarFace ? rig.face.scale.y : 1);
+      if (hat.decoration) height = Math.max(height, hat.decoration.position[1] + hat.decoration.scale[1]);
+      headTop.set(0, height, 0).applyMatrix4(rig.head.matrixWorld).applyMatrix4(scene.matrixWorld);
+    }
     for (const { sign, elbow } of rig.arms) {
       hands[index][sign < 0 ? 'leftHand' : 'rightHand'].set(0, -0.31, 0.02)
         .applyMatrix4(elbow.matrixWorld).applyMatrix4(scene.matrixWorld);
