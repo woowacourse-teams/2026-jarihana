@@ -251,7 +251,7 @@ test.each(["lounge", "climbing", "boardgame", "dining", "band", "study", "photo"
 });
 
 test("plaza sky reflections and window light follow local conditions independently of the ceiling switch", () => {
-  const rig = setup(), room = createInitialRoom("startrack", { blueprint: blueprint("startrack") });
+  const rig = setup(), room = createInitialRoom("startrack", { blueprint: blueprint("startrack", 18) });
   const shell = createRoomShell(room), { building } = getRoomLayout(room);
   const window = shell.getObjectByName("startrack-daylight-window").material;
   const skyline = shell.getObjectByName("campus-curtain-walls").material[0];

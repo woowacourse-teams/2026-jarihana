@@ -30,9 +30,9 @@ export function placeYardGreeters(room, memberIds) {
       for (let offset = firstOffset; offset <= yard.maxX - yard.minX; offset += spacing) {
         for (const side of [1, -1]) {
           const x = spawn.x + side * offset;
-          if (x < yard.minX + radius || x > yard.maxX - radius || !isWalkablePosition({ x, z }, room, radius)) continue;
+          if (x < yard.minX + radius || x > yard.maxX - radius || !isWalkablePosition({ x, y: spawn.y ?? 0, z }, room, radius)) continue;
           const inDiorama = x >= display.minX + radius && x <= display.maxX - radius && z <= display.maxZ - radius;
-          (inDiorama ? visible : overflow).push({ x, z, scale, inDiorama });
+          (inDiorama ? visible : overflow).push({ x, y: spawn.y ?? 0, z, scale, inDiorama });
         }
       }
     }

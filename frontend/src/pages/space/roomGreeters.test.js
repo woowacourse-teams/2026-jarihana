@@ -10,11 +10,11 @@ it.each(templateKeys)("puts a small %s roster on the diorama yard and leaves the
   const { building } = getRoomLayout(room);
   const greeters = placeYardGreeters(room, [7, 8, 9]);
   expect(greeters.map(({ memberId }) => memberId)).toEqual([7, 8, 9]);
-  for (const { x, z, inDiorama } of greeters) {
+  for (const { x, y, z, inDiorama } of greeters) {
     expect(inDiorama).toBe(true);
     expect(z).toBeGreaterThan(building.maxZ);
     expect(Math.abs(x - roomSpawn(room).x)).toBeGreaterThan(2);
-    expect(isWalkablePosition({ x, z }, room, 0.66)).toBe(true);
+    expect(isWalkablePosition({ x, y, z }, room, 0.66)).toBe(true);
   }
 });
 
@@ -39,7 +39,7 @@ it("places a larger roster throughout the yard with one raised hand per person",
 });
 
 it("seats each preview member on a different bench slot up to the saved layout's capacity", () => {
-  const room = createInitialRoom("startrack", { blueprint: blueprint("startrack") });
+  const room = createInitialRoom("startrack", { blueprint: blueprint("startrack", 18) });
   const ids = Array.from({ length: 45 }, (_, i) => i + 1);
   const [members] = createRoomGreeters(room, ids, true).children;
   expect(members.userData.memberIds).toEqual(ids.slice(0, 36));

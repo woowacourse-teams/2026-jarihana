@@ -159,7 +159,7 @@ public final class RoomReadRepository {
                 .query((row, index) -> {
                     JsonNode spawn = mapper.readTree(row.getString("spawn"));
                     return new BlueprintRuntime(mapper.readTree(row.getString("geometry")),
-                            new Vec3(spawn.path("x").doubleValue(), 0, spawn.path("z").doubleValue()),
+                            new Vec3(spawn.path("x").doubleValue(), spawn.path("y").asDouble(0), spawn.path("z").doubleValue()),
                             readRoom(row.getString("default_room")));
                 }).optional().orElseThrow(() -> new DataRetrievalFailureException("Missing or incompatible pinned blueprint"));
         blueprints.put(key, blueprint);

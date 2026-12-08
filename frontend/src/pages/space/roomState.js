@@ -8,7 +8,7 @@ import { FLOOR_MATERIALS, WALL_MATERIALS } from "./surfaceCatalog";
 import { DINING_BAND_KINDS, createDiningBandPresetItems } from "./diningBandAssets";
 import { LEGACY_FACILITY_KINDS, createLegacyFacilityItems } from "./legacyFacilityCatalog";
 import { commonAssetStatus, commonFunctionForItem } from "./commonFunctionAssets";
-import { initialRoomDocument, bindRoomBlueprint, geometryVersion, ROOM_BLUEPRINT, BUILDING, BUILDING_WALLS, CLIMBING_V5, CLIMBING_V6, BOARDGAME_V6, CLEAR_PATHS, LOUNGE_LOFT_VERSION, PLAYER, ROOM_ZONES, YARD, boundsForBox, contains, facilityBounds, getRoomLayout, overlaps, roomArchitectureStyle } from "./roomLayout";
+import { initialRoomDocument, bindRoomBlueprint, geometryVersion, ROOM_BLUEPRINT, BUILDING, BUILDING_WALLS, CLIMBING_V5, CLIMBING_V6, BOARDGAME_V6, CLEAR_PATHS, LOUNGE_LOFT_VERSION, PLAYER, ROOM_ZONES, YARD, boundsForBox, contains, facilityBounds, getRoomLayout, itemElevation, overlaps, roomArchitectureStyle } from "./roomLayout";
 
 export { CATALOG } from "../../features/group-space/furnitureCatalog.js";
 
@@ -66,6 +66,20 @@ export function isFixedMapItem(room, id) {
   return Boolean(room?.[ROOM_BLUEPRINT]?.geometry?.fixedItems?.some(item => item.id === id));
 }
 
+function usesPublishedSeatAnchors(room) {
+  return Object.hasOwn(room?.[ROOM_BLUEPRINT]?.geometry ?? {}, "seatAnchors");
+}
+
+export function editableItemCount(room) {
+  const fixedIds = budgetExcludedFixedIds(room);
+  return fixedIds?.size ? room.items.filter(item => !fixedIds.has(item?.id)).length : room.items.length;
+}
+
+export function budgetExcludedFixedIds(room) {
+  if (!usesPublishedSeatAnchors(room)) return undefined;
+  return new Set(room[ROOM_BLUEPRINT].geometry.fixedItems?.map(item => item.id));
+}
+
 // Published furniture documents contain only scalar fields. Compare by key, independently of JSON field order.
 function matchesMapItem(item, fixed) {
   return Object.keys(item).length === Object.keys(fixed).length && Object.entries(fixed).every(([key, value]) => item[key] === value);
@@ -89,7 +103,7 @@ export function createInitialRoom(template = "lounge", options = {}) {
 export function restoreCommonFunctionAssets(room) {
   const missing = commonAssetStatus(room.items).filter((entry) => !entry.items.length && canAddFurniture(entry.kind, room.version));
   if (!missing.length) return room;
-  if (room.items.length + missing.length > MAX_ITEMS) throw new Error("공통 에셋을 놓을 자리가 부족해요. 가구를 정리한 뒤 다시 추가해 주세요.");
+  if (editableItemCount(room) + missing.length > MAX_ITEMS) throw new Error("공통 에셋을 놓을 자리가 부족해요. 가구를 정리한 뒤 다시 추가해 주세요.");
   const items = [...room.items];
   for (const asset of missing) {
     const position = findOpenPosition(asset.kind, items, room, "building");
@@ -104,7 +118,7 @@ export function restoreCommonFunctionAssets(room) {
 export function applyRoomTemplate(room, templateId, blueprint) {
   const fresh = createInitialRoom(templateId, { blueprint });
   const memories = room.items.filter((item) => item.kind === "memory");
-  if (fresh.items.length + memories.length > MAX_ITEMS) throw new Error("추억을 모두 옮길 자리가 부족해요. 액자를 정리한 뒤 다시 골라 주세요.");
+  if (editableItemCount(fresh) + memories.length > MAX_ITEMS) throw new Error("추억을 모두 옮길 자리가 부족해요. 액자를 정리한 뒤 다시 골라 주세요.");
   const memoryIds = new Set(memories.map((item) => item.id));
   const reserved = new Set([...memoryIds, ...fresh.items.map(item => item.id)]);
   function unusedId(id) {
@@ -143,7 +157,7 @@ function supportHeight(item, items) {
 }
 
 export function placedItemElevation(item, room) {
-  const base = item.level === 1 ? getRoomLayout(room).mezzanine?.height || 0 : 0;
+  const base = itemElevation(item, room);
   const parent = item.parentId && room.items.find((other) => other.id === item.parentId);
   return parent ? placedItemElevation(parent, room) + surfaceHeight(parent, item.surfaceIndex) : base + (item.elevation || 0) + supportHeight(item, room.items);
 }
@@ -153,11 +167,12 @@ function fitsVerticalSpace(item, items, layout) {
   const parent = item.parentId && items.find((other) => other.id === item.parentId);
   const base = parent ? surfaceHeight(parent, item.surfaceIndex) + (parent.elevation || 0) + supportHeight(parent, items) : (item.elevation || 0) + supportHeight(item, items);
   const top = base + (assetType(item)?.height || 0) * (item.scaleY || 1);
-  const ceiling = layout.building.height - (item.level === 1 ? layout.mezzanine.height : 0);
+  const ground = layout.groundElevation ?? 0;
+  const ceiling = layout.building.height - (item.level === 1 ? layout.mezzanine.height : ground);
   if (top > ceiling + 0.02) return false;
   // Wall and ceiling assets may sit above the loft, but never through its slab.
   if (!item.level && layout.mezzanine && overlaps(bounds, layout.mezzanine) &&
-    base < layout.mezzanine.height && top > layout.mezzanine.height - 0.3 + 0.02) return false;
+    ground + base < layout.mezzanine.height && ground + top > layout.mezzanine.height - 0.3 + 0.02) return false;
   if (isUnderlay(item) || isMounted(item) || assetType(item)?.connectedSurface) return true;
   // A furniture base must sit entirely on a platform or entirely off it.
   return !items.some((other) => other.id !== item.id && (other.level || 0) === (item.level || 0) &&
@@ -188,6 +203,7 @@ function overlapsFurniture(item, items, version = 9) {
 
 function canPlaceInLayout(item, items, layout, facilities, version = 9, keepSavedPlacement = false) {
   const level = item.level ?? 0;
+  if (Math.abs(item.x) > 64 || Math.abs(item.z) > 64) return false;
   if (!validAssetCustomization(item)) return false;
   if (item.parentId) {
     const parent = items.find((other) => other.id === item.parentId);
@@ -196,9 +212,9 @@ function canPlaceInLayout(item, items, layout, facilities, version = 9, keepSave
     if (!keepSavedPlacement && !contains(boundsForBox(surfaceFootprint(parent, item.surfaceIndex || 0, assetType(parent))), boundsForBox({ ...item, ...footprint(item) }))) return false;
   } else if (item.surfaceIndex !== undefined || !keepSavedPlacement && item.elevation && !isMounted(item)) return false;
   if (![0, 1].includes(level) || (level === 1 && !layout.mezzanine)) return false;
-  if (keepSavedPlacement) return Math.abs(item.x) <= 64 && Math.abs(item.z) <= 64;
+  if (keepSavedPlacement) return true;
   const bounds = furnitureFootprint(item, footprint(item, version));
-  const areas = level === 1 ? [layout.mezzanine] : [layout.building, ...(layout.exterior || [layout.entrance])];
+  const areas = level === 1 ? [layout.mezzanine] : layout.groundWalkAreas ?? [layout.building, ...(layout.exterior || [layout.entrance])];
   const placementAreas = isMounted(item) ? areas.map((area) => ({ ...area,
     minX: area.minX - 0.15, maxX: area.maxX + 0.15, minZ: area.minZ - 0.15, maxZ: area.maxZ + 0.15 })) : areas;
   if (!placementAreas.some((area) => contains(area, bounds))) return false;
@@ -211,7 +227,8 @@ function canPlaceInLayout(item, items, layout, facilities, version = 9, keepSave
       (other.level || 0) === level && !fitsVerticalSpace(other, nextItems, layout))) return false;
   }
   if (!isMounted(item) && layout.stairs && footprintsOverlap(bounds, layout.stairs, 0.08)) return false;
-  if (level === 0 && facilities.some((area) => footprintsOverlap(bounds, area))) return false;
+  if (facilities.some((area) => (area.level ?? 0) === level && footprintsOverlap(bounds, area))) return false;
+  if (level === 0 && layout.groundObstacles?.some(area => footprintsOverlap(bounds, area))) return false;
   if (level === 0 && layout.handrails && !layout.fixedItems?.some(fixed => fixed.id === item.id) &&
     handrailCrossesFootprint(layout, bounds)) return false;
   const paths = level === 1 ? layout.mezzaninePaths : layout.clearPaths;
@@ -222,9 +239,11 @@ function canPlaceInLayout(item, items, layout, facilities, version = 9, keepSave
 export function canPlace(item, items, template = "lounge") {
   const fixed = template?.[ROOM_BLUEPRINT]?.geometry?.fixedItems?.find(entry => entry.id === item.id);
   if (fixed && !matchesMapItem(item, fixed)) return false;
+  if (fixed && usesPublishedSeatAnchors(template)) return true;
   const previous = items.find((entry) => entry.id === item.id);
   const nextItems = previous ? transformAttachedItems(items, item.id, item) : [...items, item];
-  return [item, ...nextItems.filter((entry) => entry.parentId === item.id)].every((entry) =>
+  const attachedItems = item.id ? nextItems.filter((entry) => entry.parentId === item.id) : [];
+  return [item, ...attachedItems].every((entry) =>
     canPlaceInLayout(entry, nextItems, getRoomLayout(template), facilityBounds(template, true), template?.[ROOM_BLUEPRINT] ? template.version : undefined));
 }
 function legacyLayout(layout) {
@@ -283,13 +302,15 @@ export function snapPosition(value) { return Math.round(value * 4) / 4; }
 
 export function findOpenPosition(kind, items, template = "lounge", region, rotation = 0, customization = {}, accepts = () => true) {
   const layout = getRoomLayout(template);
-  const level = region === "mezzanine" ? 1 : 0;
+  const restrictedGround = layout.groundWalkAreas && layout.mezzanine;
+  const level = region === "mezzanine" || restrictedGround && region !== "ground" ? 1 : 0;
   if (level === 1 && !layout.mezzanine) return null;
-  const preferred = region === "mezzanine" ? layout.mezzanine :
+  const preferred = region === "mezzanine" ? (restrictedGround ? layout.building : layout.mezzanine) :
     ["building", "ground"].includes(region) ? layout.building : region === "entrance" ? layout.entrance : region === "yard" ? layout.yard :
       typeof region === "string" ? ROOM_ZONES.find((entry) => entry.id === region) : region;
   if (typeof region === "string" && !preferred) return null;
-  const areas = preferred ? [preferred] : [layout.building, ...(layout.exterior || [layout.entrance])];
+  const areas = region === "ground" && restrictedGround ? layout.groundWalkAreas :
+    preferred ? [preferred] : [layout.building, ...(layout.exterior || [layout.entrance])];
   const commonPaths = commonFunctionForItem({ kind }) ? (level === 1 ? layout.mezzaninePaths : layout.clearPaths) : [];
   for (const area of areas) {
     for (let z = area.maxZ - 0.5; z >= area.minZ + 0.5; z -= 0.5) {
@@ -384,7 +405,7 @@ const PLACEMENT_FIELDS = ["kind", "x", "z", "rotation", "level", "scaleX", "scal
 export function validateRoom(value, { preserveVersion = Boolean(value?.[ROOM_BLUEPRINT]), savedRoom } = {}) {
   if (!value || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, LOUNGE_LOFT_VERSION].includes(value.version) || typeof value.name !== "string" ||
     !value.name.trim() || value.name.length > 30 || !THEMES.some((t) => t.id === value.theme) ||
-    !AVATAR_COLORS.includes(value.avatarColor) || !Array.isArray(value.items) || value.items.length > (value.version < 7 ? 48 : value.version < 9 ? 64 : value.version === 9 ? 160 : MAX_ITEMS)) return null;
+    !AVATAR_COLORS.includes(value.avatarColor) || !Array.isArray(value.items) || editableItemCount(value) > (value.version < 7 ? 48 : value.version < 9 ? 64 : value.version === 9 ? 160 : MAX_ITEMS)) return null;
   const template = value.template ?? "lounge";
   const blueprint = value[ROOM_BLUEPRINT];
   if (blueprint) {
@@ -409,6 +430,7 @@ export function validateRoom(value, { preserveVersion = Boolean(value?.[ROOM_BLU
     geometryVersion(savedRoom) === geometryVersion(value);
   const ids = new Set();
   const fixedItems = new Map(value[ROOM_BLUEPRINT]?.geometry?.fixedItems?.map(item => [item.id, item]));
+  const usesPublishedPlacements = usesPublishedSeatAnchors(value);
   const items = [];
   for (const item of value.items) {
     const type = item && assetType(item);
@@ -446,7 +468,8 @@ export function validateRoom(value, { preserveVersion = Boolean(value?.[ROOM_BLU
     const candidates = value.version >= 9 ? value.items : items;
     const saved = savedItems.get(clean.id);
     const keepPlacement = sameLayout && saved && PLACEMENT_FIELDS.every(key => clean[key] === saved[key]);
-    const placed = value[ROOM_BLUEPRINT] ? canPlaceInLayout(clean, candidates, getRoomLayout(value), facilityBounds(value, true), value.version, keepPlacement) :
+    const placed = blueprint ? fixed && usesPublishedPlacements ||
+      canPlaceInLayout(clean, candidates, getRoomLayout(value), facilityBounds(value, true), value.version, keepPlacement) :
       validPlacement(clean, candidates, value.version >= 10 ? value : template);
     if (!placed) return null;
     items.push(clean);

@@ -33,18 +33,20 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
     }
 
     public double floorAt(Vec3 point) {
+        double ground = geometry.path("groundElevation").asDouble(0);
         JsonNode stairs = geometry.path("stairs"), mezzanine = geometry.path("mezzanine");
         if (inside(stairs, point.x(), point.z())) {
-            return (stairs.path("maxZ").asDouble() - point.z()) /
-                    (stairs.path("maxZ").asDouble() - stairs.path("minZ").asDouble()) * stairs.path("height").asDouble();
+            double progress = (point.z() - stairs.path("minZ").asDouble()) /
+                    (stairs.path("maxZ").asDouble() - stairs.path("minZ").asDouble());
+            return ground + ("maxZ".equals(stairs.path("ascendingToward").asString()) ? progress : 1 - progress)
+                    * stairs.path("height").asDouble();
         }
-        double base = inside(mezzanine, point.x(), point.z()) && point.y() >= mezzanine.path("height").asDouble() - 0.2
-                ? mezzanine.path("height").asDouble() : 0;
+        boolean upper = inside(mezzanine, point.x(), point.z()) && point.y() >= mezzanine.path("height").asDouble() - 0.2;
+        double base = upper ? mezzanine.path("height").asDouble() : ground;
         double platform = 0;
-        if (base == 0) {
-            for (JsonNode area : geometry.path("facilityWalk")) {
-                platform = Math.max(platform, FacilityWalkSurface.heightAt(area.path("walkSurface"), point));
-            }
+        for (JsonNode area : geometry.path("facilityWalk")) {
+            if (area.path("level").asInt(0) != (upper ? 1 : 0)) continue;
+            platform = Math.max(platform, FacilityWalkSurface.heightAt(area.path("walkSurface"), point));
         }
         for (RoomAsset asset : assets.values()) {
             if (asset.platformHeight() <= 0 || Math.abs(asset.position().y() - base) > 0.1) continue;
@@ -79,15 +81,23 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
         List<JsonNode> areas = new ArrayList<>();
         if (elevated) {
             areas.add(mezzanine);
-            var stairs = geometry.path("stairs").deepCopy();
-            if (stairs instanceof tools.jackson.databind.node.ObjectNode bounds) {
-                bounds.put("maxZ", bounds.path("maxZ").asDouble() + 0.3);
-            }
-            areas.add(stairs);
+        } else if (geometry.has("groundWalkAreas")) {
+            geometry.path("groundWalkAreas").forEach(areas::add);
         } else {
             areas.add(geometry.path("building"));
             for (JsonNode area : geometry.path("exterior")) areas.add(area);
             if (areas.size() == 1) areas.add(geometry.hasNonNull("terrace") ? geometry.path("terrace") : geometry.path("entrance"));
+        }
+        if (elevated || geometry.has("groundWalkAreas")) {
+            var stairs = geometry.path("stairs").deepCopy();
+            if (stairs instanceof tools.jackson.databind.node.ObjectNode bounds) {
+                if ("maxZ".equals(bounds.path("ascendingToward").asString())) {
+                    bounds.put("minZ", bounds.path("minZ").asDouble() - 0.3);
+                } else {
+                    bounds.put("maxZ", bounds.path("maxZ").asDouble() + 0.3);
+                }
+            }
+            areas.add(stairs);
         }
         for (double dx : new double[]{-0.3, 0.3}) {
             for (double dz : new double[]{-0.3, 0.3}) {
@@ -101,17 +111,18 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
             for (JsonNode rail : geometry.path("railings")) if (overlaps(rail, point)) return false;
         }
         if (!elevated) {
+            for (JsonNode obstacle : geometry.path("groundObstacles")) if (overlapsArea(obstacle, point)) return false;
             for (JsonNode fixture : geometry.path("terrace").path("fixtures")) if (overlaps(fixture, point)) return false;
         }
-        if (!elevated || floor < 2.5) {
-            for (JsonNode area : geometry.path("facilityWalk")) {
-                if (area.has("walkSurface")) {
-                    if (area.has("obstacle") && overlaps(area.path("obstacle"), point)) return false;
-                    continue;
-                }
-                if (point.x() + 0.3 > area.path("minX").asDouble() && point.x() - 0.3 < area.path("maxX").asDouble() &&
-                        point.z() + 0.3 > area.path("minZ").asDouble() && point.z() - 0.3 < area.path("maxZ").asDouble()) return false;
+        boolean upperFloor = floor >= mezzanine.path("height").asDouble(Double.MAX_VALUE) - 0.2;
+        double ground = geometry.path("groundElevation").asDouble(0);
+        for (JsonNode area : geometry.path("facilityWalk")) {
+            if (area.path("level").asInt(0) == 1 ? !upperFloor : elevated && floor - ground >= 2.5) continue;
+            if (area.has("walkSurface")) {
+                if (area.has("obstacle") && overlaps(area.path("obstacle"), point)) return false;
+                continue;
             }
+            if (overlapsArea(area, point)) return false;
         }
         for (JsonNode rail : geometry.path("handrails")) {
             var points = rail.path("points");
@@ -135,7 +146,8 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
         }
         for (int z = 0; z <= 30; z++) {
             for (int x = -10; x <= 10; x++) {
-                Vec3 candidate = new Vec3(arrival.x() + x, 0, geometry.path("building").path("maxZ").asDouble() + z * 0.5);
+                Vec3 candidate = new Vec3(arrival.x() + x, arrival.y(), geometry.path("building").path("maxZ").asDouble() + z * 0.5);
+                candidate = new Vec3(candidate.x(), floorAt(candidate), candidate.z());
                 if (valid(candidate, false)) return candidate;
             }
         }
@@ -211,5 +223,10 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
     private static boolean overlaps(JsonNode box, Vec3 point) {
         return Math.abs(point.x() - box.path("x").asDouble()) < box.path("width").asDouble() / 2 + 0.3 &&
                 Math.abs(point.z() - box.path("z").asDouble()) < box.path("depth").asDouble() / 2 + 0.3;
+    }
+
+    private static boolean overlapsArea(JsonNode area, Vec3 point) {
+        return point.x() + 0.3 > area.path("minX").asDouble() && point.x() - 0.3 < area.path("maxX").asDouble() &&
+                point.z() + 0.3 > area.path("minZ").asDouble() && point.z() - 0.3 < area.path("maxZ").asDouble();
     }
 }

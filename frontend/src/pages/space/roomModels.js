@@ -380,7 +380,7 @@ function createMusicConsole() {
   return kit.group;
 }
 
-export function createFurniture(kind, { color, food = "pizza", accentColor, matColor, variant = 0, suspension, panelBacking = 0, plankScaleY = 1, render } = {}) {
+export function createFurniture(kind, { color, food = "pizza", accentColor, matColor, variant = 0, suspension, panelBacking = 0, plankScaleY = 1, plankDefinition, render } = {}) {
   if (kind === STARTRACK_CREW_BENCH) {
     const group = new THREE.Group();
     group.name = kind;
@@ -419,7 +419,7 @@ export function createFurniture(kind, { color, food = "pizza", accentColor, matC
   if (kind === "bookshelf") return createBookshelf(color || PALETTE.wood);
   if (kind === "memory") return createMemory(color || PALETTE.darkWood);
   if (["startrackPlank", "startrackLandingPlank", "startrackWingPlank"].includes(kind))
-    return createStartrackPlank(modelKit(kind), furnitureType(kind), plankScaleY, color);
+    return createStartrackPlank(modelKit(kind), plankDefinition ?? furnitureType(kind), plankScaleY, color);
   if (["startrackBench", "startrackCurvedBench", "startrackLandingBench", "startrackWingBench"].includes(kind))
     return createStartrackBench(modelKit(kind), color);
   if (["startrackTier", "startrackCurvedTier", "startrackWingDeck"].includes(kind))

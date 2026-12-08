@@ -15,6 +15,7 @@ const wingMigration = sql("extended_startrack_grandstand.sql");
 const plankMigration = sql("walkable_startrack_planks.sql");
 const stairMigration = sql("connected_startrack_stairs.sql");
 const movementMigration = sql("space_movement_geometry.sql");
+const floorMigration = sql("replace_startrack_with_thirteenth_floor.sql");
 function startrackSeed(tag, migration = startrackMigration) {
   return JSON.parse(migration.split("$" + tag + "$")[1]);
 }
@@ -40,7 +41,8 @@ const furnitureCatalog = [
   ...startrackSeed("startrack_furniture"), ...startrackSeed("curved_furniture", curvedMigration),
   ...startrackSeed("wing_furniture", wingMigration), ...startrackSeed("plank_furniture", plankMigration),
   ...startrackSeed("stair_furniture", stairMigration),
-  { kind: crewBenchKind, minRoomVersion: Number(crewBenchVersion), placeable: true, ...JSON.parse(crewBenchDefinition) }
+  { kind: crewBenchKind, minRoomVersion: Number(crewBenchVersion), placeable: true, ...JSON.parse(crewBenchDefinition) },
+  { kind: "startrackFloorSeat", minRoomVersion: 11, placeable: false, ...startrackSeed("floor_seat", floorMigration) }
 ].map(item => ({
   ...item,
   ...(grandstandKinds.has(item.kind) && { placeable: false }),
@@ -101,18 +103,21 @@ geometries.set("startrack:18", { ...priorStartrack,
   facilityPlacement: [...priorStartrack.facilityPlacement.map(alignCounter), ...counterReturns],
   fixedItems: priorStartrack.fixedItems.map(finishStair) });
 startrackRooms.set(18, { ...startrackRooms.get(17), items: startrackRooms.get(17).items.map(finishStair) });
+geometries.set("startrack:19", startrackSeed("floor_geometry", floorMigration));
+startrackRooms.set(19, startrackSeed("floor_room", floorMigration));
 for (const [, template, version, geometry] of sql("versioned_space_blueprints.sql")
   .matchAll(/\('(\w+)', (\d+), 1, '(.+?)'::jsonb\)/g)) {
   geometries.set(template + ":" + version, JSON.parse(geometry.replaceAll("''", "'")));
 }
 
-const latestBlueprintVersion = { lounge: 12, startrack: 18 };
+const latestBlueprintVersion = { lounge: 12, startrack: 19 };
 function blueprint(templateKey, version = latestBlueprintVersion[templateKey] ?? 11) {
   const geometry = geometries.get(templateKey + ":" + version);
   if (!geometry) throw new Error("Missing seeded blueprint " + templateKey + ":" + version);
   return {
     blueprintRef: { templateKey, version }, geometry,
-    spawn: templateKey === "startrack" ? startrackSeed("spawn") : { x: -2, z: 6.8 },
+    spawn: templateKey !== "startrack" ? { x: -2, z: 6.8 }
+      : version === 19 ? startrackSeed("floor_spawn", floorMigration) : startrackSeed("spawn"),
     defaultRoom: templateKey === "startrack"
       ? startrackRooms.get(version)
       : defaults.find(room => room.template === templateKey && room.version === version) ?? null
@@ -120,6 +125,10 @@ function blueprint(templateKey, version = latestBlueprintVersion[templateKey] ??
 }
 
 const templateKeys = [...new Set([...defaults, startrackRoom].map(room => room.template))];
-const themeCards = JSON.parse(sql("space_blueprint_theme_cards.sql").split("$theme_cards$")[1]);
+const themeCards = JSON.parse(sql("space_blueprint_theme_cards.sql").split("$theme_cards$")[1]).map(card => {
+  if (card.id !== "startrack") return card;
+  const [, description, facility] = floorMigration.match(/description = '([^']+)',\s+facility = '([^']+)'/);
+  return { ...card, description, facility };
+});
 
 module.exports = { themeCards, templateKeys, spaceCatalog, furnitureCatalog, portableItems, blueprint };

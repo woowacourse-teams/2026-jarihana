@@ -1,3 +1,4 @@
+import { createStartrackFloor } from "./startrackFloor/scene";
 import { createRoomRendering } from "./roomRendering";
 import { createRoomFrameQuality } from "./roomFrameQuality";
 import { createProjectorSurface } from "./projectorSurface.js";
@@ -19,7 +20,7 @@ import { createRemotePlayers } from "./roomRemotePlayers.js";
 import { placeSpeechAboveHead, speechSprite } from "./roomSpeech.js";
 import { fitSeatedAvatar, seatedAvatarPlacement } from "./seatedAvatar.js";
 import { createWalkthrough } from "./roomWalkthrough";
-import { geometryVersion, getRoomLayout, roomArchitectureStyle, ROOM_BLUEPRINT } from "./roomLayout";
+import { geometryVersion, getRoomLayout, roomArchitectureStyle, roomSpawn, ROOM_BLUEPRINT } from "./roomLayout";
 import { getDioramaBounds } from "./islandLayout";
 import { createIslandHorizon } from "./islandHorizon";
 import { createRoomSkyBackdrop, frameRoomBackdrop } from "./roomSkyBackdrop";
@@ -173,7 +174,8 @@ export function createRoomScene(container, callbacks) {
     const { assetId, seatSlot, video } = display.projection;
     const furniture = objects.get(assetId);
     const seatShare = Number.isInteger(seatSlot);
-    const seat = furniture && seatShare && fitSeatedAvatar(room, { assetId, slot: seatSlot });
+    const floorSeat = seatShare && room?.items.some(item => item.id === assetId && item.kind === "startrackFloorSeat");
+    const seat = seatShare && (furniture || floorSeat) && fitSeatedAvatar(room, { assetId, slot: seatSlot });
     if (seat) {
       if (!display.laptop) {
         display.laptop = createDetailAsset("propLaptop", { liveScreen: true });
@@ -186,7 +188,7 @@ export function createRoomScene(container, callbacks) {
       laptop.rotation.y = -yaw;
       laptop.position.set(position.x, position.y + 0.51 * scale, position.z);
       laptop.translateZ(-0.40 * scale);
-      laptop.visible = furniture.visible;
+      laptop.visible = furniture?.visible ?? true;
       display.surface.set(laptop, video);
     } else {
       display.surface.set(seatShare ? null : furniture, video);
@@ -692,13 +694,14 @@ export function createRoomScene(container, callbacks) {
         reflections.dispose();
       }
     }
-    shell = createRoomShell({ floorColor: colors.floor, wallColor: colors.wall,
+    const floorPlan = nextRoom.template === "startrack" && geometryVersion(nextRoom) === 19;
+    shell = floorPlan ? createStartrackFloor().root : createRoomShell({ floorColor: colors.floor, wallColor: colors.wall,
       [ROOM_BLUEPRINT]: nextRoom[ROOM_BLUEPRINT], template: nextRoom.template, version: nextRoom.version, atmosphere: nextRoom.atmosphere, onSurfaceReady: render, accentColor: nextRoom.accentColor, matColor: nextRoom.matColor });
     applyBakedWallOcclusion(shell, nextRoom.template, geometryVersion(nextRoom));
     signs = ["exterior-tenant-lettering", "entry-led-sign"].map((name) => shell.getObjectByName(name)).filter(Boolean);
     islandGround = shell.getObjectByName("floating-island");
     const layout = getRoomLayout(nextRoom);
-    shell.add(createRoomCeilingLighting(layout));
+    if (!floorPlan) shell.add(createRoomCeilingLighting(layout));
     scene.add(shell);
   }
 
@@ -856,7 +859,7 @@ export function createRoomScene(container, callbacks) {
     const positions = [];
     for (let z = layout.building.maxZ - 2; z > layout.building.minZ + 1 && positions.length < 3; z -= 1.6) {
       for (let x = -1.5; x < layout.building.maxX - 1 && positions.length < 3; x += 3.4) {
-        const position = { x, y: 0, z };
+        const position = { x, y: roomSpawn(room).y ?? 0, z };
         if (isWalkablePosition(position, room, 0.5)) positions.push(position);
       }
     }
@@ -872,12 +875,13 @@ export function createRoomScene(container, callbacks) {
       speechLayer.add(character);
       placeSpeechAboveHead(bubble);
     });
-    speechLayer.visible = floorView !== "mezzanine" || walkthrough.active();
+    speechLayer.visible = walkthrough.active() || floorView === "all" ||
+      (floorView === "mezzanine") === (roomSpawn(room).y >= (getRoomLayout(room).mezzanine?.height ?? Infinity));
   }
 
   function updateGreetingVisibility() {
     if (!greetingLayer) return;
-    greetingLayer.visible = floorView !== "mezzanine";
+    greetingLayer.visible = floorView === "all" || (floorView === "mezzanine") === (roomSpawn(room).y >= (getRoomLayout(room).mezzanine?.height ?? Infinity));
     greetingLayer.getObjectByName("yard-greeters-overflow").visible = !presentedFrontage;
   }
 
@@ -1027,6 +1031,7 @@ export function createRoomScene(container, callbacks) {
     });
     const plan = getRoomLayout(room);
     displayRoom.items.forEach((item) => {
+      if (item.kind === "startrackFloorSeat") return;
       let object = objects.get(item.id);
       const soft = ["sofa", "armchair", "beanbag", "gameChair", "roundChair", "clubSofa"].includes(item.kind);
       const seatIndex = [...item.id].reduce((sum, character) => sum + character.charCodeAt(0), 0);
@@ -1145,6 +1150,7 @@ export function createRoomScene(container, callbacks) {
     const display = frontage && roomArchitectureStyle(room) !== "startrack" ? getDioramaBounds(getRoomLayout(room)) : null;
     room.items.forEach((item) => {
       const object = objects.get(item.id);
+      if (!object) return;
       const size = footprint(item);
       object.visible = (object.userData.stairAccent ? walking || floorView !== "ground" : levelVisible(object.userData.roomLevel)) && (!display || (
         item.x - size.width / 2 >= display.minX && item.x + size.width / 2 <= display.maxX &&

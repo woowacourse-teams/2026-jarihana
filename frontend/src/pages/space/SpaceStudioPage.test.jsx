@@ -369,7 +369,8 @@ test("the crew bench uses standard yard placement while its catalog entry is opt
   click("스타트렉 크루 벤치 추가");
   const benches = sceneProps.room.items.filter(item => item.kind === "startrackCrewBench");
   expect(benches).toHaveLength(1);
-  expect(benches[0].z).toBeGreaterThan(getRoomLayout(initialRoom).yard.minZ);
+  expect(benches[0].z).toBeGreaterThan(getRoomLayout(initialRoom).building.maxZ);
+  expect(Math.abs(benches[0].x)).toBeLessThanOrEqual(64);
   await act(async () => click("저장"));
   const [saved] = onSave.mock.calls[0];
   expect(saved.items).toContainEqual(benches[0]);
@@ -1062,4 +1063,20 @@ test("integrated menu and View are mutually exclusive without discarding the mou
   expect(screen.queryByRole("toolbar", { name: "시점 조절" })).not.toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "공간 이름" })).toBe(draft);
   expect(draft).toHaveValue("계속 꾸미는 아지트");
+});
+
+
+test("the 13F editor adds and persists furniture on the upper floor by default", () => {
+  const blueprint = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack", 19);
+  const { unmount } = render(<SpaceStudioPage initialRoom={createInitialRoom("startrack", { blueprint })} />);
+  openFurniture();
+  expect(screen.getByRole("button", { name: `${blueprint.geometry.upperName}에 놓기` })).toHaveAttribute("aria-pressed", "true");
+  click("초록 친구 추가");
+  const plant = sceneProps.room.items.at(-1);
+  expect(plant).toMatchObject({ kind: "plant", level: 1 });
+  click("저장");
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)).blueprint.spawn.y).toBe(0);
+  unmount();
+  render(<SpaceStudioPage />);
+  expect(sceneProps.room.items).toEqual(expect.arrayContaining([plant]));
 });

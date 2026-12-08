@@ -35,7 +35,7 @@ import { useGroupMusic } from "../../features/group-music/index.js";
 import {
   ACCENT_COLORS, ATMOSPHERE_PRESETS, AVATAR_COLORS, CATALOG, DEFAULT_ATMOSPHERE, FOOD_OPTIONS,
   MAX_ITEMS, TEMPLATE_ATMOSPHERES, THEMES,
-  applyRoomTemplate, canPlace, createInitialRoom, findOpenPosition, historyReducer,
+  applyRoomTemplate, canPlace, createInitialRoom, editableItemCount, findOpenPosition, historyReducer,
   isFixedMapItem, isSafeRecordLink, loadRoom, readSavedRoom, restoreCommonFunctionAssets, sameRoom, saveRoom, snapPosition, validateRoom
 } from "./roomState";
 import { geometryVersion, getRoomLayout, roomArchitectureStyle, ROOM_BLUEPRINT } from "./roomLayout";
@@ -346,7 +346,9 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const hasMezzanine = Boolean(layout.mezzanine);
   const upperFloorName = layout.upperName || "중층 라운지";
   const activeFloorView = hasMezzanine ? floorView : "all";
-  const activePlacementArea = !hasMezzanine && placementArea === "mezzanine" ? "building" : placementArea;
+  const restrictedGround = Boolean(layout.groundWalkAreas && hasMezzanine);
+  const activePlacementArea = !hasMezzanine && placementArea === "mezzanine" ? "building" :
+    restrictedGround && placementArea === "building" ? (activeFloorView === "ground" ? "ground" : "mezzanine") : placementArea;
   const themeCatalog = useSpaceTemplates(canEdit);
   const templates = themeCatalog.isError ? [] : themeCatalog.data ?? [];
   const selectedTemplateAvailable = templates.some(({ id }) => id === pendingTemplate);
@@ -449,7 +451,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
       onRecordDisplayed?.(displayRequest.requestId);
       return;
     }
-    const position = latest.items.length < MAX_ITEMS && findOpenPosition("memory", latest.items, latest, "building");
+    const position = editableItemCount(latest) < MAX_ITEMS && findOpenPosition("memory", latest.items, latest, "building");
     if (!position) {
       announce("액자를 놓을 빈자리가 부족해요. 활동 기록은 그대로 있어요.", true);
       onRecordDisplayed?.(displayRequest.requestId);
@@ -510,7 +512,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
     setPlacementArea(nextArea);
     setView(nextArea === "yard" ? "site" : "perspective");
     if (hasMezzanine && nextArea === "mezzanine") changeFloorView("mezzanine");
-    else if (activeFloorView === "mezzanine") changeFloorView(nextArea === "yard" ? "all" : "ground");
+    else if (activeFloorView === "mezzanine" || restrictedGround) changeFloorView(nextArea === "yard" ? "all" : "ground");
   }
 
   function commandWalk(action) {
@@ -675,8 +677,8 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
 
   function addItem(kind) {
     if (!canChooseCatalogItem(kind)) return;
-    if (room.items.length >= MAX_ITEMS) { announce(`가구는 ${MAX_ITEMS}개까지 놓을 수 있어요.`, true); return; }
-    const area = kind === "memory" ? (activeFloorView === "mezzanine" ? "mezzanine" : "building") : activePlacementArea;
+    if (editableItemCount(room) >= MAX_ITEMS) { announce(`가구는 ${MAX_ITEMS}개까지 놓을 수 있어요.`, true); return; }
+    const area = kind === "memory" ? (activeFloorView === "mezzanine" || restrictedGround && activeFloorView !== "ground" ? "mezzanine" : restrictedGround ? "ground" : "building") : activePlacementArea;
     const selectedSurface = furnitureType(kind)?.prop && selected && furnitureType(selected.kind)?.surfaces.length ? selected : null;
     const attached = selectedSurface ? findSurfacePosition(kind, selectedSurface) : null;
     const position = attached || findOpenPosition(kind, room.items, room, area);
@@ -722,7 +724,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   function duplicateSelected() {
     if (!canDuplicate) return;
     const contents = room.items.filter(item => item.parentId === selected.id);
-    if (room.items.length + contents.length + 1 > MAX_ITEMS) { announce(`가구는 ${MAX_ITEMS}개까지 놓을 수 있어요.`, true); return; }
+    if (editableItemCount(room) + contents.length + 1 > MAX_ITEMS) { announce(`가구는 ${MAX_ITEMS}개까지 놓을 수 있어요.`, true); return; }
     const position = selected.parentId ? findSurfacePosition(selected.kind, room.items.find(item => item.id === selected.parentId), undefined, selected) :
       findOpenPosition(selected.kind, room.items, room, selected.level ? "mezzanine" : "building", selected.rotation,
         { scaleX:selected.scaleX,scaleY:selected.scaleY,scaleZ:selected.scaleZ,elevation:selected.elevation });
@@ -1447,10 +1449,10 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
         </div>}
         <div className="space-studio__catalog" aria-label="꾸미기 항목">
           {category === "furniture" && <div className="space-studio__placement" role="group" aria-label="새 가구를 놓을 곳">
-            <button type="button" aria-pressed={activePlacementArea === "building"} data-ph-capture-attribute-action="space_place_building"
-              onClick={() => changePlacementArea("building")}>{hasMezzanine ? "1층에 놓기" : "실내에 놓기"}</button>
+            <button type="button" aria-pressed={activePlacementArea === "building" || activePlacementArea === "ground"} data-ph-capture-attribute-action="space_place_building"
+              onClick={() => changePlacementArea("building")}>{restrictedGround ? `${layout.groundName || "아래층"}에 놓기` : hasMezzanine ? "1층에 놓기" : "실내에 놓기"}</button>
             {hasMezzanine && <button type="button" aria-pressed={activePlacementArea === "mezzanine"} data-ph-capture-attribute-action="space_place_mezzanine"
-              onClick={() => changePlacementArea("mezzanine")}>{layout.upperName ? "2층에 놓기" : "중층에 놓기"}</button>}
+              onClick={() => changePlacementArea("mezzanine")}>{restrictedGround ? `${layout.upperName || "위층"}에 놓기` : layout.upperName ? "2층에 놓기" : "중층에 놓기"}</button>}
             <button type="button" aria-pressed={activePlacementArea === "yard"} data-ph-capture-attribute-action="space_place_yard"
               onClick={() => changePlacementArea("yard")}>마당에 놓기</button>
           </div>}
