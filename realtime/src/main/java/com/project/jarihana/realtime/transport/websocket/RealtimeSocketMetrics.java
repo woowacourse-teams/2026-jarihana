@@ -39,7 +39,7 @@ public final class RealtimeSocketMetrics {
         Rejection rejection = switch (reason) {
             case "INVALID_TOKEN", "TOKEN_REPLAYED", "AUTH_REQUIRED", "ALREADY_AUTHENTICATED", "INVALID_ADMISSION" -> Rejection.AUTHENTICATION;
             case "AUTH_TIMEOUT", "HEARTBEAT_TIMEOUT" -> Rejection.TIMEOUT;
-            case "OVERLOADED", "RATE_LIMITED" -> Rejection.OVERLOAD;
+            case "OVERLOADED" -> Rejection.OVERLOAD;
             case "SLOW_CONSUMER" -> Rejection.SLOW_CONSUMER;
             case "INVALID_MESSAGE", "PROTOCOL_MISMATCH" -> Rejection.PROTOCOL;
             case "ACCESS_DENIED", "ACCESS_EXPIRED" -> Rejection.ACCESS;

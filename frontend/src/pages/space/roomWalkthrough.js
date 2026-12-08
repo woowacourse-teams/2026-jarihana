@@ -85,7 +85,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   let jumpHeight = 0;
   let jumpVelocity = 0;
   let frame = 0;
-  let lastTime = 0;
+  let lastTime = null;
   let stepUntil = 0;
   let walkStep;
   let lastZone;
@@ -110,7 +110,8 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   const acceptsInput = () => active() && controlsEnabled && !inputBlocked;
   const hasMotion = () => jumpVelocity !== 0 || jumpHeight > 0 || keys.size > 0 || stepUntil > 0 || Boolean(walkStep || approaching) ||
     cupLiftMoving || consuming || Boolean(serverEmote && realtime && serverEmote.expiresAt > realtime.store.serverNow());
-  const needsAnimation = () => hasMotion() || locomotionBlend.active;
+  const needsAnimation = () => hasMotion() || locomotionBlend.active ||
+    Boolean(realtime && !seated && lastLocomotion !== "idle" && realtime.connection.ready());
   function releaseDrag() {
     const capture = container.querySelector("canvas");
     const pointerId = pointer?.id;
@@ -123,7 +124,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     keys.clear();
     cancelAnimationFrame(frame);
     frame = 0;
-    lastTime = 0;
+    lastTime = null;
     stepUntil = 0;
     walkStep = undefined;
     releaseDrag();
@@ -136,7 +137,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     stride = 0;
     sampleLocomotion(locomotionBlend, "idle", performance.now(), true);
     if (airborne || wasApproaching || wasStriding || wasMoving || realtime) syncCamera();
-    if (consuming && acceptsInput() && !disposed && !frame) frame = requestAnimationFrame(tick);
+    if (needsAnimation() && acceptsInput() && !disposed && !frame) frame = requestAnimationFrame(tick);
   }
 
   function releasePointerLock() {
@@ -642,8 +643,10 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       const motion = climbed ? "jumping" : locomotion;
       const sent = realtime.connection.move({ x: position.x, y: floorHeight + jumpHeight, z: position.z, yaw, locomotion: motion,
         path: movementPath.length ? movementPath : [{ x: position.x, y: floorHeight, z: position.z }] }, climbed || (lastLocomotion !== motion && motion === "idle"));
-      if (sent) movementPath.length = 0;
-      lastLocomotion = motion;
+      if (sent) {
+        movementPath.length = 0;
+        lastLocomotion = motion;
+      }
     }
     render(moving);
   }
@@ -673,7 +676,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     frame = 0;
     if (!acceptsInput() || !needsAnimation() || disposed) return;
     if (time >= stepUntil) stepUntil = 0;
-    const elapsed = lastTime ? Math.min((time - lastTime) / 1000, 0.05) : 1 / 60;
+    const elapsed = lastTime === null ? 1 / 60 : Math.max(0, Math.min((time - lastTime) / 1000, 0.05));
     lastTime = time;
     const { x: beforeX, z: beforeZ } = position;
     const has = (code) => Number(keys.has(code));
@@ -717,7 +720,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     stride = distance > 0.001 ? Math.sin(walkPhase) : 0;
     syncCamera(keys.size > 0 || Boolean(approaching || walkStep) || jumpHeight > 0);
     if (needsAnimation()) frame = requestAnimationFrame(tick);
-    else lastTime = 0;
+    else lastTime = null;
   }
 
   function onKeyDown(event) {
@@ -782,7 +785,10 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     event.preventDefault();
     if (event.repeat && !keys.has(event.code)) return;
     keys.add(event.code);
-    if (!frame) frame = requestAnimationFrame(tick);
+    if (!frame) {
+      lastTime = performance.now();
+      frame = requestAnimationFrame(tick);
+    }
   }
 
   function isPlayHudTarget(target) {
@@ -808,7 +814,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     keys.delete(event.code);
     if (wasPressed) syncCamera();
     if (needsAnimation() && !frame) frame = requestAnimationFrame(tick);
-    if (!needsAnimation()) { cancelAnimationFrame(frame); frame = 0; lastTime = 0; stride = 0; }
+    if (!needsAnimation()) { cancelAnimationFrame(frame); frame = 0; lastTime = null; stride = 0; }
   }
   function look(dx, dy) {
     if (!dx && !dy) return;

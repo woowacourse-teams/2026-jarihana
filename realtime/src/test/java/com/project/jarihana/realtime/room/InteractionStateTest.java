@@ -408,8 +408,8 @@ class InteractionStateTest {
     @Test
     void sameTimestampPacketsCannotMintMovementAllowance() {
         Vec3 start = room.participants().getFirst().position();
-        room.move("1", "a", 1, Map.of("x", start.x() + .19, "y", start.y(), "z", start.z(), "yaw", 0, "locomotion", "walking"), 1000);
-        assertThatThrownBy(() -> room.move("1", "a", 2, Map.of("x", start.x() + .38, "y", start.y(), "z", start.z(), "yaw", 0, "locomotion", "walking"), 1000))
+        room.move("1", "a", 1, Map.of("x", start.x() + .5, "y", start.y(), "z", start.z(), "yaw", 0, "locomotion", "walking"), 1000);
+        assertThatThrownBy(() -> room.move("1", "a", 2, Map.of("x", start.x() + 1.0, "y", start.y(), "z", start.z(), "yaw", 0, "locomotion", "walking"), 1000))
                 .hasMessage("INVALID_MOVEMENT");
     }
 
