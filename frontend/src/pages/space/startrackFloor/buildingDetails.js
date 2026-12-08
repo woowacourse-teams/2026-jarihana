@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import {
   atrium, enclosedCeilingAreas, entranceCeilingHeight, entranceFrameHead, entrancePortals, entranceSouth,
-  galaxyDoor, libraryLounge, libraryWindowBayEnd, mechanicalDoor, northFacade, openCeilingHeight, originalWestX,
+  galaxyDoor, libraryElevation, libraryLounge, libraryWindowBayEnd, mechanicalDoor, northFacade, openCeilingHeight, originalWestX,
   planPoint as point, publicPartitions, restroomEntrances, restroomNorth, restroomSouth, restroomWalls, restroomY, windowFrameDepth
 } from "./floorPlan";
 import { tileMap } from "./surfaceMaps";
@@ -22,7 +22,7 @@ export function createFacadeGlass() {
   });
 }
 
-export function addConcreteFloor(group, surfaces) {
+export function addConcreteFloor(group, surfaces, bounds, occlusion) {
   const map = tileMap();
   const repeatMetres = 1.20;
   for (const { minX, maxX, minZ, maxZ, top, tint } of surfaces) {
@@ -30,12 +30,17 @@ export function addConcreteFloor(group, surfaces) {
     const depth = maxZ - minZ;
     const geometry = new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2);
     const { position, uv } = geometry.attributes;
+    const aoMap = top > libraryElevation ? occlusion : null;
+    const aoUV = aoMap && new THREE.BufferAttribute(new Float32Array(uv.count * 2), 2);
     for (let i = 0; i < uv.count; i++) {
-      uv.setXY(i, (position.getX(i) + (minX + maxX) / 2) / repeatMetres,
-        (position.getZ(i) + (minZ + maxZ) / 2) / repeatMetres);
+      const x = position.getX(i) + (minX + maxX) / 2;
+      const z = position.getZ(i) + (minZ + maxZ) / 2;
+      uv.setXY(i, x / repeatMetres, z / repeatMetres);
+      aoUV?.setXY(i, (x - bounds.minX) / (bounds.maxX - bounds.minX), (z - bounds.minZ) / (bounds.maxZ - bounds.minZ));
     }
+    if (aoUV) geometry.setAttribute("uv1", aoUV);
     const floor = new THREE.Mesh(geometry,
-      new THREE.MeshStandardMaterial({ color: tint, map, bumpMap: map, bumpScale: 0.007, roughness: 0.63 }));
+      new THREE.MeshStandardMaterial({ color: tint, map, bumpMap: map, bumpScale: 0.007, roughness: 0.63, aoMap, aoMapIntensity: 0.8 }));
     floor.position.set((minX + maxX) / 2, top + 0.001, (minZ + maxZ) / 2);
     floor.receiveShadow = true;
     group.add(floor);

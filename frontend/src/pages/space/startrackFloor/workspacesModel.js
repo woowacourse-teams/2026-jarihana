@@ -11,7 +11,7 @@ const oak = "#cfaa75", oakEdge = "#ae885b", stone = "#c6c5bd";
 const steel = "#a5afae", darkSteel = "#55615e", black = "#363c3b";
 const brick = "#ad624a", joint = "#91533f", green = "#737f54";
 
-export function addWorkspaces({ root, interiors, color, p, box, block, skin, round, material, beanbag, addSeat }) {
+export function addWorkspaces({ root, interiors, color, p, box, block, partition, skin, round, material, beanbag, addSeat }) {
   const seatGeometry = new RoundedBoxGeometry(0.56, 0.085, 0.53, 3, 0.035);
   const chairBackGeometry = new RoundedBoxGeometry(0.53, 0.27, 0.065, 3, 0.030);
   const stoolBackGeometry = new RoundedBoxGeometry(0.53, 0.37, 0.065, 3, 0.030);
@@ -188,9 +188,9 @@ export function addWorkspaces({ root, interiors, color, p, box, block, skin, rou
       interiors.add(mesh);
     }
 
-    block(brick, firstEdge, lastEdge, back, rearWallEnd, ceilingHeight);
+    partition(brick, firstEdge, lastEdge, back, rearWallEnd, ceilingHeight);
     for (const edge of dividers) {
-      block(brick, edge, edge + dividerWidth, rearWallEnd, front, ceilingHeight);
+      partition(brick, edge, edge + dividerWidth, rearWallEnd, front, ceilingHeight);
     }
     const rearA = p(firstEdge, rearWallEnd), rearB = p(lastEdge, rearWallEnd);
     const sideEnd = p(firstEdge, front - 1);

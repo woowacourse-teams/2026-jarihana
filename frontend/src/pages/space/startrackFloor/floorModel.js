@@ -3,7 +3,7 @@ import {
   atrium, atriumEdges, buildingBounds, galaxyDoor, libraryElevation, libraryStairs, libraryStairSteps, mechanicalDoor, northFacade,
   openCeilingHeight, planPoint, publicPartitions, restroomSouth, rooms, structuralColumns, westFacade, yardBounds
 } from "./floorPlan";
-import { addConcreteFloor, addLibrary, createFacadeGlass, createInteriorEnvelope } from "./buildingDetails";
+import { addLibrary, createFacadeGlass, createInteriorEnvelope } from "./buildingDetails";
 import { addServiceAreas } from "./serviceAreasModel";
 import { addStartrackSurroundings } from "./startrackSurroundings";
 import { addWorkspaces } from "./workspacesModel";
@@ -33,6 +33,7 @@ export function createFloorModel() {
   const batches = new Map();
   const pose = new THREE.Object3D();
   const floorSurfaces = [];
+  const wallFootprints = [];
   const lowerWalkables = [];
   const guardGlass = new THREE.MeshStandardMaterial({
     color: "#a9cfca", transparent: true, opacity: 0.26, roughness: 0.21,
@@ -154,6 +155,12 @@ export function createFloorModel() {
     box(tint, (a.x + b.x) / 2, (a.z + b.z) / 2 + offsetZ, b.x - a.x, b.z - a.z, height, bottom);
   }
 
+  function partition(tint, left, right, top, bottom, height) {
+    block(tint, left, right, top, bottom, height);
+    const a = p(left, top), b = p(right, bottom);
+    wallFootprints.push({ minX: a.x, maxX: b.x, minZ: a.z, maxZ: b.z });
+  }
+
   function skin(area, tint, top) {
     slab(tint, area.minX, area.maxX, area.minZ, area.maxZ, top, 0.06);
     if ([rooms.startrack, rooms.cowork, rooms.focus].includes(area)) {
@@ -163,8 +170,10 @@ export function createFloorModel() {
 
   function wall(x1, y1, x2, y2, tint = color.plaster, height = 1.25) {
     const a = p(x1, y1), b = p(x2, y2);
-    box(tint, (a.x + b.x) / 2, (a.z + b.z) / 2,
-      Math.abs(b.x - a.x) || 0.20, Math.abs(b.z - a.z) || 0.20, height);
+    const x = (a.x + b.x) / 2, z = (a.z + b.z) / 2;
+    const width = Math.abs(b.x - a.x) || 0.20, depth = Math.abs(b.z - a.z) || 0.20;
+    box(tint, x, z, width, depth, height);
+    wallFootprints.push({ minX: x - width / 2, maxX: x + width / 2, minZ: z - depth / 2, maxZ: z + depth / 2 });
   }
 
   const b = buildingBounds, y = yardBounds;
@@ -216,7 +225,7 @@ export function createFloorModel() {
 
   skin(rooms.startrack, "#abadab", 0.002);
   for (const [left, top, right, bottom, height, finish] of publicPartitions) {
-    block(color[finish], left, right, top, bottom, height);
+    partition(color[finish], left, right, top, bottom, height);
   }
   // Full-height exposed columns follow the outside window wall and atrium corners.
   wall(westFacade, northFacade, 1973, northFacade, color.concrete, 0.61);
@@ -250,8 +259,7 @@ export function createFloorModel() {
   addLibrary({ ...parts, lowerElevation: libraryElevation, lowerWalkables });
   addServiceAreas(parts);
   const interiors = createInteriorEnvelope(b, color);
-  addWorkspaces({ ...parts, interiors });
-  addConcreteFloor(interiors, floorSurfaces);
+  addWorkspaces({ ...parts, interiors, partition });
   root.add(interiors);
 
   // The yard approach meets the aisle between the coworking and focus zones.
@@ -276,5 +284,5 @@ export function createFloorModel() {
     mesh.receiveShadow = true;
     root.add(mesh);
   }
-  return { root, interiors, lowerWalkables, seats };
+  return { root, interiors, lowerWalkables, seats, floorSurfaces, wallFootprints };
 }
