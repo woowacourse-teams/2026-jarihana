@@ -109,6 +109,88 @@ test("common objects open their matching feature without entering decoration", (
   expect(sceneProps.editable).toBe(false);
 });
 
+test("event targets record gifts and snowman guesses and close back into the same room", async () => {
+  const props = options();
+  const configuration = {
+    tree: { x: -12, z: 13 },
+    gifts: Array.from({ length: 20 }, (_, index) => ({ id: `gift-${index + 1}`,
+      hint: index === 0 ? "마당 입구" : "장작 옆을 살펴보세요." })),
+    snowmen: [], wantedSnowmen: [{ id: "snowman-wanted", wantedPoster: {
+      title: "금빛 별 눈사람", clues: ["손에 든 금빛 별"], portrait: "wanted-snowman-round.png",
+      sighting: "연못 건너 숲에서 봤대요."
+    } }]
+  };
+  const player = { memberId: 1, nickname: "눈송이" };
+  const state = { myGiftIds: [], giftRanking: [], snowmanWinner: null, ornaments: [] };
+  const updated = { ...state, myGiftIds: ["gift-1"], giftRanking: [
+    { memberId: 2, nickname: "산타", rank: 1, count: 2, giftIds: ["gift-1", "gift-3"] },
+    { ...player, rank: 2, count: 1, giftIds: ["gift-1"] }
+  ] };
+  const submit = jest.fn()
+    .mockResolvedValueOnce({ outcome: "GIFT_FOUND", state: updated })
+    .mockResolvedValueOnce({ outcome: "SNOWMAN_WON", state: { ...updated, snowmanWinner: player } });
+  const { rerender } = render(<SpaceStudioPage {...props} memberId="1" />);
+  expect(sceneProps.christmasEvent).toBeNull();
+  expect(sceneProps.onChristmasInteraction).toBeUndefined();
+  expect(screen.getByRole("button", { name: "꾸미기", exact: true })).toBeInTheDocument();
+  const eventProps = { ...props, memberId: "1", christmasConfiguration: configuration };
+  rerender(<SpaceStudioPage {...eventProps} christmasEvent={{ submit }} />);
+  expect(screen.queryByRole("button", { name: "꾸미기", exact: true })).not.toBeInTheDocument();
+  act(() => sceneProps.onChristmasInteraction("tree"));
+  expect(within(screen.getByRole("dialog", { name: "트리 꾸미기" })).getByRole("status"))
+    .toHaveTextContent("트리의 장식과 편지를 불러오는 중이에요.");
+  fireEvent.keyDown(document, { key: "Escape" });
+  rerender(<SpaceStudioPage {...eventProps} christmasEvent={{ state, submit }} />);
+  act(() => sceneProps.onStatusChange("ready"));
+  const guide = await screen.findByRole("dialog", { name: "스타트랙 크리스마스" });
+  fireEvent.click(within(guide).getByRole("button", { name: "탐험 시작" }));
+  expect(sceneProps.christmasEvent).toEqual({ configuration, state, openedGiftId: null });
+  expect(screen.getByRole("button", { name: "선물 상자 현황 · 모임 전체 0/20 발견" })).toBeVisible();
+  const room = sceneProps.room;
+  await act(async () => sceneProps.onChristmasInteraction("gift", "gift-1"));
+  expect(submit).toHaveBeenLastCalledWith({ type: "FIND_GIFT", targetId: "gift-1" });
+  expect(screen.getByText("선물을 찾았어요! 1/20")).toHaveAttribute("role", "status");
+  expect(sceneProps.christmasEvent.openedGiftId).toBe("gift-1");
+
+  rerender(<SpaceStudioPage {...eventProps} christmasEvent={{ state: updated, submit }} />);
+  await act(async () => sceneProps.onChristmasInteraction("gift", "gift-1"));
+  expect(submit).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "선물 상자 현황 · 모임 전체 2/20 발견" }));
+  const board = within(screen.getByRole("dialog", { name: "크리스마스 현황판" }));
+  expect(board.getByLabelText("내가 찾은 선물 1개 / 20개")).toBeVisible();
+  const [first, second, third] = within(board.getByRole("list", { name: "선물 상자별 발견 현황" })).getAllByRole("listitem");
+  expect(first).toHaveTextContent("1번 내가 찾음");
+  expect(within(first).getByText("눈송이 (나)")).toBeVisible();
+  expect(within(first).getByText("산타")).toBeVisible();
+  expect(second).toHaveTextContent("2번 아직 미발견");
+  expect(third).toHaveTextContent("3번 다른 크루가 찾음");
+  expect(within(third).getByText("산타")).toBeVisible();
+  expect(board.getByText("가장 많이 찾은 크루에게 상품을 드려요.")).toBeVisible();
+  fireEvent.click(board.getByRole("button", { name: "선물 힌트 보기" }));
+  expect(board.getByText("장작 옆을 살펴보세요.")).toBeVisible();
+  fireEvent.click(board.getByRole("tab", { name: "눈사람 수배" }));
+  expect(board.getByText("손에 든 금빛 별")).toBeVisible();
+  fireEvent.click(board.getByRole("button", { name: "목격담 보기" }));
+  expect(board.getByText("연못 건너 숲에서 봤대요.")).toBeVisible();
+  fireEvent.click(board.getByRole("tab", { name: "크루 집계" }));
+  expect(board.getByText("눈송이")).toBeVisible();
+  expect(board.getByText("발견한 상자 · 1번")).toBeVisible();
+  fireEvent.keyDown(document, { key: "Escape" });
+  fireEvent.click(screen.getByRole("button", { name: "눈사람 수배 현황 · 0/1 발견" }));
+  expect(screen.getByRole("tab", { name: "눈사람 수배" })).toHaveAttribute("aria-selected", "true");
+  fireEvent.keyDown(document, { key: "Escape" });
+  act(() => sceneProps.onChristmasInteraction("snowman", "snowman-wanted"));
+  const dialog = screen.getByRole("dialog", { name: "이 눈사람을 지목할까요?" });
+  expect(sceneProps.walkInputBlocked).toBe(true);
+  fireEvent.click(within(dialog).getByRole("button", { name: "지목하기" }));
+  expect(await screen.findByText("수배 눈사람을 가장 먼저 찾았어요!")).toBeVisible();
+  expect(submit).toHaveBeenLastCalledWith({ type: "CHECK_SNOWMAN", targetId: "snowman-wanted" });
+  expect(sceneProps.walkInputBlocked).toBe(false);
+  expect(sceneProps.room).toBe(room);
+  rerender(<SpaceStudioPage {...eventProps} christmasEvent={{ state: { ...updated, snowmanWinner: player }, submit }} />);
+  expect(screen.getByRole("button", { name: "눈사람 수배 현황 · 1/1 발견" })).toBeVisible();
+});
+
 test("members can open the projector, keep its information panel, and leave other displays unchanged", () => {
   const props = options();
   const room = createInitialRoom("study");

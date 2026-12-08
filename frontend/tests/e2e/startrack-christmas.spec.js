@@ -1,0 +1,387 @@
+import { expect, test } from "playwright/test";
+import { group, installApiFixture, leader } from "./api-fixture.js";
+import seeds from "../fixtures/clubhouse-seeds.cjs";
+
+test.use({ reducedMotion: "reduce", video: "off" });
+
+async function installChristmasSpace(page, overrides = {}, { guideSeen = true, auth, isMember = true } = {}) {
+  await installApiFixture(page, { auth });
+  if (guideSeen) {
+    await page.addInitScript((memberId) => {
+      localStorage.setItem(`jarihana:startrack-christmas:guide:${memberId}`, "seen");
+    }, leader.id);
+  }
+  const startrack = seeds.blueprint("startrack");
+  const templateKey = "startrack-christmas";
+  const snapshot = {
+    ...startrack,
+    blueprintRef: { ...startrack.blueprintRef, templateKey },
+    geometry: {
+      ...startrack.geometry,
+      architectureStyle: "startrack",
+      christmasEvent: {
+        tree: { x: startrack.spawn.x, z: startrack.geometry.building.maxZ + 9 },
+        gifts: Array.from({ length: 20 }, (_, index) => ({ id: `gift-${index + 1}`, x: index, z: 21 })),
+        snowmen: [{ id: "snowman-wanted", x: 12, z: 23 }, { id: "snowman-1", x: 13, z: 23 }],
+        ...overrides
+      }
+    },
+    defaultRoom: { ...startrack.defaultRoom, template: templateKey },
+    room: { ...startrack.defaultRoom, template: templateKey },
+    revision: 1, canEdit: isMember, updatedAt: null
+  };
+  const endpoint = `**/api/groups/${group.id}`;
+  const fulfill = (route, data) => route.fulfill({ json: { success: true, data, error: null } });
+  if (!isMember) {
+    await page.route(endpoint, (route) => fulfill(route, { ...group, currentMemberRole: null, leader: { ...group.leader, memberId: 99 } }));
+  }
+  await page.route(`${endpoint}/space`, (route) => fulfill(route, snapshot));
+  await page.route(`${endpoint}/space/join-token`, (route) => route.fulfill({
+    status: 503, json: { success: false, data: null, error: { code: "REALTIME_DISABLED", message: "로컬 테스트" } }
+  }));
+  return { endpoint, fulfill };
+}
+
+for (const auth of ["anonymous", "authenticated"]) {
+  test(`a guest with ${auth} access can visit but cannot interact with the event`, async ({ page }, testInfo) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1280, height: 820 });
+    const { endpoint } = await installChristmasSpace(page, {}, { auth, isMember: false, guideSeen: false });
+    const eventRequests = [];
+    await page.route(`${endpoint}/christmas-event**`, (route) => {
+      eventRequests.push(route.request().method());
+      return route.fulfill({ status: 403, json: { success: false } });
+    });
+    const notice = page.getByText("크리스마스 이벤트는 모임원만 참여할 수 있어요.");
+    await page.goto(`/groups/${group.id}`);
+    await expect(notice).toBeHidden();
+    await page.getByRole("button", { name: "놀러가기" }).click({ timeout: 50_000 });
+    await expect(notice).toBeVisible({ timeout: 55_000 });
+    await expect(page.getByRole("button", { name: /이벤트 가이드|선물 상자 현황|수배 현황|트리 꾸미기/ })).toHaveCount(0);
+    await page.keyboard.press("e");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(eventRequests).toEqual([]);
+    await page.screenshot({ path: testInfo.outputPath("christmas-guest.png") });
+  });
+}
+
+test("shows the event guide on the first visit and lets a returning crew member reopen it", async ({ page }, testInfo) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 1280, height: 820 });
+  const { endpoint, fulfill } = await installChristmasSpace(page, {}, { guideSeen: false });
+  await page.route(`${endpoint}/christmas-event`, (route) => fulfill(route, {
+    myGiftIds: [], giftRanking: [], snowmanWinner: null, ornaments: []
+  }));
+  const guide = page.getByRole("dialog", { name: "스타트랙 크리스마스" });
+  const reopen = page.getByRole("button", { name: "이벤트 가이드", exact: true });
+
+  await page.goto(`/groups/${group.id}`);
+  await expect(guide).toBeHidden();
+  await page.getByRole("button", { name: "놀러가기" }).click({ timeout: 50_000 });
+  await expect(guide).toBeVisible({ timeout: 55_000 });
+  for (const name of ["선물 상자 찾기", "수배 눈사람 찾기", "트리 꾸미기"]) {
+    await expect(guide.getByRole("heading", { name })).toBeVisible();
+  }
+  await expect(guide.locator(".christmas-guide__cover img")).toHaveJSProperty("naturalWidth", 1280);
+  await guide.screenshot({ path: testInfo.outputPath("christmas-event-guide.png") });
+  await guide.getByRole("button", { name: "탐험 시작" }).click();
+  await expect(guide).toBeHidden();
+
+  await page.goto(`/groups/${group.id}`);
+  await page.getByRole("button", { name: "놀러가기" }).click({ timeout: 50_000 });
+  await expect(reopen).toBeVisible({ timeout: 55_000 });
+  await expect(guide).toBeHidden();
+  await page.keyboard.press("q");
+  await reopen.click();
+  await expect(guide).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await guide.screenshot({ path: testInfo.outputPath("christmas-event-guide-narrow.png") });
+  await page.keyboard.press("Escape");
+  await expect(guide).toBeHidden();
+});
+
+test("the notice board shows personal progress and each crew member's discoveries", async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 820 });
+  const startrack = seeds.blueprint("startrack");
+  const { endpoint, fulfill } = await installChristmasSpace(page, {
+    noticeBoard: { x: startrack.spawn.x, z: startrack.geometry.building.maxZ + 10.5 },
+    tree: { x: startrack.spawn.x + 10, z: startrack.geometry.building.maxZ + 9 },
+    gifts: Array.from({ length: 20 }, (_, index) => ({
+      id: `gift-${index + 1}`, x: index, z: 21, ...(index === 4 ? { hint: "장작 옆을 살펴보세요." } : {})
+    })),
+    snowmen: [
+      { id: "snowman-wanted", x: 12, z: 23 },
+      { id: "snowman-wanted-silk-hat", x: 13, z: 23, body: "round", hat: "top", hatColor: "#365347",
+        scarf: "#377f5a", prop: "cane", wantedPoster: {
+          title: "실크햇 눈사람", clues: ["짙은 초록 실크햇", "초록 목도리", "손에 든 지팡이 사탕"],
+          portrait: "wanted-snowman-silk-hat.png"
+        } }
+    ],
+    wantedSighting: "연못 건너 숲에서 봤대요."
+  });
+  const state = {
+    myGiftIds: ["gift-1", "gift-3"],
+    giftRanking: [
+      { memberId: 2, nickname: "하나", count: 4, rank: 1, giftIds: ["gift-1", "gift-2", "gift-5", "gift-8"] },
+      { memberId: leader.id, nickname: leader.crewName, count: 2, rank: 2, giftIds: ["gift-1", "gift-3"] }
+    ],
+    snowmanWinner: null,
+    snowmanWinners: { "snowman-wanted-silk-hat": { memberId: 4, nickname: "미르" } },
+    ornaments: []
+  };
+  await page.route(`${endpoint}/christmas-event`, (route) => fulfill(route, state));
+  await page.goto(`/groups/${group.id}`);
+  await page.getByRole("button", { name: "놀러가기" }).click({ timeout: 50_000 });
+  const prompt = page.getByRole("button", { name: "크리스마스 현황판 보기" });
+  await expect(prompt).toBeVisible({ timeout: 45_000 });
+  await page.keyboard.press("e");
+  const board = page.getByRole("dialog", { name: "크리스마스 현황판" });
+  const gifts = board.getByRole("tabpanel", { name: "선물 상자" });
+  await expect(gifts.getByText("내 기록 2 / 20")).toBeVisible();
+  const slots = gifts.getByRole("list", { name: "선물 상자별 발견 현황" });
+  await expect(slots.locator('[data-discovery="mine"]')).toHaveCount(2);
+  await expect(slots.locator('[data-discovery="crew"]')).toHaveCount(3);
+  await expect(slots.locator('[data-discovery="unseen"]')).toHaveCount(15);
+  await expect(slots.getByRole("listitem").first().getByText(`${leader.crewName} (나)`)).toBeVisible();
+  await expect(slots.getByRole("listitem").first().getByText("하나")).toBeVisible();
+  await expect(slots.getByRole("listitem").nth(1).getByText("하나")).toBeVisible();
+  await expect(gifts.locator("img").first()).toHaveJSProperty("complete", true);
+  await expect(gifts.getByText("가장 많이 찾은 크루에게 상품을 드려요.")).toBeVisible();
+  await board.screenshot({ path: testInfo.outputPath("notice-board-gifts.png") });
+  await gifts.getByRole("button", { name: "선물 힌트 보기" }).click();
+  await expect(gifts.getByText("장작 옆을 살펴보세요.")).toBeVisible();
+
+  await board.getByRole("tab", { name: "선물 상자" }).focus();
+  await page.keyboard.press("ArrowRight");
+  const wanted = board.getByRole("tabpanel", { name: "눈사람 수배" });
+  const gold = wanted.getByRole("article", { name: "금빛 별 눈사람" });
+  const silk = wanted.getByRole("article", { name: "실크햇 눈사람" });
+  await expect(gold.getByText("수배 중", { exact: true })).toBeVisible();
+  const silhouette = gold.getByRole("img", { name: "수배 눈사람 실루엣" });
+  await expect(silhouette).toHaveCSS("filter", "brightness(0) opacity(0.84)");
+  await expect(silhouette).toHaveJSProperty("naturalWidth", 320);
+  await expect(silk.getByRole("img", { name: "정답 눈사람 사진" })).toHaveJSProperty("naturalWidth", 320);
+  await expect(silk.getByText("발견!", { exact: true })).toBeVisible();
+  await expect(silk.getByText("미르", { exact: true })).toBeVisible();
+  expect((await gold.boundingBox()).height).toBeCloseTo((await silk.boundingBox()).height);
+  await board.screenshot({ path: testInfo.outputPath("notice-board-wanted.png") });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(gold).toBeVisible();
+  expect((await gold.boundingBox()).height).toBeCloseTo((await silk.boundingBox()).height);
+  expect((await silk.boundingBox()).y).toBeGreaterThan((await gold.boundingBox()).y);
+  await board.screenshot({ path: testInfo.outputPath("notice-board-mobile.png") });
+  await gold.getByRole("button", { name: "목격담 보기" }).click();
+  await expect(gold.getByText("연못 건너 숲에서 봤대요.")).toBeVisible();
+
+  state.snowmanWinners["snowman-wanted"] = { memberId: 3, nickname: "모카" };
+  await expect(gold.getByText("발견!", { exact: true })).toBeVisible({ timeout: 40_000 });
+  await expect(gold.getByRole("img", { name: "정답 눈사람 사진" })).toHaveCSS("filter", "none");
+  await expect(gold.getByText("모카", { exact: true })).toBeVisible();
+  await expect(silk.getByText("미르", { exact: true })).toBeVisible();
+  await board.getByRole("tab", { name: "크루 집계" }).click();
+  const records = board.getByRole("tabpanel", { name: "크루 집계" });
+  await expect(records.getByText("발견한 상자 · 1번, 2번, 5번, 8번")).toBeVisible();
+  await expect(records.getByText("모카", { exact: true })).toBeVisible();
+  await expect(records.getByText("미르", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(board).toBeHidden();
+});
+
+test("a crew member picks a branch before an ornament and can read the tree's letters", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 1280, height: 820 });
+  const { endpoint, fulfill } = await installChristmasSpace(page);
+  const state = {
+    myGiftIds: [], giftRanking: [], snowmanWinner: null,
+    ornaments: [
+      { memberId: 2, author: "하나", slot: "r4-01", type: "bell", message: "올해 함께해 줘서 고마워요." },
+      { memberId: 3, author: "나무", slot: "r3-02", type: "gift" }
+    ]
+  };
+  const actions = [];
+  await page.route(`${endpoint}/christmas-event`, (route) => fulfill(route, state));
+  await page.route(`${endpoint}/christmas-event/actions`, (route) => {
+    const action = route.request().postDataJSON();
+    actions.push(action);
+    state.ornaments = state.ornaments.filter(({ memberId }) => memberId !== leader.id);
+    if (action.ornament) state.ornaments.push({ memberId: leader.id, author: leader.crewName, ...action.ornament });
+    return fulfill(route, { state, outcome: action.ornament ? "ORNAMENT_SAVED" : "ORNAMENT_REMOVED" });
+  });
+
+  await page.goto(`/groups/${group.id}`);
+  await page.getByRole("button", { name: "놀러가기" }).click({ timeout: 50_000 });
+  const treePrompt = page.getByRole("button", { name: /트리 꾸미기/ });
+  await expect(treePrompt).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press("e");
+  const editor = page.getByRole("dialog", { name: "우리 크리스마스 트리" });
+  const ornamentTab = editor.getByRole("tab", { name: "장식함" });
+  const letterTab = editor.getByRole("tab", { name: "편지" });
+  const bell = editor.locator(".tree-swatch[data-type=bell]");
+  const freeBranches = editor.locator(".kaykit-branch[data-occupied=false]:visible");
+  await expect(freeBranches.first()).toBeVisible({ timeout: 55_000 });
+  await expect(bell).toBeDisabled();
+  await expect(ornamentTab).toHaveAttribute("aria-selected", "true");
+  await expect(editor.locator(".tree-swatch[aria-pressed=true]")).toHaveCount(0);
+
+  await editor.getByRole("button", { name: "나무 님이 단 장식" }).hover();
+  await expect(editor.getByText("나무 님이 단 장식", { exact: true })).toBeVisible();
+  const otherLetter = editor.locator(".kaykit-branch[data-letter=true][data-author='하나']");
+  await otherLetter.hover();
+  await expect(editor.getByText("하나의 편지", { exact: true })).toBeVisible();
+  await otherLetter.click();
+  const paper = page.locator("#tree-editor-crew-note");
+  await expect(paper.getByText("올해 함께해 줘서 고마워요.")).toBeVisible();
+  await paper.getByRole("button", { name: "편지 닫기" }).click();
+
+  await letterTab.click();
+  const letters = editor.getByRole("tabpanel", { name: "편지" });
+  await letters.getByRole("button", { name: /하나/ }).click();
+  await expect(paper.getByText("올해 함께해 줘서 고마워요.")).toBeVisible();
+  await paper.getByRole("button", { name: "편지 닫기" }).click();
+  await ornamentTab.click();
+  await editor.getByRole("button", { name: "꼭대기", exact: true }).click();
+  await editor.getByRole("button", { name: "오른쪽으로 회전" }).click();
+  await editor.locator(".kaykit-branch[data-band=top][data-occupied=false]:visible").first().click();
+  await expect(bell).toBeEnabled();
+  await bell.click();
+  await expect(bell).toHaveAttribute("aria-pressed", "true");
+  await editor.getByRole("button", { name: "편지 쓰기" }).click();
+  await paper.getByRole("textbox").fill("메리 크리스마스!");
+  await paper.getByRole("button", { name: "편지 저장" }).click();
+  await expect(editor.getByText("트리에 장식과 글을 등록했어요.")).toBeVisible();
+  expect(actions[0]).toMatchObject({ type: "SAVE_ORNAMENT", ornament: { type: "bell", message: "메리 크리스마스!" } });
+
+  await freeBranches.first().click();
+  const move = page.getByRole("alertdialog", { name: "장식을 다른 가지로 옮길까요?" });
+  await expect(move).toBeVisible();
+  await move.getByRole("button", { name: "취소" }).click();
+  await expect(move).toBeHidden();
+  expect(actions).toHaveLength(1);
+
+  await letterTab.click();
+  await expect(letters.getByRole("button", { name: /하나/ })).toBeVisible();
+  await expect(letters.getByRole("button", { name: /메리 크리스마스/ })).toBeVisible();
+  await editor.getByRole("button", { name: "내 장식 선택" }).click();
+  await expect(ornamentTab).toHaveAttribute("aria-selected", "true");
+  await expect(editor.getByRole("button", { name: "장식 바꾸기" })).toBeVisible();
+  const remove = editor.getByRole("button", { name: "장식 떼기", exact: true });
+  await expect(remove).toHaveClass(/tree-danger/);
+  await remove.click();
+  const removal = page.getByRole("alertdialog", { name: "장식과 편지를 뗄까요?" });
+  await removal.getByRole("button", { name: "편지와 함께 떼기" }).click();
+  await expect(editor.getByText("내 장식과 글을 지웠어요.")).toBeVisible();
+  const apply = editor.getByRole("button", { name: "여기에 달기" });
+  await expect(apply).toBeDisabled();
+  await editor.getByRole("button", { name: "편지", exact: true }).click();
+  await apply.click();
+  await expect(paper.getByRole("button", { name: "편지 달기" })).toBeDisabled();
+  await paper.getByRole("textbox").fill("새 편지예요.");
+  await paper.getByRole("button", { name: "편지 달기" }).click();
+  await expect(remove).toBeVisible();
+  expect(actions.at(-1)).toMatchObject({
+    type: "SAVE_ORNAMENT",
+    ornament: { slot: actions[0].ornament.slot, type: "letter", message: "새 편지예요." }
+  });
+  await editor.getByRole("button", { name: "탐험으로 돌아가기" }).click();
+  await expect(editor).toBeHidden();
+  await expect(treePrompt).toBeVisible();
+});
+
+test("reads and edits a letter directly from the tree", async ({ page }) => {
+  test.setTimeout(140_000);
+  await page.setViewportSize({ width: 1280, height: 820 });
+  const { endpoint, fulfill } = await installChristmasSpace(page);
+  const own = { memberId: leader.id, author: leader.crewName, slot: "r3-01", type: "letter", message: "새 편지예요." };
+  const state = { myGiftIds: [], giftRanking: [], snowmanWinner: null, ornaments: [own] };
+  const actions = [];
+  await page.route(`${endpoint}/christmas-event`, (route) => fulfill(route, state));
+  await page.route(`${endpoint}/christmas-event/actions`, (route) => {
+    const action = route.request().postDataJSON();
+    actions.push(action);
+    state.ornaments = [{ ...own, ...action.ornament }];
+    return fulfill(route, { state, outcome: "ORNAMENT_SAVED" });
+  });
+
+  await page.goto(`/groups/${group.id}`);
+  await page.getByRole("button", { name: "놀러가기" }).click({ timeout: 50_000 });
+  await expect(page.getByRole("button", { name: /트리 꾸미기/ })).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press("e");
+  const editor = page.getByRole("dialog", { name: "우리 크리스마스 트리" });
+  const paper = page.locator("#tree-editor-crew-note");
+  await expect(editor.getByRole("button", { name: "내 편지 보기" })).toBeVisible({ timeout: 55_000 });
+  await editor.getByRole("button", { name: "내 편지 보기" }).click();
+  await expect(paper.getByText("새 편지예요.", { exact: true })).toBeVisible();
+  await paper.getByRole("button", { name: "편지 수정" }).click();
+  await paper.getByRole("textbox").fill("트리에서 편지를 수정했어요.");
+  await paper.getByRole("button", { name: "편지 저장" }).click();
+  await expect(paper).toBeHidden();
+  expect(actions.at(-1)).toMatchObject({
+    type: "SAVE_ORNAMENT",
+    ornament: { slot: own.slot, type: "letter", message: "트리에서 편지를 수정했어요." }
+  });
+  await editor.getByRole("button", { name: "내 편지 보기" }).click();
+  await expect(paper.getByText("트리에서 편지를 수정했어요.", { exact: true })).toBeVisible();
+});
+
+test("opens yard letters directly and through the crosshair", async ({ page }, testInfo) => {
+  test.setTimeout(140_000);
+  await page.setViewportSize({ width: 1280, height: 820 });
+  const startrack = seeds.blueprint("startrack");
+  const { endpoint, fulfill } = await installChristmasSpace(page, {
+    tree: { x: startrack.spawn.x, z: startrack.geometry.building.maxZ + 3 }
+  });
+  const own = { memberId: leader.id, author: leader.crewName, slot: "r2-01", type: "letter", message: "마당에 먼저 남긴 편지예요." };
+  const other = { memberId: 2, author: "하나", slot: "r3-01", type: "letter", message: "크루들이 따뜻한 겨울을 보내길!" };
+  const state = { myGiftIds: [], giftRanking: [], snowmanWinner: null, ornaments: [own, other] };
+  const actions = [];
+  await page.route(`${endpoint}/christmas-event`, (route) => fulfill(route, state));
+  await page.route(`${endpoint}/christmas-event/actions`, (route) => {
+    const action = route.request().postDataJSON();
+    actions.push(action);
+    state.ornaments = [{ ...own, ...action.ornament }, other];
+    return fulfill(route, { state, outcome: "ORNAMENT_SAVED" });
+  });
+  await page.addInitScript(() => {
+    Object.defineProperty(HTMLElement.prototype, "requestPointerLock", { value: undefined });
+  });
+  await page.goto(`/groups/${group.id}`);
+  await page.getByRole("button", { name: "놀러가기" }).click({ timeout: 50_000 });
+  const room = page.locator(".room-canvas");
+  const canvas = room.locator("canvas").first();
+  await expect(canvas).toBeVisible({ timeout: 55_000 });
+  await expect(room).toHaveAttribute("data-mouse-look", "active");
+  await page.keyboard.press("q");
+  await expect(room).not.toHaveAttribute("data-mouse-look", "active");
+  const paper = page.locator("#tree-editor-crew-note");
+  // The two letters are on the front of the tree, nine meters from the visit spawn in this fixture.
+  await expect(async () => {
+    await page.mouse.click(720, 429);
+    await expect(paper.getByText(own.message, { exact: true })).toBeVisible({ timeout: 1200 });
+  }).toPass({ timeout: 25_000 });
+  await expect(page.getByRole("dialog", { name: "우리 크리스마스 트리" })).toHaveCount(0);
+  await paper.getByRole("button", { name: "편지 수정" }).click();
+  const input = paper.getByRole("textbox");
+  await expect(input).toHaveValue(own.message);
+  const updated = "마당에서도 편지를 수정했어요.";
+  await input.fill(updated);
+  await paper.screenshot({ path: testInfo.outputPath("yard-letter-edit.png") });
+  await paper.getByRole("button", { name: "편지 저장" }).click();
+  await expect(paper.getByText(updated, { exact: true })).toBeVisible();
+  expect(actions).toEqual([{ type: "SAVE_ORNAMENT", ornament: { slot: own.slot, type: own.type, message: updated } }]);
+  await page.keyboard.press("Escape");
+  await expect(paper).toBeHidden();
+
+  await room.focus();
+  await page.keyboard.press("Enter");
+  await expect(room).toHaveAttribute("data-mouse-look", "active");
+  await canvas.dispatchEvent("mousemove", { movementX: 11, movementY: -23, bubbles: true });
+  await expect(page.locator(".room-canvas__reticle")).toHaveAttribute("data-aimed", "true");
+  await expect(page.getByRole("button", { name: "하나 님의 편지 읽기" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("yard-letter-crosshair.png") });
+  await page.keyboard.press("e");
+  await expect(paper.getByText(other.message, { exact: true })).toBeVisible();
+  await expect(paper.getByRole("button", { name: "편지 수정" })).toBeHidden();
+  await expect(paper.getByRole("heading", { name: other.author })).toBeFocused();
+});

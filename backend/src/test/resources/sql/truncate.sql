@@ -60,6 +60,7 @@ TRUNCATE TABLE
     registration,
     group_member,
     group_recruitment,
+    group_christmas_action,
     group_space,
     group_music,
     groups,

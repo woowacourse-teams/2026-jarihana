@@ -11,7 +11,7 @@ import { createCupLift, cupLiftAmount, isCup } from "./cupLift.js";
 import { fitSeatedAvatar } from "./seatedAvatar.js";
 import { consumptionFrame, detectHeldConsumption } from "./heldConsumption.js";
 import { createWalkSeatMarker } from "./walkSeatMarker";
-import { aimedInteraction, nearbySeatInteraction, nearestSeat, SEATED_CHOICES } from "./walkInteractions";
+import { aimedInteraction, nearbySeatInteraction, nearestSeat, SEATED_CHOICES, wallBlocks } from "./walkInteractions";
 import { portableDefinition } from "../../features/group-space/furnitureCatalog.js";
 import { screenSharesOf } from "../../features/group-space/realtime/protocol.js";
 import { availableSeat, sharedInteractionTarget } from "./roomCapabilities.js";
@@ -27,7 +27,7 @@ const GRAVITY = 18;
 const WALK_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]);
 const MOVEMENT_KEYS = new Set([...WALK_KEYS, "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 
-export function createWalkthrough(scene, container, { getRoom, getObstacles, render, onPosition, getInteractionTargets, onInteractionChange, onInteract, onSeatScreenShare, onPointerLockChange, onCapture, prepareAvatarMaterial = () => {} }) {
+export function createWalkthrough(scene, container, { getRoom, getObstacles, render, onPosition, getInteractionTargets, getChristmasLetterAt, onInteractionChange, onInteract, onSeatScreenShare, onPointerLockChange, onCapture, prepareAvatarMaterial = () => {} }) {
   const camera = new THREE.PerspectiveCamera(62, 1, 0.08, 120);
   const keys = new Set();
   const sprintKeys = new Set();
@@ -257,10 +257,11 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
 
   function spawn() {
     const room = getRoom();
-    const front = getRoomLayout(room).building.maxZ;
+    const layout = getRoomLayout(room);
+    const front = layout.building.maxZ;
     const start = roomSpawn(room);
     const legal = (candidate) => isWalkablePosition(candidate, room);
-    const arrival = visiting && [12, 14, 10, 8, 6]
+    const arrival = visiting && !layout.christmasScenery && [12, 14, 10, 8, 6]
       .map((offset) => ({ x: start.x, y: start.y ?? 0, z: front + offset })).find(legal);
     const alternative = () => [2, 4, 6, 8, 10, 12].flatMap((offset) =>
       [0, -2, 2, -4, 4].map((x) => ({ x: start.x + x, y: start.y ?? 0, z: front + offset }))).find(legal);
@@ -408,11 +409,13 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   }
 
   function interactionForRay(ray, allowNearbySeat = false) {
+    const room = getRoom();
+    const letter = getChristmasLetterAt?.(ray);
+    if (letter && !wallBlocks(room, ray, letter.distance ** 2)) return letter.target;
     const targets = getInteractionTargets();
     const state = realtime?.store.getState();
     const interactive = state ? targets.map(target => sharedInteractionTarget(target, state)).filter(Boolean)
       : targets.filter(target => !target.sharedOnly);
-    const room = getRoom();
     return aimedInteraction(interactive, position, ray, room) ?? (allowNearbySeat ? nearbySeatInteraction(interactive, position, room) : null);
   }
 
@@ -470,7 +473,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       syncCamera();
       publishInteraction();
     } else if (target.feature) {
-      if (target.feature !== "light") pauseWalk();
+      if (target.feature !== "light" && target.christmasKind !== "gift") pauseWalk();
       onInteract?.(target);
     } else if (realtime && target.hint) showFeedback(target.hint);
   }
@@ -532,7 +535,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     const seat = !menu && target?.aimedSeat;
     if (seat && !seatMarker) seatMarker = createWalkSeatMarker(scene, container);
     seatMarker?.update(seat, camera, position, view);
-    if (seat || !playMode || view !== "thirdPerson" || menu || !Number.isFinite(target?.minY)) {
+    if (seat || !playMode || view !== "thirdPerson" || menu || target?.customHighlight || !Number.isFinite(target?.minY)) {
       if (targetOutline) targetOutline.visible = false;
       return;
     }
@@ -895,8 +898,16 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     if (locked || hovering) look(event.movementX || 0, event.movementY || 0);
   }
   function activatePrimary(event) {
-    if (!realtime || !acceptsInput() || event.button !== 0 || menu || approaching ||
+    if (!acceptsInput() || event.button !== 0 || menu || approaching ||
       event.pointerType === "touch" || event.sourceCapabilities?.firesTouchEvents) return false;
+    if (hoverLook || document.pointerLockElement === container) {
+      const target = interactionInView();
+      if (target?.christmasKind === "letter") {
+        interact(target);
+        return true;
+      }
+    }
+    if (!realtime) return false;
     if (!heldItemId && (hoverLook || document.pointerLockElement === container) && canPlay()) {
       play();
       return true;
@@ -1060,6 +1071,11 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       view = nextView;
       const room = getRoom();
       const template = `${room.template}:${geometryVersion(room)}`;
+      const far = getRoomLayout(room).christmasScenery ? 480 : 120;
+      if (camera.far !== far) {
+        camera.far = far;
+        camera.updateProjectionMatrix();
+      }
       if (!active() || !interactive || room.items !== furniture || enteringFromWeb) {
         const hadInteraction = menu || nearby || feedback || held;
         if (enteringFromWeb || (!keepPose && (!active() || room.items !== furniture))) { stand(); setHeld(null); }
@@ -1145,10 +1161,10 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     },
     onDown(event) {
       if (!active()) return false;
-      if (!selectingWithMouse && activatePrimary(event)) return true;
+      const target = event.button === 0 && !pointerLocked && !menu ? interactionAtPointer(event) : null;
+      if (target?.christmasKind !== "letter" && !selectingWithMouse && activatePrimary(event)) return true;
       if (!acceptsInput() || menu || approaching || pointerLocked) return true;
       container.focus({ preventScroll: true });
-      const target = event.button === 0 ? interactionAtPointer(event) : null;
       pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, targetId: target?.id, slot: target?.aimedSeat?.slot };
       event.currentTarget.setPointerCapture(event.pointerId);
       if (event.pointerType === "mouse" && !target) {

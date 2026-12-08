@@ -1,6 +1,7 @@
 import { handrailCrossesFootprint } from "./roomHandrails";
 import { pinnedBlueprintSchema } from "../../features/group-space/api.js";
 import { canAddFurniture, furnitureType } from "../../features/group-space/furnitureCatalog.js";
+import { CHRISTMAS_TEMPLATE } from "../../features/group-space/christmasPlacement.js";
 import { validateOutdoors } from "./roomOutdoors.js";
 import { surfaceFootprint, assetScale, surfaceHeight, transformAttachedItems, validAssetCustomization } from "./assetCustomization";
 import { furnitureFootprint, footprintContains, footprintsOverlap } from "./curvedFootprint";
@@ -138,9 +139,11 @@ export function applyRoomTemplate(room, templateId, blueprint) {
     if (!position) throw new Error("추억을 모두 옮길 자리가 부족해요. 액자를 정리한 뒤 다시 골라 주세요.");
     items.push({ ...memory, ...position, rotation: position.rotation ?? 0 });
   }
+  const changingSeason = room.template === CHRISTMAS_TEMPLATE || templateId === CHRISTMAS_TEMPLATE;
+  const outdoors = changingSeason ? fresh.atmosphere.outdoors : room.atmosphere.outdoors;
   return { ...room, ...(blueprint && { [ROOM_BLUEPRINT]: blueprint }), version: fresh.version, template: templateId, theme: fresh.theme,
     matColor: roomArchitectureStyle(fresh) === "climbing" ? fresh.matColor : room.matColor,
-    atmosphere: templateId === "lounge" ? room.atmosphere : { ...fresh.atmosphere, ...(room.atmosphere.outdoors && { outdoors: room.atmosphere.outdoors }) }, items };
+    atmosphere: templateId === "lounge" && !changingSeason ? room.atmosphere : { ...fresh.atmosphere, ...(outdoors && { outdoors }) }, items };
 }
 
 export const assetType = (item) => furnitureType(item.kind);

@@ -1,4 +1,4 @@
-import { ENTRANCE, PLAYER, getRoomLayout, roomSpawn, roomZoneAt } from "./roomLayout";
+import { bindRoomBlueprint, ENTRANCE, PLAYER, getRoomLayout, roomSpawn, roomZoneAt } from "./roomLayout";
 import { isWalkablePosition, moveWalker, walkFloorHeight } from "./roomNavigation";
 import * as roomState from "./roomState";
 import { furnitureType, installFurnitureCatalog } from "../../features/group-space/furnitureCatalog";
@@ -7,6 +7,21 @@ import { blueprint, furnitureCatalog } from "../../../tests/fixtures/clubhouse-s
 const { canPlace, createInitialRoom, placedItemElevation } = roomState;
 
 describe("walkable clubhouse", () => {
+  test("a wooded hill raises the walker gradually and returns them to yard level", () => {
+    const plan = blueprint("startrack", 19);
+    const hill = { shape: "mound", x: 0, z: 33, radiusX: 12, radiusZ: 12, height: 6 };
+    const geometry = { ...plan.geometry, mezzanine: { minX: -50, maxX: 50, minZ: -40, maxZ: 62, height: 0 },
+      facilityWalk: [{ level: 1, walkSurface: hill }] };
+    const room = bindRoomBlueprint({ ...plan.defaultRoom, items: [] }, { ...plan, geometry });
+    const start = { x: 0, y: 0, z: 20 };
+    const peak = moveWalker(start, { x: 0, z: 13 }, room);
+
+    expect(walkFloorHeight({ x: 0, y: 0, z: 27 }, room)).toBe(3.375);
+    expect(peak.y).toBeCloseTo(6);
+    expect(isWalkablePosition({ ...peak, y: 0 }, room)).toBe(false);
+    expect(moveWalker(peak, { x: 0, z: 13 }, room)).toEqual({ x: 0, y: 0, z: expect.closeTo(46) });
+  });
+
   test("generic levels separate lower obstacles, upper facilities and reversed stairs", () => {
     const plan = blueprint("startrack", 18);
     const building = { minX: -10, maxX: 10, minZ: -10, maxZ: 10, height: 7 };

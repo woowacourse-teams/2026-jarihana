@@ -1,4 +1,5 @@
 import { createStartrackFloor } from "./startrackFloor/scene";
+import { createChristmasYard } from "./christmas/christmasYard";
 import { createRoomRendering } from "./roomRendering";
 import { createRoomFrameQuality } from "./roomFrameQuality";
 import { createProjectorSurface } from "./projectorSurface.js";
@@ -224,6 +225,11 @@ export function createRoomScene(container, callbacks) {
   let shell;
   let signs = [];
   let islandGround;
+  let christmasWorld;
+  let christmasEvent;
+  let christmasConfigurationKey;
+  let christmasGeneration = 0;
+  let christmasTimer;
   let mascotLayer;
   let identityLayer;
   let lastIdentity;
@@ -292,8 +298,12 @@ export function createRoomScene(container, callbacks) {
     prepareAvatarMaterial: updateLighting.applyMaterial,
     onPosition: callbacks.onWalkPosition,
     getInteractionTargets: () => [...interactionTargets, ...remotePlayers.targets()],
+    getChristmasLetterAt: (ray) => christmasWorld?.letterAt(ray),
     onCapture: capturePhoto,
-    onInteractionChange: callbacks.onWalkInteraction,
+    onInteractionChange: (interaction) => {
+      christmasWorld?.setTarget(interaction.target);
+      callbacks.onWalkInteraction?.(interaction);
+    },
     onPointerLockChange: callbacks.onWalkPointerLock,
     onInteract: interactWithTarget,
     onSeatScreenShare: callbacks.onSelect,
@@ -375,9 +385,10 @@ export function createRoomScene(container, callbacks) {
       renderer.setDrawingBufferSize(renderWidth, renderHeight, pixelRatio);
     }
     frameRoomBackdrop(horizonCamera, activeCamera);
-    sky.frame(horizonCamera, presentedFrontage, pixelRatio);
+    sky.frame(horizonCamera, presentedFrontage, pixelRatio, reduceMotion?.matches || document.hidden ? undefined : time);
     skyOrb.frame(horizonCamera);
     updateSignScroll(activeCamera, time);
+    christmasWorld?.animate(time, activeCamera, getRoomLayout(room).building);
     rendering.render(activeCamera, room?.atmosphere || DEFAULT_ATMOSPHERE, options);
   }
 
@@ -409,6 +420,7 @@ export function createRoomScene(container, callbacks) {
   function render() {
     if (disposed || animationFrame || templateFrame || preparing) return;
     window.clearTimeout(signTimer);
+    window.clearTimeout(christmasTimer);
     animationFrame = requestAnimationFrame((time) => {
       animationFrame = 0;
       if (disposed || templateFrame || preparing) return;
@@ -459,6 +471,48 @@ export function createRoomScene(container, callbacks) {
       }, time);
       if (previewKeys.size || (motionRequested && !continuousMotion && settleTimer === undefined)) render();
     }
+    if (christmasWorld?.giftGlowActive() && !document.hidden) render();
+    else if (christmasWorld && !document.hidden && !reduceMotion?.matches) {
+      christmasTimer = window.setTimeout(render, 50);
+    }
+  }
+
+  function setChristmasEvent(next) {
+    const previousOpenedGift = christmasEvent?.openedGiftId;
+    christmasEvent = next;
+    const key = next?.configuration ? JSON.stringify(next.configuration) : null;
+    if (key === christmasConfigurationKey) {
+      christmasWorld?.setState(next?.state, next?.readOnly);
+      if (next?.openedGiftId && next.openedGiftId !== previousOpenedGift) {
+        christmasWorld?.playGiftGlow(next.openedGiftId);
+      }
+      if (room) rebuildInteractionTargets();
+      walkthrough.refreshInteractions();
+      render();
+      return;
+    }
+    christmasConfigurationKey = key;
+    const generation = ++christmasGeneration;
+    window.clearTimeout(christmasTimer);
+    christmasWorld?.dispose();
+    christmasWorld = undefined;
+    if (room) rebuildInteractionTargets();
+    if (!key) { walkthrough.refreshInteractions(); render(); return; }
+    import("./christmas/christmasWorld").then(({ createChristmasWorld }) => {
+      if (disposed || generation !== christmasGeneration) return;
+      christmasWorld = createChristmasWorld(scene, christmasEvent.configuration, () => {
+        if (disposed || generation !== christmasGeneration) return;
+        walkthrough.refreshInteractions();
+        renderer.shadowMap.needsUpdate = true;
+        render();
+      });
+      christmasWorld.setState(christmasEvent.state, christmasEvent.readOnly);
+      christmasWorld.attachScreen(shell);
+      rebuildInteractionTargets();
+      walkthrough.refreshInteractions();
+      renderer.shadowMap.needsUpdate = true;
+      render();
+    }).catch(() => { if (!disposed && generation === christmasGeneration) callbacks.onError?.(); });
   }
 
   function renderMoving() {
@@ -614,6 +668,7 @@ export function createRoomScene(container, callbacks) {
     const occupied = new Set(realtime ? [] : mascotLayer?.children.map((avatar) => avatar.userData.seatId));
     interactionTargets = room.items.map((item) =>
       itemInteraction(item, itemElevations.get(item.id) ?? placedItemElevation(item, room), occupied.has(item.id), room, realtime?.canShareScreen)).filter(Boolean);
+    interactionTargets.push(...(christmasWorld?.targets() ?? []));
     const wallSwitch = shell.getObjectByName(ROOM_LIGHT_SWITCH_ID);
     if (wallSwitch && capabilitiesFor(ROOM_LIGHT_SWITCH_ID).capabilities.includes("switchable")) {
       const { x, y, z } = wallSwitch.position;
@@ -639,6 +694,10 @@ export function createRoomScene(container, callbacks) {
   }
 
   function interactWithTarget(target, choice, action) {
+    if (target.christmasKind) {
+      if (!christmasEvent?.readOnly) callbacks.onChristmasInteraction?.(target.christmasKind, target.christmasId);
+      return;
+    }
     if (target.feature) {
       callbacks.onSelect(target.id, action);
       return;
@@ -681,6 +740,7 @@ export function createRoomScene(container, callbacks) {
 
   function rebuildShell(nextRoom) {
     gardenChanges.clear();
+    christmasWorld?.detachScreen();
     if (shell) { scene.remove(shell); disposeObject(shell); }
     const colors = surfaceColors(nextRoom);
     if (roomArchitectureStyle(nextRoom) === "startrack" && !startrackReflections) {
@@ -694,15 +754,18 @@ export function createRoomScene(container, callbacks) {
         reflections.dispose();
       }
     }
-    const floorPlan = nextRoom.template === "startrack" && geometryVersion(nextRoom) === 19;
-    shell = floorPlan ? createStartrackFloor().root : createRoomShell({ floorColor: colors.floor, wallColor: colors.wall,
+    const layout = getRoomLayout(nextRoom);
+    const floorPlan = roomArchitectureStyle(nextRoom) === "startrack" && geometryVersion(nextRoom) >= 19;
+    const winterYard = floorPlan && Boolean(layout.christmasScenery);
+    shell = floorPlan ? createStartrackFloor(false, winterYard).root : createRoomShell({ floorColor: colors.floor, wallColor: colors.wall,
       [ROOM_BLUEPRINT]: nextRoom[ROOM_BLUEPRINT], template: nextRoom.template, version: nextRoom.version, atmosphere: nextRoom.atmosphere, onSurfaceReady: render, accentColor: nextRoom.accentColor, matColor: nextRoom.matColor });
     applyBakedWallOcclusion(shell, nextRoom.template, geometryVersion(nextRoom));
     signs = ["exterior-tenant-lettering", "entry-led-sign"].map((name) => shell.getObjectByName(name)).filter(Boolean);
     islandGround = shell.getObjectByName("floating-island");
-    const layout = getRoomLayout(nextRoom);
+    if (winterYard) shell.add(createChristmasYard(layout, render));
     if (!floorPlan) shell.add(createRoomCeilingLighting(layout));
     scene.add(shell);
+    christmasWorld?.attachScreen(shell);
   }
 
   function revealIsland(amount) {
@@ -894,7 +957,7 @@ export function createRoomScene(container, callbacks) {
 
   function rebuildGreetings() {
     clearGreetings();
-    if (!room || realtime || !greetingMembers.length) return;
+    if (!room || realtime || !greetingMembers.length || getRoomLayout(room).christmasScenery) return;
     greetingLayer = createRoomGreeters(
       room, greetingMembers, presentedFrontage && roomArchitectureStyle(room) === "startrack", updateLighting.applyMaterial
     );
@@ -1005,6 +1068,7 @@ export function createRoomScene(container, callbacks) {
     const greetingLayoutChanged = planChanged || room?.items !== nextRoom.items;
     if (greetingLayoutChanged || room?.version !== nextRoom.version) itemElevations.clear();
     room = nextRoom;
+    if (roomChanged) sky.setChristmas(Boolean(getRoomLayout(room).christmasScenery));
     selectedId = isFixedMapItem(room, nextSelectedId) ? null : nextSelectedId;
     const atmosphere = room.atmosphere || DEFAULT_ATMOSPHERE;
     const themeKey = [room.template, geometryVersion(room), room.accentColor, room.matColor, atmosphere.wallMaterial, atmosphere.floorMaterial, atmosphere.wallPatternScale, atmosphere.floorPatternScale].join(":");
@@ -1454,13 +1518,16 @@ export function createRoomScene(container, callbacks) {
       remotePlayers.refresh();
       walkthrough.refreshInteractions();
     },
-    setRealtime, capturePhoto, setScreenProjection,
+    setRealtime, capturePhoto, setScreenProjection, setChristmasEvent,
     requestVisitPointerLock: walkthrough.requestVisitPointerLock,
     setWalkInputBlocked: walkthrough.setInputBlocked,
     chooseWalkInteraction: walkthrough.chooseInteraction,
     command: (action) => { if (callbacks.canInteract?.() !== false) walkthrough.command(action); },
     dispose() {
       disposed = true;
+      christmasGeneration += 1;
+      window.clearTimeout(christmasTimer);
+      christmasWorld?.dispose();
       setScreenProjection([]);
       preparationGeneration += 1;
       cancelAnimationFrame(animationFrame);

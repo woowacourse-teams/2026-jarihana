@@ -13,10 +13,12 @@ const roundFrontWalkSurface = z.object({ shape: z.literal("roundFront"), x: z.nu
   halfWidth: z.number().positive(), radiusZ: z.number().positive(), height: z.number().positive()
 }).refine(surface => surface.arcStartZ >= surface.minZ);
 const rectWalkSurface = bounds.extend({ shape: z.literal("rect"), height: z.number().positive() }).refine(nonemptyBounds);
+const moundWalkSurface = z.object({ shape: z.literal("mound"), x: z.number(), z: z.number(),
+  radiusX: z.number().positive(), radiusZ: z.number().positive(), height: z.number().positive() });
 const obstacle = wall.extend({ width: z.number().positive(), depth: z.number().positive() });
 const walkFacility = z.union([
   bounds.extend({ level: z.literal(1).optional(), walkSurface: roundFrontWalkSurface.optional(), obstacle: obstacle.optional() }),
-  z.object({ level: z.literal(1).optional(), walkSurface: rectWalkSurface, obstacle: obstacle.optional() }).passthrough()
+  z.object({ level: z.literal(1).optional(), walkSurface: z.union([rectWalkSurface, moundWalkSurface]), obstacle: obstacle.optional() }).passthrough()
 ]);
 const fixedItem = z.object({
   id: z.string().min(1), kind: z.string().min(1), x: z.number(), z: z.number(), rotation: z.number().int().min(0).max(3)
