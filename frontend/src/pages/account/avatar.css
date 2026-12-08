@@ -81,7 +81,7 @@
   min-height: var(--touch-target);
   padding: var(--space-1);
   border: var(--border-thin) solid var(--color-brand-soft);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-lg);
   background: var(--sg-night);
   color: var(--color-surface);
   font-size: var(--text-caption);
