@@ -701,6 +701,18 @@ function createCharacterBatch(scene, capacity, {
 const STOCK_HAIR_IDS = ['curly', 'parted', 'bob', 'long', 'flowing', 'bald'];
 const FITTED_HATS = new Set(['sideCap', 'lowBeanie']);
 
+export function createStaticStudioCharacter(scene, studio, position, size, pose) {
+  const appearance = studio.base;
+  const surfaces = createStudioSurfaces();
+  surfaces.update(studio);
+  const model = createCharacterBatch(scene, 1, {
+    lightweight: true, hairIds: [appearance.hair], customOnly: true,
+    studioSurfaces: surfaces, prepareMaterial: () => {},
+  });
+  model.draw(0, null, position, size, pose, 0, null, null, appearance, '', studio);
+  return () => { model.dispose(); surfaces.dispose(); };
+}
+
 export function createWalkingCharacters(scene, capacity, { lightweight = false, prepareMaterial = () => {} } = {}) {
   const stock = createCharacterBatch(scene, capacity, { lightweight, hairIds: STOCK_HAIR_IDS, prepareMaterial });
   const detailedGroup = new THREE.Group();

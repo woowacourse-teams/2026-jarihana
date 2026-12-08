@@ -358,6 +358,29 @@ test("the grandstand photo view keeps the Star Track draft intact when returning
   expect(sceneProps.room).toBe(draft);
 });
 
+test("the crew bench uses standard yard placement while its catalog entry is opt-in", async () => {
+  const blueprint = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack");
+  const initialRoom = createInitialRoom("startrack", { blueprint });
+  const onSave = jest.fn(async room => room);
+  const { unmount } = render(<SpaceStudioPage initialRoom={initialRoom} canChooseCrewBench onSave={onSave} />);
+  openFurniture();
+  click("마당에 놓기");
+  openFurniture();
+  click("스타트렉 크루 벤치 추가");
+  const benches = sceneProps.room.items.filter(item => item.kind === "startrackCrewBench");
+  expect(benches).toHaveLength(1);
+  expect(benches[0].z).toBeGreaterThan(getRoomLayout(initialRoom).yard.minZ);
+  await act(async () => click("저장"));
+  const [saved] = onSave.mock.calls[0];
+  expect(saved.items).toContainEqual(benches[0]);
+  unmount();
+
+  render(<SpaceStudioPage initialRoom={saved} />);
+  openFurniture();
+  expect(screen.queryByRole("button", { name: "스타트렉 크루 벤치 추가" })).not.toBeInTheDocument();
+  expect(sceneProps.room.items).toContainEqual(benches[0]);
+});
+
 test("the map grandstand cannot be selected or dragged and the garden bench stays editable", () => {
   const { blueprint } = require("../../../tests/fixtures/clubhouse-seeds.cjs");
   const room = createInitialRoom("startrack", { blueprint: blueprint("startrack", 14) });

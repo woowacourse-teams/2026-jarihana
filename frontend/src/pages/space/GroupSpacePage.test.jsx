@@ -28,13 +28,14 @@ jest.mock("./SpaceStudioPage.jsx", () => ({
   SpaceStudioPage: (props) => <MockEditor {...props} />
 }));
 
-function MockEditor({ initialRoom, sharedRoom, layoutRevision, memberId, onLayoutChange, onSave, canEdit, savedAt, groupContext, catalogData }) {
+function MockEditor({ initialRoom, sharedRoom, layoutRevision, memberId, onLayoutChange, onSave, canEdit, canChooseCrewBench, savedAt, groupContext, catalogData }) {
   const [draft, setDraft] = useState(initialRoom);
   const [error, setError] = useState("");
   return <section aria-label="공간 편집기">
     <input aria-label="테스트 공간 이름" value={draft.name} readOnly={!canEdit}
       onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
     <span>{canEdit ? "편집 가능" : "읽기 전용"}</span>
+    <output aria-label="크루 벤치 카탈로그 노출">{String(canChooseCrewBench)}</output>
     <output aria-label="실시간 배치">{memberId}:{layoutRevision}:{sharedRoom.version}</output>
     <output aria-label="휴대 물건 던지기">{String(catalogData?.portableItems.cookie?.throwable)}</output>
     <button onClick={() => onLayoutChange()}>실시간 배치 다시 읽기</button>
@@ -90,6 +91,17 @@ test("only a successful empty-room response initializes a named room, ignoring l
   expect(localStorage.getItem("jarihana.space-studio.v1")).toContain("다른 개인 공간");
   localStorage.clear();
 });
+
+test.each([[33351653, "true"], [33351654, "false"]])(
+  "the crew bench catalog follows the signed-in GitHub account %s",
+  async (githubAccountId, visible) => {
+    useAuth.mockReturnValue({
+      member: { id: 7, avatarUrl: `https://avatars.githubusercontent.com/u/${githubAccountId}` }
+    });
+    setup();
+    expect(await screen.findByLabelText("크루 벤치 카탈로그 노출")).toHaveTextContent(visible);
+  }
+);
 
 test("member sees the server room read-only", async () => {
   fetchGroupSpace.mockResolvedValue(snapshot({ ...createInitialRoom(), name: "서버 아지트" }, { canEdit: false }));
