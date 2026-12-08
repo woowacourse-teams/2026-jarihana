@@ -202,7 +202,7 @@ test(
     const preset = AVATAR_PRESETS.find(({ id }) => id === "coral");
     await page.getByRole("button", { name: preset.name }).click();
     await page.getByRole("textbox", { name: "닉네임" }).fill("자리");
-    await page.getByRole("button", { name: "가입하고 입장하기" }).click();
+    await page.getByRole("button", { name: "가입완료" }).click();
 
     await expect(page).toHaveURL(/\/my$/);
     const signupRequests = state.requests.filter(

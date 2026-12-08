@@ -169,7 +169,7 @@ describe("SignupPage", () => {
   });
 
   function join(user) {
-    return user.click(screen.getByRole("button", { name: "가입하고 입장하기" }));
+    return user.click(screen.getByRole("button", { name: "가입완료" }));
   }
 
   it("shows the nickname rule and default wardrobe when there is no personal recommendation", async () => {

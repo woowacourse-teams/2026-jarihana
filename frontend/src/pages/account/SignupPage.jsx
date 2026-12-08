@@ -266,7 +266,7 @@ export function SignupPage() {
               disabled={busy}
               data-ph-capture-attribute-action="signup_confirm"
             >
-              <span>{entering ? "입장 중" : signup.isPending ? "저장 중" : "가입하고 입장하기"}</span>
+              <span>{entering ? "입장 중" : signup.isPending ? "저장 중" : "가입완료"}</span>
               {entering ? (
                 <Check size={19} aria-hidden="true" />
               ) : (

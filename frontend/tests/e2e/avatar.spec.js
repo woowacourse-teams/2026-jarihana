@@ -285,7 +285,7 @@ test("회원가입 첫 화면에서 스크롤 없이 첫 번째 크루 본인 �
   expect(position.bottom).toBeGreaterThanOrEqual(-1);
   await expect(page.getByRole("button", { name: "전체 보기", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("textbox", { name: "닉네임" }).fill("자리");
-  await page.getByRole("button", { name: "가입하고 입장하기" }).click();
+  await page.getByRole("button", { name: "가입완료" }).click();
   await expect(page).toHaveURL(/\/my$/);
   const signup = state.requests.find(({ method, path }) => method === "POST" && path === "/members");
   expect(signup.postData.appearance).toEqual(appearance);
@@ -327,7 +327,7 @@ test("회원가입에서 각 탭의 2D 표정·흉터·망토·머리핀을 가�
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: "test-results/avatar-details-signup-mobile.png", fullPage: true });
   await page.getByRole("textbox", { name: "닉네임" }).fill("자리");
-  await page.getByRole("button", { name: "가입하고 입장하기" }).click();
+  await page.getByRole("button", { name: "가입완료" }).click();
   await expect(page).toHaveURL(/\/my$/);
   const signup = state.requests.find(({ method, path }) => method === "POST" && path === "/members");
   expect(signup.postData.appearance.details).toMatchObject({
