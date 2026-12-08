@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 final class RuntimeSchema {
     private static final String READ_DATABASE = """
             SELECT EXISTS (
-                SELECT 1 FROM %s b
+                SELECT 1 FROM space_blueprint_geometry b
                 JOIN space_blueprint_runtime r USING (template_key, blueprint_version)
                 WHERE b.template_key = 'lounge' AND b.blueprint_version = 11 AND b.geometry_schema_version = 1
                   AND jsonb_typeof(b.geometry->'building') = 'object' AND jsonb_typeof(b.geometry->'walls') = 'array'
@@ -62,20 +62,11 @@ final class RuntimeSchema {
 
     void verify(RealtimeEnvironment environment, boolean fullCheck) {
         var client = databases.client(environment);
-        if (!client.sql(READ_DATABASE.formatted(geometrySource(environment))).query(Boolean.class).single()) {
+        if (!client.sql(READ_DATABASE).query(Boolean.class).single()) {
             throw new DataRetrievalFailureException("Runtime migration or catalog unreadable for " + environment);
         }
         if (fullCheck && !client.sql(CHECK_CATALOG).query(Boolean.class).single()) {
             throw new DataRetrievalFailureException("Incomplete runtime data for " + environment);
         }
-    }
-
-    String geometrySource(RealtimeEnvironment environment) {
-        // The shared server can deploy ahead of the production API's V60 migration.
-        if (environment == RealtimeEnvironment.PROD && !databases.client(environment)
-                .sql("SELECT to_regclass('space_blueprint_geometry') IS NOT NULL").query(Boolean.class).single()) {
-            return "space_blueprint";
-        }
-        return "space_blueprint_geometry";
     }
 }

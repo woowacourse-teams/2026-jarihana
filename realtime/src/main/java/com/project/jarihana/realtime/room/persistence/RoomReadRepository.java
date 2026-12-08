@@ -86,7 +86,7 @@ public final class RoomReadRepository {
         private volatile RuntimeCatalog current;
     }
 
-    private record EnvironmentBlueprint(RealtimeEnvironment environment, BlueprintRef reference, String geometrySource) {}
+    private record EnvironmentBlueprint(RealtimeEnvironment environment, BlueprintRef reference) {}
 
     RoomReadRepository(RealtimeDatabases databases, RuntimeSchema schema, ObjectMapper mapper) {
         this.databases = databases;
@@ -147,16 +147,15 @@ public final class RoomReadRepository {
     }
 
     public BlueprintRuntime blueprint(RealtimeEnvironment environment, BlueprintRef ref) {
-        var geometrySource = schema.geometrySource(environment);
-        var key = new EnvironmentBlueprint(environment, ref, geometrySource);
+        var key = new EnvironmentBlueprint(environment, ref);
         var cached = blueprints.get(key);
         if (cached != null) return cached;
         var blueprint = databases.client(environment).sql("""
-                SELECT b.geometry, r.spawn, r.default_room FROM %s b
+                SELECT b.geometry, r.spawn, r.default_room FROM space_blueprint_geometry b
                 JOIN space_blueprint_runtime r USING (template_key, blueprint_version)
                 WHERE b.template_key = :template AND b.blueprint_version = :version AND b.geometry_schema_version = 1
                   AND jsonb_typeof(b.geometry->'building') = 'object' AND jsonb_typeof(b.geometry->'walls') = 'array'
-                """.formatted(geometrySource)).param("template", ref.templateKey()).param("version", ref.version())
+                """).param("template", ref.templateKey()).param("version", ref.version())
                 .query((row, index) -> {
                     JsonNode spawn = mapper.readTree(row.getString("spawn"));
                     return new BlueprintRuntime(mapper.readTree(row.getString("geometry")),
