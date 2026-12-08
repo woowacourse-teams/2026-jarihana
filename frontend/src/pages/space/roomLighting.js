@@ -58,6 +58,7 @@ export function createRoomLighting(scene) {
   const roomFill = { value: new THREE.Color() };
   const roomMin = { value: new THREE.Vector3() };
   const roomMax = { value: new THREE.Vector3() };
+  const startrackDaylight = { value: -1 };
   const warmWhite = new THREE.Color("#fff1de");
   const startrackFloorWarmWhite = new THREE.Color("#ffead2");
   const terraceFill = { value: new THREE.Color(0) };
@@ -66,19 +67,29 @@ export function createRoomLighting(scene) {
   const noLandscapeFill = { value: new THREE.Color(0) };
 
   function addDiffuseFill(shader, material) {
-    Object.assign(shader.uniforms, { roomFill, roomMin, roomMax, terraceFill, terraceBounds,
+    Object.assign(shader.uniforms, { roomFill, roomMin, roomMax, startrackDaylight, terraceFill, terraceBounds,
       islandFill: material.userData.islandLandscape ? landscapeFill : noLandscapeFill });
     shader.fragmentShader = `uniform vec3 roomFill, roomMin, roomMax, terraceFill, islandFill;
+uniform float startrackDaylight;
 uniform vec4 terraceBounds;\n${shader.fragmentShader}`
       .replace("#include <lights_fragment_begin>", directLighting)
       .replace(
         "#include <lights_fragment_end>",
         `#include <lights_fragment_end>
         reflectedLight.indirectDiffuse += islandFill * BRDF_Lambert(material.diffuseColor);
-        if (roomFill.r > 0.0 || terraceFill.r > 0.0) {
+        if (roomFill.r > 0.0 || terraceFill.r > 0.0 || startrackDaylight >= 0.0) {
           vec3 roomPosition = cameraPosition - vViewPosition * mat3(viewMatrix);
           if (all(greaterThanEqual(roomPosition, roomMin)) && all(lessThanEqual(roomPosition, roomMax))) {
-            reflectedLight.indirectDiffuse += roomFill * BRDF_Lambert(material.diffuseColor);
+            float fillWeight = 1.0;
+            if (startrackDaylight >= 0.0) {
+              // The north, south and west facades are glazed. Fade their contribution into the floor plan.
+              float windowDistance = min(roomPosition.x - roomMin.x,
+                min(roomPosition.z - roomMin.z, roomMax.z - roomPosition.z));
+              float daylight = startrackDaylight * (1.0 - smoothstep(0.8, 5.0, windowDistance));
+              reflectedLight.indirectDiffuse *= mix(0.76, 1.0, daylight);
+              fillWeight = mix(0.56, 1.0, daylight);
+            }
+            reflectedLight.indirectDiffuse += roomFill * fillWeight * BRDF_Lambert(material.diffuseColor);
           }
           if (terraceFill.r > 0.0 && roomPosition.z >= terraceBounds.z - 0.4 &&
               roomPosition.z <= terraceBounds.w + 1.0 && roomPosition.y < 4.0) {
@@ -157,6 +168,11 @@ uniform vec4 terraceBounds;\n${shader.fragmentShader}`
     let bulbStrength = 0.75 * lampStrength;
     let generalStrength = 0.8;
     const outdoors = atmosphere.outdoorLight;
+    const floor13 = building && (shell?.name === "startrack-floor-13" || shell?.getObjectByName("startrack-floor-13"));
+    startrackDaylight.value = floor13 ? (outdoors
+      ? (outdoors.phase === "night" ? 0 : outdoors.phase === "day" ? 1 : 0.55) *
+        ({ clear: 1, cloudy: 0.8, rain: 0.65, snow: 0.8 }[outdoors.weather] ?? 1)
+      : atmosphere.sunlight / 100) : -1;
     reflectedSky.set("#c1e9ff");
     let skyStrength = (atmosphere.ambient * 0.85 + atmosphere.sunlight * 0.15) / 100;
     terraceFill.value.setHex(0);
@@ -232,7 +248,9 @@ uniform vec4 terraceBounds;\n${shader.fragmentShader}`
             material.envMap = null;
             material.needsUpdate = true;
           }
-          if (material.aoMap?.userData.roomBakedOcclusion) material.aoMapIntensity = atmosphere.shadows ? 0.8 : 0;
+          if (material.aoMap?.userData.roomBakedOcclusion || material.aoMap?.userData.startrackFloorOcclusion) {
+            material.aoMapIntensity = atmosphere.shadows ? 0.8 : 0;
+          }
           if (material.isMeshStandardMaterial) applyMaterial(material);
         }
       }
