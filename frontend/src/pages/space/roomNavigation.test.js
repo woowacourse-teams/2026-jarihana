@@ -1,7 +1,7 @@
 import { ENTRANCE, PLAYER, getRoomLayout, roomSpawn, roomZoneAt } from "./roomLayout";
 import { isWalkablePosition, moveWalker, walkFloorHeight } from "./roomNavigation";
 import * as roomState from "./roomState";
-import { installFurnitureCatalog } from "../../features/group-space/furnitureCatalog";
+import { furnitureType, installFurnitureCatalog } from "../../features/group-space/furnitureCatalog";
 import { blueprint, furnitureCatalog } from "../../../tests/fixtures/clubhouse-seeds.cjs";
 
 const { canPlace, createInitialRoom, placedItemElevation } = roomState;
@@ -61,15 +61,34 @@ describe("walkable clubhouse", () => {
     const room = createInitialRoom("startrack", { blueprint: plan });
     const { building, walls } = plan.geometry;
     const [left, right] = walls.filter(wall => wall.z === building.maxZ);
-    const x = (left.x + left.width / 2 + right.x - right.width / 2) / 2;
+    const doorRight = right.x - right.width / 2;
+    const x = (left.x + left.width / 2 + doorRight) / 2;
     const inside = { x, y: 0, z: building.maxZ - 1 };
-    const outside = { x, y: 0, z: building.maxZ + 1 };
+    const outside = { x, y: 0, z: building.maxZ + 3 };
 
-    expect(moveWalker(inside, { x: 0, z: 2 }, room))
+    expect(moveWalker(inside, { x: 0, z: 4 }, room))
       .toEqual({ ...outside, z: expect.closeTo(outside.z) });
-    expect(moveWalker(outside, { x: 0, z: -2 }, room))
+    expect(moveWalker(outside, { x: 0, z: -4 }, room))
       .toEqual({ ...inside, z: expect.closeTo(inside.z) });
     expect(isWalkablePosition({ ...inside, x: left.x, z: building.maxZ }, room)).toBe(false);
+  });
+
+  test("the default Startrack notice and activity boards line up to the right of the yard door", () => {
+    const plan = blueprint("startrack", 19);
+    const room = createInitialRoom("startrack", { blueprint: plan });
+    const { building, walls } = plan.geometry;
+    const right = walls.filter(wall => wall.z === building.maxZ).at(-1);
+    const doorRight = right.x - right.width / 2;
+    const notice = room.items.find(item => item.kind === "clubDashboard");
+    const activity = room.items.find(item => item.kind === "activityBoard");
+    const noticeHalfWidth = furnitureType(notice.kind).width / 2;
+    const activityHalfWidth = furnitureType(activity.kind).width / 2;
+
+    expect(notice.x - noticeHalfWidth).toBeGreaterThan(doorRight + PLAYER.radius);
+    expect(activity.x - activityHalfWidth).toBeGreaterThan(notice.x + noticeHalfWidth);
+    expect(notice.z).toBeGreaterThan(building.maxZ);
+    expect(activity.z).toBe(notice.z);
+    expect(activity.rotation).toBe(notice.rotation);
   });
 
   test("movement follows overlapping rounded surfaces and an offset obstacle with arbitrary facility names", () => {

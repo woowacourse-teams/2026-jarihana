@@ -12,6 +12,7 @@ import {
 const boundsOf = object => new THREE.Box3().setFromObject(object, true);
 const asArea = ({ min, max }) => ({ minX: min.x, maxX: max.x, minZ: min.z, maxZ: max.z });
 const vector = () => new THREE.Vector3();
+const yardDoorRightX = planPoint(1219, 1253).x;
 
 export function createStartrackFloor(includeBlueprint = false) {
   const { root, interiors, seats, lowerWalkables } = createFloorModel();
@@ -42,11 +43,12 @@ export function createStartrackFloor(includeBlueprint = false) {
   if (!includeBlueprint) return { root };
   const geometry = floorGeometry({ root, base, stage, screen, seating, seats, lowerWalkables });
   const spawn = { ...planPoint(1111, 825), y: 0 };
+  const yardBoardZ = buildingBounds.maxZ + 0.9;
   const defaultRoom = { ...stagePlan.room, items: [
     ...geometry.fixedItems,
     { id: "music-console", kind: "musicConsole", x: -23, z: 2, rotation: 0 },
-    { id: "common-clubDashboard", kind: "clubDashboard", x: spawn.x - 2.5, z: buildingBounds.maxZ + 2.15, rotation: 2 },
-    { id: "common-activityBoard", kind: "activityBoard", x: spawn.x + 2.5, z: buildingBounds.maxZ + 2.15, rotation: 2 }
+    { id: "common-clubDashboard", kind: "clubDashboard", x: yardDoorRightX + 1.55, z: yardBoardZ, rotation: 2 },
+    { id: "common-activityBoard", kind: "activityBoard", x: yardDoorRightX + 4.10, z: yardBoardZ, rotation: 2 }
   ] };
   return { root, geometry, spawn, defaultRoom };
 }
@@ -66,9 +68,8 @@ function floorGeometry({ root, base, stage, screen, seating, seats, lowerWalkabl
     x: (x1 + x2) / 2, z: (z1 + z2) / 2, width: x2 - x1, depth: z2 - z1, height: b.height
   });
   const left = planPoint(1166, 1253).x;
-  const right = planPoint(1219, 1253).x;
   wall(b.minX, left, b.maxZ - 0.05, b.maxZ + 0.05);
-  wall(right, b.maxX, b.maxZ - 0.05, b.maxZ + 0.05);
+  wall(yardDoorRightX, b.maxX, b.maxZ - 0.05, b.maxZ + 0.05);
   wall(b.minX, b.maxX, b.minZ - 0.05, b.minZ + 0.05);
   wall(b.minX - 0.05, b.minX + 0.05, b.minZ, b.maxZ);
   wall(b.maxX - 0.05, b.maxX + 0.05, b.minZ, b.maxZ);
