@@ -77,6 +77,8 @@ async function participate(page, state) {
 }
 
 test("shared discussion returns after new signup and remains usable after browser Back", async ({ page }) => {
+  // 소프트웨어 WebGL에서 토론장, 가입 캐릭터, 복귀한 토론장을 차례로 그린다.
+  test.slow();
   const state = await discussionFixture(page);
   const path = "/sparring/91?view=compact#discussion";
   await page.goto(path);
@@ -88,8 +90,7 @@ test("shared discussion returns after new signup and remains usable after browse
   await expect(page).toHaveURL(/\/signup$/);
   expect(await page.evaluate(() => sessionStorage.getItem("jarihana:auth:return-target"))).toBe(path);
   await page.getByRole("textbox", { name: "닉네임" }).fill("자리");
-  await page.getByRole("button", { name: "가입 완료하기" }).click();
-  await page.getByRole("button", { name: "확인", exact: true }).click();
+  await page.getByRole("button", { name: "가입하고 입장하기" }).click();
   await expect(page).toHaveURL(new RegExp("/sparring/91\\?view=compact#discussion$"));
   await expect(page.getByRole("banner").getByRole("button", { name: "프로필 메뉴" })).toBeVisible();
   expect(await page.evaluate(() => sessionStorage.getItem("jarihana:auth:return-target"))).toBeNull();

@@ -29,7 +29,7 @@ function canEditRoom(snapshot, room) {
 
 function blueprintOf(snapshot) {
   return snapshot.blueprintRef && snapshot.geometry
-    ? { blueprintRef: snapshot.blueprintRef, geometry: snapshot.geometry, spawn: snapshot.spawn, defaultRoom: snapshot.defaultRoom } : undefined;
+    ? { blueprintRef: snapshot.blueprintRef, geometry: snapshot.geometry, spawn: snapshot.spawn, defaultRoom: snapshot.defaultRoom, defaultAtmosphere: snapshot.defaultAtmosphere } : undefined;
 }
 
 function persistedRoom(snapshot, groupName) {
@@ -149,8 +149,8 @@ function LoadedGroupSpace({ groupId, memberId, group, snapshot, initialRoom, clu
     let active = true;
     async function prepareFirstDraft() {
       try {
-        const blueprint = await loadBlueprint("lounge");
-        const draft = { ...createInitialRoom("lounge", { blueprint }), name: group.name.slice(0, 30) };
+        const blueprint = await loadBlueprint(initialRoom.template);
+        const draft = { ...createInitialRoom(initialRoom.template, { blueprint }), name: group.name.slice(0, 30) };
         if (active) setFirstDraft(draft);
       } catch (error) {
         if (active) setDraftError(error);
@@ -158,7 +158,7 @@ function LoadedGroupSpace({ groupId, memberId, group, snapshot, initialRoom, clu
     }
     void prepareFirstDraft();
     return () => { active = false; };
-  }, [openingEditor, firstDraft, loadBlueprint, group.name, draftAttempt]);
+  }, [openingEditor, firstDraft, loadBlueprint, initialRoom.template, group.name, draftAttempt]);
   if (openingEditor && !firstDraft) {
     if (draftError) return <SpaceError groupId={groupId} clubhouse={clubhouse} error={draftError} onRetry={() => {
       setDraftError(null); setDraftAttempt((value) => value + 1);

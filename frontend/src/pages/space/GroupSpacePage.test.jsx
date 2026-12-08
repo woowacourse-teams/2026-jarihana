@@ -10,7 +10,7 @@ import { routeRegistry } from "../../app/routes.js";
 import { GroupSpacePage } from "./GroupSpacePage.jsx";
 import { createInitialRoom, readSavedRoom } from "./roomState.js";
 
-import { getRoomLayout } from "./roomLayout.js";
+import { getRoomLayout, ROOM_BLUEPRINT } from "./roomLayout.js";
 
 let mockRouteParams = {};
 jest.mock("react-router", () => ({
@@ -139,9 +139,11 @@ test("the leader can submit edits to a saved loft", async () => {
   await waitFor(() => expect(saveGroupSpace).toHaveBeenCalledWith("41", { room, expectedRevision: 3 }, room));
 });
 
-test("renaming a pinned room keeps the furniture coordinates, document version and blueprint reference", async () => {
-  const room = createInitialRoom("lounge", { loungeLoft: false });
-  const blueprint = { blueprintRef: { templateKey: "lounge", version: 13 }, geometry: getRoomLayout(room) };
+test("renaming a DB-only room keeps its loft, pinned blueprint and default lighting", async () => {
+  const loft = seeded("lounge", 12);
+  const room = { ...loft.defaultRoom, template: "atrium-fixture", atmosphere: { ...loft.defaultRoom.atmosphere, ambient: 43 } };
+  const blueprint = { blueprintRef: { templateKey: room.template, version: 1 }, geometry: loft.geometry,
+    spawn: loft.spawn, defaultAtmosphere: loft.defaultRoom.atmosphere };
   fetchGroupSpace.mockResolvedValue(snapshot(room, blueprint));
   saveGroupSpace.mockImplementation((id, { room: draft }) => Promise.resolve(snapshot(draft, { ...blueprint, revision: 4 })));
   setup();
@@ -151,6 +153,7 @@ test("renaming a pinned room keeps the furniture coordinates, document version a
   await waitFor(() => expect(saveGroupSpace).toHaveBeenCalledTimes(1));
   const request = saveGroupSpace.mock.calls[0][1];
   expect(request.blueprintRef).toEqual(blueprint.blueprintRef);
+  expect(request.room[ROOM_BLUEPRINT].defaultAtmosphere).toEqual(blueprint.defaultAtmosphere);
   expect(JSON.parse(JSON.stringify(request.room))).toEqual({ ...room, name: "변경한 이름" });
 });
 

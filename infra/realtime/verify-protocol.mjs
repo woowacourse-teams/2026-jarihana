@@ -224,6 +224,17 @@ async function migratePortableItems(environment) {
   assert.equal(sql(furnitureQuery, databaseName), before);
 }
 
+async function migrateProjectScreen(environment) {
+  const { databaseName } = environments[environment];
+  const migration = await readMigration("project_screen_sharing.sql");
+  const otherFurniture = "SELECT kind, definition FROM space_furniture_catalog WHERE kind <> 'projectScreen' ORDER BY kind;";
+  const before = sql(otherFurniture, databaseName);
+  sql(`BEGIN; ${migration} COMMIT;`, databaseName);
+  assert.equal(sql(otherFurniture, databaseName), before);
+  assert.equal(sql("SELECT definition #> '{interaction,capabilities}' ? 'screenShare' FROM space_furniture_catalog WHERE kind = 'projectScreen';",
+    databaseName).trim(), "t");
+}
+
 function startServer(extraArgs = [], jar = candidateJar) {
   const environmentSettings = {};
   for (const [environment, { databaseName, reader, password, tokenKey, port }] of Object.entries(environments)) {
@@ -552,6 +563,111 @@ async function verifyLiveFurnitureCatalog(url, checkHealth, openRoom) {
   prod.socket.close(1000, "LEAVE");
 }
 
+async function verifyStartrackSeats(url) {
+  const groupId = 20;
+  const plans = [
+    { id: "301", row: "bench-front", slot: 0, x: 8.1 },
+    { id: "302", row: "bench-front", slot: 1, x: 6.3 },
+    { id: "303", row: "bench-front", slot: 9, x: -8.1 },
+    { id: "304", row: "bench-middle", slot: 9, x: -8.1 },
+    { id: "305", row: "bench-back", slot: 0, x: 8.1 },
+    { id: "306", row: "planter-bench", slot: 1, x: 8.05 },
+  ];
+  sql(`BEGIN;
+    INSERT INTO groups (id, created_at, updated_at, introduction, name, status, type, meeting_type)
+      VALUES (${groupId}, now(), now(), 'Fixture', '스타트렉', 'ACTIVE', 'CLUB', 'OFFLINE');
+    INSERT INTO member (id, created_at, updated_at, crew_name, github_id, member_type)
+      SELECT id, now(), now(), id::text, 'fixture-' || id, 'COACH' FROM generate_series(301,307) ids(id);
+    INSERT INTO group_member (created_at, updated_at, joined_at, role, group_id, member_id)
+      SELECT now(), now(), now(), 'MEMBER', ${groupId}, id FROM generate_series(301,307) ids(id);
+    COMMIT;`);
+  const room = JSON.parse(sql("SELECT default_room FROM space_blueprint_runtime WHERE template_key='startrack' AND blueprint_version=12"));
+  saveLayout([groupId], room, 1, "dev", 12);
+  const platforms = JSON.parse(sql("SELECT jsonb_object_agg(kind, definition) FROM space_furniture_catalog WHERE definition ? 'walkableHeight'"));
+  function floorAt(x, z) {
+    let floor = 0;
+    for (const item of room.items) {
+      const type = platforms[item.kind];
+      if (!type) continue;
+      const dx = (x - item.x) / (item.scaleX || 1), dz = (z - item.z) / (item.scaleZ || 1);
+      const rise = type.curveRise || 0, middle = rise * ((2 * dx / type.width) ** 2 - 0.5);
+      if (Math.abs(dx) <= type.width / 2 + 1e-9 && Math.abs(dz - middle) <= (type.depth - Math.abs(rise)) / 2 + 1e-9) {
+        floor = Math.max(floor, type.walkableHeight * (item.scaleY || 1));
+      }
+    }
+    return floor;
+  }
+  async function walk({ id, row, x }, client) {
+    const origin = participant(client, id).position;
+    const side = row === "bench-back" ? 1 : -1;
+    const route = [[side * 15, 8.8], [side * 15, -3.05]];
+    if (row === "planter-bench") {
+      route.push([-15, -2.90], [x, -2.90], [x, -3.6]);
+    } else {
+      const center = room.items.find(item => item.id === row).z + 1.2 - 0.97;
+      const aisle = x => center - 2.4 * (x / 9.6) ** 2;
+      route.push([side * 10.4, -3.05], [side * 10.4, aisle(9.6)], [side * 9.6, aisle(9.6)]);
+      const count = Math.ceil(Math.abs(x - side * 9.6));
+      for (let i = 1; i <= count; i++) {
+        const target = side * 9.6 + (x - side * 9.6) * i / count;
+        route.push([target, aisle(target)]);
+      }
+    }
+    let from = origin, moveSeq = 0;
+    for (const [endX, endZ] of route) {
+      const steps = Math.ceil(Math.hypot(endX - from.x, endZ - from.z));
+      for (let i = 1; i <= steps; i++) {
+        const x = from.x + (endX - from.x) * i / steps, z = from.z + (endZ - from.z) * i / steps;
+        const position = { x, y: floorAt(x, z), z };
+        await new Promise(resolve => setTimeout(resolve, 190));
+        const cursor = client.messages.length;
+        client.socket.send(JSON.stringify({ type: "MOVE", ...context(client), moveSeq: ++moveSeq,
+          payload: { ...position, yaw: 0, locomotion: "walking" } }));
+        await waitFor(() => {
+          for (const message of client.messages.slice(cursor)) {
+            assert.notEqual(message.type, "ERROR", JSON.stringify({ id, position, message }));
+            if (message.type !== "MOVEMENT_FRAME") continue;
+            const actor = message.participants.find(actor => actor.memberId === id);
+            if (actor && Math.hypot(actor.position.x - x, actor.position.z - z) < 0.0001 &&
+                Math.abs(actor.position.y - position.y) < 0.0001) return true;
+          }
+        }, `member ${id} walks to ${x}, ${z}`);
+      }
+      from = { x: endX, z: endZ };
+    }
+  }
+  const peers = await Promise.all(plans.map(({ id }) => connect(url, id, String(groupId), { seatRefs: true })));
+  await Promise.all(plans.map((plan, i) => walk(plan, peers[i])));
+  const sit = (peer, assetId, slot) => command(peer, { action: "SIT", assetId, slot });
+  assert.equal((await sit(peers[0], "bench-front", 9)).code, "TOO_FAR");
+  assert.equal((await sit(peers[0], "bench-middle", 0)).code, "TOO_FAR");
+  const results = await Promise.all(plans.map(({ row, slot }, i) => sit(peers[i], row, slot)));
+  for (const result of results) assert.equal(result.success, true, JSON.stringify(result));
+  for (const peer of peers) {
+    await waitFor(() => plans.every(({ id, row, slot }) => {
+      const seat = participant(peer, id)?.seat;
+      return seat?.assetId === row && seat.slot === slot;
+    }), "all six participants agree on seat ownership");
+  }
+  const observer = await connect(url, "307", String(groupId));
+  for (const [member, height] of [["301", 0.16], ["304", 1.00], ["305", 1.84], ["306", 0.15]]) {
+    assert.ok(Math.abs(participant(observer, member).seat.position.y - height) < 0.0001);
+  }
+  const circularSeat = participant(observer, "306").seat;
+  assert.ok(Math.abs(circularSeat.position.x - (5.95 + 1.17779)) < 0.0001);
+  assert.ok(Math.abs(circularSeat.position.z - (-5 + 0.68)) < 0.0001);
+  assert.ok(Math.abs(circularSeat.yaw - 2 * Math.PI / 3) < 0.0001);
+  observer.socket.close(1000, "LEAVE");
+  assert.equal((await sit(peers[1], "bench-front", 0)).code, "OCCUPIED");
+  peers[0].socket.close(1000, "LEAVE");
+  await waitFor(() => !participant(peers[1], plans[0].id), "leaving makes one seat available");
+  assert.equal((await command(peers[1], { action: "STAND" })).success, true);
+  assert.equal((await sit(peers[1], "bench-front", 0)).success, true);
+  await waitFor(() => participant(peers[5], plans[1].id)?.seat?.slot === 0, "replacement seat observed");
+  for (const peer of peers.slice(1)) peer.socket.close(1000, "LEAVE");
+  receipt.push("six WebSocket clients walk from spawn, climb both side stairs, and sit simultaneously in adjacent and distant slots across three tiers and the circular planter; distant seats and double booking are rejected, and leaving releases a slot");
+}
+
 async function stopServer(server) {
   if (!server?.pid || server.exitCode !== null || server.signalCode !== null) return;
   const stopped = new Promise((resolve) => {
@@ -599,6 +715,15 @@ try {
   await migratePortableItems("dev");
   const changeNotifications = await readMigration("space_change_notifications.sql");
   sql(`BEGIN; ${changeNotifications} COMMIT;`, environments.dev.databaseName);
+  await migrateProjectScreen("dev");
+  const ordered = migrationFiles.filter(file => /^V\d+__/.test(file))
+    .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  const screen = ordered.findIndex(file => file.endsWith("__project_screen_sharing.sql"));
+  const movement = ordered.findIndex(file => file.endsWith("__space_movement_geometry.sql"));
+  assert.ok(screen >= 0 && movement > screen, "Expected the movement schema after screen sharing");
+  const geometrySql = (await Promise.all(ordered.slice(screen + 1, movement + 1)
+    .map(file => readFile(path.join(migrations, file), "utf8")))).join("\n");
+  sql(`BEGIN; ${geometrySql} COMMIT;`, environments.dev.databaseName);
   assert.notEqual(await checkRuntime(), 0, "Both databases must have the room runtime schema and catalog");
   if (previousDev) {
     assert.equal(previousServer.exitCode, null);
@@ -610,6 +735,30 @@ try {
   await migrateFurnitureInteractions("prod");
   await migratePortableItems("prod");
   sql(`BEGIN; ${changeNotifications} COMMIT;`, environments.prod.databaseName);
+  assert.equal(await checkRuntime(), 0, "The shared server can deploy before production applies the movement migration");
+  const mixedLogOffset = serverLog.length;
+  server = startServer();
+  const mixedPort = await waitFor(() => serverLog.slice(mixedLogOffset).match(/Tomcat started on port (\d+)/)?.[1],
+    "mixed-schema server startup", 45000);
+  for (const environment of Object.keys(environments)) {
+    const client = await connect(`ws://127.0.0.1:${mixedPort}/ws/realtime`, "101", "1", { environment });
+    const position = await checkLiveRoom(client, context(client), environment === "prod" ? productionRevision : 1);
+    const target = { ...position, z: position.z + 0.1 };
+    client.socket.send(JSON.stringify({ type: "MOVE", ...context(client), moveSeq: 1,
+      payload: { ...target, yaw: 0, locomotion: "running" } }));
+    await waitFor(() => client.messages.some(message => message.type === "MOVEMENT_FRAME"
+      && message.participants.some(actor => actor.memberId === "101" && Math.abs(actor.position.z - target.z) < 0.0001)),
+    `${environment} accepts movement before the production migration`);
+    client.socket.close(1000, "LEAVE");
+  }
+  await stopServer(server);
+  server = undefined;
+  receipt.push("both environments can join and move before production applies the movement migration");
+  await migrateProjectScreen("prod");
+  sql(`BEGIN; ${geometrySql} COMMIT;`, environments.prod.databaseName);
+  sql(`REVOKE SELECT ON space_blueprint_geometry FROM ${environments.prod.reader};`, environments.prod.databaseName);
+  assert.notEqual(await checkRuntime(), 0, "A migrated production database must grant access to the geometry view");
+  sql(`GRANT SELECT ON space_blueprint_geometry TO ${environments.prod.reader};`, environments.prod.databaseName);
   if (previousUrl) {
     for (const environment of Object.keys(environments)) {
       const cold = await connect(previousUrl, "101", "12", { environment });
@@ -776,7 +925,23 @@ try {
   assert.equal(participant(a, "102").avatarAppearance.outfit, "coral");
   assert.equal(participant(productionB, "101").avatarAppearance.outfit, "navy");
   assert.equal(participant(productionB, "102").avatarAppearance, null);
-  sql("UPDATE member_avatar SET outfit = 'ochre', updated_at = now() WHERE member_id = 101;");
+  assert.equal(participant(productionB, "101").avatarAppearance.details, undefined);
+  const details = { face: { mouthShape: "v" }, colors: { top: "#228451" } };
+  const detailMigration = await readMigration("member_avatar_details.sql");
+  const reader = environments.dev.reader;
+  const grants = sql(`
+    CREATE ROLE avatar_unrelated;
+    GRANT SELECT (member_id) ON member_avatar TO avatar_unrelated;
+    BEGIN;
+    ${detailMigration}
+    COMMIT;
+    SELECT has_column_privilege('${reader}', 'member_avatar', 'details', 'SELECT'),
+           has_column_privilege('${reader}', 'member_avatar', 'created_at', 'SELECT'),
+           has_column_privilege('avatar_unrelated', 'member_avatar', 'details', 'SELECT');
+    UPDATE member_avatar SET outfit = 'ochre', details = '${JSON.stringify(details)}'::jsonb, updated_at = now()
+      WHERE member_id = 101;
+  `);
+  assert.equal(grants.trim(), "t|f|f");
 
   const beforeSitting = participant(a, "101");
   assert.equal((await command(a, { action: "SIT", assetId: "seat", slot: 3 })).code, "INVALID_SLOT");
@@ -951,9 +1116,13 @@ try {
   await waitFor(() => replacement.state.participants.filter((participant) => participant.memberId === "101").length === 1, "replacement identity");
   assert.notEqual(replacement.state.connectionGeneration, a.state.connectionGeneration);
   assert.equal(participant(replacement, "101").avatarAppearance.outfit, "ochre");
+  assert.deepEqual(participant(replacement, "101").avatarAppearance.details, details);
   await waitFor(() => participant(b, "101").avatarAppearance.outfit === "ochre", "observer sees new avatar after rejoin");
+  assert.deepEqual(participant(b, "101").avatarAppearance.details, details);
+  assert.equal(participant(replacement, "102").avatarAppearance.details, undefined);
   assert.equal(participant(productionB, "101").avatarAppearance.outfit, "navy");
-  receipt.push("participant avatars come from the verified environment and refresh on rejoin");
+  assert.equal(participant(productionB, "101").avatarAppearance.details, undefined);
+  receipt.push("participant avatars refresh on rejoin, with optional details visible only in the migrated environment");
   receipt.push("replacement connection survives old close without duplicate avatar");
 
   sql("UPDATE member SET withdrawn_at = now() WHERE id = 102;");
@@ -970,6 +1139,7 @@ try {
   assert.equal(c.state.items.find((item) => item.id === leftItemId)?.location, "WORLD");
   receipt.push("intentional leave immediately removes the participant and drops the held item");
   await verifyLiveFurnitureCatalog(url, checkHealth, c);
+  await verifyStartrackSeats(url);
   if (browserPreview) {
     const defaultRoom = JSON.parse(sql("SELECT default_room FROM space_blueprint_runtime WHERE template_key='lounge' AND blueprint_version=11"));
     Object.assign(room, defaultRoom, {

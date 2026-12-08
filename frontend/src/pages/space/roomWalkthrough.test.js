@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { AVATAR_BASIC_APPEARANCE } from "../../../public/sparring-arena/src/avatar-appearance.js";
 import { createWalkthrough } from "./roomWalkthrough";
 import { createRemotePlayers } from "./roomRemotePlayers.js";
-import { createInitialRoom } from "./roomState";
+import { createInitialRoom, placedItemElevation } from "./roomState";
 import { bindRoomBlueprint, getRoomLayout, PLAYER } from "./roomLayout";
 import { isWalkablePosition } from "./roomNavigation";
 import { itemInteraction, lightInteraction } from "./walkInteractions";
@@ -84,6 +84,33 @@ test("a saved avatar joins the current walk, moves with it and hides in first pe
     walk.setPlayerAppearance(undefined);
     expect(scene.getObjectByName("player-avatar")).toBeUndefined();
     expect(scene.getObjectByName("mascot").position.toArray()).toEqual(after.toArray());
+  } finally {
+    walk.dispose();
+  }
+});
+
+test("my speech follows the current avatar, stays out of first person and disappears on expiry", () => {
+  const { scene, walk } = setup();
+  const sprite = new THREE.Sprite();
+  const makeSprite = jest.fn(() => sprite);
+  try {
+    walk.update("thirdPerson", "#536bd6");
+    walk.setSpeech({ memberName: "나", content: "반가워요" }, makeSprite);
+    const anchor = sprite.parent;
+    expect(anchor.parent).toBe(scene.getObjectByName("mascot"));
+    expect(anchor.position.y).toBeCloseTo(1.69 + 0.045);
+    walk.setPlayerAppearance({ ...AVATAR_BASIC_APPEARANCE, face: "round", hair: "bald", hat: "none" });
+    expect(anchor.parent).toBe(scene.getObjectByName("player-avatar"));
+    const baldHeight = anchor.position.y;
+    expect(baldHeight).toBeCloseTo(0.82 * (0.78 + 0.91 + 1.13 * 0.32) + 0.045);
+    walk.setPlayerAppearance({ ...AVATAR_BASIC_APPEARANCE, face: "round", hair: "bald", hat: "beanie" });
+    expect(anchor.position.y - baldHeight).toBeCloseTo(0.82 * 1.13 * (0.59 - 0.32));
+    walk.update("firstPerson", "#536bd6");
+    expect(anchor.parent.visible).toBe(false);
+    walk.setSpeech({ memberName: "나", content: "반가워요" }, makeSprite);
+    expect(makeSprite).toHaveBeenCalledTimes(1);
+    walk.setSpeech(undefined, makeSprite);
+    expect(sprite.parent).toBeNull();
   } finally {
     walk.dispose();
   }
@@ -837,6 +864,181 @@ test("shared pickup waits for authority and a removed seat restores the server s
   } finally { walk.dispose(); }
 });
 
+test.each([
+  ["bench-front", 0, 0], ["bench-middle", 5, 0.84], ["bench-back", 9, 1.68]
+])("entering and leaving %s at seat %s keeps the visitor on its curved aisle", (id, slot, ground) => {
+  const plan = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack", 14);
+  const room = createInitialRoom("startrack", { blueprint: plan });
+  const bench = room.items.find(item => item.id === id);
+  expect(placedItemElevation(bench, room)).toBeCloseTo(ground);
+  const x = 8.1 - slot * 1.8;
+  const seatZ = bench.z - 2.4 * ((x / 9.6) ** 2 - 0.5) - 0.14;
+  const approach = { x, y: ground, z: seatZ - 0.83 };
+  expect(isWalkablePosition(approach, room)).toBe(true);
+  const localRoom = bindRoomBlueprint(room, { ...plan, spawn: approach });
+  const scene = new THREE.Scene();
+  const container = document.createElement("div");
+  const target = itemInteraction(bench, ground, false, localRoom);
+  const walk = createWalkthrough(scene, container, { getRoom: () => localRoom, getObstacles: () => [],
+    getInteractionTargets: () => [target], render: jest.fn() });
+  try {
+    walk.update("firstPerson", room.avatarColor);
+    expect(walk.camera.position.y).toBeCloseTo(ground + PLAYER.eyeHeight);
+    for (let i = 0; i < 9; i++) walk.command("turnRight");
+    for (let i = 0; i < 4; i++) walk.command("lookDown");
+    walk.command("interact");
+    for (let t = 50; t <= 300; t += 50) advance(t);
+    expect(walk.camera.position.x).toBeCloseTo(x);
+    expect(walk.camera.position.z).toBeCloseTo(seatZ);
+    expect(walk.camera.position.y).toBeCloseTo(ground + .5 - .34 + .005 + 1.16);
+    const plinth = plan.geometry.facilityWalk.find(area => area.id === "screen-plinth");
+    const forward = new THREE.Vector3((plinth.minX + plinth.maxX) / 2 - walk.camera.position.x, 0,
+      (plinth.minZ + plinth.maxZ) / 2 - walk.camera.position.z).normalize();
+    expect(walk.camera.getWorldDirection(new THREE.Vector3()).dot(forward)).toBeCloseTo(1);
+    walk.command("interact");
+    expect(walk.camera.position.x).toBeCloseTo(x);
+    expect(walk.camera.position.y).toBeCloseTo(ground + PLAYER.eyeHeight);
+    expect(walk.camera.position.z).toBeLessThan(seatZ);
+    expect(Math.abs(walk.camera.position.z - approach.z)).toBeLessThan(0.35);
+    expect(isWalkablePosition({ x, y: ground, z: walk.camera.position.z }, room)).toBe(true);
+  } finally { walk.dispose(); }
+});
+
+test.each([false, true])("an unlocked visitor can click either numbered place on the same bench (playing=%s)", async playing => {
+  const plan = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack", 15);
+  const room = createInitialRoom("startrack", { blueprint: plan });
+  const bench = room.items.find(item => item.id === "bench-front");
+  const target = itemInteraction(bench, 0, false, room);
+  const position = { x: 0.2, y: 0, z: target.seatAnchors[4].z - 1.2 };
+  const actor = { memberId: "1", position, yaw: Math.PI, avatarColor: room.avatarColor, locomotion: "idle", pose: "relaxed" };
+  const state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", participants: [actor], items: [], assets: {} };
+  const command = jest.fn().mockResolvedValue({});
+  const walk = createWalkthrough(new THREE.Scene(), document.createElement("div"), {
+    getRoom: () => room, getObstacles: () => [], getInteractionTargets: () => [target], render: jest.fn()
+  });
+  const surface = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 400 }),
+    setPointerCapture: jest.fn(), hasPointerCapture: () => true, releasePointerCapture: jest.fn() };
+  try {
+    walk.update("firstPerson", room.avatarColor, true, { playing });
+    walk.resize(800, 400);
+    walk.setRealtime({ connection: { command, move: jest.fn() }, store: { getState: () => state, serverNow: () => 0 } });
+    walk.applyRealtimeState(state);
+    for (let i = 0; i < 4; i++) walk.command("lookDown");
+    walk.camera.updateMatrixWorld();
+    for (const slot of [4, 5]) {
+      const seat = target.seatAnchors[slot];
+      const pixel = new THREE.Vector3(seat.x, target.maxY, seat.z).project(walk.camera);
+      expect(Math.max(Math.abs(pixel.x), Math.abs(pixel.y))).toBeLessThan(1);
+      const event = { currentTarget: surface, button: 0, pointerType: "mouse", pointerId: 1,
+        clientX: (pixel.x + 1) * 400, clientY: (1 - pixel.y) * 200 };
+      walk.onDown(event);
+      walk.onUp({ ...event, type: "pointerup" });
+      expect(command).toHaveBeenLastCalledWith({ action: "SIT", assetId: bench.id, slot });
+      await Promise.resolve();
+      await Promise.resolve();
+    }
+  } finally { walk.dispose(); }
+});
+
+test.each([
+  ["bench-front", 4], ["bench-middle", 4], ["bench-back", 4],
+  ["step-left-7", 0], ["step-right-7", 0], ["step-left-12", 0], ["landing-bench", 0],
+])("a visitor standing by %s can sit while looking straight ahead", async (id, slot) => {
+  const plan = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack", 16);
+  const room = createInitialRoom("startrack", { blueprint: plan });
+  const targets = room.items.map(item => itemInteraction(item, 0, false, room)).filter(target => target?.seatAnchors);
+  const target = targets.find(target => target.id === id);
+  const anchor = target.seatAnchors[slot];
+  const position = { x: anchor.x, y: target.floor, z: anchor.z - 0.12 };
+  expect(isWalkablePosition(position, room)).toBe(true);
+  const actor = { memberId: "1", position, yaw: 0, avatarColor: room.avatarColor, locomotion: "idle", pose: "relaxed" };
+  const state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", participants: [actor], items: [], assets: {} };
+  const command = jest.fn().mockResolvedValue({});
+  const onInteractionChange = jest.fn();
+  const container = document.createElement("div");
+  const scene = new THREE.Scene();
+  const walk = createWalkthrough(scene, container, { getRoom: () => room, getObstacles: () => [],
+    getInteractionTargets: () => targets, onInteractionChange, render: jest.fn() });
+  try {
+    walk.update("firstPerson", room.avatarColor);
+    walk.setRealtime({ connection: { command, move: jest.fn() }, store: { getState: () => state, serverNow: () => 0 } });
+    walk.applyRealtimeState(state);
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ target: expect.objectContaining({ id, label: `${slot + 1}번 자리에 앉기` }) }));
+    const pin = container.querySelector(".room-canvas__seat-pin");
+    const ring = scene.getObjectByName("walk-seat-marker");
+    expect(pin.textContent).toBe(`발밑 · ${slot + 1}번`);
+    expect(pin.hidden).toBe(false);
+    expect(ring.visible).toBe(true);
+    expect(ring.position.toArray()).toEqual([anchor.x, anchor.y + 0.025, anchor.z]);
+    container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyE" }));
+    expect(command).toHaveBeenCalledWith({ action: "SIT", assetId: id, slot });
+    await Promise.resolve();
+    await Promise.resolve();
+    walk.command("interact");
+    expect(command).toHaveBeenCalledTimes(2);
+
+    const light = { ...lightInteraction({ x: position.x, z: position.z - 1, y: position.y + PLAYER.eyeHeight }), floor: position.y };
+    targets.push(light);
+    walk.refreshInteractions();
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ target: expect.objectContaining({ id: light.id }) }));
+    expect(pin.hidden).toBe(true);
+    expect(ring.visible).toBe(false);
+  } finally { walk.dispose(); }
+});
+
+test("a shared visitor takes the next reachable upper seat after another visitor and faces the presentation", async () => {
+  const plan = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack", 14);
+  const room = createInitialRoom("startrack", { blueprint: plan });
+  const bench = room.items.find(item => item.id === "bench-back");
+  const floor = placedItemElevation(bench, room);
+  expect(floor).toBeCloseTo(1.68);
+  const x = 7.65;
+  const approach = { x, y: floor, z: bench.z - 2.4 * ((x / 9.6) ** 2 - 0.5) - 0.97 };
+  expect(isWalkablePosition(approach, room)).toBe(true);
+  const actor = { memberId: "1", displayName: "방문자", avatarColor: room.avatarColor, seat: null,
+    heldItemId: null, pose: "relaxed", position: approach, yaw: Math.PI, locomotion: "idle" };
+  const firstVisitor = { ...actor, memberId: "2", seat: { assetId: bench.id, slot: 0 } };
+  const scene = new THREE.Scene(), container = document.createElement("div");
+  const target = itemInteraction(bench, floor, false, room);
+  const walk = createWalkthrough(scene, container, { getRoom: () => room, getObstacles: () => [],
+    getInteractionTargets: () => [target], render: jest.fn() });
+  let state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: actor.memberId,
+    participants: [actor, firstVisitor], items: [], assets: {} };
+  const command = jest.fn().mockResolvedValue({});
+  const store = { getState: () => state, serverNow: () => 1000 };
+  try {
+    walk.update("firstPerson", room.avatarColor);
+    walk.setRealtime({ connection: { command, move: jest.fn() }, store });
+    walk.applyRealtimeState(state);
+    for (let i = 0; i < 4; i++) walk.command("lookDown");
+    const pin = container.querySelector(".room-canvas__seat-pin");
+    expect(pin.textContent).toMatch(/2번$/);
+    const ring = scene.getObjectByName("walk-seat-marker");
+    const anchor = target.seatAnchors[1];
+    expect(ring.position.toArray()).toEqual([anchor.x, anchor.y + 0.025, anchor.z]);
+    walk.command("interact");
+    expect(command).toHaveBeenCalledWith({ action: "SIT", assetId: bench.id, slot: 1 });
+    expect(walk.camera.position.y).toBeCloseTo(floor + PLAYER.eyeHeight);
+    await Promise.resolve();
+    state = { ...state, type: "ROOM_STATE", participants: [{ ...actor, seat: { assetId: bench.id, slot: 1 } }, firstVisitor] };
+    walk.applyRealtimeState(state);
+    expect(pin.hidden).toBe(true);
+    expect(ring.visible).toBe(false);
+    expect(walk.camera.position.x).toBeCloseTo(6.3);
+    expect(walk.camera.position.z).toBeCloseTo(bench.z + 0.02641);
+    expect(walk.camera.position.y).toBeCloseTo(floor + .5 - .34 + .005 + 1.16);
+    const plinth = plan.geometry.facilityWalk.find(area => area.id === "screen-plinth");
+    const forward = new THREE.Vector3((plinth.minX + plinth.maxX) / 2 - walk.camera.position.x, 0,
+      (plinth.minZ + plinth.maxZ) / 2 - walk.camera.position.z).normalize();
+    expect(walk.camera.getWorldDirection(new THREE.Vector3()).dot(forward)).toBeCloseTo(1);
+    walk.update("thirdPerson", room.avatarColor);
+    expect(scene.getObjectByName("mascot").position.y).toBeCloseTo(floor + .5 - .34 + .005);
+    expect(scene.getObjectByName("mascot").scale.x).toBe(1);
+  } finally { walk.dispose(); }
+  expect(container.querySelector(".room-canvas__seat-pin")).toBeNull();
+  expect(scene.getObjectByName("walk-seat-marker")).toBeUndefined();
+});
+
 test("first person, local and remote avatars share the fit of a rotated, scaled loft seat", () => {
   jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   const scene = new THREE.Scene();
@@ -876,9 +1078,86 @@ test("first person, local and remote avatars share the fit of a rotated, scaled 
   } finally { players.dispose(); walk.dispose(); }
 });
 
+test("F shares the occupied seat and stops only that seat's own screen while E still stands", () => {
+  const original = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getDisplayMedia: jest.fn() } });
+  const onSeatScreenShare = jest.fn();
+  const onInteractionChange = jest.fn();
+  const { walk, container } = setup([], "lounge", { onSeatScreenShare, onInteractionChange });
+  const sofa = createInitialRoom("lounge").items.find(item => item.kind === "sofa");
+  const seat = { assetId: sofa.id, slot: 1 };
+  const actor = { memberId: "1", avatarColor: "#536bd6", position: { x: 0, y: 0, z: 8 }, yaw: 0, locomotion: "idle",
+    seat, heldItemId: null, emote: null, pose: "relaxed" };
+  let state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", participants: [actor], items: [], assets: {} };
+  const connection = { ready: jest.fn(() => true), command: jest.fn().mockResolvedValue({}), move: jest.fn() };
+  const runtime = { canShareScreen: true, connection, store: { getState: () => state, serverNow: () => 1000 } };
+  const press = code => container.dispatchEvent(new KeyboardEvent("keydown", { code }));
+  const prompt = () => onInteractionChange.mock.lastCall[0].seatScreen;
+  try {
+    walk.update("thirdPerson", actor.avatarColor);
+    walk.setRealtime(runtime);
+    walk.applyRealtimeState(state);
+    const start = prompt();
+    expect(start).toEqual({ type: "startSeatScreenShare", assetId: sofa.id, seatSlot: 1 });
+    press("KeyF");
+    expect(onSeatScreenShare).toHaveBeenCalledWith(sofa.id, { type: "startSeatScreenShare", seatSlot: 1 });
+    const own = { assetId: sofa.id, seatSlot: 1, presenterMemberId: "1", status: "LIVE" };
+    const neighbor = { ...own, presenterMemberId: "2", seatSlot: 0 };
+    state = { ...state, type: "ROOM_STATE", screenShares: [neighbor, own] };
+    walk.applyRealtimeState(state);
+    walk.command(start);
+    expect(onSeatScreenShare).toHaveBeenCalledTimes(1);
+    walk.command(prompt());
+    expect(onSeatScreenShare).toHaveBeenLastCalledWith(sofa.id, { type: "stopSeatScreenShare", seatSlot: 1 });
+    state = { ...state, screenShares: [neighbor] };
+    walk.applyRealtimeState(state);
+    expect(prompt()).toEqual(start);
+    press("KeyF");
+    expect(onSeatScreenShare).toHaveBeenLastCalledWith(sofa.id, { type: "startSeatScreenShare", seatSlot: 1 });
+    for (const other of [{ ...own, seatSlot: 0 }, { ...own, seatSlot: undefined, assetId: "projector" }]) {
+      state = { ...state, screenShares: [neighbor, other] };
+      walk.applyRealtimeState(state);
+      expect(prompt()).toBeNull();
+      press("KeyF");
+    }
+    state = { ...state, screenShares: [] };
+    connection.ready.mockReturnValue(false);
+    walk.applyRealtimeState(state);
+    expect(prompt()).toBeNull();
+    press("KeyF");
+    runtime.canShareScreen = false;
+    connection.ready.mockReturnValue(true);
+    walk.applyRealtimeState(state);
+    expect(prompt()).toBeNull();
+    press("KeyF");
+    expect(onSeatScreenShare).toHaveBeenCalledTimes(3);
+    press("KeyE");
+    expect(connection.command).toHaveBeenCalledWith({ action: "STAND" });
+  } finally {
+    walk.dispose();
+    if (original) Object.defineProperty(navigator, "mediaDevices", original);
+    else delete navigator.mediaDevices;
+  }
+});
+
+test("a sprint that starts just before a frame only moves for the elapsed time", () => {
+  const { walk, container } = setup();
+  try {
+    walk.update("firstPerson", "#536bd6");
+    const start = walk.camera.position.z;
+    advance(100);
+    container.dispatchEvent(new KeyboardEvent("keydown", { code: "ShiftLeft" }));
+    container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW" }));
+    advance(104);
+    expect(start - walk.camera.position.z).toBeCloseTo(PLAYER.speed * 1.7 * .004, 5);
+    advance(112);
+    expect(start - walk.camera.position.z).toBeCloseTo(PLAYER.speed * 1.7 * .012, 5);
+  } finally { walk.dispose(); }
+});
+
 test("rapid shared direction clicks move at walking speed and end at idle", () => {
   const { walk } = setup();
-  const move = jest.fn();
+  const move = jest.fn(() => true);
   const state = { participants: [], items: [], assets: {} };
   try {
     walk.update("firstPerson", "#536bd6");
@@ -936,9 +1215,47 @@ test("jump correction keeps the path on the floor instead of adding jump height 
   } finally { walk.dispose(); }
 });
 
+test("jumping mounts each Star Track tier and walking forward drops smoothly through all three", () => {
+  const plan = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack", 16);
+  const room = bindRoomBlueprint(createInitialRoom("startrack", { blueprint: plan }),
+    { ...plan, spawn: { x: 0, y: 0, z: -1.4 } });
+  const { walk, container } = setup([], "startrack", { getRoom: () => room });
+  const sent = [];
+  let time = 0;
+  const framesFor = count => { for (let i = 0; i < count; i++) advance(time += 16); };
+  const key = (type, code) => container.dispatchEvent(new KeyboardEvent(type, { code }));
+  try {
+    walk.update("firstPerson", room.avatarColor);
+    walk.setRealtime({ connection: { ready: () => true, move: packet => {
+      sent.push({ ...packet, floor: packet.path.at(-1).y });
+      return true;
+    } }, store: { getState: () => ({}), serverNow: () => time } });
+    key("keydown", "KeyS");
+    for (const height of [.42, 1.47, 2.52]) {
+      framesFor(38);
+      expect(sent.at(-1).floor).toBeLessThan(height);
+      key("keydown", "Space");
+      framesFor(42);
+      expect(sent.at(-1).floor).toBeCloseTo(height);
+      expect(sent.at(-1).y).toBeCloseTo(height);
+    }
+    key("keyup", "KeyS");
+    const descent = sent.length;
+    key("keydown", "KeyW");
+    framesFor(135);
+    expect(sent.at(-1).y).toBe(0);
+    expect([...new Set(sent.slice(descent).map(frame => +frame.floor.toFixed(2)))]).toEqual([2.52, 1.47, .42, 0]);
+    for (const [i, frame] of sent.entries()) {
+      if (!i) continue;
+      expect(Math.abs(frame.y - sent[i - 1].y)).toBeLessThan(.12);
+      if (frame.floor - sent[i - 1].floor > .4) expect(frame.locomotion).toBe("jumping");
+    }
+  } finally { walk.dispose(); }
+});
+
 test("shared movement ends with idle and looking around does not report walking", () => {
   const { walk, container } = setup();
-  const move = jest.fn();
+  const move = jest.fn(() => true);
   const state = { participants: [], items: [], assets: {} };
   const realtime = { connection: { move, ready: () => true }, store: { getState: () => state, serverNow: () => 1000 } };
   try {
@@ -948,7 +1265,11 @@ test("shared movement ends with idle and looking around does not report walking"
     container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW", bubbles: true }));
     advance(100); advance(200);
     expect(move).toHaveBeenLastCalledWith(expect.objectContaining({ locomotion: "walking" }), false);
+    move.mockReturnValueOnce(false);
     container.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyW", bubbles: true }));
+    expect(move).toHaveBeenLastCalledWith(expect.objectContaining({ locomotion: "idle" }), true);
+    move.mockClear();
+    advance(250);
     expect(move).toHaveBeenCalledWith(expect.objectContaining({ locomotion: "idle" }), true);
   } finally { walk.dispose(); }
 });
@@ -1091,4 +1412,109 @@ test("relocking immediately after an unlock cancels the previous delayed pause",
     expect(owner).toBe(container);
     expect(container.requestPointerLock).toHaveBeenCalledTimes(2);
   } finally { walk.dispose(); jest.useRealTimers(); delete document.pointerLockElement; delete document.exitPointerLock; }
+});
+
+test("sharing restores mouse look only after the presenter returns to the room", () => {
+  const onPointerLockChange = jest.fn();
+  const { walk, container } = setup([], "climbing", { onPointerLockChange });
+  const focused = jest.spyOn(document, "hasFocus").mockReturnValue(false);
+  container.requestPointerLock = jest.fn(() => document.dispatchEvent(new Event("pointerlockerror")));
+  try {
+    walk.update("firstPerson", "#536bd6");
+    walk.command("resumeMouseLook");
+    expect(container.requestPointerLock).not.toHaveBeenCalled();
+    focused.mockReturnValue(true);
+    window.dispatchEvent(new Event("focus"));
+    expect(onPointerLockChange).toHaveBeenLastCalledWith("hover");
+    container.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(onPointerLockChange).toHaveBeenLastCalledWith("free");
+  } finally {
+    walk.dispose();
+  }
+});
+
+test.each(["firstPerson", "thirdPerson"])("Q releases %s mouse look and the next scene click immediately resumes it", (view) => {
+  const onPointerLockChange = jest.fn();
+  const { walk, container } = setup([], "climbing", { onPointerLockChange });
+  const canvas = container.appendChild(document.createElement("canvas"));
+  canvas.setPointerCapture = jest.fn();
+  canvas.hasPointerCapture = () => false;
+  const command = jest.fn().mockResolvedValue(undefined);
+  const actor = { memberId: "1", position: { x: 0, y: 0, z: 8 }, yaw: 0, seat: null, heldItemId: "cookie" };
+  const state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", participants: [actor],
+    items: [{ id: "cookie", kind: "cookie", remaining: 1 }], assets: {} };
+  let owner = null;
+  const changeOwner = (element) => {
+    owner = element;
+    document.dispatchEvent(new Event("pointerlockchange"));
+  };
+  Object.defineProperty(document, "pointerLockElement", { configurable: true, get: () => owner });
+  document.exitPointerLock = () => changeOwner(null);
+  container.requestPointerLock = jest.fn(() => changeOwner(container));
+  try {
+    walk.update(view, "#536bd6");
+    walk.setRealtime({ connection: { command, move: jest.fn() }, store: { getState: () => state, serverNow: () => 1000 } });
+    walk.applyRealtimeState(state);
+    walk.command("lockPointer");
+    expect(owner).toBe(container);
+
+    container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyQ" }));
+    expect(owner).toBeNull();
+    expect(onPointerLockChange).toHaveBeenLastCalledWith("free");
+
+    walk.onDown({ currentTarget: canvas, button: 0, pointerType: "mouse", pointerId: 1, clientX: 100, clientY: 100 });
+    expect(command).not.toHaveBeenCalled();
+    expect(container.requestPointerLock).toHaveBeenCalledTimes(2);
+    expect(owner).toBe(container);
+    expect(onPointerLockChange).toHaveBeenLastCalledWith("locked");
+
+    container.dispatchEvent(new MouseEvent("mousedown", { button: 0, bubbles: true }));
+    expect(command).toHaveBeenCalledWith({ action: "CONSUME", itemId: "cookie" });
+  } finally {
+    walk.dispose();
+    delete document.pointerLockElement;
+    delete document.exitPointerLock;
+  }
+});
+
+test.each(["relock", "escape", "blocked"])("a click during the browser unlock cooldown handles %s", (outcome) => {
+  jest.useFakeTimers({ doNotFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+  const onPointerLockChange = jest.fn();
+  const { walk, container } = setup([], "climbing", { onPointerLockChange });
+  const canvas = container.appendChild(document.createElement("canvas"));
+  canvas.setPointerCapture = jest.fn();
+  canvas.hasPointerCapture = () => false;
+  let owner = null;
+  const changeOwner = (element) => {
+    owner = element;
+    document.dispatchEvent(new Event("pointerlockchange"));
+  };
+  Object.defineProperty(document, "pointerLockElement", { configurable: true, get: () => owner });
+  document.exitPointerLock = () => changeOwner(null);
+  container.requestPointerLock = jest.fn()
+    .mockImplementationOnce(() => changeOwner(container))
+    .mockImplementationOnce(() => document.dispatchEvent(new Event("pointerlockerror")))
+    .mockImplementationOnce(() => changeOwner(container));
+  try {
+    walk.update("firstPerson", "#536bd6");
+    walk.command("lockPointer");
+    changeOwner(null);
+    jest.advanceTimersByTime(50);
+    performance.now.mockReturnValue(50);
+    walk.onDown({ currentTarget: canvas, button: 0, pointerType: "mouse", pointerId: 1, clientX: 100, clientY: 100 });
+    walk.onUp({ currentTarget: canvas, type: "pointerup", pointerId: 1 });
+    expect(owner).toBeNull();
+    expect(onPointerLockChange).toHaveBeenLastCalledWith("free");
+
+    if (outcome === "escape") container.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    if (outcome === "blocked") walk.setInputBlocked(true);
+    jest.advanceTimersByTime(1300);
+    expect(owner).toBe(outcome === "relock" ? container : null);
+    expect(container.requestPointerLock).toHaveBeenCalledTimes(outcome === "relock" ? 3 : 2);
+  } finally {
+    walk.dispose();
+    jest.useRealTimers();
+    delete document.pointerLockElement;
+    delete document.exitPointerLock;
+  }
 });

@@ -1,3 +1,5 @@
+import seeds from "../../fixtures/clubhouse-seeds.cjs";
+import { fetchSpaceTemplates } from "../../../src/features/group-space/api.js";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -11,6 +13,8 @@ const mockRegisterRecurringSeries = jest.fn();
 const mockRemoveRecurringSchedule = jest.fn();
 const mockReplaceSessionSchedule = jest.fn();
 const mockShowToast = jest.fn();
+jest.mock("../../../src/features/group-space/api.js", () => ({ fetchSpaceTemplates: jest.fn() }));
+
 const mockNavigate = jest.fn();
 const mockUploadImage = jest.fn();
 
@@ -199,6 +203,7 @@ describe("NewGroupPage", () => {
   });
   beforeEach(() => {
     jest.clearAllMocks();
+    fetchSpaceTemplates.mockResolvedValue({ templates: seeds.themeCards });
     mockCreateGroup.mockResolvedValue({ id: 73, status: "ACTIVE" });
   });
 
@@ -284,35 +289,64 @@ describe("NewGroupPage", () => {
     } finally { Object.defineProperty(window, "matchMedia", media); }
   });
 
-  it("같이해요를 거쳐 동아리로 바꿔도 고른 아지트 테마를 보내요", async () => {
+  it.each([["클라이밍", "climbing"], ["스타트렉", "startrack"]])("같이해요를 거쳐 동아리로 바꿔도 %s 테마를 보내요", async (name, key) => {
     const user = userEvent.setup();
     renderPage(<NewGroupPage />);
     const themePicker = () => within(screen.getByRole("group", { name: "아지트 테마" }));
-    expect(themePicker().getByRole("button", { name: "기본 아지트" })).toHaveAttribute("aria-pressed", "true");
-    await user.click(themePicker().getByRole("button", { name: "클라이밍" }));
+    expect(await screen.findByRole("button", { name: "기본 아지트" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(themePicker().getByRole("button", { name }));
 
     await user.click(screen.getByRole("button", { name: "모임 종류: 스터디" }));
     await user.click(screen.getByRole("button", { name: "같이해요", exact: true }));
     expect(screen.queryByRole("group", { name: "아지트 테마" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "모임 종류: 같이해요" }));
     await user.click(screen.getByRole("button", { name: "동아리", exact: true }));
-    expect(themePicker().getByRole("button", { name: "클라이밍" })).toHaveAttribute("aria-pressed", "true");
+    expect(themePicker().getByRole("button", { name })).toHaveAttribute("aria-pressed", "true");
 
-    await user.type(screen.getByLabelText("모임 이름"), "클라이밍 동아리");
-    await user.type(screen.getByLabelText("한 줄 소개"), "같이 올라요");
+    await user.type(screen.getByLabelText("모임 이름"), "판교 동아리");
+    await user.type(screen.getByLabelText("한 줄 소개"), "함께 만나요");
     submitForm("group-create-form");
 
     await waitFor(() => expect(mockCreateGroup).toHaveBeenCalledWith(expect.objectContaining({
       type: "CLUB",
-      clubhouseTemplateKey: "climbing"
+      clubhouseTemplateKey: key
     })));
+  });
+
+  it("목록 재시도 후 DB에서만 등록한 테마의 카드와 이미지를 표시하고 그 키로 생성한다", async () => {
+    const user = userEvent.setup();
+    fetchSpaceTemplates.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({
+      templates: [{ id: "atrium", name: "아트리움", description: "", facility: "", imageUrl: "/images/atrium.webp" }]
+    });
+    renderPage(<NewGroupPage />);
+    await screen.findByRole("alert");
+    expect(screen.getByRole("button", { name: "모임 만들기" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "다시 시도" }));
+    const card = await screen.findByRole("button", { name: "아트리움" });
+    expect(card).toHaveAttribute("aria-pressed", "true");
+    expect(card.querySelector("img")).toHaveAttribute("src", "/images/atrium.webp");
+    await user.type(screen.getByLabelText("모임 이름"), "아트리움 모임");
+    await user.type(screen.getByLabelText("한 줄 소개"), "함께 만나요");
+    submitForm("group-create-form");
+    await waitFor(() => expect(mockCreateGroup).toHaveBeenCalledWith(expect.objectContaining({ clubhouseTemplateKey: "atrium" })));
+  });
+
+  it("선택 가능한 도면이 없으면 안내하고 같이해요로 바꾸면 테마 없이 진행한다", async () => {
+    const user = userEvent.setup();
+    fetchSpaceTemplates.mockResolvedValue({ templates: [] });
+    renderPage(<NewGroupPage />);
+    expect(await screen.findByText("선택할 수 있는 아지트가 아직 없어요.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "모임 만들기" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "모임 종류: 스터디" }));
+    await user.click(screen.getByRole("button", { name: "같이해요", exact: true }));
+    expect(screen.getByRole("button", { name: "모임 만들기" })).toBeEnabled();
   });
 
   it("submits the exact SESSION create body when the session form is valid", async () => {
     // Given
     const user = userEvent.setup();
     renderPage(<NewGroupPage />);
-    await user.click(screen.getByRole("button", { name: "클라이밍" }));
+    await user.click(await screen.findByRole("button", { name: "클라이밍" }));
     await user.click(screen.getByRole("button", { name: "모임 종류: 스터디" }));
     await user.click(screen.getByRole("button", { name: "같이해요", exact: true }));
     await user.type(screen.getByLabelText("모임 이름"), "성능 튜닝 세션");

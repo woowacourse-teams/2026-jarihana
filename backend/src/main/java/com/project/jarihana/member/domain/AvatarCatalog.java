@@ -7,21 +7,29 @@ import java.util.Map;
 import java.util.Set;
 
 public enum AvatarCatalog {
-    HAIR("bald", false, Set.of("curly", "parted", "bob", "long", "flowing", "bald")),
+    HAIR("bald", false, Set.of(
+            "curly", "parted", "bob", "long", "flowing", "bald", "levelFringe", "texturedBowl", "lightSidePart",
+            "roundedSidePart", "deepSweepPart", "layeredLeaf", "archedLeaf", "tousledCrop", "fullCurls", "roundedPageboy",
+            "softPageboy", "aLineBob", "jawBob", "panelFringe", "eyeVeil", "liftedSidePart", "highSideSweep",
+            "featheredSide", "bluntLob", "airyLong", "longPart", "wispyLob", "sideDrape", "tuckedLong", "curtain",
+            "tuckedLob", "leafCut", "bluntTuckedBob", "panelCrop", "earTuckedBob", "framedPart", "sweptBob", "twoStrands",
+            "threeStrands", "sparseRadialStrands", "loopCurls", "tightCurls", "wisps", "templeWisps", "outlinedBun",
+            "highSideKnot", "crop", "brushUp", "splitFringe", "softCenterFringe", "featherCrop", "scallopedCrop", "bowl",
+            "choppy", "sweeping", "sideCrop", "centerCrop", "sideLoop", "sideBun", "topBun", "bluntLong")),
     SKIN("warm", false, Set.of("pearl", "warm", "tan", "deep")),
     HAIR_COLOR("ink", false, Set.of("ink", "chestnut", "copper", "silver")),
-    FACE("round", false, Set.of("round", "oval", "wide")),
+    FACE("round", false, Set.of("round", "oval", "wide", "mascot", "softTaper")),
     EYES("dot", false, Set.of("round", "slim", "dot")),
     EYEBROWS("straight", false, Set.of("arched", "straight", "bold")),
     NOSE("small", false, Set.of("round", "small", "wide")),
     MOUTH("flat", false, Set.of("smile", "flat", "open")),
-    GLASSES("none", false, Set.of("none", "round", "square", "sunglasses")),
+    GLASSES("none", false, Set.of("none", "round", "square", "sunglasses", "slimOval", "uprightRound", "thickRound")),
     OUTFIT("cream", false, Set.of("mint", "coral", "cream", "navy", "lilac", "ochre")),
-    SHOES("sneakers", true, Set.of("sneakers", "slipOn", "highTop")),
+    SHOES("sneakers", true, Set.of("sneakers", "slipOn", "highTop", "loafer", "panelSlipOn", "stripedSlipOn")),
     SHOE_COLOR("white", true, Set.of("white", "ink", "mint", "coral")),
-    HAT("none", true, Set.of("none", "cap", "bucket", "beanie", "beret")),
+    HAT("none", true, Set.of("none", "cap", "bucket", "beanie", "beret", "sideCap", "lowBeanie")),
     HAT_COLOR("ink", true, Set.of("ink", "cream", "mint", "coral", "navy")),
-    BAG("none", true, Set.of("none", "backpack", "crossbody", "shoulder")),
+    BAG("none", true, Set.of("none", "backpack", "crossbody", "shoulder", "hipPouch", "berryPouch")),
     BAG_COLOR("ink", true, Set.of("ink", "cream", "mint", "coral", "navy")),
     HANDHELD("none", true, Set.of("none", "hotCoffee", "icedCoffee", "book", "laptop", "phone"));
 

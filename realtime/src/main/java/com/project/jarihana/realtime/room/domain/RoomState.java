@@ -15,6 +15,10 @@ import java.util.UUID;
 
 /** Mutable state is confined to this room's serial executor. All published values are copies. */
 public final class RoomState {
+    private static final double MOVE_METERS_PER_SECOND = 9.0;
+    private static final double MOVE_INITIAL_MARGIN_METERS = 0.75;
+    private static final double MAX_MOVE_DISTANCE_METERS = 3.5;
+
     private final String roomId;
     private final String epoch = UUID.randomUUID().toString();
     private final int capacity;
@@ -26,6 +30,7 @@ public final class RoomState {
     private final Map<String, MoveBudget> movementBudgets = new LinkedHashMap<>();
     private final InteractionService interactions = new InteractionService();
     private RoomLayout layout;
+    private final Map<String, ScreenShare> screenShares = new LinkedHashMap<>();
     private long controlSeq;
     private long frameSeq;
 
@@ -45,7 +50,7 @@ public final class RoomState {
                 : previous.reconnect(admission, generation, now);
         if (previous != null && previous.seat() == null) joined = joined.stand(layout.safe(previous.position()), now);
         participants.put(admission.memberId(), joined);
-        movementBudgets.put(admission.memberId(), new MoveBudget(0.25, now));
+        movementBudgets.put(admission.memberId(), new MoveBudget(MOVE_INITIAL_MARGIN_METERS, now));
         controlSeq++;
     }
 
@@ -88,8 +93,9 @@ public final class RoomState {
             throw new RuleViolation("INVALID_MOVEMENT", "INVALID_POSE");
         }
         MoveBudget previous = movementBudgets.get(memberId);
-        // At most one second of delayed running plus the initial 25 cm tolerance.
-        double available = Math.min(6.05, previous.remaining() + 5.8 * Math.max(0, now - previous.updatedAt()) / 1000.0);
+        double elapsedSeconds = Math.max(0, now - previous.updatedAt()) / 1000.0;
+        double available = Math.min(MAX_MOVE_DISTANCE_METERS,
+                previous.remaining() + MOVE_METERS_PER_SECOND * elapsedSeconds);
         double horizontal = MovementPath.distance(layout, actor.position(), point, motion.equals("jumping"), payload);
         if (horizontal > available + 0.000001) {
             throw new RuleViolation("INVALID_MOVEMENT", "SPEED_LIMIT");
@@ -151,6 +157,10 @@ public final class RoomState {
 
     public Map<String, Object> snapshot(String type, String memberId, String generation, long now, boolean seatRefs) {
         Map<String, Object> result = context(type, memberId, generation, now);
+        List<Map<String, Object>> shares = screenShares.values().stream().map(ScreenShare::snapshot).toList();
+        result.put("screenShares", shares);
+        // Earlier clients only know how to display a room's wall projector.
+        result.put("screenShare", shares.stream().filter(share -> !share.containsKey("seatSlot")).findFirst().orElse(null));
         result.put("catalogGeneration", layout.catalogGeneration());
         result.put("participants", participants.values().stream()
                 .map(actor -> ParticipantView.snapshot(actor, layout, seatRefs)).toList());
@@ -179,6 +189,24 @@ public final class RoomState {
         result.put("participants", participants.values().stream()
                 .map(actor -> ParticipantView.movement(actor, layout, seatRefs)).toList());
         return result;
+    }
+
+    public List<ScreenShare> screenShares() { return List.copyOf(screenShares.values()); }
+    public ScreenShare screenShare(String shareId) { return screenShares.get(shareId); }
+
+    public boolean occupiesSeat(String memberId, String assetId, int slot) {
+        ParticipantState participant = participants.get(memberId);
+        return participant != null && new ParticipantState.Seat(assetId, slot).equals(participant.seat());
+    }
+
+    public void put(ScreenShare share) {
+        screenShares.put(share.shareId(), share);
+        controlSeq++;
+    }
+
+    public void removeScreenShare(String shareId) {
+        screenShares.remove(shareId);
+        controlSeq++;
     }
 
     public void put(ParticipantState participant) { participants.put(participant.memberId(), participant); }

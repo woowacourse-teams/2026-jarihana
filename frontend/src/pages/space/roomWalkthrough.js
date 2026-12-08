@@ -2,25 +2,31 @@ import { createLocomotionBlend, sampleLocomotion } from "./locomotionBlend.js";
 import * as THREE from "three";
 import { readAvatarAppearance } from "../../../public/sparring-arena/src/avatar-appearance.js";
 import { createWalkingCharacters } from "../../../public/sparring-arena/src/walking-characters.js";
-import { geometryVersion, getRoomLayout, PLAYER, roomSpawn, roomZoneAt } from "./roomLayout";
-import { isWalkablePosition, moveWalker, walkFloorHeight } from "./roomNavigation";
+import { geometryVersion, getRoomLayout, PLAYER, roomArchitectureStyle, roomSpawn, roomZoneAt } from "./roomLayout";
+import { isWalkablePosition, moveWalker, walkFloorHeight, WALK_STEP_HEIGHT } from "./roomNavigation";
 import { animateMascot, createMascot, createWalkProp, disposeObject, poseMascotGrip, updateWalkPropAppearance } from "./roomModels";
 import { drawClubhouseAvatar, placeAvatarProp } from "./clubhouseAvatar.js";
+import { placeSpeechAboveHead } from "./roomSpeech.js";
 import { createCupLift, cupLiftAmount, isCup } from "./cupLift.js";
 import { fitSeatedAvatar } from "./seatedAvatar.js";
 import { consumptionFrame, detectHeldConsumption } from "./heldConsumption.js";
-import { aimedInteraction, nearestSeat, SEATED_CHOICES } from "./walkInteractions";
+import { createWalkSeatMarker } from "./walkSeatMarker";
+import { aimedInteraction, nearbySeatInteraction, nearestSeat, SEATED_CHOICES } from "./walkInteractions";
 import { portableDefinition } from "../../features/group-space/furnitureCatalog.js";
+import { screenSharesOf } from "../../features/group-space/realtime/protocol.js";
 import { availableSeat, sharedInteractionTarget } from "./roomCapabilities.js";
 
 const WALK_VIEWS = new Set(["firstPerson", "thirdPerson"]);
 const SPRINT_KEYS = new Set(["ShiftLeft", "ShiftRight"]);
+// Chromium rejects pointer lock for 1250 ms after its native Escape unlock.
+const POINTER_RELOCK_DELAY_MS = 1300;
 const JUMP_SPEED = 4.5;
+const STARTRACK_JUMP_SPEED = 6.4;
 const GRAVITY = 18;
 const WALK_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]);
 const MOVEMENT_KEYS = new Set([...WALK_KEYS, "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 
-export function createWalkthrough(scene, container, { getRoom, getObstacles, render, onPosition, getInteractionTargets, onInteractionChange, onInteract, onPointerLockChange, onCapture, prepareAvatarMaterial = () => {} }) {
+export function createWalkthrough(scene, container, { getRoom, getObstacles, render, onPosition, getInteractionTargets, onInteractionChange, onInteract, onSeatScreenShare, onPointerLockChange, onCapture, prepareAvatarMaterial = () => {} }) {
   const camera = new THREE.PerspectiveCamera(62, 1, 0.08, 120);
   const keys = new Set();
   const sprintKeys = new Set();
@@ -32,6 +38,9 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   let pitch = 0;
   let view = "perspective";
   let avatar;
+  const speechAnchor = new THREE.Group();
+  const headTop = new THREE.Vector3();
+  let selfSpeech;
   let avatarColor;
   let mascotKey;
   let customAvatar;
@@ -48,6 +57,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   let previousState;
   let consuming = false;
   let targetOutline;
+  let seatMarker;
   let approaching = null;
   let seated = null;
   let nearby = null;
@@ -58,8 +68,12 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   let pointer;
   let pointerLocked = false;
   let hoverLook = false;
+  let selectingWithMouse = false;
   let wantsPointerLock = false;
   let pointerUnlockTimer;
+  let pointerRelockAfter = 0;
+  let pointerRelockTimer;
+  let retryPointerLock = false;
   let resumeLookOnFocus = false;
   let lockingForVisit = false;
   let lookDuringFlight = false;
@@ -71,7 +85,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   let jumpHeight = 0;
   let jumpVelocity = 0;
   let frame = 0;
-  let lastTime = 0;
+  let lastTime = null;
   let stepUntil = 0;
   let walkStep;
   let lastZone;
@@ -96,7 +110,8 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   const acceptsInput = () => active() && controlsEnabled && !inputBlocked;
   const hasMotion = () => jumpVelocity !== 0 || jumpHeight > 0 || keys.size > 0 || stepUntil > 0 || Boolean(walkStep || approaching) ||
     cupLiftMoving || consuming || Boolean(serverEmote && realtime && serverEmote.expiresAt > realtime.store.serverNow());
-  const needsAnimation = () => hasMotion() || locomotionBlend.active;
+  const needsAnimation = () => hasMotion() || locomotionBlend.active ||
+    Boolean(realtime && !seated && lastLocomotion !== "idle" && realtime.connection.ready());
   function releaseDrag() {
     const capture = container.querySelector("canvas");
     const pointerId = pointer?.id;
@@ -109,7 +124,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     keys.clear();
     cancelAnimationFrame(frame);
     frame = 0;
-    lastTime = 0;
+    lastTime = null;
     stepUntil = 0;
     walkStep = undefined;
     releaseDrag();
@@ -122,11 +137,14 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     stride = 0;
     sampleLocomotion(locomotionBlend, "idle", performance.now(), true);
     if (airborne || wasApproaching || wasStriding || wasMoving || realtime) syncCamera();
-    if (consuming && acceptsInput() && !disposed && !frame) frame = requestAnimationFrame(tick);
+    if (needsAnimation() && acceptsInput() && !disposed && !frame) frame = requestAnimationFrame(tick);
   }
 
   function releasePointerLock() {
     window.clearTimeout(pointerUnlockTimer);
+    window.clearTimeout(pointerRelockTimer);
+    pointerRelockTimer = undefined;
+    retryPointerLock = false;
     wantsPointerLock = false;
     lockingForVisit = false;
     if (hoverLook) {
@@ -143,7 +161,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   }
 
   function suspendWalk() {
-    resumeLookOnFocus ||= wantsPointerLock;
+    resumeLookOnFocus ||= wantsPointerLock || hoverLook;
     releasePointerLock();
     stop();
   }
@@ -151,7 +169,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   function resumeWalkLook() {
     if (!resumeLookOnFocus || !acceptsInput() || document.hidden || !document.hasFocus() ||
       document.pointerLockElement === container || menu) return;
-    lockPointer();
+    lockPointer({ allowRetry: false });
   }
 
   function onCanvasBlur(event) {
@@ -167,11 +185,12 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     }
     if (locked === pointerLocked) return;
     pointerLocked = locked;
-    if (locked) { hoverLook = false; releaseDrag(); }
+    if (locked) { hoverLook = false; selectingWithMouse = false; releaseDrag(); }
     if (!locked && wantsPointerLock) {
       if (document.hidden || !document.hasFocus()) suspendWalk();
       else {
         wantsPointerLock = false;
+        pointerRelockAfter = performance.now() + POINTER_RELOCK_DELAY_MS;
         resumeLookOnFocus = true;
         stop();
         // Chrome can report a tab switch's unlock before blur or visibilitychange.
@@ -182,8 +201,16 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   }
 
   function handlePointerLockError() {
-    if (wantsPointerLock && document.pointerLockElement !== container) {
-      wantsPointerLock = false;
+    if (!wantsPointerLock || document.pointerLockElement === container) return;
+    wantsPointerLock = false;
+    const remaining = pointerRelockAfter - performance.now();
+    if (retryPointerLock && remaining > 0) {
+      retryPointerLock = false;
+      pointerRelockTimer = window.setTimeout(() => {
+        pointerRelockTimer = undefined;
+        if (acceptsInput() && !menu && !approaching && !document.hidden && document.hasFocus()) requestPointerLock();
+      }, remaining);
+    } else if (!pointerRelockAfter) {
       enableHoverLook();
     }
   }
@@ -191,12 +218,13 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   function enableHoverLook() {
     // Some browsers and embedded views deny pointer capture; still accept mouse motion over the canvas.
     releaseDrag();
+    selectingWithMouse = false;
     hoverLook = true;
     onPointerLockChange?.("hover");
   }
 
-  function lockPointer(forVisit = false) {
-    if (inputBlocked || wantsPointerLock || menu || approaching) return;
+  function lockPointer({ forVisit = false, allowRetry = true } = {}) {
+    if (inputBlocked || wantsPointerLock || pointerRelockTimer !== undefined || menu || approaching) return;
     window.clearTimeout(pointerUnlockTimer);
     resumeLookOnFocus = false;
     container.focus({ preventScroll: true });
@@ -205,6 +233,11 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       enableHoverLook();
       return;
     }
+    retryPointerLock = allowRetry && !forVisit;
+    requestPointerLock();
+  }
+
+  function requestPointerLock() {
     wantsPointerLock = true;
     try {
       container.requestPointerLock()?.then(() => {
@@ -238,10 +271,28 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
         ? [{ id: "drinking", label: "컵 들기", action: "space_seat_hold_cup" }] : [])];
   }
 
+  function seatScreenAction() {
+    if (!seated || !realtime?.canShareScreen || !realtime.connection.ready() || actionPending) return null;
+    const state = realtime.store.getState();
+    const ownShare = screenSharesOf(state).find(share => share.presenterMemberId === state.selfId);
+    if (ownShare && (ownShare.assetId !== seated.assetId || ownShare.seatSlot !== seated.slot)) return null;
+    if (!ownShare && !navigator.mediaDevices?.getDisplayMedia) return null;
+    return { assetId: seated.assetId, seatSlot: seated.slot, type: ownShare ? "stopSeatScreenShare" : "startSeatScreenShare" };
+  }
+
+  function activateSeatScreen(request) {
+    const current = seatScreenAction();
+    if (!current || request && (request.type !== current.type || request.assetId !== current.assetId ||
+      request.seatSlot !== current.seatSlot)) return false;
+    pauseWalk();
+    onSeatScreenShare?.(current.assetId, { type: current.type, seatSlot: current.seatSlot });
+    return true;
+  }
+
   function publishInteraction() {
     const definition = realtime ? portableDefinition(held) : undefined;
     onInteractionChange?.({ target: nearby, menu, poseChoices: seated ? sharedPoseChoices() : null, held: realtime && !definition ? null : held,
-      throwable: Boolean(definition?.throwable), consumable: Boolean(definition?.consumable),
+      seatScreen: seatScreenAction(), throwable: Boolean(definition?.throwable), consumable: Boolean(definition?.consumable),
       camera: Boolean(definition?.camera), shared: Boolean(realtime), pending: actionPending || consuming, feedback });
   }
 
@@ -312,23 +363,32 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     sharedPose = "relaxed";
   }
 
+  function interactionForRay(ray, allowNearbySeat = false) {
+    const targets = getInteractionTargets();
+    const state = realtime?.store.getState();
+    const interactive = state ? targets.map(target => sharedInteractionTarget(target, state)).filter(Boolean)
+      : targets.filter(target => !target.sharedOnly);
+    const room = getRoom();
+    return aimedInteraction(interactive, position, ray, room) ?? (allowNearbySeat ? nearbySeatInteraction(interactive, position, room) : null);
+  }
+
   function interactionInView() {
     if (!acceptsInput() || jumpHeight || approaching) return null;
     if (seated) return seatedTarget;
     if (!getInteractionTargets) return null;
     sight.origin.copy(camera.position);
     camera.getWorldDirection(sight.direction);
-    const targets = getInteractionTargets();
-    return aimedInteraction(realtime ? targets.map((target) => sharedInteractionTarget(target, realtime.store.getState())).filter(Boolean) : targets.filter((target) => !target.sharedOnly), position, sight, getRoom());
+    return interactionForRay(sight, true);
   }
 
   function interactionAtPointer(event) {
-    if (!playMode || !acceptsInput() || !getInteractionTargets || jumpHeight || approaching || seated) return null;
+    if (!acceptsInput() || !getInteractionTargets || jumpHeight || approaching || seated) return null;
     const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
+    if (!width || !height) return null;
     pointerNdc.set((event.clientX - left) / width * 2 - 1, 1 - (event.clientY - top) / height * 2);
     cameraRay.setFromCamera(pointerNdc, camera);
-    const targets = getInteractionTargets();
-    return aimedInteraction(realtime ? targets.map((target) => sharedInteractionTarget(target, realtime.store.getState())).filter(Boolean) : targets.filter((target) => !target.sharedOnly), position, cameraRay.ray, getRoom());
+    const target = interactionForRay(cameraRay.ray);
+    return playMode || target?.aimedSeat ? target : null;
   }
 
   function interact(target = interactionInView()) {
@@ -347,7 +407,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     if (target.seatCount) {
       if (realtime) {
         const slot = availableSeat(target, position, realtime.store.getState(), getRoom());
-        if (slot === undefined) { showFeedback("빈자리가 없어요."); return; }
+        if (slot === undefined) { showFeedback("이쪽에서 닿을 수 있는 빈자리가 없어요."); return; }
         sharedCommand({ action: "SIT", assetId: target.id, slot });
         return;
       }
@@ -369,6 +429,15 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       if (target.feature !== "light") pauseWalk();
       onInteract?.(target);
     } else if (realtime && target.hint) showFeedback(target.hint);
+  }
+
+  function openScreenShareSettings() {
+    if (menu || seated) return false;
+    const target = interactionInView();
+    if (!target?.screenShareSettings) return false;
+    pauseWalk();
+    onInteract?.(target, undefined, "screenShareSettings");
+    return true;
   }
 
   function closeInteraction() {
@@ -411,12 +480,15 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     if (jumpHeight || jumpVelocity) return;
     if (realtime && seated) { sharedCommand({ action: "STAND" }); return; }
     stand();
-    jumpVelocity = JUMP_SPEED;
+    jumpVelocity = roomArchitectureStyle(getRoom()) === "startrack" ? STARTRACK_JUMP_SPEED : JUMP_SPEED;
     if (!frame) frame = requestAnimationFrame(tick);
   }
 
   function highlightInteraction(target) {
-    if (!playMode || view !== "thirdPerson" || menu || !Number.isFinite(target?.minY)) {
+    const seat = !menu && target?.aimedSeat;
+    if (seat && !seatMarker) seatMarker = createWalkSeatMarker(scene, container);
+    seatMarker?.update(seat, camera, position, view);
+    if (seat || !playMode || view !== "thirdPerson" || menu || !Number.isFinite(target?.minY)) {
       if (targetOutline) targetOutline.visible = false;
       return;
     }
@@ -466,11 +538,13 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     updateWalkPropAppearance(prop, appearance, avatarColor);
     const nextMascotKey = appearance ? null : [avatarColor, Boolean(seated), visualHeld, greeting].join(":");
     if (!avatar || mascotKey !== nextMascotKey) {
+      speechAnchor.removeFromParent();
       disposeAvatar();
       avatar = appearance ? new THREE.Group() : createMascot({ color: avatarColor, pose: seated ? "seated" : greeting ? "greeting" : "standing", held: visualHeld });
       if (appearance) avatar.name = "player-avatar";
       else avatar.traverse((object) => prepareAvatarMaterial(object.material));
       mascotKey = nextMascotKey;
+      avatar.add(speechAnchor);
       scene.add(avatar);
     }
     avatar.position.set(location.x, (location.y || 0) + jumpHeight, location.z);
@@ -519,13 +593,13 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     cupLiftMoving = now < cupLift.until;
     let hands;
     if (appearance && avatar.visible) {
-      if (!customAvatar) {
-        customAvatar = createWalkingCharacters(avatar, 1);
-        for (const mesh of customAvatar.pickMeshes) prepareAvatarMaterial(mesh.material);
-      }
+      customAvatar ??= createWalkingCharacters(avatar, 1, { prepareMaterial: prepareAvatarMaterial });
       hands = drawClubhouseAvatar(customAvatar, 0, appearance, avatarOrigin, 1, 0, {
         seated: Boolean(seated), locomotion, stride, held: visualHeld, lift, consume: eating.lift, greeting, time, motion,
-      });
+      }, selfSpeech ? headTop : null);
+    }
+    if (selfSpeech && avatar.visible) {
+      placeSpeechAboveHead(speechAnchor, appearance ? headTop : null);
     }
     if (prop) {
       firstPersonGrip.visible = view === "firstPerson";
@@ -557,17 +631,22 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     }
     const next = interactionInView();
     highlightInteraction(next);
-    if (next !== nearby) {
+    if (next !== nearby && !(next?.aimedSeat && next.aimedSeat === nearby?.aimedSeat)) {
       nearby = next;
       publishInteraction();
     }
     const zone = roomZoneAt(position.x, position.z, getRoom(), floorHeight);
     if (zone !== lastZone) { lastZone = zone; onPosition?.({ ...position, zone }); }
     if (realtime && !applyingServer && !seated) {
-      const sent = realtime.connection.move({ x: position.x, y: floorHeight + jumpHeight, z: position.z, yaw, locomotion,
-        path: movementPath.length ? movementPath : [{ x: position.x, y: floorHeight, z: position.z }] }, lastLocomotion !== locomotion && locomotion === "idle");
-      if (sent) movementPath.length = 0;
-      lastLocomotion = locomotion;
+      // A batch can include the landing frame as well as the airborne crossing.
+      const climbed = movementPath.some((p, i) => i > 0 && p.y - movementPath[i - 1].y > WALK_STEP_HEIGHT);
+      const motion = climbed ? "jumping" : locomotion;
+      const sent = realtime.connection.move({ x: position.x, y: floorHeight + jumpHeight, z: position.z, yaw, locomotion: motion,
+        path: movementPath.length ? movementPath : [{ x: position.x, y: floorHeight, z: position.z }] }, climbed || (lastLocomotion !== motion && motion === "idle"));
+      if (sent) {
+        movementPath.length = 0;
+        lastLocomotion = motion;
+      }
     }
     render(moving);
   }
@@ -584,17 +663,20 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     }
     stand();
     const length = Math.hypot(forward, sideways) || 1;
+    const floor = position.y ?? 0;
+    const feet = floor + jumpHeight;
     position = moveWalker(position, {
       x: (Math.sin(yaw) * forward + Math.cos(yaw) * sideways) * distance / length,
       z: (-Math.cos(yaw) * forward + Math.sin(yaw) * sideways) * distance / length
-    }, getRoom(), realtime ? movementPath : undefined);
+    }, getRoom(), realtime ? movementPath : undefined, jumpHeight > 0 ? feet : undefined);
+    if (Math.abs(position.y - floor) > WALK_STEP_HEIGHT) jumpHeight = Math.max(0, feet - position.y);
   }
 
   function tick(time) {
     frame = 0;
     if (!acceptsInput() || !needsAnimation() || disposed) return;
     if (time >= stepUntil) stepUntil = 0;
-    const elapsed = lastTime ? Math.min((time - lastTime) / 1000, 0.05) : 1 / 60;
+    const elapsed = lastTime === null ? 1 / 60 : Math.max(0, Math.min((time - lastTime) / 1000, 0.05));
     lastTime = time;
     const { x: beforeX, z: beforeZ } = position;
     const has = (code) => Number(keys.has(code));
@@ -603,12 +685,12 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       const dx = approach.x - position.x, dz = approach.z - position.z;
       const remaining = Math.hypot(dx, dz);
       if (remaining < 0.025) {
-        const { assetId, slot, yaw: seatYaw } = approaching;
+        const { assetId, slot, viewYaw, pitch: seatPitch } = approaching;
         seated = { assetId, slot };
         approaching = null;
         position = approach;
-        yaw = seatYaw;
-        pitch = -0.1;
+        yaw = viewYaw;
+        pitch = seatPitch ?? -0.1;
       } else {
         yaw = Math.atan2(dx, -dz);
         const step = Math.min(1, PLAYER.speed * elapsed / remaining);
@@ -638,15 +720,25 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     stride = distance > 0.001 ? Math.sin(walkPhase) : 0;
     syncCamera(keys.size > 0 || Boolean(approaching || walkStep) || jumpHeight > 0);
     if (needsAnimation()) frame = requestAnimationFrame(tick);
-    else lastTime = 0;
+    else lastTime = null;
   }
 
   function onKeyDown(event) {
     if (!acceptsInput() || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.target !== container && event.target !== container.querySelector("canvas")) return;
     if (event.key === "Escape") {
+      selectingWithMouse = false;
       if (menu) closeInteraction();
       pauseWalk();
+      return;
+    }
+    if (event.code === "KeyQ" && (pointerLocked || hoverLook)) {
+      event.preventDefault();
+      if (!event.repeat) {
+        selectingWithMouse = true;
+        pointerRelockAfter = 0;
+        pauseWalk();
+      }
       return;
     }
     if (event.key === "Enter") {
@@ -657,6 +749,10 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     if (event.code === "KeyE") {
       event.preventDefault();
       if (!event.repeat) interact();
+      return;
+    }
+    if (event.code === "KeyF" && !event.repeat && (seated ? activateSeatScreen() : openScreenShareSettings())) {
+      event.preventDefault();
       return;
     }
     if (event.code === "KeyR" && held) {
@@ -689,7 +785,10 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     event.preventDefault();
     if (event.repeat && !keys.has(event.code)) return;
     keys.add(event.code);
-    if (!frame) frame = requestAnimationFrame(tick);
+    if (!frame) {
+      lastTime = performance.now();
+      frame = requestAnimationFrame(tick);
+    }
   }
 
   function isPlayHudTarget(target) {
@@ -715,7 +814,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     keys.delete(event.code);
     if (wasPressed) syncCamera();
     if (needsAnimation() && !frame) frame = requestAnimationFrame(tick);
-    if (!needsAnimation()) { cancelAnimationFrame(frame); frame = 0; lastTime = 0; stride = 0; }
+    if (!needsAnimation()) { cancelAnimationFrame(frame); frame = 0; lastTime = null; stride = 0; }
   }
   function look(dx, dy) {
     if (!dx && !dy) return;
@@ -739,7 +838,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   }
   function onLockedMouseDown(event) {
     // Pointer lock retargets mouse input to the container, bypassing the canvas listener.
-    if (document.pointerLockElement === container && event.target === container) activateHeldItem(event);
+    if (!selectingWithMouse && document.pointerLockElement === container && event.target === container) activateHeldItem(event);
   }
   function visibility() {
     if (document.hidden) suspendWalk();
@@ -763,6 +862,15 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   return {
     camera, active,
     isMoving: hasMotion,
+    setSpeech(message, makeSprite) {
+      if (message?.content === selfSpeech?.content && message?.memberName === selfSpeech?.memberName) return;
+      for (const child of [...speechAnchor.children]) disposeObject(child);
+      selfSpeech = message;
+      if (message) {
+        speechAnchor.add(makeSprite(message));
+        syncCamera();
+      }
+    },
     setRealtime(value) {
       if (realtime !== value) movementPath.length = 0;
       if (realtime !== value) { consumption = null; consuming = false; previousState = undefined; }
@@ -781,8 +889,8 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       if (consumption && actor.heldItemId !== consumption.item.id && !(consumption.lastBite && !actor.heldItemId)) consumption = null;
       consuming = consumptionFrame(consumption, realtime.store.serverNow(), reduceMotion?.matches).active;
       previousState = state;
-      const reset = state.type === "ROOM_SNAPSHOT" || appliedEpoch !== state.roomEpoch || appliedRevision !== state.layoutRevision ||
-        actor.seat?.assetId !== seated?.assetId || actor.seat?.slot !== seated?.slot;
+      const seatChanged = actor.seat?.assetId !== seated?.assetId || actor.seat?.slot !== seated?.slot;
+      const reset = state.type === "ROOM_SNAPSHOT" || appliedEpoch !== state.roomEpoch || appliedRevision !== state.layoutRevision || seatChanged;
       // Movement frames can trail our unacknowledged input. Corrections arrive as snapshots.
       if (reset) {
         movementPath.length = 0;
@@ -792,7 +900,8 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
         seated = actor.seat;
         position = { ...actor.position };
         const fit = seated ? fitSeatedAvatar(room, seated) : null;
-        yaw = fit?.yaw ?? actor.yaw;
+        yaw = fit?.viewYaw ?? actor.yaw;
+        if (seatChanged && fit?.pitch !== undefined) pitch = fit.pitch;
         const floor = walkFloorHeight(position, room);
         jumpHeight = actor.locomotion === "jumping" && !seated ? Math.max(0, position.y - floor) : 0;
         position.y = floor;
@@ -818,7 +927,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       if (needsAnimation() && !frame) frame = requestAnimationFrame(tick);
     },
     requestVisitPointerLock() {
-      if (view === "front" && controlsEnabled) lockPointer(true);
+      if (view === "front" && controlsEnabled) lockPointer({ forVisit: true });
     },
     refreshInteractions() {
       if (menu) {
@@ -881,6 +990,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       lastTemplate = template;
       avatarColor = color;
       if (!active()) {
+        selectingWithMouse = false;
         hasWalkPose = keepPose;
         if (avatar) avatar.visible = false;
         if (prop) prop.visible = false;
@@ -896,7 +1006,17 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     chooseInteraction,
     command(action) {
       if (!acceptsInput()) return;
+      if (action === "resumeMouseLook") {
+        if (!hoverLook && document.pointerLockElement !== container && !menu && !approaching &&
+          !window.matchMedia?.("(pointer: coarse)")?.matches) {
+          resumeLookOnFocus = true;
+          resumeWalkLook();
+        }
+        return;
+      }
       if (action === "interact") { interact(); return; }
+      if (action?.type === "startSeatScreenShare" || action?.type === "stopSeatScreenShare") { activateSeatScreen(action); return; }
+      if (action === "screenShareSettings") { openScreenShareSettings(); return; }
       if (action === "putAway") { putAway(); return; }
       if (action === "throw") { heldAction("THROW"); return; }
       if (action === "consume") { heldAction("CONSUME"); return; }
@@ -929,11 +1049,11 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     },
     onDown(event) {
       if (!active()) return false;
-      if (activateHeldItem(event)) return true;
+      if (!selectingWithMouse && activateHeldItem(event)) return true;
       if (!acceptsInput() || menu || approaching || pointerLocked) return true;
       container.focus({ preventScroll: true });
       const target = event.button === 0 ? interactionAtPointer(event) : null;
-      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, targetId: target?.id };
+      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, targetId: target?.id, slot: target?.aimedSeat?.slot };
       event.currentTarget.setPointerCapture(event.pointerId);
       if (event.pointerType === "mouse" && !target) lockPointer();
       return true;
@@ -950,12 +1070,12 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     },
     onUp(event) {
       if (!active()) return false;
-      const targetId = pointer?.id === event.pointerId ? pointer.targetId : null;
+      const pressed = pointer?.id === event.pointerId ? pointer : null;
       if (pointer?.id === event.pointerId) pointer = null;
       if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-      if (targetId && event.type === "pointerup") {
+      if (pressed?.targetId && event.type === "pointerup") {
         const target = interactionAtPointer(event);
-        if (target?.id === targetId) interact(target);
+        if (target?.id === pressed.targetId && target.aimedSeat?.slot === pressed.slot) interact(target);
       }
       return true;
     },
@@ -979,8 +1099,10 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       document.removeEventListener("pointerlockerror", handlePointerLockError);
       document.removeEventListener("mousemove", onMouseLook);
       document.removeEventListener("visibilitychange", visibility);
+      disposeObject(speechAnchor);
       disposeAvatar();
       if (targetOutline) disposeObject(targetOutline);
+      seatMarker?.dispose();
     }
   };
 }

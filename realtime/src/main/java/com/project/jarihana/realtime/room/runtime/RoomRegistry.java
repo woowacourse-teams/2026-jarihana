@@ -6,6 +6,7 @@ import com.project.jarihana.realtime.auth.AdmissionTokenVerifier.Identity;
 import com.project.jarihana.realtime.config.RealtimeEnvironment;
 import com.project.jarihana.realtime.config.RealtimeProperties;
 import com.project.jarihana.realtime.layout.LayoutCatalog;
+import com.project.jarihana.realtime.media.ScreenShareMedia;
 import com.project.jarihana.realtime.layout.BlueprintRef;
 import com.project.jarihana.realtime.layout.RoomLayout;
 import com.project.jarihana.realtime.room.domain.RuleViolation;
@@ -44,6 +45,7 @@ public final class RoomRegistry {
     private final AdmissionTokenVerifier tokens;
     private final RoomReadRepository roomReads;
     private final LayoutCatalog catalog;
+    private final ScreenShareMedia media;
     private final ObjectMapper mapper;
     private final Clock clock;
     private final RealtimeSocketMetrics socketMetrics;
@@ -60,11 +62,12 @@ public final class RoomRegistry {
     private volatile boolean stopped;
 
     public RoomRegistry(RealtimeProperties properties, AdmissionTokenVerifier tokens, RoomReadRepository roomReads,
-            LayoutCatalog catalog, ObjectMapper mapper, Clock clock, MeterRegistry metrics) {
+            LayoutCatalog catalog, ObjectMapper mapper, Clock clock, MeterRegistry metrics, ScreenShareMedia media) {
         this.properties = properties;
         this.tokens = tokens;
         this.roomReads = roomReads;
         this.catalog = catalog;
+        this.media = media;
         this.mapper = mapper;
         this.clock = clock;
         socketMetrics = new RealtimeSocketMetrics(metrics);
@@ -103,14 +106,16 @@ public final class RoomRegistry {
     public void message(String socketId, Map<String, Object> message) {
         Peer peer = peers.get(socketId);
         if (peer == null || peer.isClosed()) return;
+        peer.markSeen(clock.millis());
         try {
-            if (!peer.receive(clock.millis())) throw new RuleViolation("RATE_LIMITED");
             String type = Values.text(message, "type");
             if (type.equals("AUTH_JOIN")) {
                 if (Values.number(message, "protocolVersion") != 1) throw new RuleViolation("PROTOCOL_MISMATCH");
                 Object seatFlag = message.getOrDefault("seatRefs", false);
                 if (!(seatFlag instanceof Boolean seatRefs)) throw new RuleViolation("INVALID_MESSAGE");
-                if (!peer.beginAuth(seatRefs)) throw new RuleViolation("ALREADY_AUTHENTICATED");
+                Object chatFlag = message.getOrDefault("roomChat", false);
+                if (!(chatFlag instanceof Boolean roomChat)) throw new RuleViolation("INVALID_MESSAGE");
+                if (!peer.beginAuth(seatRefs, roomChat)) throw new RuleViolation("ALREADY_AUTHENTICATED");
                 Object raw = message.get("token");
                 if (!(raw instanceof String token) || token.length() > 4096) throw new RuleViolation("INVALID_TOKEN");
                 submit(() -> authenticate(peer, token), () -> reject(peer, "OVERLOADED"));
@@ -196,8 +201,8 @@ public final class RoomRegistry {
         RoomRuntime room = rooms.get(key);
         if (room != null && !room.isClosed()) return room;
         if (stopped || rooms.size() >= properties.maxRooms()) throw new RuleViolation("OVERLOADED");
-        RoomRuntime created = new RoomRuntime(key.roomId(), layout, properties, roomWorkers, clock,
-                () -> rooms.computeIfPresent(key, (id, current) -> current.isClosed() ? null : current));
+        RoomRuntime created = new RoomRuntime(key.environment(), key.roomId(), layout, properties, roomWorkers, clock,
+                () -> rooms.computeIfPresent(key, (id, current) -> current.isClosed() ? null : current), media);
         rooms.put(key, created);
         return created;
     }
@@ -255,6 +260,12 @@ public final class RoomRegistry {
             state.unavailableSince = -1;
             state.revision++;
         }
+    }
+
+    public void screenShareEvent(RealtimeEnvironment environment, String roomId, String shareId, String memberId, String event) {
+        RoomRuntime room = rooms.get(new RoomKey(environment, roomId));
+        if (room != null && !room.isClosed()) room.screenShareEvent(shareId, memberId, event);
+        else if ("participant_joined".equals(event)) media.close(environment, roomId, shareId);
     }
 
     public void layoutChanged(RealtimeEnvironment environment, String roomId) {

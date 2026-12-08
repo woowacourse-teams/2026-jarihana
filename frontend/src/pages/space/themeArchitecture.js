@@ -53,7 +53,7 @@ export function buildThemeWall(parent, wall, layout, template, color) {
     box('window-pier', left - cursor, b.height, thickness, (left + cursor) / 2, b.height / 2);
     box('window-sill-wall', win.width, win.sill, thickness, win.x, win.sill / 2);
     box('window-head-wall', win.width, b.height - win.top, thickness, win.x, (b.height + win.top) / 2);
-    const frame = template === 'dining' ? '#ac8764' : template === 'study' ? '#727d82' : '#464f50';
+    const frame = template === 'startrack' ? '#96a29f' : template === 'dining' ? '#ac8764' : template === 'study' ? '#727d82' : '#464f50';
     const radius = win.width / 2;
     const archBase = win.arch ? win.top - radius : win.top;
     const glassShape = new THREE.Shape();

@@ -21,7 +21,33 @@
 
 배포 잡은 새 이미지의 `--check-blueprints`로 두 환경의 도면, 기본 배치, 가구·소품 카탈로그와 조회 권한을 검사한다. 이 검사가 실패하면 실행 중인 서버는 계속 요청을 처리한다. 성공하면 이미지 digest로 Compose를 갱신하고 EC2에서 `http://127.0.0.1:8080/healthz`를 확인한다. 이 점검에는 개발과 운영 양쪽 PostgreSQL의 연결과 조회 권한이 포함된다. 실패하면 현재 Actions 설정으로 마지막 성공 이미지, Compose와 Alloy 설정을 복원한다. 첫 배포에는 복원 기록이 없다.
 
+개발 DB는 V60이 만든 `space_blueprint_geometry` 뷰를 사용한다. 운영 백엔드가 V60을 적용하기 전에는 공용 realtime 서버가 운영 DB의 `space_blueprint`에서 기존 도면을 읽는다. 운영 DB에도 뷰가 생기면 새로 여는 방의 도면 조회에 뷰를 사용하며, 배포 검사는 뷰 조회 권한도 확인한다.
+
 준비 잡은 설정을 EC2의 메모리 파일시스템 `/dev/shm`에 실행 번호와 시도 번호별로 저장한다. 배포 잡이 끝날 때 삭제하며, 강제 종료로 남은 설정은 다음 준비 잡이 1시간 경과 후 정리한다. 재시도할 때는 **Re-run all jobs**를 선택해 이번 시도의 설정을 다시 준비한다.
+
+## 공용 EC2에서 화면 공유 켜기
+
+`REALTIME_LIVEKIT_ENABLED=true`로 배포하면 기존 realtime EC2에서 Spring, Alloy와 함께 LiveKit이 실행된다. Spring은 Docker 네트워크에서 `http://livekit:7880`으로 관리 API를 호출하고, LiveKit은 같은 네트워크에서 `http://realtime:8080/internal/livekit/webhooks`로 서명된 이벤트를 보낸다. 개발과 운영 브라우저는 같은 LiveKit에 접속하며 서버가 미디어 방 이름에 환경을 포함한다.
+
+| AWS 리소스 | 필요한 설정 |
+| --- | --- |
+| 기존 realtime EC2 | EC2에서 TCP `80`과 `443`이 비어 있어야 한다. `80`은 CloudFront에서 HTTP 요청을 받는다. `443`은 브라우저가 공인 IPv4로 접속하는 WebRTC ICE/TCP 포트다. 현재 보안 그룹의 허용 규칙과 호스트 방화벽에서 두 경로가 통과하는지 확인한다. |
+| 기존 `jarihana.com` CloudFront | Spring의 TCP `8080` 원본 도메인을 재사용해 LiveKit용 `HTTP only`, TCP `80`, 빈 Origin path 원본을 추가한다. `/rtc`와 `/rtc/*` 두 Behavior를 지정해 새 원본으로 전달한다. HTTPS를 사용하며 캐시 정책은 `CachingDisabled`로 지정한다. 원본 요청 정책은 모든 쿼리 문자열과 `Origin`, `Sec-WebSocket-Key`, `Sec-WebSocket-Version`, `Sec-WebSocket-Protocol`, `Sec-WebSocket-Extensions` 헤더를 전달하도록 지정한다. 쿠키는 전달하지 않는다. |
+
+브라우저는 `wss://jarihana.com` 아래의 `/rtc` 경로에서 시그널링하고 EC2 공인 IPv4의 TCP `443`으로 LiveKit SFU에 직접 연결한다. CloudFront의 HTTPS `443`은 별도의 엔드포인트다. LiveKit은 이 구성에서 ICE/TCP를 제공하며 TURN은 꺼져 있다. 기존 `/ws/realtime`은 CloudFront와 Spring의 TCP `8080` 경로를 계속 사용한다. [LiveKit 포트 안내](https://docs.livekit.io/transport/self-hosting/ports-firewall/) · [CloudFront WebSocket 설정](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/distribution-working-with.websockets.html)
+
+AWS 경로를 준비한 뒤 GitHub **Settings → Secrets and variables → Actions**의 저장소 범위에 다음 값을 등록한다.
+
+| 종류 | 이름 | 값 |
+| --- | --- | --- |
+| Variable | `LIVEKIT_PUBLIC_HOST` | `jarihana.com` |
+| Variable | `LIVEKIT_PUBLIC_IP` | realtime EC2의 공인 IPv4 |
+| Secret | `LIVEKIT_API_SECRET` | `openssl rand -hex 32`로 생성한 64자리 16진수 키 |
+| Variable | `REALTIME_LIVEKIT_ENABLED` | 위 설정을 마친 뒤 `true` |
+
+값을 등록한 뒤 `develop`의 **Realtime Deploy**를 실행한다. 이 배포는 개발·운영이 공유하는 realtime 컨테이너를 교체한다. CloudFront 배포 상태가 완료되면 화면 공유를 쓸 환경에 백엔드 Flyway V52가 적용되었는지 확인한다. 두 개의 다른 외부 네트워크에서 발표·시청을 검증하면서 브라우저가 CloudFront를 통해 시그널링하고 EC2의 TCP `443`을 미디어 연결에 사용하는지 확인한다. 같은 조건에서 기존 realtime의 CPU·메모리·네트워크 사용량도 확인한다.
+
+배포 검사는 Spring과 LiveKit의 로컬 HTTP 응답을 확인하고, 실패하면 마지막 성공 이미지와 Compose·LiveKit 설정을 복원한다. 스냅샷은 그때의 Docker 설정 파일을 보관하며 Actions 변수와 비밀값은 배포 시점의 값을 사용한다. LiveKit을 끄려면 `REALTIME_LIVEKIT_ENABLED=false`로 재배포하고, LiveKit 사용 상태로 복원할 가능성이 있는 동안에는 도메인·IP·비밀값을 유지한다.
 
 ## 로컬 빌드와 설정 확인
 
@@ -29,6 +55,7 @@
 2. `realtime/`에서 `./gradlew test bootJar`를 실행한다. 이미지 빌드 방법과 앱의 제한값은 [realtime README](../../realtime/README.md)를 따른다.
 3. [예제 설정](.env.example)을 로컬 설정 파일로 복사하고 검증용 값과 이미지 digest를 입력한다.
 4. 저장소 루트에서 `docker compose --env-file <설정파일> -f infra/realtime/compose.yaml config --quiet`로 확인한다.
+5. `bash infra/realtime/verify-livekit-compose.sh`로 선택 배포 Compose, 실제 LiveKit 컨테이너의 관리 API 인증과 TCP 연결을 확인한다. 로컬의 TCP `80`과 `443`이 비어 있어야 한다.
 
 브라우저와 CloudFront 사이에서 TLS를 처리하고 CloudFront에서 EC2까지는 평문 HTTP를 사용한다. EC2 보안 그룹의 TCP 8080 소스를 CloudFront origin-facing 관리형 접두사 목록으로 제한한다. Compose가 EC2의 8080을 컨테이너의 8080에 연결한다.
 
@@ -44,7 +71,9 @@ Grafana의 **Jarihana → 자리하나 · 아지트 실시간**에서 개발·�
 
 `RDS_URL`에 등록된 호스트의 5432 포트로 연결한다. 개발은 `jarihana_dev`, 운영은 `jarihana_prod`를 사용하며 기존 API의 DB 계정으로 접속한다. PostgreSQL이 RDS라면 DB 보안 그룹의 TCP 5432 인바운드 소스를 realtime EC2의 보안 그룹으로 지정하고, EC2에서 DB의 사설 엔드포인트를 쓸 수 있는지 확인한다. 가구·아바타 저장과 스키마 변경은 기존 백엔드가 담당한다.
 
-전용 계정은 기존 입장·도면 조회 권한과 함께 `space_runtime_migration.version`, `space_furniture_catalog_migration.version`, `space_portable_item_catalog_migration.version`, `space_portable_item_catalog(kind, definition)`, `space_furniture_catalog(kind, definition, placeable, display_order, min_room_version)`, `space_blueprint_runtime(template_key, blueprint_version, spawn, default_room)`을 읽을 수 있어야 한다.
+전용 계정은 기존 입장·도면 조회 권한과 함께 `space_blueprint_geometry`, `space_blueprint_movement`, `space_runtime_migration.version`, `space_furniture_catalog_migration.version`, `space_portable_item_catalog_migration.version`, `space_portable_item_catalog(kind, definition)`, `space_furniture_catalog(kind, definition, placeable, display_order, min_room_version)`, `space_blueprint_runtime(template_key, blueprint_version, spawn, default_room)`을 읽을 수 있어야 한다.
+
+새 realtime 전용 DB 계정에는 `member_avatar.details` 조회 권한을 포함한다. [V63 마이그레이션](../../backend/src/main/resources/db/migration/V63__member_avatar_details.sql)은 `member_avatar.member_id`와 `member_avatar.hair`에 조회 권한이 있는 기존 전용 계정에 이 권한을 부여한다. 아바타가 입장 메시지에 담기는 방식은 [실시간 계약](../../realtime/docs/clubhouse-realtime-contract-v1.md#서버-상태)을 따른다.
 
 DB의 좌석과 상판 칸 수는 `seat_anchor_count`와 `surface_anchor_count` 범위에서 조정할 수 있다. 이 상한은 프론트 모델의 `seatModelAnchors.json`과 `propSurfaceAnchors.json`에 정의된 좌표 수를 기준으로 한다. 수납 용량은 화면 좌표와 별도로 관리한다.
 
@@ -61,14 +90,71 @@ DB의 좌석과 상판 칸 수는 `seat_anchor_count`와 `surface_anchor_count` 
 - 큐·연결·방 정원은 상한이 있다. 느린 사용자 때문에 모든 방 상태 처리가 멈추지 않도록 소켓 전송은 별도 실행 흐름에 둔다.
 - 예제 메모리·CPU 값은 실행 제한의 시작값이며 수용 인원 근거가 아니다. 실제 장면과 동시 방 수를 정해 지연·CPU·메모리·네트워크를 측정해야 한다.
 
+## 같은 컴퓨터에서 발표 스크린 실행하기
+
+로컬에서는 브라우저, Spring realtime, LiveKit을 같은 컴퓨터에서 실행한다. 프론트는 `http://localhost:5173`, 기존 백엔드 API는 `localhost:8080`, 아지트 WebSocket과 LiveKit 웹훅은 Spring realtime의 `127.0.0.1:8090`을 사용한다. LiveKit은 브라우저의 접속과 미디어 연결 협상을 TCP 7880에서 받고, 영상을 UDP 7882로 전달한다.
+
+**준비**
+
+- JDK 21, Node 24와 네이티브 `livekit-server`를 준비한다. 로컬 설정은 LiveKit 1.13.10에서 확인했다. [LiveKit 설치](https://docs.livekit.io/transport/self-hosting/local/)
+- 기존 [백엔드 로컬 실행 절차](../../backend/README.md)를 따라 실제로 로그인할 수 있는 백엔드를 실행한다. 백엔드의 `REALTIME_WEBSOCKET_URL`을 `ws://localhost:8090/ws/realtime`으로 설정한다. 로컬 PostgreSQL에는 현재 브랜치의 백엔드 Flyway 마이그레이션을 모두 적용한다.
+- Spring realtime을 실행할 셸에 기존 개발·운영 슬롯의 **서로 다른 로컬 테스트 DB와 입장 키**를 설정한다. 두 슬롯 모두 이 컴퓨터의 테스트용 자격 증명을 사용한다. `DEV` 슬롯은 로컬 백엔드가 쓰는 DB와 키에 맞춘다. 두 슬롯의 변수 목록은 [realtime 설정](../../realtime/README.md#설정)에 있다. 입장 키는 저장소의 [키 생성 도구](derive-token-key.mjs)에 각 로컬 API의 `ACCESS_TOKEN_SECRET`을 표준 입력으로 전달해 생성한다.
+- 같은 모임의 구성원 계정 두 개와, 발표용 프로젝션 스크린(`projectScreen`)이 배치된 아지트를 준비한다.
+
+**서버 실행**
+
+저장소 루트에서 아래 블록을 한 번 실행한다. 한 셸에서 임의 시크릿을 생성해 두 프로세스가 같은 값으로 서명·검증하게 한다. LiveKit은 [로컬 설정 파일](livekit-local.yaml)에 따라 Spring으로 게시·종료 웹훅을 보낸다.
+
+```sh
+(
+  set -e
+  export LIVEKIT_URL=ws://127.0.0.1:7880
+  export LIVEKIT_API_KEY=devkey
+  export LIVEKIT_API_SECRET="$(openssl rand -hex 32)"
+  export LIVEKIT_KEYS="${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
+  livekit-server --config infra/realtime/livekit-local.yaml &
+  media_pid=$!
+  trap 'kill "$media_pid" 2>/dev/null || true' EXIT
+
+  cd realtime
+  PORT=8090 REALTIME_ENABLED=true ./gradlew bootRun
+)
+```
+
+다른 터미널의 `frontend/`에서 `npm ci`, `npm run dev`를 실행한다. 서로 다른 브라우저 프로필로 A와 B가 같은 아지트에 입장한다. A가 스크린의 **화면 공유** 버튼을 누르고 탭 하나를 고른다. B의 3D 스크린에 그 탭이 자동으로 나타난다. A가 공유를 시작한 다음 B가 입장해도 같은 화면이 보인다. A가 브라우저에서 공유를 끝낸 뒤 B가 새 발표를 시작할 수 있는지 확인한다.
+
+공유 전 설정을 확인하려면 로컬 프런트엔드 실행에 `APP_SCREEN_SHARE_SETTINGS_ENABLED=true`를 지정한다. 화면 소리까지 확인하려면 Spring realtime 실행에도 `LIVEKIT_SCREEN_SHARE_AUDIO_ENABLED=true`를 지정한다. 두 설정을 지정하지 않으면 즉시 화면 선택 창을 열고 화면 영상만 송출한다.
+
+2026-12-07에 PostgreSQL 17, Spring API·realtime, LiveKit 1.13.10을 띄우고 Chromium의 두 계정으로 자동 시청을 검증했다. A가 빨간 탭을 공유한 뒤 입장한 B에게서 빨간 영상 프레임을 읽었다. 이어서 B가 파란 탭을 공유하자 방에 있던 A에게 파란 영상 프레임이 도착했다. 두 시청자 모두 스크린을 조작하지 않았고, 각 발표를 끝내자 수신 영상도 정리됐다.
+
+로컬 설정은 `127.0.0.1`을 미디어 후보로 사용한다. LiveKit 1.13.10에서 TCP 7880과 UDP 7882는 루프백에 바인딩하고, ICE/TCP 대체 리스너는 모든 인터페이스의 7881에 바인딩한다. 기업망·VPN 등 외부 네트워크의 TURN/TLS 경유는 도메인과 인증서가 있는 환경에서 따로 검증한다.
+
+### 두 브라우저로 발표와 시청 자동 검증
+
+같은 모임의 테스트 계정 A와 B로 각각 로컬 프런트엔드에 로그인한 뒤 각 계정의 Playwright `storageState` JSON을 저장소 밖에 준비한다. 두 계정 모두 입장 직후 이동 없이 정면의 `projectScreen`에 E 키를 쓸 수 있도록 테스트 방에 스크린을 배치한다. 검증에 사용하는 그룹 URL의 호스트와 포트는 로그인 때 사용한 주소와 일치해야 한다.
+
+위 서버와 프런트엔드를 실행하고, `frontend/`에서 `npx playwright install chromium`으로 검증 브라우저를 준비한다. 아래 명령은 저장소 루트에서 실행한다.
+
+```sh
+SCREEN_SHARE_GROUP_URL=http://localhost:5173/groups/10 \
+SCREEN_SHARE_STATE_A=/absolute/path/to/member-a.json \
+SCREEN_SHARE_STATE_B=/absolute/path/to/member-b.json \
+node infra/realtime/verify-screen-share.mjs
+```
+
+A가 **놀러가기**로 입장해 스크린의 **화면 공유** 버튼을 누르면 Chromium이 붉은색 테스트 탭을 공유한다. realtime이 송출 시작(`LIVE`)을 알린 뒤 B가 **놀러가기**로 입장한다. B의 브라우저에서 발표자 색과 재생된 프레임 3개 이상을 확인한다. A가 스크린의 **발표 종료**를 누르면 B가 푸른색 테스트 탭을 공유하고, 같은 방에 남은 A의 브라우저에서도 같은 검사를 수행한다. 양쪽 모두 시청 조작 없이 실제 LiveKit으로 영상을 받는지, 발표 종료 후 영상 연결이 정리되는지 확인한다.
+
+설정 화면을 켠 프런트엔드에서는 검증 스크립트에 `SCREEN_SHARE_TEST_SETTINGS=true`를 추가하면 A는 별도 설정 버튼을 열어 본 뒤 기본 화면 공유로 발표한다. B는 F로 설정을 열고 1080p와 60fps를 고른 뒤 발표한다.
+
 ## 확인할 시나리오
 
-독립 사용자 A/B와 늦은 C의 이동·착석·손 물건, 같은 좌석/물건 경쟁, 중복 명령, 가구 이동·삭제 중 진행 작업, 이전 연결 close, 권한 상실, DB 장애, realtime 재시작을 확인한다. 로컬 프로토콜 검증은 실제 계정·운영 WSS·다른 네트워크 검증을 대신하지 않는다.
+[로컬 통합 검증](../../realtime/README.md#로컬-통합-검증)에서 PostgreSQL과 WebSocket을 함께 테스트한다. 배포 환경에서는 아래 항목을 확인한다.
 
-`bootJar` 빌드 후 Docker를 실행하고 저장소 루트에서 Node 24로 `node infra/realtime/verify-protocol.mjs`를 실행한다. 검증 스크립트는 개발·운영용으로 분리한 PostgreSQL 17 컨테이너 두 개에 기반 스키마와 아지트·아바타 마이그레이션을 적용하고, 읽기 전용 계정 두 개로 실제 Spring WebSocket 서버 하나를 연결한다. 같은 모임과 회원 ID로 개발과 운영에 동시에 접속해 배치·좌석·접속 권한·아바타가 각각의 DB와 방에 반영되는지 확인한다. `JAVA_HOME`은 JDK 21 경로로 지정한다. `REALTIME_PREVIOUS_JAR`에 직전 릴리스 JAR 경로를 주면 개발만 이관한 시점에도 기존 서버의 WebSocket이 명령을 처리하는지 검증한다. 결과와 로그는 출력된 임시 디렉터리에 남는다.
+### 운영 환경 확인
 
-프론트 production build 후 `--browser`를 추가하면 설치된 Playwright Chromium의 별도 브라우저 세션 두 개로 입장·인사·이동과 카메라 꺼내기·촬영 미리보기·활동 작성 화면 첨부를 확인한다. 게시 버튼은 누르지 않는다. 미리보기 서버는 loopback의 빈 포트를 할당받으므로 기존 5193 서버를 건드리지 않는다. 계정·모임 HTTP 응답은 fixture이고 멀티플레이 WebSocket은 실제 서버다.
+- 배포 환경에서 개발·운영 PostgreSQL의 연결과 조회 권한, 운영 WSS 접속, Grafana의 지표 수집을 확인한다.
+- 실제 계정과 서로 다른 기기·네트워크에서 아지트 입장과 프리셋별 동작을 확인하고, 동시 접속과 동시 방 부하에서 수용량을 측정한다.
+- 화면 공유를 켠 환경은 [공용 EC2 화면 공유 절차](#공용-ec2에서-화면-공유-켜기)에 따라 외부 네트워크에서 발표·시청과 realtime의 자원 사용량을 확인한다.
+- 빈 방을 정리하거나 realtime을 재시작한 뒤 일시 상태가 초기화되고, 저장한 배치와 게시물을 다시 조회할 수 있는지 확인한다.
 
-실행 결과와 운영 전 확인할 항목은 [M1·M2 검증 기록](VERIFICATION.md)에 남겼다.
-
-계약은 [실시간 v1](../../docs/clubhouse-realtime-contract-v1.md)을 따른다. 선택 이유와 변경 이력은 [공통 아키텍처 문서](../../docs/clubhouse-realtime-architecture.md), 서버 경계는 [인프라 ADR 0007](../docs/adr/0007-clubhouse-realtime-service.md), 공용 배포·기존 설정 재사용은 [인프라 ADR 0008](../docs/adr/0008-shared-realtime-deployment.md)에 있다. [인프라 ADR 0009](../docs/adr/0009-projector-livekit-direction.md)의 화면 공유는 아직 이 배포에 포함하지 않는다.
+계약은 [실시간 v1](../../realtime/docs/clubhouse-realtime-contract-v1.md)을 따른다. 선택 이유와 변경 이력은 [공통 아키텍처 문서](../../realtime/docs/clubhouse-realtime-architecture.md), 서버 경계는 [인프라 ADR 0007](../docs/adr/0007-clubhouse-realtime-service.md), 공용 배포·기존 설정 재사용은 [인프라 ADR 0008](../docs/adr/0008-shared-realtime-deployment.md)에 있다. [인프라 ADR 0009](../docs/adr/0009-projector-livekit-direction.md)는 선택 배포할 수 있는 화면 공유의 설계 결정과 운영 검증 범위를 설명한다.

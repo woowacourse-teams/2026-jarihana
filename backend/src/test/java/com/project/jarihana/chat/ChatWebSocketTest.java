@@ -22,8 +22,18 @@ import io.restassured.RestAssured;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.messaging.MessageChannel;
+import org.springframework.messaging.MessageDeliveryException;
+import org.springframework.messaging.simp.stomp.StompCommand;
+import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.simp.user.SimpUserRegistry;
+import org.springframework.messaging.support.MessageBuilder;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.socket.CloseStatus;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -48,6 +58,10 @@ class ChatWebSocketTest extends NotificationIntegrationTestSupport {
     @Autowired ChatPostgresListener listener;
     @Autowired SimpUserRegistry registry;
     @Autowired ChatEventDispatcher dispatcher;
+
+    @Autowired
+    @Qualifier("clientInboundChannel")
+    MessageChannel inbound;
 
     @Test
     @DisplayName("지연된 읽음 이벤트는 이후 커밋된 메시지까지의 미읽음 스냅샷 순번을 제공한다")
@@ -107,25 +121,47 @@ class ChatWebSocketTest extends NotificationIntegrationTestSupport {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "SUBSCRIBE, /queue/chat-events",
+        "SUBSCRIBE, /topic/chat",
+        "SUBSCRIBE, /user/999/queue/chat-events",
+        "SEND, /user/queue/chat-events",
+        "SEND, /app/presence/inactive",
+        "SEND, /app/presence/active/other"
+    })
+    @DisplayName("인증된 사용자의 금지 경로 구독과 전송을 인바운드 채널에서 권한 오류로 거부한다")
+    void deniesForbiddenDestinationsOnInboundChannel(StompCommand command, String destination) {
+        // Given
+        var headers = StompHeaderAccessor.create(command);
+        headers.setUser(() -> "304");
+        headers.setSessionId("chat-test");
+        headers.setDestination(destination);
+        if (command == StompCommand.SUBSCRIBE) headers.setSubscriptionId("chat");
+        var frame = MessageBuilder.createMessage(new byte[0], headers.getMessageHeaders());
+
+        // When / Then
+        assertThatThrownBy(() -> inbound.send(frame))
+                .isInstanceOf(MessageDeliveryException.class)
+                .rootCause()
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage("허용되지 않은 채팅 경로입니다.");
+    }
+
     @Test
-    @DisplayName("활성 보고를 제외한 다른 경로 구독과 클라이언트 SEND는 오류로 거부한다")
-    void rejectsBrokerSubscriptionsAndOtherClientSends() throws Exception {
+    @DisplayName("인증된 소켓에서 금지된 경로를 구독하면 서버가 연결을 닫는다")
+    void closesSocketAfterForbiddenSubscription() throws Exception {
+        // Given
         Member owner = member("304");
-        for (String destination :
-                new String[] {"/queue/chat-events", "/topic/chat", "/user/999/queue/chat-events"}) {
-            try (Socket socket = connect(owner, true)) {
-                socket.subscribe(destination);
-                assertThat(socket.frames.poll(5, TimeUnit.SECONDS)).contains("ERROR");
-            }
-        }
-        for (String destination :
-                new String[] {
-                    "/user/queue/chat-events", "/app/presence/inactive", "/app/presence/active/other"
-                }) {
-            try (Socket socket = connect(owner, true)) {
-                socket.send("SEND\ndestination:" + destination + "\n\nforged\0");
-                assertThat(socket.frames.poll(5, TimeUnit.SECONDS)).contains("ERROR");
-            }
+        try (Socket socket = connect(owner, true)) {
+            // When
+            socket.subscribe("/queue/chat-events");
+
+            // Then
+            assertThat(socket.closed.get(5, TimeUnit.SECONDS))
+                    .isEqualTo(CloseStatus.PROTOCOL_ERROR.getCode());
+            assertThat(socket.frames)
+                    .allSatisfy(frame -> assertThat(frame.lines().findFirst()).contains("ERROR"));
         }
     }
 

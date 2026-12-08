@@ -36,3 +36,18 @@ it("새 응답 필드는 버리고 알려진 파츠를 보존하며 저장에는
   expect(() => saveMyAvatar(future)).toThrow();
   expect(avatarSchema.safeParse({ customized: true, appearance: { ...future, version: 2 } }).success).toBe(false);
 });
+
+it("세부 설정을 저장하고 불러오며 장면 전용 설정과 임의 에셋 URL은 거부한다", async () => {
+  const appearance = {
+    ...AVATAR_BASIC_APPEARANCE,
+    details: { colors: { top: "#143b48" }, face: { preset: "simple", eyeShape: "round-dots" } }
+  };
+  await saveMyAvatar(appearance, 7);
+  const saved = apiRequest.mock.lastCall[1].json.appearance;
+  expect(saved.details).toMatchObject(appearance.details);
+  expect(avatarSchema.parse({ customized: true, appearance: saved }).appearance).toEqual(saved);
+  expect(() => saveMyAvatar({ ...appearance, details: { pose: "wave" } }, 7)).toThrow();
+  expect(() => saveMyAvatar({
+    ...appearance, details: { items: [{ id: "hat", kind: "straw-hat", url: "https://example.com/hat" }] }
+  }, 7)).toThrow();
+});

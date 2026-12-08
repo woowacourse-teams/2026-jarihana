@@ -45,6 +45,14 @@ function ribbon(points, width, thickness) {
   return geometry;
 }
 
+export function createLanyardGeometry() {
+  return ribbon([
+    [0.105, 0.64, -0.085], [0.144, 0.625, 0.03], [0.15, 0.594, 0.145], [0.14, 0.53, 0.216],
+    [0.093, 0.40, 0.24], [0, 0.235, 0.263], [-0.093, 0.40, 0.24], [-0.14, 0.53, 0.216],
+    [-0.15, 0.594, 0.145], [-0.144, 0.625, 0.03], [-0.105, 0.64, -0.085],
+  ], 0.032, 0.009);
+}
+
 export function createCharacterSculpt() {
   const face = new THREE.SphereGeometry(1, 40, 32);
   const positions = face.attributes.position;
@@ -97,11 +105,7 @@ export function createCharacterSculpt() {
     [0.143, -0.21], [0.137, -0.29], [0.135, -0.37], [0.128, -0.425], [0.102, -0.448], [0, -0.448]]);
   const trouser = lathe([[0, 0.08], [0.125, 0.065], [0.153, -0.015], [0.15, -0.16],
     [0.145, -0.30], [0.151, -0.43], [0.165, -0.53], [0.167, -0.57], [0.15, -0.59], [0, -0.59]]);
-  const lanyard = ribbon([
-    [0.105, 0.64, -0.085], [0.144, 0.625, 0.03], [0.15, 0.594, 0.145], [0.14, 0.53, 0.216],
-    [0.093, 0.40, 0.24], [0, 0.235, 0.263], [-0.093, 0.40, 0.24], [-0.14, 0.53, 0.216],
-    [-0.15, 0.594, 0.145], [-0.144, 0.625, 0.03], [-0.105, 0.64, -0.085],
-  ], 0.032, 0.009);
+  const lanyard = createLanyardGeometry();
   for (const [geometry, amount] of [[sweater, 0.006], [sleeve, 0.004], [trouser, 0.005]]) {
     const p = geometry.attributes.position;
     for (let i = 0; i < p.count; i++) {
@@ -184,12 +188,14 @@ export function bendLimbMaterial(material, pivot) {
   return material;
 }
 
-export function sculptSurface(material, kind) {
+export function sculptSurface(material, kind, bodyVariation = null) {
   material.onBeforeCompile = shader => {
+    if (bodyVariation) shader.uniforms.studioOriginalSurface = bodyVariation;
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 sculptPosition;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nsculptPosition = position;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 sculptPosition;
+      ${bodyVariation ? 'uniform float studioOriginalSurface;' : ''}
       float sculptNoise(vec3 p) {
         vec3 cell = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
         vec4 n = vec4(dot(cell, vec3(127.1, 311.7, 74.7))) + vec4(0., 127.1, 311.7, 438.8);
@@ -202,6 +208,7 @@ export function sculptSurface(material, kind) {
       float strand = sin(sculptPosition.x * 130. + sculptPosition.y * 55.
         + sculptNoise(sculptPosition * 25.) * 3.);
       float knit = sin(atan(sculptPosition.z, sculptPosition.x) * 72.);
+      ${bodyVariation ? 'if (studioOriginalSurface >= 0.) { grain=.5; strand=1.; knit=1.; }' : ''}
       diffuseColor.rgb *= 1. + (grain - .5) * ${kind === 'skin' ? '.025' : '.10'};
       ${kind === 'hair' ? 'diffuseColor.rgb *= .96 + .04 * strand;' : ''}
       ${kind === 'rib' ? 'diffuseColor.rgb *= .97 + .03 * knit;' : ''}
@@ -215,6 +222,6 @@ export function sculptSurface(material, kind) {
       normal = normalize(abs(determinant) * normal - gradient);
     `);
   };
-  material.customProgramCacheKey = () => `character-surface-${kind}`;
+  material.customProgramCacheKey = () => `character-surface-${kind}${bodyVariation ? '-editable' : ''}`;
   return material;
 }

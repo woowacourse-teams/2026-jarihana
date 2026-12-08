@@ -11,7 +11,9 @@ import com.project.jarihana.groupspace.domain.SpaceBlueprint;
 import com.project.jarihana.groupspace.query.repository.FurnitureCatalogRepository;
 import com.project.jarihana.groupspace.query.repository.GroupSpaceQueryRepository;
 import com.project.jarihana.groupspace.query.repository.SpaceBlueprintRepository;
+import com.project.jarihana.groupspace.query.service.dto.BlueprintTheme;
 import com.project.jarihana.groupspace.query.service.dto.GroupSpaceResult;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
@@ -29,6 +31,10 @@ public class GroupSpaceQueryService {
 
     public FurnitureCatalogRepository.Snapshot findFurnitureCatalog() {
         return furniture.findSnapshot();
+    }
+
+    public List<BlueprintTheme> findBlueprintThemes() {
+        return blueprints.findThemes();
     }
 
     public SpaceBlueprint findDefaultBlueprint(String templateKey) {
@@ -60,6 +66,7 @@ public class GroupSpaceQueryService {
         return new GroupSpaceResult(room,
                 space.revision() == null ? 0 : space.revision(),
                 space.role() == GroupMemberRole.LEADER && space.status() == GroupStatus.ACTIVE, space.updatedAt(),
-                blueprint.ref(), blueprint.geometry(), blueprint.spawn(), room == null ? blueprint.defaultRoom() : null);
+                blueprint.ref(), blueprint.geometry(), blueprint.spawn(), room == null ? blueprint.defaultRoom() : null,
+                blueprint.defaultAtmosphere());
     }
 }

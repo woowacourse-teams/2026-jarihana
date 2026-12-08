@@ -1,6 +1,7 @@
 package com.project.jarihana.groupspace.query.controller;
 
 import com.project.jarihana.common.response.ApiResponse;
+import com.project.jarihana.groupspace.query.controller.dto.BlueprintThemesResponse;
 import com.project.jarihana.groupspace.query.controller.dto.FurnitureCatalogResponse;
 import com.project.jarihana.groupspace.query.controller.dto.GroupSpaceResponse;
 import com.project.jarihana.groupspace.query.controller.dto.SpaceBlueprintResponse;
@@ -21,6 +22,12 @@ public class GroupSpaceQueryController {
     public ResponseEntity<ApiResponse<FurnitureCatalogResponse>> findFurnitureCatalog() {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(ApiResponse.success(FurnitureCatalogResponse.from(service.findFurnitureCatalog())));
+    }
+
+    @GetMapping("/group-spaces/blueprints")
+    public ResponseEntity<ApiResponse<BlueprintThemesResponse>> findBlueprintThemes() {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(ApiResponse.success(new BlueprintThemesResponse(service.findBlueprintThemes())));
     }
 
     @GetMapping("/group-spaces/blueprints/{templateKey}/default")

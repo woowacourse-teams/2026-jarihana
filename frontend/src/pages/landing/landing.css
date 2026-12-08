@@ -616,7 +616,7 @@ html:has(.landing-page) {
 }
 
 .landing-footer {
-  padding: var(--space-16) 0;
+  padding: var(--space-3) 0;
   background: var(--color-surface);
 }
 .landing-footer__inner {

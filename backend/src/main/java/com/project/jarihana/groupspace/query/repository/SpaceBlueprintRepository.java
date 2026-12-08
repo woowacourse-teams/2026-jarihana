@@ -6,8 +6,10 @@ import com.project.jarihana.common.exception.BusinessException;
 import com.project.jarihana.common.exception.ErrorCode;
 import com.project.jarihana.groupspace.domain.BlueprintRef;
 import com.project.jarihana.groupspace.domain.SpaceBlueprint;
+import com.project.jarihana.groupspace.query.service.dto.BlueprintTheme;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -27,11 +29,33 @@ public class SpaceBlueprintRepository {
     private SpaceBlueprint loadPublished(BlueprintRef ref) {
         return jdbc.sql("""
                 SELECT template_key, blueprint_version, geometry, geometry_schema_version, spawn, default_room
-                FROM space_blueprint JOIN space_blueprint_runtime USING (template_key, blueprint_version)
+                FROM space_blueprint_geometry JOIN space_blueprint_runtime USING (template_key, blueprint_version)
                 WHERE template_key = ? AND blueprint_version = ?
                 """)
                 .params(ref.templateKey(), ref.version()).query(this::read).optional()
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_PARAMETER, "요청한 도면 버전이 없습니다."));
+    }
+
+    public List<BlueprintTheme> findThemes() {
+        return jdbc.sql("""
+                SELECT template_key AS id,
+                       COALESCE(NULLIF(btrim(display_name), ''), NULLIF(btrim(geometry->>'displayName'), ''), template_key) AS name,
+                       COALESCE(description, '') AS description, COALESCE(facility, '') AS facility,
+                       NULLIF(btrim(image_url), '') AS image_url
+                FROM space_blueprint_default JOIN space_blueprint USING (template_key, blueprint_version)
+                JOIN space_blueprint_runtime USING (template_key, blueprint_version)
+                WHERE geometry_schema_version = 1 AND default_room IS NOT NULL
+                ORDER BY display_order NULLS LAST, template_key
+                """).query((row, index) -> new BlueprintTheme(row.getString("id"), row.getString("name"),
+                        row.getString("description"), row.getString("facility"), row.getString("image_url"))).list();
+    }
+
+    public SpaceBlueprint getForUnpinnedDocument(BlueprintRef historical) {
+        boolean legacy = jdbc.sql("""
+                SELECT EXISTS (SELECT FROM space_blueprint_legacy_document
+                               WHERE template_key = ? AND blueprint_version = ?)
+                """).params(historical.templateKey(), historical.version()).query(Boolean.class).single();
+        return legacy ? get(historical) : getDefault(historical.templateKey());
     }
 
     public SpaceBlueprint getDefault(String templateKey) {

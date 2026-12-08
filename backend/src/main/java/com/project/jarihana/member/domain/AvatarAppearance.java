@@ -5,6 +5,10 @@ import jakarta.persistence.Embeddable;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+import tools.jackson.databind.JsonNode;
+
 import java.util.Map;
 
 @Embeddable
@@ -13,7 +17,7 @@ import java.util.Map;
 public class AvatarAppearance {
     @Column(nullable = false)
     private int version;
-    @Column(name = "hair", nullable = false, length = 16)
+    @Column(name = "hair", nullable = false, length = 24)
     private String hair;
     @Column(name = "skin", nullable = false, length = 16)
     private String skin;
@@ -47,8 +51,11 @@ public class AvatarAppearance {
     private String bagColor;
     @Column(name = "handheld", nullable = false, length = 16)
     private String handheld;
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "details", columnDefinition = "jsonb")
+    private Map<String, Object> details;
 
-    private AvatarAppearance(int version, Map<AvatarCatalog, String> selections) {
+    private AvatarAppearance(int version, Map<AvatarCatalog, String> selections, JsonNode details) {
         var validated = AvatarCatalog.validate(version, selections);
         this.version = version;
         this.hair = validated.get(AvatarCatalog.HAIR);
@@ -68,10 +75,15 @@ public class AvatarAppearance {
         this.bag = validated.get(AvatarCatalog.BAG);
         this.bagColor = validated.get(AvatarCatalog.BAG_COLOR);
         this.handheld = validated.get(AvatarCatalog.HANDHELD);
+        this.details = AvatarDetails.validate(details, hair);
     }
 
     public static AvatarAppearance of(int version, Map<AvatarCatalog, String> selections) {
-        return new AvatarAppearance(version, selections);
+        return of(version, selections, null);
+    }
+
+    public static AvatarAppearance of(int version, Map<AvatarCatalog, String> selections, JsonNode details) {
+        return new AvatarAppearance(version, selections, details);
     }
 
     public static AvatarAppearance basic() {

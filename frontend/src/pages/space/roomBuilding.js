@@ -175,6 +175,7 @@ export function createBuildingContext(building, template, terracePlan, islandPla
   const island = createFloatingIsland(building, terracePlan, islandPlan);
   kit.group.add(island);
   addFacadeLighting(kit, building, island, islandPlan.walkable);
+  if (template === "startrack") return kit.group;
   const facade = addFrontFacade(building, terracePlan && getClubhouseExteriorPalette(template));
   delete facade.userData.entrance;
   if (terracePlan) {

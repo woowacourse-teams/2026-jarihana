@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useNavigate } from "react-router";
 
+import { AVATAR_PRESETS } from "../../../public/sparring-arena/src/avatar-appearance.js";
 import { consumeReturnTarget, useAuth } from "../../../src/features/auth/index.js";
 import { useSignupMember } from "../../../src/features/member/index.js";
 import { OAuthCallbackPage, SignupPage } from "../../../src/pages/account/index.js";
@@ -32,6 +33,11 @@ jest.mock(
 jest.mock("../../../src/features/member/index.js", () => ({
   ...jest.requireActual("../../../src/features/member/index.js"),
   useSignupMember: jest.fn()
+}));
+
+// jsdom has no WebGL context. Keep the real wardrobe and submit handler in the page tests.
+jest.mock("../../../src/pages/account/signup/GameAvatarStage.jsx", () => ({
+  GameAvatarStage: ({ children }) => children
 }));
 
 function renderRoute(initialEntry, element) {
@@ -150,77 +156,71 @@ describe("SignupPage", () => {
     });
   });
 
-  async function submitAndConfirm(user) {
-    await user.click(screen.getByRole("button", { name: "가입 완료하기" }));
-    await user.click(screen.getByRole("button", { name: "확인" }));
+  function join(user) {
+    return user.click(screen.getByRole("button", { name: "가입하고 입장하기" }));
   }
 
-  it("Given the signup screen, When it renders, Then it asks only for a nickname without member type choices", () => {
-    // When
+  it("shows the nickname rule and character wardrobe together", () => {
     renderRoute("/signup", <SignupPage />);
 
-    // Then
-    expect(screen.getByRole("heading", { name: "프로필 입력" })).toHaveClass("account-heading__title");
-    expect(screen.getByRole("heading", { name: "자리하나에서 쓸 닉네임을 알려주세요" })).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "닉네임" })).toHaveAttribute(
-      "data-ph-capture-attribute-action",
-      "signup_name_input"
-    );
-    expect(screen.getByRole("textbox", { name: "닉네임" })).toHaveAccessibleDescription(
-      expect.stringMatching(/우아한테크코스 크루는 GitHub 계정으로 기수와 과정을 자동으로 확인해요/)
-    );
-    expect(screen.queryAllByRole("radio")).toHaveLength(0);
+    const name = screen.getByRole("textbox", { name: "닉네임" });
+    expect(name).toHaveAttribute("data-ph-capture-attribute-action", "signup_name_input");
+    expect(name).toHaveAccessibleDescription(expect.stringMatching(/한글 2~4자/));
+    expect(screen.getByRole("heading", { name: "캐릭터 옷장" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "곱슬머리와 민트" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "이전" })).not.toBeInTheDocument();
   });
 
-  it("Given a valid nickname, When signup is confirmed, Then it submits only the nickname and uses the saved return target", async () => {
-    // Given
+  it("submits the selected appearance with the trimmed nickname and consumes the return target once", async () => {
     const mutateAsync = jest.fn().mockResolvedValue({ id: 12, crewName: "도담", memberType: "MEMBER" });
     useSignupMember.mockReturnValue({ mutateAsync, isPending: false });
     const user = userEvent.setup();
     renderRoute("/signup", <SignupPage />);
 
-    // When
+    const preset = AVATAR_PRESETS.find(({ id }) => id === "coral");
+    await user.click(screen.getByRole("button", { name: preset.name }));
     await user.type(screen.getByRole("textbox", { name: "닉네임" }), " 도담 ");
-    await submitAndConfirm(user);
+    await join(user);
 
-    // Then
-    expect(mutateAsync).toHaveBeenCalledWith({ crewName: "도담" });
+    expect(mutateAsync).toHaveBeenCalledTimes(1);
+    expect(mutateAsync).toHaveBeenCalledWith({ crewName: "도담", appearance: preset.appearance });
+    expect(consumeReturnTarget).toHaveBeenCalledTimes(1);
     expect(consumeReturnTarget).toHaveBeenCalledWith("/my");
   });
 
-  it("Given an invalid nickname, When submitted, Then the field explains the rule without opening confirmation", async () => {
-    // Given
+  it("focuses an invalid nickname and explains the rule before signup", async () => {
     const user = userEvent.setup();
     renderRoute("/signup", <SignupPage />);
+    const name = screen.getByRole("textbox", { name: "닉네임" });
+    await user.type(name, "a자");
+    await join(user);
 
-    // When
-    await user.type(screen.getByRole("textbox", { name: "닉네임" }), "a자");
-    await user.click(screen.getByRole("button", { name: "가입 완료하기" }));
-
-    // Then
-    expect(await screen.findByRole("textbox", { name: "닉네임" })).toHaveAccessibleDescription(
-      expect.stringMatching(/닉네임은 한글 2~4자로 입력해 주세요/)
-    );
-    expect(screen.queryByRole("button", { name: "확인" })).not.toBeInTheDocument();
+    expect(name).toHaveFocus();
+    expect(name).toHaveAccessibleDescription(expect.stringMatching(/닉네임은 한글 2~4자로 입력해 주세요/));
     expect(useSignupMember().mutateAsync).not.toHaveBeenCalled();
   });
 
-  it("Given the confirmation dialog, When it is canceled, Then nothing is submitted and the nickname stays", async () => {
-    // Given
+  it("keeps the draft after a failed signup so retry sends the same appearance and name", async () => {
+    const mutateAsync = jest.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({});
+    useSignupMember.mockReturnValue({ mutateAsync, isPending: false });
     const user = userEvent.setup();
+    const preset = AVATAR_PRESETS.find(({ id }) => id === "navy");
     renderRoute("/signup", <SignupPage />);
-    await user.type(screen.getByRole("textbox", { name: "닉네임" }), "도담");
-    await user.click(screen.getByRole("button", { name: "가입 완료하기" }));
+    const name = screen.getByRole("textbox", { name: "닉네임" });
+    const choice = screen.getByRole("button", { name: preset.name });
+    await user.click(choice);
+    await user.type(name, "도담");
+    await join(user);
 
-    // When
-    await user.click(screen.getByRole("button", { name: "취소" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("다시 시도");
+    expect(consumeReturnTarget).not.toHaveBeenCalled();
+    expect(choice).toHaveAttribute("aria-pressed", "true");
+    expect(name).toHaveValue("도담");
+    await join(user);
 
-    // Then
-    expect(screen.queryByRole("button", { name: "확인" })).not.toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "닉네임" })).toHaveValue("도담");
-    expect(useSignupMember().mutateAsync).not.toHaveBeenCalled();
+    const payload = { crewName: "도담", appearance: preset.appearance };
+    expect(mutateAsync.mock.calls).toEqual([[payload], [payload]]);
+    expect(consumeReturnTarget).toHaveBeenCalledTimes(1);
   });
 
   it("Given a duplicate nickname conflict, When signup fails, Then a safe recovery message is announced", async () => {
@@ -234,7 +234,7 @@ describe("SignupPage", () => {
 
     // When
     await user.type(screen.getByRole("textbox", { name: "닉네임" }), "자리");
-    await submitAndConfirm(user);
+    await join(user);
 
     // Then
     expect(await screen.findByRole("alert")).toHaveTextContent("이미 사용 중인 크루명입니다.");
@@ -257,7 +257,7 @@ describe("SignupPage", () => {
 
     // When
     renderRoute("/signup", <SignupPage />);
-    await user.click(screen.getByRole("button", { name: "GitHub로 다시 로그인" }));
+    await user.click(screen.getByRole("button", { name: /다시 로그인/ }));
 
     // Then
     expect(login).toHaveBeenCalledTimes(1);

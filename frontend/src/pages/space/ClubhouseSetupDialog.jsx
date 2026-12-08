@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Check } from "lucide-react";
+import { useSpaceTemplates } from "../../features/group-space/hooks.js";
 import { Button, Modal } from "../../shared/ui/index.js";
 import { ClubhouseThemePicker } from "./ClubhouseThemePicker.jsx";
 
@@ -8,9 +9,13 @@ export function ClubhouseSetupDialog({ onComplete, onDismiss, onSave }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const inFlight = useRef(false);
+  const catalog = useSpaceTemplates();
+  const choices = catalog.isError ? [] : catalog.data ?? [];
+  const defaultTemplate = choices[0]?.id;
+  const selectedAvailable = choices.some(({ id }) => id === selected);
 
   async function saveSelection(template) {
-    if (!template || inFlight.current) return;
+    if (inFlight.current || !choices.some(({ id }) => id === template)) return;
     inFlight.current = true;
     setSaving(true);
     setError("");
@@ -40,19 +45,19 @@ export function ClubhouseSetupDialog({ onComplete, onDismiss, onSave }) {
         어떤 아지트에서 모일까요?
       </>}
     >
-      <ClubhouseThemePicker disabled={saving} selected={selected} onSelect={(template) => {
+      <ClubhouseThemePicker catalog={catalog} disabled={saving} selected={selected} onSelect={(template) => {
         setSelected(template);
         setError("");
       }} />
       {error && <p className="clubhouse-setup__error" role="alert">{error}</p>}
       <div className="ui-dialog__actions clubhouse-setup__actions">
-        <Button data-ph-capture-attribute-action="group_space_setup_skip" disabled={saving} onClick={() => saveSelection("lounge")} variant="secondary">
+        <Button data-ph-capture-attribute-action="group_space_setup_skip" disabled={saving || !defaultTemplate} onClick={() => saveSelection(defaultTemplate)} variant="secondary">
           기본 아지트로 시작하기
         </Button>
         <Button
           className="clubhouse-setup__confirm"
           data-ph-capture-attribute-action="group_space_setup_confirm"
-          disabled={!selected}
+          disabled={!selectedAvailable}
           onClick={() => saveSelection(selected)}
           pending={saving}
           pendingLabel="저장 중"

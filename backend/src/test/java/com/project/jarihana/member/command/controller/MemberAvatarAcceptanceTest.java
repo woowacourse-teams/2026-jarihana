@@ -18,6 +18,7 @@ import java.util.Map;
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.nullValue;
 
 class MemberAvatarAcceptanceTest extends IntegrationTestSupport {
     private static final String PATH = "/members/me/avatar";
@@ -56,6 +57,37 @@ class MemberAvatarAcceptanceTest extends IntegrationTestSupport {
                 .body("data.appearance.glasses", equalTo("none"))
                 .body("data.appearance.shoes", equalTo("sneakers"))
                 .body("data.appearance.shoeColor", equalTo("white"));
+    }
+
+    @Test
+    @DisplayName("상세 꾸미기를 저장하고 잘못된 상세 요청은 기존 모습을 보존한다.")
+    void savesDetailsAndRejectsUnsupportedDetailFields() {
+        // Given
+        Member member = members.save(Member.create("가온", 8, "avatar-details", Course.BACKEND));
+        String detailed = BODY.replace("flowing", "sparseRadialStrands").replace("}}", """
+                ,"details":{"colors":{"hairCrown":"#213141","sleeves":"#88aabb"},"earExposure":"both",
+                "face":{"preset":"simple","strokes":[{"points":[[0.32,0.45],[0.45,0.46]],"width":0.01}]},
+                "scar":{"style":"slash","side":"left","size":1,"color":"#44352f"},
+                "outfit":{"shape":"jacket","frontOpening":"zip","openingColor":"#324455"},
+                "items":[{"id":"badge","kind":"lanyard-badge","anchor":"chest","color":"#24b6b0"}]}}}
+                """);
+
+        // When / Then
+        request(member).body(bodyFor(member, detailed)).put(PATH).then().statusCode(204);
+        request(member).get(PATH).then().statusCode(200)
+                .body("data.appearance.hair", equalTo("sparseRadialStrands"))
+                .body("data.appearance.details.colors.hairCrown", equalTo("#213141"))
+                .body("data.appearance.details.face.strokes[0].points[0][0]", equalTo(0.32F))
+                .body("data.appearance.details.scar.style", equalTo("slash"))
+                .body("data.appearance.details.outfit.shape", equalTo("jacket"))
+                .body("data.appearance.details.items[0].kind", equalTo("lanyard-badge"));
+        request(member).body(bodyFor(member, detailed.replace("\"earExposure\":\"both\"", "\"pose\":\"idle\"")))
+                .put(PATH).then().statusCode(400).body("error.code", equalTo("INVALID_PARAMETER"));
+        request(member).get(PATH).then().statusCode(200)
+                .body("data.appearance.details.earExposure", equalTo("both"));
+
+        request(member).body(bodyFor(member, BODY)).put(PATH).then().statusCode(204);
+        request(member).get(PATH).then().statusCode(200).body("data.appearance.details", nullValue());
     }
 
     @Test

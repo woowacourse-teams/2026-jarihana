@@ -93,7 +93,8 @@ export function createChairCharacters(scene, capacity) {
       return hands;
     },
     hide(index) { flights[index] = null; characters.hide(index); chairs.hide(index); },
-    pickMeshes: [...characters.pickMeshes, ...chairs.pickMeshes],
+    get pickMeshes() { return [...characters.pickMeshes, ...chairs.pickMeshes]; },
+    dispose() { characters.dispose(); chairs.dispose(); },
   };
 }
 
@@ -101,6 +102,7 @@ export function createSeatedCapsuleCharacters(scene, capacity) {
   const characters = createChairCharacters(scene, capacity);
   return {
     ...characters,
+    get pickMeshes() { return characters.pickMeshes; },
     draw(index, post, position, size, pose, yaw = 0, capsuleRotation = null) {
       return characters.draw(index, post, position, size,
         { ...pose, seated: 1, crouch: 0, chairCarry: false }, yaw, capsuleRotation);

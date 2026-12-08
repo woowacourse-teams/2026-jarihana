@@ -20,6 +20,60 @@ const state = (extra = {}) => ({ type: "ROOM_SNAPSHOT", roomEpoch: "e", connecti
 const seat = { assetId: "stool", slot: 0 };
 const seatedRoom = { template: "lounge", version: 12, items: [{ id: "stool", kind: "stool", x: 4, z: 1, rotation: 0 }] };
 
+test("new speech updates only the speaking avatar's bubble and follows its position", () => {
+  HTMLCanvasElement.prototype.getContext.mockReturnValue({ strokeText() {}, fillText() {} });
+  const scene = new THREE.Scene();
+  const store = createRoomStore({ now: () => 1000 });
+  store.apply(state({ participants: [actor("1", 0), actor("2", 3), actor("3", 6)] }));
+  const players = createRemotePlayers(scene, jest.fn());
+  const makeSprite = jest.fn(() => new THREE.Sprite());
+  try {
+    players.setStore(store);
+    const speaker = scene.getObjectByName("remote-player-2");
+    const nameLabel = speaker.children.find(child => child.isSprite);
+    players.setSpeech([{ memberId: "2", content: "안녕" }], makeSprite);
+    const first = makeSprite.mock.results[0].value;
+    expect(first.parent).toBe(speaker);
+    expect(nameLabel.visible).toBe(false);
+    players.setSpeech([{ memberId: "2", content: "반가워" }], makeSprite);
+    expect(first.parent).toBeNull();
+    const latest = makeSprite.mock.results[1].value;
+    expect(latest.parent).toBe(speaker);
+    frame(1000);
+    expect(latest.getWorldPosition(new THREE.Vector3()).x).toBeCloseTo(3);
+    const crown = speaker.getObjectByName("mascot-crown").getWorldPosition(new THREE.Vector3());
+    expect(latest.getWorldPosition(new THREE.Vector3()).y - crown.y).toBeCloseTo(0.045);
+    players.setSpeech([], makeSprite);
+    expect(latest.parent).toBeNull();
+    expect(nameLabel.visible).toBe(true);
+  } finally {
+    players.dispose();
+  }
+});
+
+test("a remote player's bubble follows their hat and seated pose", () => {
+  const store = createRoomStore({ now: () => 1000 });
+  const players = createRemotePlayers(new THREE.Scene(), jest.fn(), () => seatedRoom);
+  const makeSprite = jest.fn(() => new THREE.Sprite());
+  const member = { ...actor("2", 3), locomotion: "idle",
+    avatarAppearance: { ...AVATAR_PRESETS[0].appearance, face: "round", hat: "beanie" } };
+  try {
+    store.apply(state({ participants: [member] }));
+    players.setStore(store);
+    players.setSpeech([{ memberId: "2", content: "여기야" }], makeSprite);
+    frame(1000);
+    const standing = makeSprite.mock.results[0].value.position.y;
+    expect(standing).toBeCloseTo(0.82 * (0.78 + 0.91 + 1.13 * 0.59) + 0.045);
+    store.apply(state({ participants: [{ ...member, seat }] }));
+    players.refresh();
+    frame(1001);
+    const sitting = makeSprite.mock.results.at(-1).value.position.y;
+    expect(standing - sitting).toBeCloseTo(0.2 * 0.82);
+  } finally {
+    players.dispose();
+  }
+});
+
 test("remote handheld, placed, dropped and thrown props all receive the room lighting", () => {
   const scene = new THREE.Scene();
   const store = createRoomStore({ now: () => 1000 });

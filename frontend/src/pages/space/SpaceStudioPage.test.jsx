@@ -7,6 +7,10 @@ import { prepareRoomPhoto } from "./roomPhoto";
 
 let sceneProps;
 const mockOpenMusic = jest.fn();
+jest.mock("../../features/group-space/hooks.js", () => ({
+  ...jest.requireActual("../../features/group-space/hooks.js"),
+  useSpaceTemplates: () => ({ data: require("../../../tests/fixtures/clubhouse-seeds.cjs").themeCards })
+}));
 jest.mock("react-router", () => ({
   Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a>,
   MemoryRouter: ({ children }) => children
@@ -314,6 +318,62 @@ test("explicit template replacement loads the selected default and marks only th
   await act(async () => click("저장"));
   expect(save.mock.calls[1]).toHaveLength(1);
   expect(load).toHaveBeenCalledTimes(1);
+});
+
+test("save waits for the requested blueprint and the replacement scene before accepting the new room", async () => {
+  const blueprint = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack");
+  let finishLoading;
+  const load = jest.fn(() => new Promise(resolve => { finishLoading = resolve; }));
+  const save = jest.fn(async draft => draft);
+  render(<SpaceStudioPage initialRoom={createInitialRoom()} onLoadBlueprint={load} onSave={save} />);
+  click("아지트");
+  click("스타트렉");
+  click("이 아지트로 꾸미기");
+  expect(load).toHaveBeenCalledWith("startrack");
+  const saveButton = screen.getByRole("button", { name: "저장" });
+  expect(saveButton).toBeDisabled();
+  fireEvent.click(saveButton);
+  expect(save).not.toHaveBeenCalled();
+
+  await act(async () => finishLoading(blueprint));
+  act(() => sceneProps.onTemplateTransition(true));
+  expect(saveButton).toBeDisabled();
+  act(() => sceneProps.onTemplateTransition(false));
+  expect(saveButton).toBeEnabled();
+  await act(async () => fireEvent.click(saveButton));
+  expect(save.mock.calls[0][0].template).toBe("startrack");
+});
+
+test("the grandstand photo view keeps the Star Track draft intact when returning to walking or editing", () => {
+  const blueprint = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack");
+  render(<SpaceStudioPage initialRoom={createInitialRoom("startrack", { blueprint })} />);
+  const draft = sceneProps.room;
+  click("관람석 정면");
+  expect(sceneProps.view).toBe("grandstand");
+  expect(sceneProps.interactive).toBe(false);
+  click("1인칭");
+  expect(sceneProps.view).toBe("firstPerson");
+  click("꾸미기");
+  expect(sceneProps.view).toBe("perspective");
+  expect(sceneProps.room).toBe(draft);
+});
+
+test("the map grandstand cannot be selected or dragged and the garden bench stays editable", () => {
+  const { blueprint } = require("../../../tests/fixtures/clubhouse-seeds.cjs");
+  const room = createInitialRoom("startrack", { blueprint: blueprint("startrack", 14) });
+  render(<SpaceStudioPage initialRoom={room} />);
+  openFurniture();
+  expect(screen.queryByRole("button", { name: "스타트렉 반원형 관람 벤치 추가" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "스타트렉 원형 화단 벤치 추가" })).toBeInTheDocument();
+  const inventory = screen.getByLabelText("배치한 가구 목록");
+  expect(inventory).not.toHaveTextContent("관람 벤치");
+  expect(inventory).toHaveTextContent("원형 화단 벤치");
+  act(() => sceneProps.onSelect("bench-front"));
+  act(() => sceneProps.onMove("bench-front", 2, 2));
+  expect(sceneProps.selectedId).toBeNull();
+  expect(sceneProps.room.items).toEqual(room.items);
+  act(() => sceneProps.onSelect("planter-bench"));
+  expect(sceneProps.selectedId).toBe("planter-bench");
 });
 
 test("the template transition shows progress and blocks edits until the new scene is drawn", () => {

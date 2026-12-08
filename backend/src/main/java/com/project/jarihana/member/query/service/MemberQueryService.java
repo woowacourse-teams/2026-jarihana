@@ -7,6 +7,7 @@ import com.project.jarihana.member.query.repository.dto.MemberProfileProjection;
 import com.project.jarihana.member.query.service.dto.MemberProfileResult;
 import com.project.jarihana.member.query.service.dto.MyProfileQuery;
 import com.project.jarihana.member.query.service.dto.MyProfileResult;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -36,6 +37,13 @@ public class MemberQueryService {
             return MyProfileResult.signupRequired(query.signupGithubId());
         }
         throw new BusinessException(ErrorCode.UNAUTHENTICATED, UNAUTHENTICATED_MESSAGE);
+    }
+
+    public Optional<String> findSignupAvatarPreset(String signupGithubId) {
+        if (signupGithubId == null) {
+            throw new BusinessException(ErrorCode.SIGNUP_SESSION_REQUIRED, "가입 절차를 다시 시작해 주세요.");
+        }
+        return memberQueryRepository.findSignupAvatarPreset(signupGithubId);
     }
 
     private static MyProfileResult toResult(MemberProfileProjection projection) {

@@ -290,6 +290,7 @@ export async function installApiFixture(pageInstance, options = {}) {
     activeMember: leader,
     avatar: { customized: false, appearance: { ...AVATAR_BASIC_APPEARANCE } },
     auth: options.auth ?? "authenticated",
+    signupAvatar: options.signupAvatar ?? null,
     errorPath: options.errorPath ?? null,
     errorStatus: options.errorStatus ?? null,
     expireMemberProfileAfterBootstrap: Boolean(options.expireMemberProfileAfterBootstrap),
@@ -412,6 +413,11 @@ export async function installApiFixture(pageInstance, options = {}) {
       if (state.auth !== "authenticated") return json(route, failure("UNAUTHENTICATED"), 401);
       return json(route, success([]));
     }
+    if (path === "/members/me/signup-avatar" && method === "GET") {
+      return state.auth === "signup-required"
+        ? json(route, success({ appearance: state.signupAvatar }))
+        : json(route, failure("SIGNUP_SESSION_REQUIRED"), 401);
+    }
     if (path === "/members/me" && method === "GET") {
       state.memberProfileReads += 1;
       if (state.expireMemberProfileAfterBootstrap && state.memberProfileReads === 2) {
@@ -441,12 +447,15 @@ export async function installApiFixture(pageInstance, options = {}) {
       return route.fulfill({ status: 204 });
     }
     if (path === "/members" && method === "POST") {
+      const { crewName, appearance } = request.postDataJSON();
+      state.activeMember = { ...leader, crewName };
+      if (appearance) state.avatar = { customized: true, appearance };
       state.auth = "authenticated";
       return json(
         route,
         success({
           course: leader.course,
-          crewName: leader.crewName,
+          crewName,
           generation: leader.generation,
           id: leader.id,
           joinedAt: now,
@@ -473,6 +482,7 @@ export async function installApiFixture(pageInstance, options = {}) {
     if (match(path, "/groups/:groupId/space") && method === "GET") {
       return json(route, success({ ...seeds.blueprint("lounge", 11), room: null, revision: 0, canEdit: state.auth === "authenticated", updatedAt: null }));
     }
+    if (path === "/group-spaces/blueprints" && method === "GET") return json(route, success({ templates: seeds.themeCards }));
     if (match(path, "/group-spaces/blueprints/:templateKey/default") && method === "GET") {
       return json(route, success(seeds.blueprint(path.split("/")[3])));
     }

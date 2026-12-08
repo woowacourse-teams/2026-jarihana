@@ -1,0 +1,161 @@
+.ui-dialog.screen-share-settings {
+  max-width: 27rem;
+  border: 1px solid var(--studio-line);
+  background: var(--studio-panel);
+  color: var(--studio-ink);
+  box-shadow: var(--studio-shadow), var(--shadow-float);
+  padding: clamp(1rem, 4vw, 1.5rem);
+}
+
+.screen-share-settings .ui-dialog__title {
+  font-size: clamp(1.15rem, 4vw, 1.4rem);
+}
+
+.screen-share-settings .ui-dialog__content {
+  margin-block-start: 1.25rem;
+}
+
+.screen-share-settings__form {
+  display: grid;
+  gap: 1rem;
+}
+
+.screen-share-settings__choices {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.screen-share-settings__choices legend {
+  margin-block-end: .35rem;
+  padding: 0;
+  font-size: .875rem;
+  font-weight: 700;
+}
+
+.screen-share-settings__options {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: .25rem;
+  padding: .25rem;
+  border: 1px solid var(--studio-line);
+  border-radius: var(--radius-md);
+  background: var(--studio-panel-inset);
+}
+
+.screen-share-settings__option,
+.screen-share-settings__switch {
+  position: relative;
+  cursor: pointer;
+}
+
+.screen-share-settings :is(input[type="radio"], input[type="checkbox"]) {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.screen-share-settings__option-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 44px;
+  gap: .3rem;
+  border-radius: var(--radius-sm);
+  font-size: .875rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.screen-share-settings__option-label svg { display: none; flex: none; }
+.screen-share-settings__option:hover .screen-share-settings__option-label { background: var(--studio-panel); }
+
+.screen-share-settings__option input:checked + .screen-share-settings__option-label {
+  background: var(--studio-accent-soft);
+  color: var(--studio-ink);
+}
+
+.screen-share-settings__option input:checked + .screen-share-settings__option-label svg { display: block; }
+
+.screen-share-settings__audio {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .65rem;
+  padding: .65rem;
+  border: 1px solid var(--studio-line);
+  border-radius: var(--radius-md);
+  background: var(--studio-panel-inset);
+  cursor: pointer;
+}
+
+.screen-share-settings__audio-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 2.15rem;
+  block-size: 2.15rem;
+  border-radius: var(--radius-sm);
+  background: var(--studio-accent-soft);
+}
+
+.screen-share-settings__audio-copy {
+  display: grid;
+  gap: .15rem;
+  font-size: .875rem;
+  line-height: 1.35;
+  word-break: keep-all;
+}
+
+.screen-share-settings__audio-copy small { color: var(--studio-muted); }
+
+.screen-share-settings__switch {
+  display: grid;
+  align-items: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+}
+
+.screen-share-settings__switch > span {
+  display: flex;
+  background: var(--studio-muted);
+  border-radius: var(--radius-pill);
+  padding: .15rem;
+}
+
+.screen-share-settings__switch > span::before {
+  content: "";
+  inline-size: 1.1rem;
+  block-size: 1.1rem;
+  border-radius: 50%;
+  background: var(--color-surface);
+}
+
+.screen-share-settings__switch input:checked + span {
+  justify-content: flex-end;
+  background: var(--studio-accent);
+}
+
+.screen-share-settings input:focus-visible + span {
+  outline: 2px solid var(--studio-accent);
+  outline-offset: 2px;
+}
+
+.screen-share-settings .screen-share-settings__submit {
+  display: flex;
+  justify-content: space-between;
+  min-block-size: 44px;
+  background: var(--studio-accent);
+  border-color: var(--studio-accent);
+  color: var(--color-surface);
+}
+
+.screen-share-settings .screen-share-settings__submit:hover {
+  background: var(--studio-accent-hover);
+  border-color: var(--studio-accent-hover);
+}

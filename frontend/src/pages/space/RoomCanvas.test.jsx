@@ -10,6 +10,21 @@ function props() { return { room: createInitialRoom(), selectedId: "sofa", view:
 
 beforeEach(() => { jest.resetAllMocks(); createFurnitureThumbnails.mockReturnValue({}); });
 
+test("clubhouse advertises Q during mouse look and displays the resume button when unlocked", async () => {
+  const runtime = { update: jest.fn(), command: jest.fn(), dispose: jest.fn() };
+  createRoomScene.mockReturnValue(runtime);
+  render(<RoomCanvas {...props()} view="firstPerson" playMode />);
+  await waitFor(() => expect(createRoomScene).toHaveBeenCalledTimes(1));
+  const { onWalkPointerLock } = createRoomScene.mock.calls[0][1];
+
+  act(() => onWalkPointerLock("locked"));
+  expect(screen.getByRole("status")).toHaveTextContent(/Q\s*마우스 선택/);
+
+  act(() => onWalkPointerLock("free"));
+  fireEvent.click(screen.getByRole("button", { name: "마우스로 둘러보기" }));
+  expect(runtime.command).toHaveBeenCalledWith("lockPointer");
+});
+
 test.each([["cookie", "쿠키 먹기"], ["tea", "마시기"], ["camera", "사진 찍기"]])(
   "held %s exposes a left-click action and blocks repeat consumption while pending", async (held, label) => {
     const runtime = { update: jest.fn(), command: jest.fn(), dispose: jest.fn() };
@@ -38,6 +53,33 @@ test("read-only permission blocks keyboard and drag editing and updates without 
   rerender(<RoomCanvas {...callbacks} editable />);
   expect(createRoomScene.mock.calls[0][1].canEdit()).toBe(true);
   expect(createRoomScene).toHaveBeenCalledTimes(1);
+});
+
+test("the seated F control starts and stops sharing independently of standing", async () => {
+  const runtime = { update: jest.fn(), command: jest.fn(), dispose: jest.fn() };
+  createRoomScene.mockReturnValue(runtime);
+  render(<RoomCanvas {...props()} view="firstPerson" playMode realtime={{ canShareScreen: true, connection: { ready: () => true } }} />);
+  await waitFor(() => expect(createRoomScene).toHaveBeenCalledTimes(1));
+  const target = { id: "current-seat", action: "space_seat_stand", label: "일어서기" };
+  const show = type => {
+    const seatScreen = { type, assetId: "bench", seatSlot: 1 };
+    act(() => createRoomScene.mock.calls[0][1].onWalkInteraction({ target, seatScreen }));
+    return seatScreen;
+  };
+  const start = show("startSeatScreenShare");
+  const startButton = screen.getByRole("button", { name: /화면 공유하기/ });
+  expect(startButton).toHaveAttribute("data-ph-capture-attribute-action", "space_screen_share_start");
+  expect(startButton).toHaveAttribute("aria-keyshortcuts", "F");
+  fireEvent.click(startButton);
+  expect(runtime.command).toHaveBeenLastCalledWith(start);
+  const stop = show("stopSeatScreenShare");
+  const stopButton = screen.getByRole("button", { name: /화면 공유 종료/ });
+  expect(stopButton).toHaveAttribute("data-ph-capture-attribute-action", "space_screen_share_stop");
+  const standButton = screen.getByRole("button", { name: /일어서기/ });
+  fireEvent.keyDown(standButton, { key: "f", code: "KeyF" });
+  expect(runtime.command).toHaveBeenLastCalledWith(stop);
+  fireEvent.click(standButton);
+  expect(runtime.command).toHaveBeenLastCalledWith("interact");
 });
 
 test("late avatar data and account clearing update the walker without resetting the room", async () => {

@@ -20,6 +20,7 @@ const publicEnvironmentKeys = [
   "APP_SENTRY_DSN",
   "APP_SENTRY_RELEASE",
   "APP_DEPLOY_ENV",
+  "APP_SCREEN_SHARE_SETTINGS_ENABLED",
   "DISABLE_REACT_DEVTOOLS"
 ];
 
@@ -105,6 +106,7 @@ export default (_, arguments_) => {
             from: path.resolve(directory, "src/shared/styles/tokens.css"),
             to: "assets/jarihana-tokens.css"
           },
+          { from: path.resolve(directory, "src/shared/assets/clubhouse/*.webp"), to: "clubhouse-themes/[name][ext]" },
           { from: path.resolve(directory, "public/sw.js"), to: "sw.js" },
           { from: path.resolve(directory, "public/icons"), to: "icons" },
           { from: path.resolve(directory, "public/game-assets"), to: "game-assets" },

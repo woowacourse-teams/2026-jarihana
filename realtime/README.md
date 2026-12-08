@@ -1,8 +1,8 @@
-# Realtime M1 + M2
+# 아지트 실시간 서버
 
 Java 21 / Spring Boot 기반 독립 애플리케이션이다. 개발과 운영의 `backend/`는 각 환경의 JWT 발급과 가구 배치 저장을 담당한다. 이 서버는 발급 환경에 맞는 PostgreSQL에서 입장 권한과 가구 배치를 조회하고 공통 `/ws/realtime` 경로로 입퇴장, 이동, 좌석, 물건과 가구 상호작용을 동기화한다.
 
-구조를 선택한 이유와 트레이드오프는 [아키텍처·결정 이력](../docs/clubhouse-realtime-architecture.md), 서버 경계는 [인프라 ADR 0007](../infra/docs/adr/0007-clubhouse-realtime-service.md), 배포는 [인프라 ADR 0008](../infra/docs/adr/0008-shared-realtime-deployment.md)에 기록한다. 화면 공유는 [인프라 ADR 0009](../infra/docs/adr/0009-projector-livekit-direction.md)의 M3 방향이며 현재 실행 범위에 포함하지 않는다.
+구조를 선택한 이유와 트레이드오프는 [아키텍처·결정 이력](docs/clubhouse-realtime-architecture.md), 서버 경계는 [인프라 ADR 0007](../infra/docs/adr/0007-clubhouse-realtime-service.md), 배포는 [인프라 ADR 0008](../infra/docs/adr/0008-shared-realtime-deployment.md)에 기록한다. [인프라 ADR 0009](../infra/docs/adr/0009-projector-livekit-direction.md)의 발표 스크린은 로컬 LiveKit 설정을 활성화하면 사용할 수 있다. realtime은 발표자 점유와 발표·시청 권한을 확인하고 LiveKit 웹훅으로 방의 공유 상태를 갱신한다. 영상은 LiveKit과 브라우저 사이에서 전송한다. [로컬 실행 방법](../infra/realtime/README.md#같은-컴퓨터에서-발표-스크린-실행하기)
 
 ```sh
 cd realtime
@@ -29,7 +29,7 @@ Spring 설정 `realtime.*`로 제한값을 조절할 수 있다. 기본 제한�
 
 ## 상태와 순서
 
-공통 메시지 규격은 [실시간 v1 계약](../docs/clubhouse-realtime-contract-v1.md)에 있다. 가구 상호작용 규칙은 입장 환경의 `space_furniture_catalog.definition.interaction`에서, 휴대 소품 규칙은 `space_portable_item_catalog.definition`에서 읽는다. 상판 `surface.slots`와 수납 `storage.capacity`는 서로 다른 0부터 시작하는 슬롯 범위와 점유를 갖는다. 상판·수납 소품은 가구 ID와 슬롯으로 관리하고 WebSocket 응답에는 기존 클라이언트 호환을 위한 월드 좌표도 계산해 보낸다.
+공통 메시지 규격은 [실시간 v1 계약](docs/clubhouse-realtime-contract-v1.md)에 있다. 가구 상호작용 규칙은 입장 환경의 `space_furniture_catalog.definition.interaction`에서, 휴대 소품 규칙은 `space_portable_item_catalog.definition`에서 읽는다. 상판 `surface.slots`와 수납 `storage.capacity`는 서로 다른 0부터 시작하는 슬롯 범위와 점유를 갖는다. 상판·수납 소품은 가구 ID와 슬롯으로 관리하고 WebSocket 응답에는 기존 클라이언트 호환을 위한 월드 좌표도 계산해 보낸다.
 
 방마다 bounded mailbox 하나에서 상태를 변경한다. DB 조회와 WebSocket 송신은 별도 bounded executor를 사용한다. 연속 MOVE는 command 경계를 넘지 않고 최신 입력으로 합치며 출력 movement도 control 메시지 경계 뒤에서만 합친다. 초기 snapshot을 먼저 큐에 넣고 이후 full state와 movement frame을 보낸다. `roomEpoch`, 연결 generation, 배치 revision, command ID와 move sequence가 오래된 요청을 거부한다. command 결과는 사용자별 128개/60초 보관하며 중복 적용을 막는다. 같은 사용자 새 연결이 기존 연결을 교체하고, 오래된 인증 응답은 새 연결을 교체하지 못한다.
 
@@ -49,4 +49,18 @@ JWT의 HS256 서명, issuer/audience/만료를 검증한 뒤 확인된 환경의
 
 닫기 코드: 4001 인증/권한, 4002 새 연결로 교체, 4003 프로토콜/배치 업그레이드, 4004 과부하/지연/재시도, 4005 인증 시간 초과, 1001 재시작. close reason은 machine-readable 오류 코드이며 종료 직전 ERROR 전달은 네트워크 상태에 따라 생략될 수 있다. 클라이언트는 close reason도 처리해야 한다.
 
-`./gradlew test bootJar`는 상태 전이, 권한, geometry, bounded executor/송신 회귀를 검증한다. PostgreSQL과 WebSocket을 함께 검증하려면 저장소 루트에서 `node infra/realtime/verify-protocol.mjs`를 실행한다.
+`./gradlew test bootJar`는 상태 전이, 권한, geometry, bounded executor/송신 회귀를 검증한다.
+
+## 로컬 통합 검증
+
+JDK 21로 `realtime/`에서 `./gradlew bootJar`를 실행한다. Docker를 켠 뒤 저장소 루트에서 Node 24로 [프로토콜 검증 스크립트](../infra/realtime/verify-protocol.mjs)를 실행한다.
+
+```sh
+node infra/realtime/verify-protocol.mjs
+```
+
+스크립트는 개발과 운영을 각각 흉내 내는 임시 PostgreSQL 17 컨테이너 두 개를 띄우고 기반 스키마와 관련 Flyway SQL을 적용한다. 한 Spring WebSocket 서버가 각 DB에 읽기 전용 계정으로 연결한다. 두 환경에 같은 모임·회원 ID로 입장해 환경별 방 분리, 권한, 배치, 좌석과 소품, 아바타 재입장, DB 연결 장애와 복구를 확인한다. CI에서도 [Realtime Deploy](../.github/workflows/realtime-deploy.yml)의 검증 잡이 같은 스크립트를 실행한다.
+
+`JAVA_HOME`에는 JDK 21 경로를 지정한다. `REALTIME_PREVIOUS_JAR`에 직전 릴리스 JAR를 지정하면 개발 DB만 이관한 상황에서 기존 서버의 WebSocket도 검증한다. 결과와 로그는 스크립트가 출력하는 임시 디렉터리에 저장된다.
+
+프론트엔드를 프로덕션 모드로 빌드하고 `--browser`를 추가하면 두 Chromium 세션에서 입장, 인사, 이동, 촬영 미리보기와 활동 작성 화면 첨부까지 확인한다. 미리보기 서버는 loopback의 빈 포트를 사용한다. 계정·모임 HTTP 응답은 테스트 데이터로 제공하고 멀티플레이 WebSocket은 위 Spring 서버에 연결한다.

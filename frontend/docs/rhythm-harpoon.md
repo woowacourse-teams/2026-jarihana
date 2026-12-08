@@ -264,11 +264,11 @@ NumPy와 libvorbis를 지원하는 ffmpeg가 필요하며 프론트엔드 빌드
 이미 편곡한 출력을 다시 입력하지 않는다.
 
 ```text
-python scripts/arrange-double-taps.py --input-wav <원본 WAV 절대 경로> --chart public/game-assets/rhythm-harpoon/assets/chart.json --output-wav <출력 WAV 절대 경로> --output-ogg public/game-assets/rhythm-harpoon/assets/pixel-circuit.ogg --report docs/rhythm-double-tap-mix.json
+python scripts/arrange-double-taps.py --input-wav <원본 WAV 절대 경로> --chart public/game-assets/rhythm-harpoon/assets/chart.json --output-wav <출력 WAV 절대 경로> --output-ogg public/game-assets/rhythm-harpoon/assets/pixel-circuit.ogg --report tests/games/rhythm-harpoon/fixtures/rhythm-double-tap-mix.json
 ```
 
 샘플 위치, 음량, 피크, 변경하지 않은 PCM 구간과 배포 음원 해시는
-[편곡 측정 보고서](rhythm-double-tap-mix.json)에서 확인한다.
+[편곡 측정 보고서](../tests/games/rhythm-harpoon/fixtures/rhythm-double-tap-mix.json)에서 확인한다.
 
 ## Hardest 13~16마디
 

@@ -74,6 +74,9 @@ jobs:
         run: |
           docker run --rm -v "$PWD/infra/realtime/config.alloy:/etc/alloy/config.alloy:ro" \
             grafana/alloy:v1.20.1 validate /etc/alloy/config.alloy
+      - name: LiveKit 컨테이너와 Compose 설정 확인
+        if: steps.inputs.outputs.scope == 'deploy'
+        run: bash infra/realtime/verify-livekit-compose.sh
 
   publish:
     needs: verify
@@ -180,6 +183,10 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REALTIME_IMAGE: ${{ env.REALTIME_REPOSITORY }}@${{ needs.publish.outputs.digest }}
           MONITORING_BIND_ADDRESS: ${{ vars.MONITORING_BIND_ADDRESS }}
+          REALTIME_LIVEKIT_ENABLED: ${{ vars.REALTIME_LIVEKIT_ENABLED }}
+          LIVEKIT_PUBLIC_HOST: ${{ vars.LIVEKIT_PUBLIC_HOST }}
+          LIVEKIT_PUBLIC_IP: ${{ vars.LIVEKIT_PUBLIC_IP }}
+          LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
         run: |
           set -euo pipefail
           umask 077
@@ -235,13 +242,39 @@ jobs:
           source_dir="$GITHUB_WORKSPACE/infra/realtime"
           state_dir="$HOME/.local/state/jarihana-realtime"
 
-          # Keep the Compose file and the Alloy bind mount together for rollback.
-          config_hash=$(cd "$source_dir" && sha256sum compose.yaml config.alloy | sha256sum)
+          config_files=(compose.yaml config.alloy)
+          case "$REALTIME_LIVEKIT_ENABLED" in
+            ""|false)
+              ;;
+            true)
+              if [[ ! "$LIVEKIT_PUBLIC_HOST" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ||
+                    ! "$LIVEKIT_PUBLIC_IP" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ||
+                    ! "$LIVEKIT_API_SECRET" =~ ^[0-9a-fA-F]{64}$ ]]; then
+                echo 'LiveKit needs a public hostname, the EC2 public IPv4, and a 64-character hexadecimal secret.' >&2
+                exit 1
+              fi
+              config_files+=(compose.livekit.yaml livekit-ec2.yaml)
+              ;;
+            *)
+              echo 'REALTIME_LIVEKIT_ENABLED must be true or false.' >&2
+              exit 1
+              ;;
+          esac
+
+          # The saved config directory includes the LiveKit override only when enabled.
+          config_hash=$(cd "$source_dir" && sha256sum "${config_files[@]}" | sha256sum)
           config_dir="$state_dir/config/${config_hash%% *}"
           mkdir -p -- "$config_dir"
-          for config_file in compose.yaml config.alloy; do
+          for config_file in "${config_files[@]}"; do
+            config_mode=600
+            if [[ "$config_file" == livekit-ec2.yaml ]]; then
+              # LiveKit drops all capabilities and must read this secret-free bind mount.
+              config_mode=644
+            fi
             if ! cmp -s -- "$source_dir/$config_file" "$config_dir/$config_file"; then
-              install -m 600 -- "$source_dir/$config_file" "$config_dir/$config_file"
+              install -m "$config_mode" -- "$source_dir/$config_file" "$config_dir/$config_file"
+            elif [[ $(stat -c '%a' -- "$config_dir/$config_file") != "$config_mode" ]]; then
+              chmod "$config_mode" -- "$config_dir/$config_file"
             fi
           done
 
@@ -250,19 +283,31 @@ jobs:
           compose() {
             local config_path=$1 image=$2
             shift 2
+            local files=(--file "$config_path/compose.yaml")
+            if [[ -f "$config_path/compose.livekit.yaml" ]]; then
+              files+=(--file "$config_path/compose.livekit.yaml")
+            fi
             REALTIME_IMAGE="$image" docker compose --project-name jarihana-realtime \
-              --env-file /dev/null --file "$config_path/compose.yaml" "$@"
+              --env-file /dev/null "${files[@]}" "$@"
           }
 
           wait_for_health() {
-            local config_path=$1 attempt endpoint=/actuator/health
+            local config_path=$1 image=$2 attempt endpoint=/actuator/health livekit_port=
             # The first release with Alloy moved the public-port health path.
             if [[ -f "$config_path/config.alloy" ]]; then
               endpoint=/healthz
             fi
+            if [[ -f "$config_path/compose.livekit.yaml" ]]; then
+              livekit_port=$(compose "$config_path" "$image" port livekit 7880 | head -n 1) || return 1
+              livekit_port=${livekit_port##*:}
+              [[ "$livekit_port" =~ ^[0-9]+$ ]] || return 1
+            fi
             for ((attempt = 1; attempt <= 18; attempt++)); do
               if curl --fail --silent --show-error --max-time 3 --noproxy '*' \
-                --output /dev/null "http://127.0.0.1:8080$endpoint"; then
+                --output /dev/null "http://127.0.0.1:8080$endpoint" &&
+                { [[ -z "$livekit_port" ]] ||
+                  curl --fail --silent --show-error --max-time 3 --noproxy '*' \
+                    --output /dev/null "http://127.0.0.1:$livekit_port/"; }; then
                 return 0
               fi
               sleep 2
@@ -276,7 +321,7 @@ jobs:
           compose "$config_dir" "$REALTIME_IMAGE" run --rm --no-deps -T realtime --check-blueprints --server.port=0
 
           if compose "$config_dir" "$REALTIME_IMAGE" up -d --no-build --pull never --remove-orphans &&
-            wait_for_health "$config_dir"; then
+            wait_for_health "$config_dir" "$REALTIME_IMAGE"; then
             pending_state=$(mktemp "$state_dir/last-success.XXXXXX")
             printf '%s\n%s\n' "$config_dir" "$REALTIME_IMAGE" > "$pending_state"
             mv -- "$pending_state" "$last_success"
@@ -292,7 +337,7 @@ jobs:
           if [[ -f "$last_success" ]]; then
             if { IFS= read -r previous_config && IFS= read -r previous_image; } < "$last_success" &&
               compose "$previous_config" "$previous_image" up -d --no-build --pull missing --remove-orphans &&
-              wait_for_health "$previous_config"; then
+              wait_for_health "$previous_config" "$previous_image"; then
               echo 'Restored the last successful realtime deployment.' >&2
             else
               echo 'The last successful realtime deployment could not be restored.' >&2

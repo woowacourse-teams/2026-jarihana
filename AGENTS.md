@@ -6,8 +6,13 @@
 
 - `backend/`: Spring Boot 백엔드 애플리케이션
 - `frontend/`: React 프론트엔드 애플리케이션
+- `realtime/`: 아지트 실시간 서버
 - `infra/`: 배포와 운영 인프라 설정
-- `docs/`: 저장소 전체에 적용되는 공통 문서
+- `docs/`: 저장소 컨벤션, DB 변경 규칙 등 프로젝트 전체에 적용되는 문서와 루트 README 자료
+
+특정 기능의 문서는 처음부터 그 동작을 정의하는 모듈의 `docs/`에 작성한다.
+여러 모듈이 같은 계약을 사용하면 다른 모듈의 문서에서는 원본을 링크한다.
+예를 들어 프론트엔드와 실시간 서버가 함께 사용하는 아지트 WebSocket 계약은 `realtime/docs/`에 둔다.
 
 ## 작업 시작 순서
 
@@ -20,6 +25,7 @@
    - 백엔드 작업: `backend/AGENTS.md`
    - 프론트엔드 작업: `frontend/AGENTS.md`, `frontend/docs/IMPLEMENTATION_MAP.md`
    - 풀스택 기능·API 변경: `backend/AGENTS.md`, `frontend/AGENTS.md`
+   - 아지트 실시간 서버 작업: `realtime/AGENTS.md`
    - 인프라 작업: `infra/AGENTS.md`가 있으면 해당 파일
 4. 세부 지침이 지정한 설계 문서, 실행 명령과 검증 절차를 추가로 확인한다.
 5. 확인한 범위 안에서만 가장 작은 변경을 수행한다.

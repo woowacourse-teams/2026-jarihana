@@ -62,7 +62,7 @@ final class LayoutReconciliation {
         RoomAsset oldAsset = previous.assets().get(id);
         RoomAsset asset = next.assets().get(id);
         return asset != null && oldAsset != null && asset.samePlacement(oldAsset) && asset.has("seatable") &&
-                actor.seat().slot() < asset.seatCount() && asset.seatReachable(actor.position());
+                actor.seat().slot() < asset.seatCount() && asset.seatReachable(actor.position(), actor.seat().slot());
     }
 
     private boolean attachmentExists(RoomLayout previous, RoomLayout next, ItemState item) {

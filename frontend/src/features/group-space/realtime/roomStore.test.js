@@ -19,6 +19,19 @@ test("late join preserves seated player, carried cookie, production and open sto
   expect(store.getState().assets.storage.open).toBe(true);
 });
 
+test("room snapshots preserve every screen share and accept a legacy single projection", () => {
+  const store = createRoomStore();
+  const left = { assetId: "sofa", seatSlot: 0, shareId: "a", presenterMemberId: "1", status: "LIVE" };
+  const right = { ...left, seatSlot: 1, shareId: "b", presenterMemberId: "2" };
+  const apply = fields => store.apply(parseRoomMessage(JSON.stringify(snapshot(fields))));
+  apply({ screenShare: null, screenShares: [left, right] });
+  expect(store.getState().screenShares).toEqual([left, right]);
+  apply({ screenShare: left });
+  expect(store.getState().screenShares).toEqual([left]);
+  apply({ screenShare: left, screenShares: [] });
+  expect(store.getState().screenShares).toEqual([]);
+});
+
 test("seats from both wire shapes are read as furniture and slot references", () => {
   const seat = { assetId: "sofa", slot: 2 };
   const position = { x: 1, y: 0, z: 2 };

@@ -6,7 +6,6 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -21,7 +20,6 @@ import tools.jackson.databind.ObjectMapper;
 public class RoomDocumentValidator {
     public static final int MAX_BYTES = 2_097_152;
     public static final int MAX_NAME_LENGTH = 30;
-    private static final int LOUNGE_LOFT_VERSION = 12;
     private static final Pattern COLOR = Pattern.compile("#[0-9a-fA-F]{6}");
     private static final Pattern PHOTO = Pattern.compile("data:image/(?:jpeg|png);base64,[A-Za-z0-9+/]+={0,2}");
     private static final Set<String> COLORS = Set.of("#536bd6", "#7b9b6d", "#d99559", "#c991ba", "#7d8b9d");
@@ -31,7 +29,8 @@ public class RoomDocumentValidator {
         return mapper.readTree(document);
     }
 
-    public String validateAndSerialize(JsonNode room, JsonNode previousRoom, List<FurnitureType> catalog) {
+    public String validateAndSerialize(JsonNode room, JsonNode previousRoom, List<FurnitureType> catalog,
+                                       SpaceBlueprint blueprint) {
         require(room != null && room.isObject());
         String document = mapper.writeValueAsString(room);
         if (document.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) {
@@ -39,13 +38,14 @@ public class RoomDocumentValidator {
         }
         fields(room, Set.of("version", "name", "template", "theme", "avatarColor", "accentColor", "matColor",
                 "food", "coverPhoto", "notice", "atmosphere", "items"));
-        integer(room.get("version"), 8, LOUNGE_LOFT_VERSION);
+        integer(room.get("version"), 8, 12);
         int version = room.get("version").intValue();
+        int blueprintRoomVersion = blueprint.defaultRoom() == null
+                ? blueprint.ref().version() : blueprint.defaultRoom().path("version").asInt();
+        require(version == blueprintRoomVersion);
         require(!text(room.get("name"), MAX_NAME_LENGTH).isBlank());
-        String template = choice(room.get("template"), version >= 9
-                ? Set.of("lounge", "climbing", "boardgame", "dining", "band", "study", "photo")
-                : Set.of("lounge", "climbing", "boardgame", "dining", "band"));
-        require(version != LOUNGE_LOFT_VERSION || template.equals("lounge"));
+        String template = text(room.get("template"), 32);
+        require(template.equals(blueprint.ref().templateKey()));
         choice(room.get("theme"), version >= 9
                 ? Set.of("blue", "sage", "rose", "wood", "chalk", "walnut", "rehearsal", "studio", "gallery")
                 : Set.of("blue", "sage", "rose", "wood", "chalk", "walnut"));
@@ -58,7 +58,6 @@ public class RoomDocumentValidator {
         atmosphere(room.get("atmosphere"));
         JsonNode items = room.get("items");
         require(items != null && items.isArray() && items.size() <= (version >= 10 ? 400 : version == 9 ? 160 : 64));
-        Set<String> ids = new HashSet<>();
         Map<String, JsonNode> byId = new HashMap<>();
         Map<String, FurnitureType> types = new HashMap<>();
         catalog.forEach(type -> types.put(type.kind(), type));
@@ -68,18 +67,23 @@ public class RoomDocumentValidator {
                 previousKinds.put(item.path("id").asString(), item.path("kind").asString());
             }
         }
-        boolean mezzanine = template.equals("lounge") ? version == LOUNGE_LOFT_VERSION
-                : version >= 9 || Set.of("climbing", "boardgame").contains(template);
+        Map<String, JsonNode> fixedItems = blueprint.fixedItemsById();
+        boolean editingLegacyTemplate = fixedItems.isEmpty() && previousRoom != null
+                && template.equals(previousRoom.path("template").asString());
+        boolean mezzanine = blueprint.geometry().hasNonNull("mezzanine");
         for (JsonNode item : items) {
             fields(item, Set.of("id", "kind", "x", "z", "rotation", "level", "color", "title", "note", "photo", "link",
                     "scaleX", "scaleY", "scaleZ", "elevation", "finish", "variant", "parentId", "surfaceIndex"));
             String id = text(item.get("id"), 80);
-            require(!id.isEmpty() && ids.add(id));
-            byId.put(id, item);
+            require(!id.isEmpty() && byId.putIfAbsent(id, item) == null);
+            JsonNode fixed = fixedItems.get(id);
+            require(fixed == null || fixed.equals(RoomDocumentValidator::compareValues, item));
             String kind = text(item.get("kind"), 80);
             FurnitureType type = types.get(kind);
             require(type != null && version >= type.minRoomVersion());
-            require(type.placeable() || kind.equals(previousKinds.get(id)));
+            boolean retained = kind.equals(previousKinds.get(id))
+                    && (editingLegacyTemplate || !type.blueprintOnly());
+            require(type.placeable() || fixed != null || retained);
             number(item.get("x"), -64, 64);
             number(item.get("z"), -64, 64);
             integer(item.get("rotation"), 0, 3);
@@ -98,6 +102,7 @@ public class RoomDocumentValidator {
             if (item.has("photo")) { require(kind.equals("memory")); photo(item.get("photo")); }
             if (item.has("link")) { require(kind.equals("memory")); link(item.get("link")); }
         }
+        require(byId.keySet().containsAll(fixedItems.keySet()));
         for (JsonNode item : items) {
             if (!item.has("parentId")) continue;
             JsonNode parent = byId.get(item.get("parentId").asString());
@@ -110,6 +115,11 @@ public class RoomDocumentValidator {
             if (item.has("surfaceIndex")) integer(item.get("surfaceIndex"), 0, slots - 1);
         }
         return document;
+    }
+
+    private static int compareValues(JsonNode left, JsonNode right) {
+        if (left.isNumber() && right.isNumber()) return left.decimalValue().compareTo(right.decimalValue());
+        return left.equals(right) ? 0 : 1;
     }
 
     private void atmosphere(JsonNode value) {

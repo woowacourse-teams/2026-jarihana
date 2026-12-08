@@ -4,11 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 import com.project.jarihana.realtime.TestSettings;
+import com.project.jarihana.realtime.media.ScreenShareMedia;
 import com.project.jarihana.realtime.auth.AdmissionTokenVerifier.Identity;
 import com.project.jarihana.realtime.config.RealtimeEnvironment;
+import com.project.jarihana.realtime.layout.AssetFootprint;
+import com.project.jarihana.realtime.layout.RoomAsset;
+import com.project.jarihana.realtime.layout.RoomLayout;
+import com.project.jarihana.realtime.room.domain.Vec3;
 import com.project.jarihana.realtime.room.runtime.RoomRuntime;
 import com.project.jarihana.realtime.transport.websocket.Peer;
 import com.project.jarihana.realtime.transport.websocket.RealtimeSocketMetrics;
@@ -17,6 +26,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -28,6 +38,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class RoomRuntimeTest {
+    private final ScreenShareMedia media = mock(ScreenShareMedia.class);
     private final JsonMapper mapper = JsonMapper.builder().build();
     private final TestSettings.MutableClock clock = new TestSettings.MutableClock();
     private final RealtimeSocketMetrics socketMetrics = new RealtimeSocketMetrics(new SimpleMeterRegistry());
@@ -62,8 +73,8 @@ class RoomRuntimeTest {
     void eachPeerReceivesItsSeatFormatAcrossBroadcastResyncAndMovement() throws Exception {
         List<JsonNode> legacyMessages = new ArrayList<>(), modernMessages = new ArrayList<>();
         Peer legacy = peer("legacy", legacyMessages), modern = peer("modern", "2", modernMessages);
-        assertThat(modern.beginAuth(true)).isTrue();
-        assertThat(modern.beginAuth(false)).isFalse();
+        assertThat(modern.beginAuth(true, false)).isTrue();
+        assertThat(modern.beginAuth(false, false)).isFalse();
         RoomRuntime room = runtime(Runnable::run, () -> {});
         room.join(legacy, TestRooms.admission("1"), TestRooms.layout(1, 0));
         room.join(modern, TestRooms.admission("2"), TestRooms.layout(1, 0));
@@ -112,6 +123,79 @@ class RoomRuntimeTest {
         move.put("layoutRevision", 0);
         move.put("moveSeq", 1);
         return move;
+    }
+
+    @Test
+    void chatReachesSupportingPeersWithTheirOwnContextAndNeverReplays() throws Exception {
+        var senderMessages = new ArrayList<JsonNode>();
+        var listenerMessages = new ArrayList<JsonNode>();
+        var legacyMessages = new ArrayList<JsonNode>();
+        var room = runtime(Runnable::run, () -> {});
+        Peer sender = peer("sender", senderMessages);
+        Peer listener = peer("listener", "2", listenerMessages);
+        sender.beginAuth(true, true);
+        listener.beginAuth(true, true);
+        room.join(sender, TestRooms.admission("1"), TestRooms.layout(1, 0));
+        room.join(listener, TestRooms.admission("2"), TestRooms.layout(1, 0));
+        room.join(peer("legacy", "3", legacyMessages), TestRooms.admission("3"), TestRooms.layout(1, 0));
+        assertThat(senderMessages.getFirst().path("roomChat").asBoolean()).isTrue();
+        assertThat(legacyMessages.getFirst().has("roomChat")).isFalse();
+
+        int legacyCount = legacyMessages.size();
+        var request = chat(senderMessages.getFirst(), "one", " 안녕 ");
+        request.put("senderId", "3");
+        request.put("displayName", "다른 사람");
+        room.message(sender, request);
+        var own = senderMessages.getLast();
+        var heard = listenerMessages.getLast();
+        assertThat(own.path("commandId").asString()).isEqualTo("one");
+        assertThat(heard.has("commandId")).isFalse();
+        assertThat(heard.path("type").asString()).isEqualTo("ROOM_CHAT");
+        assertThat(heard.path("connectionGeneration").asString()).isEqualTo(listener.generation());
+        assertThat(heard.path("messageId").asString()).isNotBlank().isEqualTo(own.path("messageId").asString());
+        assertThat(heard.path("senderId").asString()).isEqualTo("1");
+        assertThat(heard.path("displayName").asString()).isEqualTo("사용자 1");
+        assertThat(heard.path("text").asString()).isEqualTo("안녕");
+        assertThat(legacyMessages).hasSize(legacyCount);
+
+        var rejoinedMessages = new ArrayList<JsonNode>();
+        Peer rejoined = peer("rejoined", "2", rejoinedMessages);
+        rejoined.beginAuth(true, true);
+        room.join(rejoined, TestRooms.admission("2"), TestRooms.layout(1, 0));
+        room.message(rejoined, context(rejoinedMessages.getFirst(), "RESYNC"));
+        assertThat(rejoinedMessages).noneMatch(event -> event.toString().contains("안녕"));
+    }
+
+    @Test
+    void chatRejectsInvalidTextAndRapidRepeatsWithoutClosingRoom() throws Exception {
+        var events = new ArrayList<JsonNode>();
+        Peer sender = peer("sender", events);
+        sender.beginAuth(true, true);
+        var room = runtime(Runnable::run, () -> {});
+        room.join(sender, TestRooms.admission("1"), TestRooms.layout(1, 0));
+        var initial = events.getFirst();
+        for (String invalid : List.of(" ", "두\n줄", "두\u2028줄", "🙂".repeat(101), "\u00a0")) {
+            room.message(sender, chat(initial, "invalid", invalid));
+            assertThat(events.getLast().path("type").asString()).isEqualTo("COMMAND_RESULT");
+            assertThat(events.getLast().path("commandId").asString()).isEqualTo("invalid");
+            assertThat(events.getLast().path("code").asString()).isEqualTo("CHAT_INVALID_TEXT");
+        }
+        room.message(sender, chat(initial, "first", "🙂".repeat(100)));
+        assertThat(events.getLast().path("type").asString()).isEqualTo("ROOM_CHAT");
+        String firstId = events.getLast().path("messageId").asString();
+        room.message(sender, chat(initial, "fast", "너무 빠름"));
+        assertThat(events.getLast().path("code").asString()).isEqualTo("CHAT_RATE_LIMITED");
+        clock.set(1500);
+        room.message(sender, chat(initial, "next", "다시 보내기"));
+        assertThat(events.getLast().path("messageId").asString()).isNotBlank().isNotEqualTo(firstId);
+        assertThat(sender.isClosed()).isFalse();
+    }
+
+    private Map<String, Object> chat(JsonNode snapshot, String commandId, String text) {
+        var request = context(snapshot, "CHAT_SEND");
+        request.put("commandId", commandId);
+        request.put("payload", Map.of("text", text));
+        return request;
     }
 
     @Test
@@ -263,8 +347,308 @@ class RoomRuntimeTest {
         assertThat(messages.getLast().path("participants").get(0).path("position").path("x").asDouble()).isEqualTo(.4);
     }
 
+    @Test
+    void screenShareUsesPersonalGrantsAndTransfersControlOnlyAfterTheFirstPresentationEnds() throws Exception {
+        RoomLayout layout = screenLayout();
+        List<JsonNode> own = new ArrayList<>(), observed = new ArrayList<>();
+        Peer presenter = peer("first", own), viewer = peer("second", "2", observed);
+        RoomRuntime room = shareRuntime(layout);
+        room.join(presenter, TestRooms.admission("1"), layout);
+        room.join(viewer, TestRooms.admission("2"), layout);
+        Map<String, Object> start = Map.of("action", "START_SCREEN_SHARE", "assetId", "screen");
+        Map<String, Object> firstRequest = command(own.getFirst(), "start", start);
+        room.message(presenter, firstRequest);
+        String firstId = own.getLast().path("screenShare").path("shareId").asString();
+        assertThat(lastResult(own).path("data").path("token").asString()).isEqualTo("test-token-1");
+        assertThat(observed.getLast().path("screenShare").path("status").asString()).isEqualTo("PREPARING");
+        assertThat(observed.getLast().path("screenShare").has("seatSlot")).isFalse();
+        assertThat(observed).noneMatch(message -> message.toString().contains("test-token-1"));
+        room.message(viewer, command(observed.getLast(), "busy", start));
+        assertThat(lastResult(observed).path("code").asString()).isEqualTo("SCREEN_SHARE_BUSY");
+        room.screenShareEvent(firstId, "2", "track_published");
+        assertThat(own.getLast().path("screenShare").path("status").asString()).isEqualTo("PREPARING");
+        room.screenShareEvent(firstId, "1", "track_published");
+        assertThat(observed.getLast().path("screenShare").path("status").asString()).isEqualTo("LIVE");
+
+        List<JsonNode> later = new ArrayList<>();
+        room.join(peer("late", "3", later), TestRooms.admission("3"), layout);
+        assertThat(later.getFirst().path("screenShare").path("shareId").asString()).isEqualTo(firstId);
+        var watch = command(observed.getFirst(), "watch", Map.of("action", "WATCH_SCREEN_SHARE", "shareId", firstId));
+        room.message(viewer, watch);
+        assertThat(lastResult(observed).path("data").path("token").asString()).isEqualTo("test-token-2");
+        verify(media).grant(RealtimeEnvironment.DEV, "7", firstId, "2", false);
+        room.message(viewer, command(observed.getFirst(), "not-owner", Map.of("action", "STOP_SCREEN_SHARE", "shareId", firstId)));
+        assertThat(lastResult(observed).path("code").asString()).isEqualTo("SCREEN_SHARE_FORBIDDEN");
+        room.message(presenter, command(own.getFirst(), "stop", Map.of("action", "STOP_SCREEN_SHARE", "shareId", firstId)));
+        room.message(presenter, firstRequest);
+        assertThat(lastResult(own).path("code").asString()).isEqualTo("SCREEN_SHARE_NOT_FOUND");
+        verify(media).close(RealtimeEnvironment.DEV, "7", firstId);
+        room.message(viewer, command(observed.getFirst(), "new", start));
+        room.screenShareEvent(firstId, "1", "track_unpublished");
+        assertThat(observed.getLast().path("screenShare").path("presenterMemberId").asString()).isEqualTo("2");
+        assertThat(observed.getLast().path("screenShare").path("shareId").asString()).isNotEqualTo(firstId);
+        String secondId = observed.getLast().path("screenShare").path("shareId").asString();
+        room.updateRole(viewer, "GUEST");
+        assertThat(own.getLast().path("screenShare").isNull()).isTrue();
+        verify(media).close(RealtimeEnvironment.DEV, "7", secondId);
+    }
+
+    @Test
+    void laptopPublishesOnlyFromTheOccupiedSeatAndStandingEndsViewingImmediately() throws Exception {
+        RoomLayout layout = screenLayout();
+        List<JsonNode> own = new ArrayList<>(), observed = new ArrayList<>();
+        Peer presenter = peer("presenter", own), viewer = peer("viewer", "2", observed);
+        RoomRuntime room = shareRuntime(layout);
+        room.join(presenter, TestRooms.admission("1"), layout);
+        room.join(viewer, TestRooms.admission("2"), layout);
+        var initial = own.getFirst();
+        var start = Map.<String, Object>of("action", "START_SCREEN_SHARE", "assetId", "sofa", "seatSlot", 1);
+        room.message(presenter, command(initial, "standing", start));
+        assertThat(lastResult(own).path("code").asString()).isEqualTo("SCREEN_SHARE_FORBIDDEN");
+        room.message(presenter, command(initial, "sit", Map.of("action", "SIT", "assetId", "sofa", "slot", 1)));
+        room.message(presenter, command(initial, "wrong-seat", Map.of("action", "START_SCREEN_SHARE", "assetId", "sofa", "seatSlot", 0)));
+        assertThat(lastResult(own).path("code").asString()).isEqualTo("SCREEN_SHARE_FORBIDDEN");
+        room.message(presenter, command(initial, "invalid-slot", Map.of("action", "START_SCREEN_SHARE", "assetId", "sofa", "seatSlot", 1.5)));
+        assertThat(lastResult(own).path("code").asString()).isEqualTo("INVALID_SLOT");
+        room.message(viewer, command(observed.getFirst(), "someone-elses-seat", start));
+        assertThat(lastResult(observed).path("code").asString()).isEqualTo("SCREEN_SHARE_FORBIDDEN");
+
+        var request = command(initial, "start", start);
+        room.message(presenter, request);
+        String id = observed.getLast().path("screenShares").get(0).path("shareId").asString();
+        room.screenShareEvent(id, "1", "track_published");
+        assertThat(observed.getLast().path("screenShares").get(0)).isEqualTo(mapper.valueToTree(Map.of(
+                "assetId", "sofa", "seatSlot", 1, "shareId", id, "status", "LIVE", "presenterMemberId", "1")));
+        room.updateRole(viewer, "GUEST");
+        room.message(viewer, command(observed.getFirst(), "watch", Map.of("action", "WATCH_SCREEN_SHARE", "shareId", id)));
+        verify(media).grant(RealtimeEnvironment.DEV, "7", id, "2", false);
+        room.message(presenter, command(initial, "stand", Map.of("action", "STAND")));
+        assertThat(observed.getLast().path("screenShares").size()).isZero();
+        verify(media).close(RealtimeEnvironment.DEV, "7", id);
+        room.message(presenter, request);
+        assertThat(lastResult(own).path("code").asString()).isEqualTo("SCREEN_SHARE_NOT_FOUND");
+    }
+
+    @Test
+    void switchingSeatsOrLosingTheSeatToALayoutChangeClosesTheLaptopDuringPreparation() throws Exception {
+        RoomLayout layout = screenLayout();
+        List<JsonNode> messages = new ArrayList<>();
+        Peer presenter = peer("presenter", messages);
+        RoomRuntime room = shareRuntime(layout);
+        room.join(presenter, TestRooms.admission("1"), layout);
+        var initial = messages.getFirst();
+        room.message(presenter, command(initial, "sit", Map.of("action", "SIT", "assetId", "sofa", "slot", 0)));
+        room.message(presenter, command(initial, "start", Map.of("action", "START_SCREEN_SHARE", "assetId", "sofa", "seatSlot", 0)));
+        String first = messages.getLast().path("screenShares").get(0).path("shareId").asString();
+        room.message(presenter, command(initial, "switch", Map.of("action", "SIT", "assetId", "sofa", "slot", 1)));
+        assertThat(messages.getLast().path("screenShares").size()).isZero();
+        verify(media).close(RealtimeEnvironment.DEV, "7", first);
+
+        room.message(presenter, command(initial, "restart", Map.of("action", "START_SCREEN_SHARE", "assetId", "sofa", "seatSlot", 1)));
+        String second = messages.getLast().path("screenShares").get(0).path("shareId").asString();
+        room.layout(TestRooms.layout(2, 5));
+        assertThat(messages.getLast().path("screenShares").size()).isZero();
+        verify(media).close(RealtimeEnvironment.DEV, "7", second);
+    }
+
+    @Test
+    void preparationDeadlineAppliesToWebhooksAndCommandsBetweenTicks() throws Exception {
+        RoomLayout layout = screenLayout();
+        List<JsonNode> own = new ArrayList<>();
+        Peer presenter = peer("first", own);
+        RoomRuntime room = shareRuntime(layout);
+        room.join(presenter, TestRooms.admission("1"), layout);
+        var initial = own.getFirst();
+        Map<String, Object> start = Map.of("action", "START_SCREEN_SHARE", "assetId", "screen");
+
+        room.message(presenter, command(initial, "late-publish", start));
+        String expired = own.getLast().path("screenShare").path("shareId").asString();
+        clock.set(clock.millis() + 60_000);
+        room.screenShareEvent(expired, "1", "track_published");
+        assertThat(own.getLast().path("screenShare").isNull()).isTrue();
+        verify(media).close(RealtimeEnvironment.DEV, "7", expired);
+
+        room.message(presenter, command(initial, "timed-out", start));
+        String abandoned = own.getLast().path("screenShare").path("shareId").asString();
+        clock.set(clock.millis() + 60_000);
+        room.message(presenter, command(initial, "replacement", start));
+        assertThat(lastResult(own).path("code").asString()).isEqualTo("OK");
+        verify(media).close(RealtimeEnvironment.DEV, "7", abandoned);
+
+        String active = own.getLast().path("screenShare").path("shareId").asString();
+        clock.set(clock.millis() + 59_999);
+        room.screenShareEvent(active, "1", "track_published");
+        assertThat(own.getLast().path("screenShare").path("status").asString()).isEqualTo("LIVE");
+    }
+
+    @Test
+    void guestsWatchButCannotPresentAndLeavingRevokesTheirMediaAccess() throws Exception {
+        RoomLayout layout = screenLayout();
+        List<JsonNode> own = new ArrayList<>(), observed = new ArrayList<>();
+        Peer presenter = peer("first", own), viewer = peer("second", "2", observed);
+        RoomRuntime room = shareRuntime(layout);
+        room.join(presenter, TestRooms.admission("1"), layout);
+        room.join(viewer, TestRooms.admission("2"), layout);
+        Map<String, Object> start = Map.of("action", "START_SCREEN_SHARE", "assetId", "screen");
+        room.updateRole(viewer, "GUEST");
+        room.message(viewer, command(observed.getFirst(), "visitor", start));
+        assertThat(lastResult(observed).path("code").asString()).isEqualTo("SCREEN_SHARE_FORBIDDEN");
+        room.message(presenter, command(own.getFirst(), "abandoned", start));
+        String expired = own.getLast().path("screenShare").path("shareId").asString();
+        clock.set(62_000);
+        room.tick();
+        assertThat(observed.getLast().path("screenShare").isNull()).isTrue();
+        verify(media).close(RealtimeEnvironment.DEV, "7", expired);
+
+        room.message(presenter, command(own.getFirst(), "real", start));
+        String active = own.getLast().path("screenShare").path("shareId").asString();
+        Map<String, Object> watch = Map.of("action", "WATCH_SCREEN_SHARE", "shareId", active);
+        room.message(viewer, command(observed.getFirst(), "before-live", watch));
+        assertThat(lastResult(observed).path("code").asString()).isEqualTo("SCREEN_SHARE_NOT_LIVE");
+        room.screenShareEvent(active, "1", "track_published");
+        room.message(viewer, command(observed.getFirst(), "guest-stop", Map.of("action", "STOP_SCREEN_SHARE", "shareId", active)));
+        assertThat(lastResult(observed).path("code").asString()).isEqualTo("SCREEN_SHARE_FORBIDDEN");
+        var watchRequest = command(observed.getFirst(), "allowed", watch);
+        room.message(viewer, watchRequest);
+        assertThat(lastResult(observed).path("data").path("token").asString()).isEqualTo("test-token-2");
+        room.updateRole(viewer, "MEMBER");
+        room.updateRole(viewer, "GUEST");
+        room.message(viewer, watchRequest);
+        assertThat(lastResult(observed).path("data").path("token").asString()).isEqualTo("test-token-2");
+        verify(media).grant(RealtimeEnvironment.DEV, "7", active, "2", false);
+        verify(media, never()).remove(RealtimeEnvironment.DEV, "7", active, "2");
+
+        room.leave(viewer);
+        verify(media).remove(RealtimeEnvironment.DEV, "7", active, "2");
+        assertThat(own.getLast().path("screenShare").path("status").asString()).isEqualTo("LIVE");
+        room.layout(TestRooms.layout(2, 0));
+        assertThat(own.getLast().path("screenShare").isNull()).isTrue();
+        verify(media).close(RealtimeEnvironment.DEV, "7", active);
+    }
+
+    @Test
+    void adjacentPresentersCanWatchEachOtherAndStandingEndsOnlyTheirOwnShare() throws Exception {
+        RoomLayout layout = screenLayout();
+        RoomRuntime room = shareRuntime(layout);
+        List<JsonNode> left = new ArrayList<>(), right = new ArrayList<>(), entrant = new ArrayList<>();
+        Peer first = peer("left", left), second = peer("right", "2", right);
+        room.join(first, TestRooms.admission("1"), layout);
+        room.join(second, TestRooms.admission("2"), layout);
+        String leftId = startFromSeat(room, first, left, 0);
+        String rightId = startFromSeat(room, second, right, 1);
+        assertThat(leftId).isNotEqualTo(rightId);
+        room.screenShareEvent(leftId, "1", "track_published");
+        room.screenShareEvent(rightId, "2", "track_published");
+
+        Peer third = peer("third", "3", entrant);
+        room.join(third, TestRooms.admission("3"), layout);
+        JsonNode shares = entrant.getFirst().path("screenShares");
+        assertThat(shares.size()).isEqualTo(2);
+        assertThat(shares.get(0)).isEqualTo(mapper.valueToTree(Map.of("assetId", "sofa", "seatSlot", 0,
+                "shareId", leftId, "status", "LIVE", "presenterMemberId", "1")));
+        assertThat(shares.get(1)).isEqualTo(mapper.valueToTree(Map.of("assetId", "sofa", "seatSlot", 1,
+                "shareId", rightId, "status", "LIVE", "presenterMemberId", "2")));
+        assertThat(entrant.getFirst().path("screenShare").isNull()).isTrue();
+
+        var watchRight = command(left.getFirst(), "watch-right", Map.of("action", "WATCH_SCREEN_SHARE", "shareId", rightId));
+        var watchLeft = command(right.getFirst(), "watch-left", Map.of("action", "WATCH_SCREEN_SHARE", "shareId", leftId));
+        room.message(first, watchRight);
+        room.message(second, watchLeft);
+        assertThat(lastResult(left).path("data").path("shareId").asString()).isEqualTo(rightId);
+        assertThat(lastResult(right).path("data").path("shareId").asString()).isEqualTo(leftId);
+        room.message(first, command(left.getFirst(), "other-stop", Map.of("action", "STOP_SCREEN_SHARE", "shareId", rightId)));
+        assertThat(lastResult(left).path("code").asString()).isEqualTo("SCREEN_SHARE_FORBIDDEN");
+        var projector = Map.<String, Object>of("action", "START_SCREEN_SHARE", "assetId", "screen");
+        room.message(first, command(left.getFirst(), "own-second-share", projector));
+        assertThat(lastResult(left).path("code").asString()).isEqualTo("SCREEN_SHARE_BUSY");
+        room.message(third, command(entrant.getFirst(), "projector", projector));
+        String projectorId = lastResult(entrant).path("data").path("shareId").asString();
+        assertThat(entrant.getLast().path("screenShare").path("shareId").asString()).isEqualTo(projectorId);
+        assertThat(entrant.getLast().path("screenShares").size()).isEqualTo(3);
+
+        room.message(first, command(left.getFirst(), "stand", Map.of("action", "STAND")));
+        room.screenShareEvent(leftId, "1", "track_unpublished");
+        assertThat(right.getLast().path("screenShares").size()).isEqualTo(2);
+        assertThat(right.getLast().path("screenShares").get(0)).isEqualTo(shares.get(1));
+        assertThat(right.getLast().path("screenShare").path("shareId").asString()).isEqualTo(projectorId);
+        room.message(first, watchRight);
+        assertThat(lastResult(left).path("code").asString()).isEqualTo("OK");
+        room.message(second, watchLeft);
+        assertThat(lastResult(right).path("code").asString()).isEqualTo("SCREEN_SHARE_NOT_FOUND");
+        verify(media).grant(RealtimeEnvironment.DEV, "7", rightId, "1", false);
+        verify(media).close(RealtimeEnvironment.DEV, "7", leftId);
+        verify(media, never()).close(RealtimeEnvironment.DEV, "7", rightId);
+        room.leave(first);
+        verify(media).remove(RealtimeEnvironment.DEV, "7", rightId, "1");
+        room.terminate("SERVER_RESTART");
+        verify(media).close(RealtimeEnvironment.DEV, "7", rightId);
+        verify(media).close(RealtimeEnvironment.DEV, "7", projectorId);
+    }
+
+    @Test
+    void viewerGrantsAndPublisherRoleChangesAreScopedToEachShare() throws Exception {
+        RoomLayout layout = screenLayout();
+        RoomRuntime room = shareRuntime(layout);
+        List<JsonNode> left = new ArrayList<>(), right = new ArrayList<>(), guest = new ArrayList<>();
+        Peer first = peer("left", left), second = peer("right", "2", right), third = peer("guest", "3", guest);
+        room.join(first, TestRooms.admission("1"), layout);
+        room.join(second, TestRooms.admission("2"), layout);
+        room.join(third, TestRooms.admission("3"), layout);
+        String leftId = startFromSeat(room, first, left, 0);
+        String rightId = startFromSeat(room, second, right, 1);
+        room.screenShareEvent(leftId, "1", "track_published");
+        room.screenShareEvent(rightId, "2", "track_published");
+        room.updateRole(third, "GUEST");
+        room.message(third, command(guest.getFirst(), "watch-left", Map.of("action", "WATCH_SCREEN_SHARE", "shareId", leftId)));
+        room.screenShareEvent(leftId, "3", "participant_joined");
+        room.screenShareEvent(rightId, "3", "participant_joined");
+        verify(media, never()).remove(RealtimeEnvironment.DEV, "7", leftId, "3");
+        verify(media).remove(RealtimeEnvironment.DEV, "7", rightId, "3");
+
+        var otherShare = command(left.getFirst(), "watch-right", Map.of("action", "WATCH_SCREEN_SHARE", "shareId", rightId));
+        room.message(first, otherShare);
+        room.updateRole(first, "GUEST");
+        assertThat(right.getLast().path("screenShares").size()).isOne();
+        assertThat(right.getLast().path("screenShares").get(0).path("shareId").asString()).isEqualTo(rightId);
+        room.message(first, otherShare);
+        assertThat(lastResult(left).path("data").path("shareId").asString()).isEqualTo(rightId);
+        verify(media, never()).remove(RealtimeEnvironment.DEV, "7", rightId, "1");
+        verify(media).close(RealtimeEnvironment.DEV, "7", leftId);
+    }
+
+    private String startFromSeat(RoomRuntime room, Peer peer, List<JsonNode> messages, int slot) {
+        var initial = messages.getFirst();
+        room.message(peer, command(initial, "sit", Map.of("action", "SIT", "assetId", "sofa", "slot", slot)));
+        room.message(peer, command(initial, "start", Map.of("action", "START_SCREEN_SHARE", "assetId", "sofa", "seatSlot", slot)));
+        var response = lastResult(messages);
+        assertThat(response.path("code").asString()).isEqualTo("OK");
+        return response.path("data").path("shareId").asString();
+    }
+
+    private JsonNode lastResult(List<JsonNode> messages) {
+        return messages.stream().filter(message -> message.path("type").asString().equals("COMMAND_RESULT"))
+                .reduce((first, second) -> second).orElseThrow();
+    }
+
+    private RoomRuntime shareRuntime(RoomLayout layout) {
+        when(media.grant(any(), anyString(), anyString(), anyString(), anyBoolean())).thenAnswer(call ->
+                Map.of("token", "test-token-" + call.getArgument(3), "shareId", call.getArgument(2), "livekitUrl", "ws://localhost:7880"));
+        return new RoomRuntime(RealtimeEnvironment.DEV, "7", layout, TestSettings.properties("unused", "unused"),
+                Runnable::run, clock, () -> {}, media);
+    }
+
+    private RoomLayout screenLayout() {
+        var layout = TestRooms.layout(1, 0);
+        Map<String, RoomAsset> assets = new LinkedHashMap<>(layout.assets());
+        var screen = new RoomAsset("screen", "projectScreen", new Vec3(0, 0, 1), 0, 1, 1, 1,
+                3, 0.5, 2, Set.of("screenShare"), 0, List.of(), List.of(), List.of(), 0,
+                false, 0, 0, 0, 0, 0, 0, new AssetFootprint(0, 1, 0, 3, 0.5, 0));
+        assets.put(screen.id(), screen);
+        return new RoomLayout(layout.revision(), layout.catalogGeneration(), assets, layout.geometry(), layout.arrival(), layout.itemRules());
+    }
+
     private RoomRuntime runtime(java.util.concurrent.Executor executor, Runnable removed) {
-        return new RoomRuntime("7", TestRooms.layout(1, 0), TestSettings.properties("unused", "unused"), executor, clock, removed);
+        return new RoomRuntime(RealtimeEnvironment.DEV, "7", TestRooms.layout(1, 0), TestSettings.properties("unused", "unused"), executor, clock, removed, media);
     }
 
     private Peer peer(String id, List<JsonNode> messages) throws Exception {

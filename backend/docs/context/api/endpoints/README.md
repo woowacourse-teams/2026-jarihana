@@ -18,6 +18,7 @@
 | 포인트 | `GET` | `/api/members/me/points` | `MEMBER` | 잔액, 처리 상태와 주간 한도 조회 |
 | 포인트 | `GET` | `/api/members/me/points/transactions` | `MEMBER` | 본인 적립 내역 커서 조회 |
 | 모임 공간 | `GET` | `/api/group-spaces/furniture-catalog` | `PUBLIC` | 가구별 표시·배치·상호작용 규칙, 기존 배치 표시용 비활성 가구, 휴대 소품 규칙 |
+| 모임 공간 | `GET` | `/api/group-spaces/blueprints` | `PUBLIC` | 선택 가능한 기본 도면과 테마 카드 목록 |
 | 모임 공간 | `GET` | `/api/group-spaces/blueprints/{templateKey}/default` | `PUBLIC` | 테마의 신규 기본 도면 버전과 geometry |
 | 모임 공간 | `GET` | `/api/group-spaces/weather` | `PUBLIC` | 서울의 날씨 코드와 당일 일출·일몰, 이전 응답 여부 |
 | 실시간 아지트 | `POST` | `/api/groups/{groupId}/space/join-token` | `MEMBER` | 현재 회원·모임에 한정된 60초 입장 토큰 |
@@ -119,6 +120,7 @@
 | 인증·회원 | `POST` | `/api/auth/refresh` | `PUBLIC` | Access Token 재발급 |
 | 인증·회원 | `POST` | `/api/members` | `AUTH` | 회원 가입 완료 |
 | 인증·회원 | `GET` | `/api/members/me` | `AUTH` | 내 정보와 가입 완료 여부 조회 |
+| 인증·회원 | `GET` | `/api/members/me/signup-avatar` | 가입 세션 | 본인에게 연결된 가입 아바타 추천 조회 |
 | 인증·회원 | `GET` | `/api/oauth/github/callback` | `PUBLIC` | GitHub OAuth 콜백 처리 |
 | 알림함 | `GET` | `/api/notifications` | `MEMBER` | 본인 알림 목록 조회 |
 | 알림함 | `GET` | `/api/notifications/{id}` | `MEMBER` | 본인 알림과 이동 대상 조회 |
