@@ -52,7 +52,8 @@ function LoadedGroupSpace({ groupId, memberId, group, snapshot, initialRoom, clu
   const [layout, setLayout] = useState(() => ({
     room: initialRoom,
     sharedRoom: initialRoom,
-    revision: snapshot.revision
+    revision: snapshot.revision,
+    canPlaceCrewDisplay: snapshot.canPlaceStartrackCrewDisplay
   }));
   const [firstDraft, setFirstDraft] = useState(null);
   const [draftError, setDraftError] = useState(null);
@@ -67,7 +68,8 @@ function LoadedGroupSpace({ groupId, memberId, group, snapshot, initialRoom, clu
 
   const acceptSnapshot = useCallback((response, room, sharedRoom = room) => {
     revision.current = response.revision;
-    setLayout({ room, sharedRoom, revision: response.revision });
+    setLayout({ room, sharedRoom, revision: response.revision,
+      canPlaceCrewDisplay: response.canPlaceStartrackCrewDisplay });
     setSavedAt(response.updatedAt);
     setCanEdit(canEditRoom(response, room));
   }, []);
@@ -170,6 +172,7 @@ function LoadedGroupSpace({ groupId, memberId, group, snapshot, initialRoom, clu
     <SpaceStudioPage clubhouse={scene} initialRoom={unconfigured && firstDraft ? firstDraft : layout.room} sharedRoom={layout.sharedRoom} layoutRevision={layout.revision} memberId={memberId}
       onLoadBlueprint={loadBlueprint} onLayoutChange={reloadLayout} catalogData={catalogData} onCatalogChange={onCatalogChange}
       layoutError={layoutError} onSave={save} canEdit={canEdit} savedAt={savedAt}
+      canPlaceCrewDisplay={layout.canPlaceCrewDisplay}
       groupContext={{ id: group.id, name: group.name, memberCount: group.memberCount,
         backHref: `/groups/${groupId}`, membersHref: `/groups/${groupId}?tab=members` }} />
     {needsSetup && <ClubhouseSetupDialog {...setup} onSave={saveInitialTemplate} />}

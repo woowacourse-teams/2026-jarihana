@@ -6,10 +6,10 @@ import java.time.LocalDateTime;
 import tools.jackson.databind.JsonNode;
 
 public record GroupSpaceResponse(JsonNode room, long revision, boolean canEdit, LocalDateTime updatedAt,
-                                BlueprintRef blueprintRef, JsonNode geometry, JsonNode spawn, JsonNode defaultRoom,
+                                boolean canPlaceStartrackCrewDisplay, BlueprintRef blueprintRef, JsonNode geometry, JsonNode spawn, JsonNode defaultRoom,
                                 JsonNode defaultAtmosphere) {
     public static GroupSpaceResponse from(GroupSpaceResult result) {
         return new GroupSpaceResponse(result.room(), result.revision(), result.canEdit(), result.updatedAt(),
-                result.blueprintRef(), result.geometry(), result.spawn(), result.defaultRoom(), result.defaultAtmosphere());
+                result.canPlaceStartrackCrewDisplay(), result.blueprintRef(), result.geometry(), result.spawn(), result.defaultRoom(), result.defaultAtmosphere());
     }
 }

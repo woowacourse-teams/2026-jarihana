@@ -8,6 +8,7 @@ import com.project.jarihana.group.domain.GroupType;
 import com.project.jarihana.groupmember.domain.GroupMemberRole;
 import com.project.jarihana.groupspace.domain.BlueprintRef;
 import com.project.jarihana.groupspace.domain.SpaceBlueprint;
+import com.project.jarihana.groupspace.domain.StartrackCrewDisplay;
 import com.project.jarihana.groupspace.query.repository.FurnitureCatalogRepository;
 import com.project.jarihana.groupspace.query.repository.GroupSpaceQueryRepository;
 import com.project.jarihana.groupspace.query.repository.SpaceBlueprintRepository;
@@ -63,10 +64,11 @@ public class GroupSpaceQueryService {
         var ref = room == null ? BlueprintRef.UNSAVED_ROOM
                 : new BlueprintRef(space.blueprintTemplateKey(), space.blueprintVersion());
         var blueprint = blueprints.get(ref);
+        boolean canEdit = space.role() == GroupMemberRole.LEADER && space.status() == GroupStatus.ACTIVE;
         return new GroupSpaceResult(room,
                 space.revision() == null ? 0 : space.revision(),
-                space.role() == GroupMemberRole.LEADER && space.status() == GroupStatus.ACTIVE, space.updatedAt(),
-                blueprint.ref(), blueprint.geometry(), blueprint.spawn(), room == null ? blueprint.defaultRoom() : null,
+                canEdit, space.updatedAt(),
+                canEdit && StartrackCrewDisplay.canPlace(space.githubId()), blueprint.ref(), blueprint.geometry(), blueprint.spawn(), room == null ? blueprint.defaultRoom() : null,
                 blueprint.defaultAtmosphere());
     }
 }

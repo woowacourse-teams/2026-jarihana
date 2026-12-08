@@ -364,6 +364,39 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
         request(leader).body(replacement.toString()).put(path()).then().statusCode(400);
     }
 
+    @Test
+    @DisplayName("RealTake 모임장만 스타트렉 단체 전시를 배치할 수 있고 모임원도 저장된 전시를 조회한다")
+    void placesStartrackCrewDisplayOnlyForItsOwner() {
+        var preset = mapper.readTree(given().get("/group-spaces/blueprints/startrack/default").asString()).path("data");
+        ObjectNode room = (ObjectNode) preset.path("defaultRoom");
+        ObjectNode body = mapper.createObjectNode().put("expectedRevision", 0);
+        room.withArray("items").add(mapper.createObjectNode().put("id", "crew-exhibit")
+                .put("kind", "startrackCrewBench").put("x", -11).put("z", 14.5).put("rotation", 0).put("level", 0));
+        body.set("room", room);
+        body.set("blueprintRef", preset.path("blueprintRef"));
+
+        request(leader).get(path()).then().statusCode(200)
+                .body("data.canPlaceStartrackCrewDisplay", equalTo(false));
+        request(leader).body(body.toString()).put(path()).then().statusCode(403);
+        jdbc.update("UPDATE member SET github_id = 'RealTake' WHERE id = ?", leader.getId());
+
+        request(leader).get(path()).then().statusCode(200)
+                .body("data.canPlaceStartrackCrewDisplay", equalTo(true));
+        request(leader).body(body.toString()).put(path()).then().statusCode(200)
+                .body("data.room.items.find { it.id == 'crew-exhibit' }.kind", equalTo("startrackCrewBench"))
+                .body("data.canPlaceStartrackCrewDisplay", equalTo(true));
+        request(member).get(path()).then().statusCode(200)
+                .body("data.room.items.find { it.id == 'crew-exhibit' }.kind", equalTo("startrackCrewBench"))
+                .body("data.canPlaceStartrackCrewDisplay", equalTo(false));
+
+        var items = room.withArray("items");
+        items.remove(items.size() - 1);
+        body.put("expectedRevision", 1);
+        request(member).body(body.toString()).put(path()).then().statusCode(403);
+        request(leader).body(body.toString()).put(path()).then().statusCode(200)
+                .body("data.room.items.find { it.id == 'crew-exhibit' }", nullValue());
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {11, 12, 13})
     @DisplayName("기존 스타트렉의 편집한 관람석은 그대로 보존하며 새 복제는 거부한다")

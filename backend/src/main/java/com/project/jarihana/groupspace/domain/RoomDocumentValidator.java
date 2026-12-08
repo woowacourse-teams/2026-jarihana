@@ -103,6 +103,12 @@ public class RoomDocumentValidator {
             if (item.has("link")) { require(kind.equals("memory")); link(item.get("link")); }
         }
         require(byId.keySet().containsAll(fixedItems.keySet()));
+        var exhibits = StartrackCrewDisplay.exhibits(room);
+        require(exhibits.size() <= 1);
+        for (JsonNode exhibit : exhibits) {
+            require(template.equals("startrack") && exhibit.path("level").asInt(0) == 0);
+            validateCrewBenchFootprint(exhibit, types.get(StartrackCrewDisplay.KIND), blueprint.geometry().path("yard"));
+        }
         for (JsonNode item : items) {
             if (!item.has("parentId")) continue;
             JsonNode parent = byId.get(item.get("parentId").asString());
@@ -115,6 +121,19 @@ public class RoomDocumentValidator {
             if (item.has("surfaceIndex")) integer(item.get("surfaceIndex"), 0, slots - 1);
         }
         return document;
+    }
+
+    private void validateCrewBenchFootprint(JsonNode exhibit, FurnitureType type, JsonNode yard) {
+        require(yard.isObject());
+        double width = type.definition().path("width").asDouble() * exhibit.path("scaleX").asDouble(1);
+        double depth = type.definition().path("depth").asDouble() * exhibit.path("scaleZ").asDouble(1);
+        boolean turned = exhibit.path("rotation").asInt() % 2 == 1;
+        double halfX = (turned ? depth : width) / 2;
+        double halfZ = (turned ? width : depth) / 2;
+        double x = exhibit.path("x").asDouble();
+        double z = exhibit.path("z").asDouble();
+        require(x - halfX >= yard.path("minX").asDouble() && x + halfX <= yard.path("maxX").asDouble()
+                && z - halfZ >= yard.path("minZ").asDouble() && z + halfZ <= yard.path("maxZ").asDouble());
     }
 
     private static int compareValues(JsonNode left, JsonNode right) {

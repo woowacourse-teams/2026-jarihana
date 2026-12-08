@@ -1,3 +1,4 @@
+import { STARTRACK_CREW_BENCH } from "./startrackCrewExhibit";
 import { handrailCrossesFootprint } from "./roomHandrails";
 import { pinnedBlueprintSchema } from "../../features/group-space/api.js";
 import { canAddFurniture, furnitureType } from "../../features/group-space/furnitureCatalog.js";
@@ -198,6 +199,7 @@ function canPlaceInLayout(item, items, layout, facilities, version = 9, keepSave
   if (![0, 1].includes(level) || (level === 1 && !layout.mezzanine)) return false;
   if (keepSavedPlacement) return Math.abs(item.x) <= 64 && Math.abs(item.z) <= 64;
   const bounds = furnitureFootprint(item, footprint(item, version));
+  if (item.kind === STARTRACK_CREW_BENCH && (level !== 0 || !layout.yard || !contains(layout.yard, bounds))) return false;
   const areas = level === 1 ? [layout.mezzanine] : [layout.building, ...(layout.exterior || [layout.entrance])];
   const placementAreas = isMounted(item) ? areas.map((area) => ({ ...area,
     minX: area.minX - 0.15, maxX: area.maxX + 0.15, minZ: area.minZ - 0.15, maxZ: area.maxZ + 0.15 })) : areas;

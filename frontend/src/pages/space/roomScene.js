@@ -1049,7 +1049,7 @@ export function createRoomScene(container, callbacks) {
       }
       if (!object) {
         furnishingsChanged = true;
-        object = createFurniture(item.kind, { color, food: room.food, accentColor: room.accentColor, matColor: room.matColor, variant: item.variant, suspension, panelBacking, plankScaleY });
+        object = createFurniture(item.kind, { color, food: room.food, accentColor: room.accentColor, matColor: room.matColor, variant: item.variant, suspension, panelBacking, plankScaleY, render });
         object.userData.originalScale = object.scale.clone();
         applyAssetAppearance(object, { ...item, color: item.kind === "lowEdgeLight" ? undefined : color });
         applyBakedFurnitureOcclusion(object, item.kind);

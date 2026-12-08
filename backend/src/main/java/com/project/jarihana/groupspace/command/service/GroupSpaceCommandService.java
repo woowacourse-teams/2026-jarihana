@@ -15,6 +15,7 @@ import com.project.jarihana.groupspace.domain.FurnitureType;
 import com.project.jarihana.groupspace.domain.GroupSpace;
 import com.project.jarihana.groupspace.domain.RoomDocumentValidator;
 import com.project.jarihana.groupspace.domain.SpaceBlueprint;
+import com.project.jarihana.groupspace.domain.StartrackCrewDisplay;
 import com.project.jarihana.groupspace.query.repository.FurnitureCatalogRepository;
 import com.project.jarihana.groupspace.query.repository.SpaceBlueprintRepository;
 import java.time.Clock;
@@ -105,11 +106,15 @@ public class GroupSpaceCommandService {
         var blueprint = selectBlueprint(current, previousRoom, command);
         String roomJson = validator.validateAndSerialize(command.room(), previousRoom,
                 furniture.findAll(), blueprint);
+        boolean canPlaceCrewDisplay = StartrackCrewDisplay.canPlace(membership.getMember().getGithubId());
+        if (!canPlaceCrewDisplay && !StartrackCrewDisplay.exhibits(command.room()).equals(StartrackCrewDisplay.exhibits(previousRoom))) {
+            throw new BusinessException(ErrorCode.GROUP_ACCESS_DENIED, "RealTake 계정만 스타트렉 단체 전시를 변경할 수 있습니다.");
+        }
         GroupSpace saved = spaces.saveAndFlush(current == null
                 ? GroupSpace.create(group, roomJson, blueprint.ref(), LocalDateTime.now(clock))
                 : current.replaceRoom(roomJson, blueprint.ref()));
         return new SaveGroupSpaceResult(command.room(), saved.getRevision(), true, saved.getUpdatedAt(),
-                blueprint.ref(), blueprint.geometry(), blueprint.spawn(), blueprint.defaultAtmosphere());
+                canPlaceCrewDisplay, blueprint.ref(), blueprint.geometry(), blueprint.spawn(), blueprint.defaultAtmosphere());
     }
 
     private SpaceBlueprint selectBlueprint(GroupSpace current, JsonNode previousRoom, SaveGroupSpaceCommand command) {
