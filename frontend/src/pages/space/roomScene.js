@@ -20,7 +20,7 @@ import { createRemotePlayers } from "./roomRemotePlayers.js";
 import { placeSpeechAboveHead, speechSprite } from "./roomSpeech.js";
 import { fitSeatedAvatar, seatedAvatarPlacement } from "./seatedAvatar.js";
 import { createWalkthrough } from "./roomWalkthrough";
-import { geometryVersion, getRoomLayout, roomArchitectureStyle, ROOM_BLUEPRINT } from "./roomLayout";
+import { geometryVersion, getRoomLayout, roomArchitectureStyle, roomSpawn, ROOM_BLUEPRINT } from "./roomLayout";
 import { getDioramaBounds } from "./islandLayout";
 import { createIslandHorizon } from "./islandHorizon";
 import { createRoomSkyBackdrop, frameRoomBackdrop } from "./roomSkyBackdrop";
@@ -859,7 +859,7 @@ export function createRoomScene(container, callbacks) {
     const positions = [];
     for (let z = layout.building.maxZ - 2; z > layout.building.minZ + 1 && positions.length < 3; z -= 1.6) {
       for (let x = -1.5; x < layout.building.maxX - 1 && positions.length < 3; x += 3.4) {
-        const position = { x, y: 0, z };
+        const position = { x, y: roomSpawn(room).y ?? 0, z };
         if (isWalkablePosition(position, room, 0.5)) positions.push(position);
       }
     }
@@ -875,12 +875,13 @@ export function createRoomScene(container, callbacks) {
       speechLayer.add(character);
       placeSpeechAboveHead(bubble);
     });
-    speechLayer.visible = floorView !== "mezzanine" || walkthrough.active();
+    speechLayer.visible = walkthrough.active() || floorView === "all" ||
+      (floorView === "mezzanine") === (roomSpawn(room).y >= (getRoomLayout(room).mezzanine?.height ?? Infinity));
   }
 
   function updateGreetingVisibility() {
     if (!greetingLayer) return;
-    greetingLayer.visible = floorView !== "mezzanine";
+    greetingLayer.visible = floorView === "all" || (floorView === "mezzanine") === (roomSpawn(room).y >= (getRoomLayout(room).mezzanine?.height ?? Infinity));
     greetingLayer.getObjectByName("yard-greeters-overflow").visible = !presentedFrontage;
   }
 

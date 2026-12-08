@@ -5,7 +5,7 @@ import { createStartrackModel } from "./startrackModel";
 import { obstacles } from "./walkBounds";
 import stagePlan from "./stagePlan.json";
 import {
-  atrium, buildingBounds, centerOf, floorLabels, libraryElevation, libraryStairs, openCeilingHeight,
+  atrium, buildingBounds, centerOf, floorLabels, libraryElevation, libraryStairs, libraryStairSteps, openCeilingHeight,
   planPoint, startrackAnchor, yardBounds
 } from "./floorPlan";
 
@@ -13,6 +13,7 @@ const boundsOf = object => new THREE.Box3().setFromObject(object, true);
 const asArea = ({ min, max }) => ({ minX: min.x, maxX: max.x, minZ: min.z, maxZ: max.z });
 const vector = () => new THREE.Vector3();
 const yardDoorRightX = planPoint(1219, 1253).x;
+const upperFloorHeight = -libraryElevation;
 
 export function createStartrackFloor(includeBlueprint = false) {
   const { root, interiors, seats, lowerWalkables } = createFloorModel();
@@ -40,21 +41,23 @@ export function createStartrackFloor(includeBlueprint = false) {
   root.add(base);
   root.updateMatrixWorld(true);
   addStageCamera(interiors, boundsOf(screen), openCeilingHeight);
-  if (!includeBlueprint) return { root };
-  const geometry = floorGeometry({ root, base, stage, screen, seating, seats, lowerWalkables });
-  const spawn = { ...planPoint(1111, 825), y: 0 };
+  // Measure the existing model in its architectural coordinates before converting elevations.
+  const geometry = includeBlueprint ? floorGeometry({ root, base, stage, screen, seating, seats, lowerWalkables }) : null;
+  root.position.y = upperFloorHeight;
+  if (!geometry) return { root };
+  const spawn = { ...planPoint(1111, 825), y: upperFloorHeight };
   const yardBoardZ = buildingBounds.maxZ + 0.9;
   const defaultRoom = { ...stagePlan.room, items: [
     ...geometry.fixedItems,
-    { id: "music-console", kind: "musicConsole", x: -23, z: 2, rotation: 0 },
-    { id: "common-clubDashboard", kind: "clubDashboard", x: yardDoorRightX + 1.55, z: yardBoardZ, rotation: 2 },
-    { id: "common-activityBoard", kind: "activityBoard", x: yardDoorRightX + 4.10, z: yardBoardZ, rotation: 2 }
+    { id: "music-console", kind: "musicConsole", x: -23, z: 2, rotation: 0, level: 1 },
+    { id: "common-clubDashboard", kind: "clubDashboard", x: yardDoorRightX + 1.55, z: yardBoardZ, rotation: 2, level: 1 },
+    { id: "common-activityBoard", kind: "activityBoard", x: yardDoorRightX + 4.10, z: yardBoardZ, rotation: 2, level: 1 }
   ] };
   return { root, geometry, spawn, defaultRoom };
 }
 
 function floorGeometry({ root, base, stage, screen, seating, seats, lowerWalkables }) {
-  const building = { ...buildingBounds, height: openCeilingHeight };
+  const building = { ...buildingBounds, height: upperFloorHeight + openCeilingHeight };
   const b = building;
   const y = yardBounds;
   const entrance = { ...y, minZ: b.maxZ };
@@ -64,9 +67,10 @@ function floorGeometry({ root, base, stage, screen, seating, seats, lowerWalkabl
     { ...y, minX: b.maxX, minZ: b.minZ, maxZ: b.maxZ }
   ];
   const walls = [];
-  const wall = (x1, x2, z1, z2) => walls.push({
-    x: (x1 + x2) / 2, z: (z1 + z2) / 2, width: x2 - x1, depth: z2 - z1, height: b.height
+  const box = (x1, x2, z1, z2) => ({
+    x: (x1 + x2) / 2, z: (z1 + z2) / 2, width: x2 - x1, depth: z2 - z1
   });
+  const wall = (x1, x2, z1, z2) => walls.push({ ...box(x1, x2, z1, z2), height: openCeilingHeight });
   const left = planPoint(1166, 1253).x;
   wall(b.minX, left, b.maxZ - 0.05, b.maxZ + 0.05);
   wall(yardDoorRightX, b.maxX, b.maxZ - 0.05, b.maxZ + 0.05);
@@ -91,11 +95,11 @@ function floorGeometry({ root, base, stage, screen, seating, seats, lowerWalkabl
       });
     }
   }
-  const facilityWalk = [...obstacles, ...walkFixtures];
-  const facilityPlacement = [...facilityWalk, atrium];
+  const facilityWalk = [...obstacles, ...walkFixtures].map(area => ({ ...area, level: 1 }));
+  const facilityPlacement = [...facilityWalk, { ...atrium, level: 1 }];
   function platform(bounds, height) {
-    facilityWalk.push({ walkSurface: { shape: "rect", ...bounds, height } });
-    facilityPlacement.push(bounds);
+    facilityWalk.push({ level: 1, walkSurface: { shape: "rect", ...bounds, height } });
+    facilityPlacement.push({ ...bounds, level: 1 });
   }
   const boards = seating.children.filter(part => part.userData.itemId?.startsWith("bench-"));
   const localSeats = [...seats];
@@ -180,17 +184,32 @@ function floorGeometry({ root, base, stage, screen, seating, seats, lowerWalkabl
   const seatAnchors = {};
   const fixedItems = localSeats.map(({ x, z, ...anchor }, index) => {
     const id = `floor-seat-${index + 1}`;
-    seatAnchors[id] = anchor;
-    return { id, kind: "startrackFloorSeat", x, z, rotation: 0 };
+    const level = anchor.floor < 0 ? 0 : 1;
+    seatAnchors[id] = {
+      floor: anchor.floor + upperFloorHeight, surfaceY: anchor.surfaceY + upperFloorHeight, yaw: anchor.yaw
+    };
+    return { id, kind: "startrackFloorSeat", x, z, rotation: 0, level };
   });
   const display = boundsOf(screen).getCenter(vector());
   const bench = boundsOf(boards[1]).getCenter(vector());
   return {
-    displayName: "스타트렉 · 13층", groundName: "스타트렉 · 13층", architectureStyle: "startrack",
+    displayName: "스타트렉 · 13층", groundName: "라이브러리 · 12층", upperName: "스타트렉 · 13층",
+    architectureStyle: "startrack",
     building, walls, entrance, exterior, clearPaths: [],
-    atrium: { ...atrium, elevation: libraryElevation, stairs: libraryStairs, lowerObstacles: lowerWalkables },
+    mezzanine: { ...y, height: upperFloorHeight },
+    stairs: { ...libraryStairs, height: upperFloorHeight, steps: libraryStairSteps, ascendingToward: "maxZ" },
+    mezzaninePaths: [], pillars: [],
+    stairRails: [libraryStairs.minX, libraryStairs.maxX].map(x =>
+      box(x - 0.04, x + 0.04, libraryStairs.minZ, libraryStairs.maxZ)),
+    // The opening blocks only the upper floor and leaves the staircase lane clear.
+    railings: [
+      box(atrium.minX, libraryStairs.minX, atrium.minZ, atrium.maxZ),
+      box(libraryStairs.maxX, atrium.maxX, atrium.minZ, atrium.maxZ),
+      box(libraryStairs.minX, libraryStairs.maxX, atrium.minZ, libraryStairs.minZ)
+    ],
+    groundWalkAreas: [atrium], groundObstacles: lowerWalkables,
     yard: yardBounds, facilityWalk, facilityPlacement, fixedItems, seatAnchors,
     grandstandCamera: { x: display.x - 0.55, z: bench.z, targetX: bench.x, targetZ: bench.z },
-    floorLabels
+    floorLabels: floorLabels.map(label => ({ ...label, elevation: (label.elevation ?? 0) + upperFloorHeight }))
   };
 }

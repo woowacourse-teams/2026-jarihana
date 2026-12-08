@@ -88,6 +88,7 @@ export const libraryLounge = {
 export const atrium = rect(120, northFacade, libraryLounge.floorStart, atriumSouth);
 export const libraryWindowBayEnd = planPoint(1020, northFacade).x;
 export const libraryStairs = rect(905, 152, 973, atriumSouth);
+export const libraryStairSteps = 22;
 export const libraryElevation = -3.8;
 
 export const pairingBooths = {

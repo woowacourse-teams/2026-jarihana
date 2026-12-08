@@ -74,21 +74,25 @@ test("default geometry is read separately and PUT sends only its reference", asy
 test("a Startrack blueprint keeps its lower library, freestanding platforms and seat poses", async () => {
   const area = { minX: -2, maxX: 2, minZ: -4, maxZ: -1 };
   const walkSurface = { ...area, shape: "rect", height: 0.28 };
-  const seat = { floor: -3.8, surfaceY: -3.3, yaw: Math.PI / 2 };
+  const seat = { floor: 0, surfaceY: 0.5, yaw: Math.PI / 2 };
   const geometry = {
     ...emptySpace.geometry,
-    atrium: { ...area, elevation: -3.8, stairs: { ...area, minX: 0 }, lowerObstacles: [] },
-    facilityWalk: [area, { walkSurface }], seatAnchors: { "library-seat": seat },
+    mezzanine: { ...area, height: 3.8 }, stairs: { ...area, height: 3.8, steps: 20, ascendingToward: "maxZ" },
+    mezzaninePaths: [], pillars: [], railings: [], stairRails: [], groundWalkAreas: [area], groundObstacles: [],
+    facilityWalk: [area, { level: 1, walkSurface }], seatAnchors: { "library-seat": seat },
     grandstandCamera: { x: 0, z: 1, targetX: 3, targetZ: 1 },
-    floorLabels: [{ title: "라이브러리 · 12층", x: 0, z: -2, elevation: -3.8 }]
+    floorLabels: [{ title: "라이브러리 · 12층", x: 0, z: -2, elevation: 0 }]
   };
   const release = { ...emptySpace, defaultRoom: { ...emptySpace.defaultRoom, template: "startrack" },
-    blueprintRef: { templateKey: "startrack", version: 19 }, geometry };
+    blueprintRef: { templateKey: "startrack", version: 19 }, spawn: { x: 0, y: 3.8, z: 1 }, geometry };
   wire.mockResolvedValueOnce(reply(release));
-  expect((await fetchGroupSpace(41)).geometry).toEqual(geometry);
+  expect(await fetchGroupSpace(41)).toMatchObject({ geometry, spawn: release.spawn });
 
   for (const patch of [
     { facilityWalk: [{ walkSurface: { ...walkSurface, minX: walkSurface.maxX } }] },
+    { facilityWalk: [{ level: 2, walkSurface }] },
+    { groundWalkAreas: [{ ...area, minX: area.maxX }] },
+    { stairs: { ...geometry.stairs, ascendingToward: "east" } },
     { seatAnchors: { "library-seat": { ...seat, surfaceY: seat.floor - 0.01 } } }
   ]) {
     wire.mockResolvedValueOnce(reply({ ...release, geometry: { ...geometry, ...patch } }));

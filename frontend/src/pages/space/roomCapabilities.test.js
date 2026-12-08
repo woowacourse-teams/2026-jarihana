@@ -43,18 +43,20 @@ test("a fixed floor seat uses its measured pose and can only be picked from the 
       blueprintRef: { templateKey: "startrack", version: 19 },
       geometry: {
         walls: [],
-        atrium: { minX: 0, maxX: 4, minZ: 0, maxZ: 4, elevation: -3.2,
-          stairs: { minX: 3, maxX: 4, minZ: 0, maxZ: 1 } },
-        seatAnchors: { [seat.id]: { floor: -3.2, surfaceY: -2.75, yaw: 0.73 } }
+        groundWalkAreas: [{ minX: 0, maxX: 4, minZ: 0, maxZ: 4 }],
+        mezzanine: { minX: -5, maxX: 5, minZ: -5, maxZ: 5, height: 3.8 },
+        stairs: { minX: 3, maxX: 4, minZ: -3, maxZ: 1, height: 3.8 },
+        pillars: [], stairRails: [], railings: [],
+        seatAnchors: { [seat.id]: { floor: 0, surfaceY: 0.45, yaw: 0.73 } }
       }
     });
     expect(seatedAvatarPlacement(seat, 0, library)).toMatchObject({
-      position: { x: 2, y: expect.closeTo(-3.085), z: 1 }, scale: 1, viewYaw: 0.73
+      position: { x: 2, y: expect.closeTo(0.115), z: 1 }, scale: 1, viewYaw: 0.73
     });
     const target = itemInteraction(seat, 0, false, library);
-    const approach = { x: 2, y: -3.2, z: 2 };
+    const approach = { x: 2, y: 0, z: 2 };
     expect(nearbySeatInteraction([target], approach, library)).toMatchObject({ id: seat.id, aimedSeat: { slot: 0 } });
-    expect(nearbySeatInteraction([target], { ...approach, y: 0 }, library)).toBeNull();
+    expect(nearbySeatInteraction([target], { ...approach, y: 3.8 }, library)).toBeNull();
     expect(nearbySeatInteraction([{ ...target, occupiedSlots: new Set([0]) }], approach, library)).toBeNull();
   } finally {
     installFurnitureCatalog(currentCatalog);

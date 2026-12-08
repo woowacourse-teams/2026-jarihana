@@ -313,6 +313,9 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
         var response = given().get("/group-spaces/blueprints/startrack/default").then().statusCode(200)
                 .body("data.blueprintRef.version", equalTo(19))
                 .body("data.defaultRoom.version", equalTo(11))
+                .body("data.spawn.y", equalTo(3.8f))
+                .body("data.geometry.mezzanine.height", equalTo(3.8f))
+                .body("data.geometry.stairs.ascendingToward", equalTo("maxZ"))
                 .extract().asString();
         var data = mapper.readTree(response).path("data");
         ObjectNode room = (ObjectNode) data.path("defaultRoom");
@@ -434,6 +437,7 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
                         assertThat(memory.path("photo").asString()).isEqualTo("data:image/png;base64,AAAA");
                         assertThat(memory.path("link").asString()).isEqualTo("https://example.com/memory");
                         assertThat(memory.path("x").asDouble()).isEqualTo(-1.5);
+                        assertThat(memory.path("level").asInt()).isEqualTo(1);
                         assertThat(rows.getLong(2)).isEqualTo(8);
                         assertThat(rows.getInt(3)).isEqualTo(19);
                     }

@@ -213,7 +213,7 @@ function canPlaceInLayout(item, items, layout, facilities, version = 9, keepSave
   if (![0, 1].includes(level) || (level === 1 && !layout.mezzanine)) return false;
   if (keepSavedPlacement) return true;
   const bounds = furnitureFootprint(item, footprint(item, version));
-  const areas = level === 1 ? [layout.mezzanine] : [layout.building, ...(layout.exterior || [layout.entrance])];
+  const areas = level === 1 ? [layout.mezzanine] : layout.groundWalkAreas ?? [layout.building, ...(layout.exterior || [layout.entrance])];
   const placementAreas = isMounted(item) ? areas.map((area) => ({ ...area,
     minX: area.minX - 0.15, maxX: area.maxX + 0.15, minZ: area.minZ - 0.15, maxZ: area.maxZ + 0.15 })) : areas;
   if (!placementAreas.some((area) => contains(area, bounds))) return false;
@@ -226,7 +226,8 @@ function canPlaceInLayout(item, items, layout, facilities, version = 9, keepSave
       (other.level || 0) === level && !fitsVerticalSpace(other, nextItems, layout))) return false;
   }
   if (!isMounted(item) && layout.stairs && footprintsOverlap(bounds, layout.stairs, 0.08)) return false;
-  if (level === 0 && facilities.some((area) => footprintsOverlap(bounds, area))) return false;
+  if (facilities.some((area) => (area.level ?? 0) === level && footprintsOverlap(bounds, area))) return false;
+  if (level === 0 && layout.groundObstacles?.some(area => footprintsOverlap(bounds, area))) return false;
   if (level === 0 && layout.handrails && !layout.fixedItems?.some(fixed => fixed.id === item.id) &&
     handrailCrossesFootprint(layout, bounds)) return false;
   const paths = level === 1 ? layout.mezzaninePaths : layout.clearPaths;
@@ -300,13 +301,15 @@ export function snapPosition(value) { return Math.round(value * 4) / 4; }
 
 export function findOpenPosition(kind, items, template = "lounge", region, rotation = 0, customization = {}, accepts = () => true) {
   const layout = getRoomLayout(template);
-  const level = region === "mezzanine" ? 1 : 0;
+  const restrictedGround = layout.groundWalkAreas && layout.mezzanine;
+  const level = region === "mezzanine" || restrictedGround && region !== "ground" ? 1 : 0;
   if (level === 1 && !layout.mezzanine) return null;
-  const preferred = region === "mezzanine" ? layout.mezzanine :
+  const preferred = region === "mezzanine" ? (restrictedGround ? layout.building : layout.mezzanine) :
     ["building", "ground"].includes(region) ? layout.building : region === "entrance" ? layout.entrance : region === "yard" ? layout.yard :
       typeof region === "string" ? ROOM_ZONES.find((entry) => entry.id === region) : region;
   if (typeof region === "string" && !preferred) return null;
-  const areas = preferred ? [preferred] : [layout.building, ...(layout.exterior || [layout.entrance])];
+  const areas = region === "ground" && restrictedGround ? layout.groundWalkAreas :
+    preferred ? [preferred] : [layout.building, ...(layout.exterior || [layout.entrance])];
   const commonPaths = commonFunctionForItem({ kind }) ? (level === 1 ? layout.mezzaninePaths : layout.clearPaths) : [];
   for (const area of areas) {
     for (let z = area.maxZ - 0.5; z >= area.minZ + 0.5; z -= 0.5) {

@@ -261,9 +261,9 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     const start = roomSpawn(room);
     const legal = (candidate) => isWalkablePosition(candidate, room);
     const arrival = visiting && [12, 14, 10, 8, 6]
-      .map((offset) => ({ x: start.x, z: front + offset })).find(legal);
+      .map((offset) => ({ x: start.x, y: start.y ?? 0, z: front + offset })).find(legal);
     const alternative = () => [2, 4, 6, 8, 10, 12].flatMap((offset) =>
-      [0, -2, 2, -4, 4].map((x) => ({ x: start.x + x, z: front + offset }))).find(legal);
+      [0, -2, 2, -4, 4].map((x) => ({ x: start.x + x, y: start.y ?? 0, z: front + offset }))).find(legal);
     position = arrival || (!legal(start) && alternative()) || { ...start };
     yaw = 0;
     pitch = arrival ? 0.21 : 0;

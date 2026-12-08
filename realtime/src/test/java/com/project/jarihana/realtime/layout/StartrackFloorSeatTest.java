@@ -12,6 +12,38 @@ class StartrackFloorSeatTest {
     private final JsonMapper mapper = new JsonMapper();
 
     @Test
+    void publishedStairsAndYardAreWalkableInBothDirections() {
+        var blueprint = TestBlueprints.runtime("19:startrack");
+        var layout = new LayoutCatalog().read(1, 1, blueprint.defaultRoom(), blueprint,
+                TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);
+        var geometry = blueprint.geometry();
+        var stairs = geometry.path("stairs");
+        double stairX = (stairs.path("minX").asDouble() + stairs.path("maxX").asDouble()) / 2;
+        double top = stairs.path("maxZ").asDouble();
+        var upper = new Vec3(stairX, 3.8, top + 0.7);
+        var lower = new Vec3(stairX, 0, stairs.path("minZ").asDouble() - 0.75);
+        assertThat(layout.spawn().y()).isEqualTo(3.8);
+        assertThat(layout.valid(layout.spawn(), false)).isTrue();
+        assertThat(layout.pathAllowed(upper, lower, false)).isTrue();
+        assertThat(layout.pathAllowed(lower, upper, false)).isTrue();
+        assertThat(layout.valid(new Vec3(stairX - 3.4, 3.8, top - 1), false)).isFalse();
+        assertThat(layout.valid(new Vec3(stairX - 3.4, 0, top - 1), false)).isTrue();
+
+        double facade = geometry.path("building").path("maxZ").asDouble();
+        var frontWalls = geometry.path("walls").valueStream()
+                .filter(wall -> wall.path("z").asDouble() == facade).toList();
+        var left = frontWalls.getFirst();
+        var right = frontWalls.getLast();
+        double doorX = (left.path("x").asDouble() + left.path("width").asDouble() / 2
+                + right.path("x").asDouble() - right.path("width").asDouble() / 2) / 2;
+        var indoor = new Vec3(doorX, 3.8, facade - 1);
+        var yard = new Vec3(doorX, 3.8, facade + 3);
+        assertThat(layout.pathAllowed(indoor, yard, false)).isTrue();
+        assertThat(layout.pathAllowed(yard, indoor, false)).isTrue();
+        assertThat(layout.valid(new Vec3(doorX, 0, facade + 3), false)).isFalse();
+    }
+
+    @Test
     void lowerLibrarySeatIsReachableOnlyFromItsOwnFloor() {
         var layout = layout("""
                 {"library-chair":{"floor":-3.2,"surfaceY":-2.75,"yaw":0.73}}

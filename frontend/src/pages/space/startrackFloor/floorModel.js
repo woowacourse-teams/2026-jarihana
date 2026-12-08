@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import {
-  atrium, atriumEdges, buildingBounds, galaxyDoor, libraryElevation, libraryStairs, mechanicalDoor, northFacade,
+  atrium, atriumEdges, buildingBounds, galaxyDoor, libraryElevation, libraryStairs, libraryStairSteps, mechanicalDoor, northFacade,
   openCeilingHeight, planPoint, publicPartitions, restroomSouth, rooms, structuralColumns, westFacade, yardBounds
 } from "./floorPlan";
 import { addConcreteFloor, addLibrary, createFacadeGlass, createInteriorEnvelope } from "./buildingDetails";
@@ -203,7 +203,7 @@ export function createFloorModel() {
     }
   }
 
-  const treadCount = 22;
+  const treadCount = libraryStairSteps;
   const treadDepth = (stairs.maxZ - stairs.minZ) / treadCount;
   const riser = -libraryElevation / treadCount;
   for (let i = 0; i < treadCount; i++) {

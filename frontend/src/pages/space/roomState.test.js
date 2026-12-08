@@ -6,7 +6,7 @@ import { walkFloorHeight } from "./roomNavigation";
 import { bindRoomBlueprint, boundsForBox, getRoomLayout, PLAYER, ROOM_BLUEPRINT, roomSpawn, roomZoneAt } from "./roomLayout";
 import { createLegacyFacilityItems } from "./legacyFacilityCatalog";
 import {
-  ATMOSPHERE_PRESETS, TEMPLATE_ATMOSPHERES, CATALOG, DEFAULT_ATMOSPHERE, MAX_ITEMS, MAX_PHOTO_LENGTH, STORAGE_KEY, applyRoomTemplate, canPlace,
+  ATMOSPHERE_PRESETS, TEMPLATE_ATMOSPHERES, CATALOG, DEFAULT_ATMOSPHERE, MAX_ITEMS, MAX_PHOTO_LENGTH, STORAGE_KEY, applyRoomTemplate, canPlace, placedItemElevation,
   createInitialRoom, editableItemCount, findOpenPosition, footprint, historyReducer, isFixedMapItem, isSafeRecordLink,
   loadRoom, readSavedRoom, saveRoom, snapPosition, validateRoom
 } from "./roomState";
@@ -214,7 +214,9 @@ describe("hobby clubhouse templates", () => {
     expect(room.items.some(item => item.kind === "memory")).toBe(false);
     expect(room.coverPhoto).toBe("");
     expect(room.notice).toBe("");
-    for (const { kind } of CATALOG.filter(asset => asset.placeable && asset.height <= getRoomLayout(room).building.height)) {
+    const layout = getRoomLayout(room);
+    const availableHeight = layout.building.height - (layout.groundWalkAreas ? layout.mezzanine.height : 0);
+    for (const { kind } of CATALOG.filter(asset => asset.placeable && asset.height <= availableHeight)) {
       const position = findOpenPosition(kind, [], room);
       expect(position).not.toBeNull();
       expect(canPlace({ kind, rotation: 0, ...position }, [], room)).toBe(true);
@@ -1005,4 +1007,16 @@ test("retired kinds stay readable only under their saved identity, including an 
   } finally {
     installFurnitureCatalog(CATALOG);
   }
+});
+
+
+test("the two-floor map places new furniture on 13F and rejects unsupported lower-floor positions", () => {
+  const plan = blueprint("startrack", 19);
+  const room = createInitialRoom("startrack", { blueprint: plan });
+  const position = findOpenPosition("stool", room.items, room);
+  expect(position).toMatchObject({ level: 1 });
+  const item = { id: "new-stool", kind: "stool", rotation: 0, ...position };
+  expect(canPlace(item, room.items, room)).toBe(true);
+  expect(placedItemElevation(item, room)).toBe(3.8);
+  expect(canPlace({ ...item, level: 0, x: plan.spawn.x, z: plan.spawn.z }, room.items, room)).toBe(false);
 });

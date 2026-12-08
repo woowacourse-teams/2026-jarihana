@@ -1064,3 +1064,19 @@ test("integrated menu and View are mutually exclusive without discarding the mou
   expect(screen.getByRole("textbox", { name: "공간 이름" })).toBe(draft);
   expect(draft).toHaveValue("계속 꾸미는 아지트");
 });
+
+
+test("the 13F editor adds and persists furniture on the upper floor by default", () => {
+  const blueprint = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack", 19);
+  const { unmount } = render(<SpaceStudioPage initialRoom={createInitialRoom("startrack", { blueprint })} />);
+  openFurniture();
+  expect(screen.getByRole("button", { name: `${blueprint.geometry.upperName}에 놓기` })).toHaveAttribute("aria-pressed", "true");
+  click("초록 친구 추가");
+  const plant = sceneProps.room.items.at(-1);
+  expect(plant).toMatchObject({ kind: "plant", level: 1 });
+  click("저장");
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)).blueprint.spawn.y).toBe(3.8);
+  unmount();
+  render(<SpaceStudioPage />);
+  expect(sceneProps.room.items).toEqual(expect.arrayContaining([plant]));
+});

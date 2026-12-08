@@ -18,13 +18,14 @@ export function frameRoomFrontCamera(camera, { layout, template, aspect }) {
   const { building, terrace } = layout;
   const apron = getDioramaBounds(layout);
   const centerX = (building.minX + building.maxX) / 2;
-  camera.position.set(centerX, 1.45, apron.maxZ + 7.5);
+  camera.position.set(centerX, 1.45 + (layout.groundWalkAreas ? layout.mezzanine?.height ?? 0 : 0), apron.maxZ + 7.5);
   camera.rotation.set(0, 0, 0);
   const screen = template === "startrack" && layout.facilityWalk?.find(area => area.id === "screen-plinth");
   if (screen) {
     // Stand on the plaza near the first row and frame the seated group at eye level.
-    camera.position.set(centerX, 1.8, screen.maxZ + 0.8);
-    camera.lookAt(centerX, 1.9, building.maxZ - 4);
+    const elevation = screen.level === 1 ? layout.mezzanine?.height ?? 0 : 0;
+    camera.position.set(centerX, elevation + 1.8, screen.maxZ + 0.8);
+    camera.lookAt(centerX, elevation + 1.9, building.maxZ - 4);
     camera.updateMatrixWorld();
     camera.focus = building.maxZ - 4 - camera.position.z;
     return { halfHeight: THREE.MathUtils.clamp(0.9 / aspect, 0.36, 0.95), centerY: 0 };
@@ -52,8 +53,9 @@ export function frameRoomFrontCamera(camera, { layout, template, aspect }) {
 export function frameGrandstandCamera(camera, layout, aspect, zoom) {
   if (layout.grandstandCamera) {
     const { x, z, targetX, targetZ } = layout.grandstandCamera;
-    camera.position.set(x, 2.65, z);
-    camera.lookAt(targetX, 1.4, targetZ);
+    const elevation = layout.mezzanine?.height ?? 0;
+    camera.position.set(x, elevation + 2.65, z);
+    camera.lookAt(targetX, elevation + 1.4, targetZ);
     camera.aspect = aspect;
     camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.max(0.58, 1.10 / aspect)));
     camera.zoom = zoom / DEFAULT_ROOM_ZOOM;

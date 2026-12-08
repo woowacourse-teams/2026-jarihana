@@ -15,8 +15,8 @@ const roundFrontWalkSurface = z.object({ shape: z.literal("roundFront"), x: z.nu
 const rectWalkSurface = bounds.extend({ shape: z.literal("rect"), height: z.number().positive() }).refine(nonemptyBounds);
 const obstacle = wall.extend({ width: z.number().positive(), depth: z.number().positive() });
 const walkFacility = z.union([
-  bounds.extend({ walkSurface: roundFrontWalkSurface.optional(), obstacle: obstacle.optional() }),
-  z.object({ walkSurface: rectWalkSurface, obstacle: obstacle.optional() }).passthrough()
+  bounds.extend({ level: z.literal(1).optional(), walkSurface: roundFrontWalkSurface.optional(), obstacle: obstacle.optional() }),
+  z.object({ level: z.literal(1).optional(), walkSurface: rectWalkSurface, obstacle: obstacle.optional() }).passthrough()
 ]);
 const fixedItem = z.object({
   id: z.string().min(1), kind: z.string().min(1), x: z.number(), z: z.number(), rotation: z.number().int().min(0).max(3)
@@ -27,7 +27,9 @@ const seatAnchor = z.object({ floor: z.number(), surfaceY: z.number(), yaw: z.nu
 const geometrySchema = z.object({
   building: bounds.extend({ height: z.number() }), entrance: bounds, walls: z.array(wall), clearPaths: z.array(bounds),
   facilityWalk: z.array(walkFacility).optional(),
-  mezzanine: bounds.extend({ height: z.number() }).optional(), stairs: bounds.extend({ height: z.number(), steps: z.number().int().positive() }).optional(),
+  groundWalkAreas: z.array(bounds.refine(nonemptyBounds)).min(1).optional(),
+  groundObstacles: z.array(bounds.refine(nonemptyBounds)).optional(),
+  mezzanine: bounds.extend({ height: z.number() }).optional(), stairs: bounds.extend({ height: z.number(), steps: z.number().int().positive(), ascendingToward: z.enum(["minZ", "maxZ"]).optional() }).optional(),
   mezzaninePaths: z.array(bounds).optional(), exterior: z.array(bounds).optional(),
   pillars: z.array(wall).optional(), railings: z.array(wall).optional(), stairRails: z.array(wall).optional(),
   handrails: z.array(z.object({
@@ -35,15 +37,13 @@ const geometrySchema = z.object({
   })).optional(),
   island: z.object({ surface: bounds, walkable: bounds, bottomY: z.number() }).passthrough().optional(),
   terrace: bounds.extend({ fixtures: z.array(wall) }).optional(),
-  atrium: bounds.extend({ elevation: z.number().negative(), stairs: bounds.refine(nonemptyBounds),
-    lowerObstacles: z.array(bounds.refine(nonemptyBounds)).optional() }).refine(nonemptyBounds).optional(),
   seatAnchors: z.record(z.string().min(1), seatAnchor).optional(),
   grandstandCamera: floorPoint.extend({ targetX: z.number(), targetZ: z.number() }).optional(),
   floorLabels: z.array(floorPoint.extend({ title: z.string().min(1), elevation: z.number().optional(),
     yard: z.boolean().optional() })).optional(),
   fixedItems: z.array(fixedItem).refine(items => new Set(items.map(item => item.id)).size === items.length).optional()
 }).passthrough().refine((geometry) => !geometry.mezzanine || (geometry.stairs && geometry.mezzaninePaths && geometry.pillars && geometry.railings && geometry.stairRails));
-const spawnSchema = z.object({ x: z.number(), z: z.number() });
+const spawnSchema = z.object({ x: z.number(), y: z.number().optional(), z: z.number() });
 const initialRoomSchema = z.object({ template: z.string(), version: z.number().int(), items: z.array(z.object({}).passthrough()) }).passthrough();
 const defaultAtmosphere = z.record(z.string(), z.unknown()).nullish();
 export const pinnedBlueprintSchema = z.object({ blueprintRef: blueprintRefSchema, geometry: geometrySchema, spawn: spawnSchema, defaultAtmosphere });

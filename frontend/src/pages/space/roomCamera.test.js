@@ -262,3 +262,12 @@ test.each([0.46, 1.47])("exterior fits the terrace and parapet at aspect %s", (a
   expectFits(projected(camera, layout.building, -0.35, layout.building.height + 1.1));
   expectFits(projected(camera, layout.terrace, -0.3, 1.8));
 });
+
+
+test("13F front and grandstand cameras stay above the upper floor", () => {
+  const layout = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack", 19).geometry;
+  const camera = framedFront("startrack", 1.7, layout);
+  expect(camera.position.y).toBeCloseTo(layout.mezzanine.height + 1.45);
+  frameGrandstandCamera(camera, layout, 1.7, DEFAULT_ROOM_ZOOM);
+  expect(camera.position.y).toBeCloseTo(layout.mezzanine.height + 2.65);
+});
