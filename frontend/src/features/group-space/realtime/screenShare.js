@@ -168,7 +168,13 @@ export function createScreenShare(runtime, loadSdk = () => import("livekit-clien
       // The browser picker requires the original interaction's user activation.
       const video = height && frameRate ? { height: { ideal: height, max: height },
         frameRate: { ideal: frameRate, max: frameRate } } : true;
-      const stream = await navigator.mediaDevices.getDisplayMedia({ video, audio: shareAudio });
+      const captureOptions = { video, audio: shareAudio };
+      const { CaptureController } = window;
+      if (typeof CaptureController?.prototype.setFocusBehavior === "function") {
+        captureOptions.controller = new CaptureController();
+        captureOptions.controller.setFocusBehavior("no-focus-change");
+      }
+      const stream = await navigator.mediaDevices.getDisplayMedia(captureOptions);
       if (!active(session)) { stream.getTracks().forEach(track => track.stop()); return; }
       session.capture = stream;
       const track = stream.getVideoTracks()[0];

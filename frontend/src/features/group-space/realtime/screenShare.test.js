@@ -6,6 +6,7 @@ const credentials = { shareId: "first", livekitUrl: "ws://localhost:7880", token
 const share = { assetId: "projector", shareId: "first", presenterMemberId: "1", status: "LIVE" };
 const originalStream = global.MediaStream;
 const originalDevices = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
+const originalCaptureController = Object.getOwnPropertyDescriptor(window, "CaptureController");
 
 function snapshot(screenShare) {
   return parseRoomMessage(JSON.stringify({ type: "ROOM_SNAPSHOT", protocolVersion: 1, roomId: "42",
@@ -54,6 +55,8 @@ afterEach(() => {
   else delete global.MediaStream;
   if (originalDevices) Object.defineProperty(navigator, "mediaDevices", originalDevices);
   else delete navigator.mediaDevices;
+  if (originalCaptureController) Object.defineProperty(window, "CaptureController", originalCaptureController);
+  else delete window.CaptureController;
 });
 
 test("starting opens the picker immediately and browser stop releases the presentation", async () => {
@@ -73,6 +76,22 @@ test("starting opens the picker immediately and browser stop releases the presen
   expect(command).toHaveBeenLastCalledWith({ action: "STOP_SCREEN_SHARE", shareId: "first" });
   expect(projection.video.srcObject).toBeNull();
   expect(room.disconnect).toHaveBeenCalledTimes(1);
+});
+
+test("starting tells the browser to keep focus before opening the picker", async () => {
+  const setFocusBehavior = jest.fn();
+  class CaptureController {
+    setFocusBehavior(behavior) { setFocusBehavior(behavior); }
+  }
+  Object.defineProperty(window, "CaptureController", { configurable: true, value: CaptureController });
+  const { controller } = setup();
+  const picker = navigator.mediaDevices.getDisplayMedia;
+
+  const starting = controller.start("projector");
+  expect(picker).toHaveBeenCalledWith({ video: true, audio: false, controller: expect.any(CaptureController) });
+  expect(setFocusBehavior).toHaveBeenCalledWith("no-focus-change");
+  expect(setFocusBehavior.mock.invocationCallOrder[0]).toBeLessThan(picker.mock.invocationCallOrder[0]);
+  await starting;
 });
 
 test("optional settings cap video and publish display audio as its own source", async () => {
