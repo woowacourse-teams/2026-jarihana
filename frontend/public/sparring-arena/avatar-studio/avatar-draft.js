@@ -1,4 +1,8 @@
-import { AVATAR_OPTIONS, AVATAR_PRESETS, avatarAppearanceKey, readAvatarAppearance } from '../src/avatar-appearance.js';
+import { AVATAR_OPTIONS, AVATAR_PALETTE, AVATAR_PRESETS, avatarAppearanceKey, readAvatarAppearance } from '../src/avatar-appearance.js';
+import { isBarefoot } from '../src/equipment-colors.js';
+import { partItems } from './avatar-item-options.js';
+
+export const BARE_FEET = 'bareFeet';
 
 export const colorOverrides = Object.freeze({
   skin: ['skin', 'hands', 'feet'],
@@ -10,14 +14,33 @@ export const colorOverrides = Object.freeze({
 });
 
 export function appearanceWithPart(appearance, key, value) {
+  if (key === 'shoes' && value === BARE_FEET) {
+    const colors = { ...appearance.details?.colors };
+    colors.feet ??= colors.skin ?? AVATAR_PALETTE.skin[appearance.skin];
+    delete colors.shoes;
+    return { ...appearance, details: { ...appearance.details, colors } };
+  }
   const next = { ...appearance, [key]: value };
   if (!appearance.details) return next;
 
   const details = { ...appearance.details };
   if (key === 'hair' && value !== appearance.hair) delete details.hairDesign;
-  if (details.colors && colorOverrides[key]) {
+  if (details.items && Object.hasOwn(partItems,key)) {
+    details.items = details.items.filter(item => !partItems[key].includes(item.kind));
+  }
+  if (details.items && (key === 'hatColor' || key === 'hairColor')) {
+    const part = key === 'hatColor' ? 'hat' : 'hair';
+    details.items = details.items.map(item => partItems[part].includes(item.kind)
+      ? { ...item, color: AVATAR_PALETTE[key][value] } : item);
+  }
+  const bareFeet = isBarefoot(details.colors);
+  if (details.colors && (colorOverrides[key] || (key === 'shoes' && bareFeet))) {
     const colors = { ...details.colors };
-    for (const color of colorOverrides[key]) delete colors[color];
+    for (const color of colorOverrides[key] ?? []) delete colors[color];
+    if (key === 'skin' && bareFeet) colors.feet = AVATAR_PALETTE.skin[value];
+    if (key === 'shoes' || key === 'shoeColor') {
+      if (colors.feet) colors.shoes ??= AVATAR_PALETTE.shoeColor[next.shoeColor];
+    }
     details.colors = colors;
   }
   return { ...next, details };
@@ -37,7 +60,7 @@ export function createAvatarDraft(initial = AVATAR_PRESETS[0].appearance) {
     get: () => readAvatarAppearance(current),
     replace,
     setPart(key, value) {
-      if (!Object.hasOwn(current, key) || !AVATAR_OPTIONS[key]?.includes(value)) return false;
+      if (!(key === 'shoes' && value === BARE_FEET) && !AVATAR_OPTIONS[key]?.includes(value)) return false;
       return replace(appearanceWithPart(current, key, value));
     },
     undo() { if (!past.length) return false; future.push(current); current = past.pop(); return true; },

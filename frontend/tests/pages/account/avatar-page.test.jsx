@@ -21,13 +21,22 @@ jest.mock("../../../src/features/auth/index.js", () => ({
 }));
 jest.mock("../../../src/features/avatar/hooks.js", () => ({ useMyAvatar: jest.fn() }));
 jest.mock("../../../src/features/avatar/api.js", () => ({ saveMyAvatar: jest.fn(), deleteMyAvatar: jest.fn() }));
-jest.mock("../../../src/features/avatar/AvatarFrame.jsx", () => {
+jest.mock("../../../src/pages/account/signup/GameAvatarStage.jsx", () => {
   const { useEffect } = jest.requireActual("react");
-  return { AvatarFrame: function MockFrame({ appearance, onChange, onReady }) {
-    useEffect(() => { onReady(); }, [onReady]);
-    return <><button onClick={() => onChange({ ...appearance, hair: "flowing" })}>긴머리 선택</button><button onClick={() => onChange({ ...appearance, hair: "bob" })}>단발 선택</button></>;
+  const renderer = {};
+  return { GameAvatarStage: function MockStage({ onRenderer }) {
+    useEffect(() => { onRenderer(renderer); }, [onRenderer]);
+    return null;
   } };
 });
+jest.mock("../../../src/pages/account/signup/GameWardrobe.jsx", () => ({
+  GameWardrobe: ({ appearance, onChange }) => (
+    <>
+      <button onClick={() => onChange({ ...appearance, hair: "flowing" })}>긴머리 선택</button>
+      <button onClick={() => onChange({ ...appearance, hair: "bob" })}>단발 선택</button>
+    </>
+  )
+}));
 
 function setup(customized = false, appearance = AVATAR_BASIC_APPEARANCE) {
   useMyAvatar.mockReturnValue({ data: { customized, appearance: { ...appearance } } });

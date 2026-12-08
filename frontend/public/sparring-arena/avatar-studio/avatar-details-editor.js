@@ -1,14 +1,27 @@
-import { EQUIPMENT_COLORS, activeEquipmentColors, equipmentSwatches } from '../src/equipment-colors.js';
+import { EQUIPMENT_COLORS, activeEquipmentColors, equipmentSwatches, isBarefoot } from '../src/equipment-colors.js';
 import { activeHairColors, HAIR_COLORS } from '../src/hair-colors.js';
-import { HAIR_DESIGN_DEFAULTS, supportsHairDesignField, normalizeHairDesign, toStudioAvatarAppearance, avatarDetailsFromStudio, hasDrawnBrows, SHIRT_PRINTS, normalizeShirtPrint, PIN_ACCENT, WING_COLORS, PIN_KINDS, ANCHORS, COLOR_FIELDS, CHEEK_SHAPES, DEFAULT_FACE, DEFAULT_LEG_PATTERN, DEFAULT_SCAR, EYE_SHAPES, FACE_COVERAGES, FACE_PRESETS, ITEM_KINDS, LEG_PATTERNS, MAX_BRUSH_POINTS, MAX_STROKES, MOUTH_SHAPES, NOSE_SHAPES, OUTFIT_SHAPES, PATTERNS, SHIRT_STRIPES, SIZED_MOTIFS } from '../src/avatar-details.js';
+import { HAIR_DESIGN_DEFAULTS, supportsHairDesignField, normalizeHairDesign, toStudioAvatarAppearance, avatarDetailsFromStudio, hasDrawnBrows, effectiveSleeveLength, SHIRT_PRINTS, normalizeShirtPrint, PIN_ACCENT, WING_COLORS, ANCHORS, CHEEK_SHAPES, DEFAULT_FACE, DEFAULT_LEG_PATTERN, DEFAULT_SCAR, EYE_SHAPES, FACE_COVERAGES, FACE_PRESETS, LEG_PATTERNS, MAX_BRUSH_POINTS, MAX_STROKES, MOUTH_SHAPES, NOSE_SHAPES, OUTFIT_SHAPES, PATTERNS, SHIRT_STRIPES, SIZED_MOTIFS } from '../src/avatar-details.js';
 import { AVATAR_PALETTE } from '../src/avatar-appearance.js';
 import { drawFace } from '../src/studio-face.js';
+import { hasFringeDesign } from '../src/studio-fringe.js';
+import { attachmentChoice, attachmentChoices, hasStockHat, isHeadPart, itemSections, matchingAttachmentChoice, partItems } from './avatar-item-options.js';
 
-import { faceNames, cheekNames, eyeNames, hairDesignNames, hairPercent, mouthNames, noseNames, colorNames, outfitNames, legPatternNames, patternNames, kindNames, anchorNames } from './avatar-details-labels.js';
+import { faceNames, cheekNames, eyeNames, hairDesignNames, hairPercent, mouthNames, noseNames, colorNames, outfitNames, legPatternNames, patternNames, kindNames, anchorNames, pinColorNames } from './avatar-details-labels.js';
 
-const defaultAnchors = {'sliding-player':'groundSide','wing-pair':'back','swept-arcs':'back','animal-staff':'leftHand',crest:'head', tuft:'head', 'pointed-hat':'head', 'fan-rim':'head', bun:'head', cape:'back', flower:'head', sprout:'head', 'single-leaf':'head', 'ear-pair':'head', 'button-ears':'head','bear-ears':'head', 'pointed-ears':'head', 'wide-hat':'head', 'ribbed-brim-hat':'head','straw-hat':'head','rounded-cat-ears':'head','lightning-pin':'hairRight',hammer:'rightHand', ball:'ground', instrument:'leftHand', rod:'rightHand', charm:'chest','lanyard-badge':'chest', lightning:'head', book:'rightHand', 'toy-blaster':'rightHand','spade-pin':'hairRight','flower-pin':'hairRight','round-pin':'hairRight','bow-pin':'hairCenter'};
-const basePalette = {skin:'skin',hands:'skin',feet:'skin',hair:'hairColor',top:'outfit',bottom:'outfit',sleeves:'outfit',shoes:'shoeColor',hat:'hatColor',bag:'bagColor'};
-
+const primaryColors = { skin:'skin', hair:'hairColor', shoes:'shoeColor', hat:'hatColor', bag:'bagColor' };
+const basePalette = { hands:'skin', feet:'skin', top:'outfit', bottom:'outfit', sleeves:'outfit' };
+const colorsByCategory = {
+  face: ['hands'], outfit: ['top', 'bottom', 'sleeves'], shoes: ['feet'],
+};
+const equipmentByCategory = {
+  glasses: ['glassesFrame', 'glassesLens'], shoes: ['shoeSole', 'shoeLaces'], hat: ['hatBrim'],
+  bag: ['bagStrap', 'bagTrim', 'bagMetal', 'bagLeaf'],
+};
+const fixedEyelidShapes = [
+  'p-mark','sharp-pupils','round-dots','inward-squint','lash-arc','double-lash-arc',
+  'uneven','shaded','shaded-solid','pupil-rings','open-rings','loop',
+];
+const fixedEyelidPresets = ['bear-muzzle','one-eye','rings'];
 function node(tag, text, className) {
   const el = document.createElement(tag);
   if (text) el.textContent = text;
@@ -28,6 +41,14 @@ function label(text, control) {
   const el = node('label',text);
   el.append(control);
   return el;
+}
+
+function colorControl(control, resetText, reset) {
+  const row = node('div','','edit-color');
+  const resetButton = button(resetText,reset);
+  resetButton.setAttribute('aria-label',control.firstChild.textContent + ' · ' + resetText);
+  row.append(control,resetButton);
+  return row;
 }
 
 function select(text, value, pairs, change) {
@@ -60,16 +81,36 @@ function input(text, type, value, change, attributes = {}) {
     });
   }
   if (change) el.addEventListener('change',() => change(type === 'range' ? el.valueAsNumber : el.value));
-  return label(text,el);
+  const field = label(text,el);
+  if (type === 'color') {
+    field.className = 'part-color-field';
+    field.firstChild.replaceWith(node('span',text));
+  }
+  return field;
 }
 
 function pairs(values, names) { return values.map(value => [value,names[value] ?? value]); }
 
-export function mountAvatarDetails(container, appearance, onChange) {
+function fieldGroup(title, controls) {
+  const group = node('fieldset','','part-group');
+  group.append(node('legend',title),controls);
+  return group;
+}
+
+export function mountAvatarDetails(containers, appearance, { choiceLists, createChoice, onChange }) {
   const candidate = toStudioAvatarAppearance(appearance);
-  const notice = node('p','','muted');
-  notice.setAttribute('role','status');
-  const notify = msg => { notice.textContent = msg; };
+  const grids = new Map();
+  const previews = new Map();
+  for (const list of choiceLists.values()) {
+    for (const card of list.querySelectorAll('[data-extra-part], .part-color-field')) card.remove();
+  }
+  for (const [category,{pickerExtras,selected,notice}] of containers) {
+    grids.set(category,node('div','','avatar-detail-panel'));
+    pickerExtras.replaceChildren();
+    selected.replaceChildren();
+    notice.textContent = '';
+  }
+  const notify = msg => { for (const {notice} of containers.values()) notice.textContent = msg; };
   const edited = () => {
     try {
       onChange(avatarDetailsFromStudio(candidate));
@@ -78,9 +119,7 @@ export function mountAvatarDetails(container, appearance, onChange) {
       notify(error.message);
     }
   };
-  const grid = node('div','','avatar-detail-panel');
   const facePanel = node('div','','face-editor');
-  const more = node('div','','edit-more');
   const tools = node('div','','edit-controls');
   const canvas = node('canvas','','paint');
   canvas.width = 360;
@@ -88,14 +127,25 @@ export function mountAvatarDetails(container, appearance, onChange) {
   canvas.setAttribute('aria-label','아바타 얼굴 그리기');
   canvas.dataset.phCaptureAttributeAction = 'avatar_detail_draw_face';
   const context = canvas.getContext('2d');
-  function details(title, child, open = false) {
+  function details(category, title, child, open = false, action = 'avatar_detail_section_toggle') {
     const el = node('details');
     el.open = open;
     const summary = node('summary',title);
-    summary.dataset.phCaptureAttributeAction = 'avatar_detail_section_toggle';
+    summary.dataset.phCaptureAttributeAction = action;
     el.append(summary,child);
-    more.append(el);
+    grids.get(category).append(el);
     return el;
+  }
+  function section(category, title, child, parent = grids.get(category)) {
+    const group = fieldGroup(title,child);
+    parent.append(group);
+    return group;
+  }
+  function previewCard(category, name, label, action, select, look, framing) {
+    const card = createChoice(name,label,action,select);
+    if (!previews.has(category)) previews.set(category,[]);
+    previews.get(category).push({button:card,look,framing});
+    return card;
   }
 
   let stroke = null, brush = '#282526', width = .018, erasing = false;
@@ -117,9 +167,14 @@ export function mountAvatarDetails(container, appearance, onChange) {
   }, 'avatar_detail_eraser_toggle');
   erase.setAttribute('aria-pressed', 'false');
   const faceSliders = node('div','','edit-controls');
+  const facePartSections = [];
   const selectors = ['eyelid','mouth','eyeSize'].map((key, index) => input(
     ['눈꺼풀','입꼬리','눈 크기'][index], 'range', candidate.face?.[key] ?? DEFAULT_FACE[key],
-    value => { face()[key] = value; updateFace(); }, {min:key === 'eyeSize' ? '.6' : '0',max:key === 'eyeSize' ? '1.5' : '1',step:'.01'},
+    value => {
+      face()[key] = value;
+      if (key === 'mouth') syncFaceControls();
+      updateFace();
+    }, {min:key === 'eyeSize' ? '.6' : '0',max:key === 'eyeSize' ? '1.5' : '1',step:'.01'},
   ));
   const ink = input('표정 선 색','color',candidate.face?.ink ?? DEFAULT_FACE.ink,value => {
     face().ink = value; syncFaceControls(); updateFace();
@@ -186,18 +241,34 @@ export function mountAvatarDetails(container, appearance, onChange) {
     browWidth.hidden = browThickness.hidden = browColor.hidden = resetBrowColor.hidden = !hasDrawnBrows(candidate.face);
     resetBrowColor.disabled = !candidate.face?.browColor;
     const visibleFace = Boolean(candidate.face);
+    for (const section of facePartSections) section.hidden = !visibleFace;
+    browSection.hidden = !hasDrawnBrows(candidate.face);
+    faceSliders.hidden = !visibleFace;
     for (const [control,key,fallback] of [[eyeShape,'eyeShape','auto'],[mouthShape,'mouthShape','auto'],[noseShape,'noseShape','none'],[cheeks,'cheeks','auto']]) {
       control.lastChild.value = candidate.face?.[key] ?? fallback;
       control.lastChild.disabled = !visibleFace;
     }
     for (const control of faceSliders.querySelectorAll('input')) control.disabled = !visibleFace;
+    const { preset, eyeShape: selectedEye = 'auto', mouthShape: selectedMouth = 'auto', noseShape: selectedNose } = candidate.face ?? {};
+    const noEyes = selectedEye === 'none' || (selectedEye === 'auto' && preset === 'blank');
+    const noMouth = selectedMouth === 'none' || (selectedMouth === 'auto' && ['blank','flag','one-eye'].includes(preset));
+    eyelid.hidden = noEyes || fixedEyelidShapes.includes(selectedEye)
+      || (selectedEye === 'auto' && fixedEyelidPresets.includes(preset));
+    eyeSize.hidden = noEyes;
+    underEyeShadow.hidden = noEyes || selectedEye === 'p-mark' || (selectedEye === 'auto' && preset === 'fizz');
+    mouthCurve.hidden = noMouth || selectedMouth === 'bold-frown' || (selectedMouth === 'auto' && preset === 'muzzle');
+    mouthColor.hidden = resetMouthColor.hidden = noMouth;
+    ink.hidden = noEyes && noMouth && (!selectedNose || selectedNose === 'none') && !['muzzle','bear-muzzle'].includes(preset);
     mouthColor.lastChild.value = candidate.face?.mouthColor ?? candidate.face?.ink ?? DEFAULT_FACE.ink;
-    mouthDimensions.forEach((control,index) => { control.lastChild.value = candidate.face?.[index ? 'mouthHeight' : 'mouthWidth'] ?? 1; });
+    mouthDimensions.forEach((control,index) => {
+      control.hidden = noMouth;
+      control.lastChild.value = candidate.face?.[index ? 'mouthHeight' : 'mouthWidth'] ?? 1;
+    });
     eyeColors.forEach((control,index) => {
       control.hidden = !['pupil-rings','oval-lidded'].includes(candidate.face?.eyeShape);
       control.lastChild.value = candidate.face?.[index ? 'pupilColor' : 'eyeRimColor'] ?? candidate.face?.ink ?? DEFAULT_FACE.ink;
     });
-    const roundOpen = candidate.face?.preset === 'round' && !candidate.face.mouthShape && candidate.face.mouth > .54;
+    const roundOpen = preset === 'round' && selectedMouth === 'auto' && candidate.face.mouth > .54;
     const tongueCorner = candidate.face?.mouthShape === 'tongue-corner';
     mouthFill.hidden = !roundOpen && !tongueCorner && !['outlined','open','loop-smile','corner-grin'].includes(candidate.face?.mouthShape);
     mouthFill.lastChild.value = candidate.face?.mouthFill ?? (tongueCorner ? '#f1a0a8' : roundOpen || candidate.face?.mouthShape === 'open' ? '#ee869e' : '#fff8ee');
@@ -220,12 +291,26 @@ export function mountAvatarDetails(container, appearance, onChange) {
     syncFaceControls();
     updateFace();
   });
-  faceSliders.append(eyeShape,...eyeColors,browThickness,browWidth,browColor,resetBrowColor,underEyeShadow,mouthShape,...mouthDimensions,mouthFill,noseShape,cheeks,cheekColor,cheekSize,muzzleColor,...selectors,ink,mouthColor,resetMouthColor);
+  const [eyelid, mouthCurve, eyeSize] = selectors;
+  function facePart(category, title, controls) {
+    const fields = node('div','','edit-controls');
+    fields.append(...controls);
+    const group = section(category,title,fields);
+    facePartSections.push(group);
+    return group;
+  }
+  facePart('eyes','2D 눈',[eyeShape,eyelid,eyeSize,underEyeShadow,...eyeColors]);
+  const browSection = facePart('eyebrows','2D 눈썹',[browThickness,browWidth,browColor,resetBrowColor]);
+  facePart('nose','2D 코',[noseShape]);
+  facePart('mouth','2D 입',[mouthShape,mouthCurve,...mouthDimensions,mouthColor,resetMouthColor,mouthFill]);
+  faceSliders.append(ink,cheeks,cheekColor,cheekSize,muzzleColor);
   syncFaceControls();
   tools.append(input('붓 색','color',brush,value => {brush = value;}),input('굵기','range',width,value => {width = value;},{min:'.002',max:'.12',step:'.001'}),erase,undoButton,redoButton);
   const facePreview = node('div', '', 'edit-face-preview');
   facePreview.append(canvas, tools);
-  facePanel.append(mode, coverage, faceSliders, facePreview);
+  facePanel.append(mode, coverage, faceSliders);
+  section('face','표정',facePanel);
+  details('face','직접 그리기',facePreview,Boolean(candidate.face?.strokes.length),'avatar_detail_face_toggle');
   const scarFields = node('div','','edit-controls');
   function renderScarControls() {
     const scar = candidate.scar;
@@ -240,7 +325,7 @@ export function mountAvatarDetails(container, appearance, onChange) {
       input('흉터 색','color',scar.color,value => {scar.color = value;updateFace();}));
   }
   renderScarControls();
-  details('흉터',scarFields,Boolean(candidate.scar));
+  section('face','흉터',scarFields);
 
   const coordinates = event => {
     const box = canvas.getBoundingClientRect();
@@ -276,18 +361,17 @@ export function mountAvatarDetails(container, appearance, onChange) {
   });
   canvas.addEventListener('lostpointercapture',() => { if (stroke) { stroke = null; paint(); } });
 
-  const hairPanel = node('div','','edit-more');
   const hairControls = node('div','','edit-controls');
   const resetHair = button('원래 머리 디자인으로 복원',()=>{
     delete candidate.hairDesign;
-    syncHairDesign();edited();
+    syncHairDesign();paintHairColors();edited();
   });
   const hairSliders = Object.entries(hairDesignNames).map(([key,title])=>{
     const control = input(title,'range',0,value=>{
       const design=normalizeHairDesign({...candidate.hairDesign,[key]:value / 100});
       if (design) candidate.hairDesign=design;
       else delete candidate.hairDesign;
-      syncHairDesign();edited();
+      syncHairDesign();paintHairColors();edited();
     },{min:0,max:100,step:1});
     const slider=control.lastChild, output=node('span');
     slider.setAttribute('aria-label',title);
@@ -303,12 +387,13 @@ export function mountAvatarDetails(container, appearance, onChange) {
       slider.setAttribute('aria-valuetext',hairPercent(value));
       output.textContent=hairPercent(value);
     }
+    const addedHair = candidate.items.some(item => partItems.hair.includes(item.kind));
+    hairDesignGroup.hidden = addedHair && !hasFringeDesign(candidate.hairDesign);
     resetHair.disabled=!candidate.hairDesign;
   }
-  syncHairDesign();
   hairControls.append(...hairSliders.map(({control})=>control),resetHair);
-  hairPanel.append(hairControls);
-  details('머리 디자인',hairPanel,Boolean(candidate.hairDesign));
+  const hairDesignGroup = section('hair','머리 디자인',hairControls);
+  syncHairDesign();
 
   const baseFields = node('div','','edit-controls');
   baseFields.append(select('귀 노출 (정면 기준)',candidate.earExposure ?? 'auto',[
@@ -319,13 +404,14 @@ export function mountAvatarDetails(container, appearance, onChange) {
     else candidate.earExposure = value;
     edited();
   }));
-  details('귀 노출',baseFields,Boolean(candidate.earExposure));
+  const earGroup = section('hair','귀',baseFields);
 
   const clothes = node('div','','edit-controls');
   const pattern = select('상의 무늬',candidate.outfit.pattern,pairs(PATTERNS,patternNames),value => {candidate.outfit.pattern = value; paintPatternDetails(); edited();});
   const patternColor = input('상의 무늬 색','color',candidate.outfit.patternColor,value => {candidate.outfit.patternColor = value;edited();});
   const patternDetails = node('div','','edit-controls');
   function paintPatternDetails() {
+    patternColor.hidden = candidate.outfit.pattern === 'none';
     patternDetails.replaceChildren();
     if (SIZED_MOTIFS.includes(candidate.outfit.pattern)) {
       patternDetails.append(input('앞면 문양 크기','range',candidate.outfit.motifScale ?? 1,value => {
@@ -359,8 +445,9 @@ export function mountAvatarDetails(container, appearance, onChange) {
         },{min:'2',max:'12',step:'.1'}),
         input('상의 줄 두께','range',candidate.outfit.stripeWidth ?? .35,value => {
           candidate.outfit.stripeWidth = value; edited();
-        },{min:'.08',max:'.75',step:'.01'}),
-        select('소매 줄무늬',candidate.outfit.sleevePattern ? 'on' : 'off',[['off','단색 소매'],['on','상의 줄무늬 이어 그리기']],value => {
+        },{min:'.08',max:'.75',step:'.01'}));
+      if (effectiveSleeveLength(candidate.outfit) === 'sleeveless') return;
+      patternDetails.append(select('소매 줄무늬',candidate.outfit.sleevePattern ? 'on' : 'off',[['off','단색 소매'],['on','상의 줄무늬 이어 그리기']],value => {
           candidate.outfit.sleevePattern = value === 'on'; paintPatternDetails(); edited();
         }));
       if (candidate.outfit.sleevePattern) patternDetails.append(select('소매 줄 배치',candidate.outfit.sleeveLayout ?? 'match',
@@ -422,6 +509,11 @@ export function mountAvatarDetails(container, appearance, onChange) {
   function paintTrims() {
     trimFields.replaceChildren();
     for (const [key,label] of [['cuffColor','소맷단'],['hemTrimColor','상의 밑단'],['pocketColor','바지 앞주머니'],['trouserCuffColor','바짓단 선']]) {
+      const shape = candidate.outfit.shape;
+      if (key === 'cuffColor' && effectiveSleeveLength(candidate.outfit) === 'sleeveless') continue;
+      if (key === 'hemTrimColor' && ['skirt','dress','coverall'].includes(shape)) continue;
+      if (key === 'pocketColor' && ['skirt','dress'].includes(shape)) continue;
+      if (key === 'trouserCuffColor' && ['shorts','skirt','dress'].includes(shape)) continue;
       const current = candidate.outfit[key];
       trimFields.append(button(label + (current ? ' 배색 빼기' : ' 배색 넣기'),() => {
         if (current) delete candidate.outfit[key];
@@ -464,9 +556,11 @@ export function mountAvatarDetails(container, appearance, onChange) {
     }));
     if (kind === 'none') return;
     if (['crew','v','sweetheart','pointed','spread'].includes(kind)) {
-      collarFields.append(input('목선 폭','range',candidate.outfit.necklineWidth ?? 1,value => {candidate.outfit.necklineWidth = value; edited();},{min:'.55',max:'1.2',step:'.05'}),
-        input('목선 깊이','range',candidate.outfit.necklineDepth ?? 1,value => {candidate.outfit.necklineDepth = value; edited();},{min:'.35',max:'1.4',step:'.05'}),
-        button(candidate.outfit.neckInsetColor ? '목 안쪽 배색 빼기' : '목 안쪽 배색 넣기',() => {
+      if (kind !== 'pointed' || candidate.outfit.neckInsetColor) {
+        collarFields.append(input('목선 폭','range',candidate.outfit.necklineWidth ?? 1,value => {candidate.outfit.necklineWidth = value; edited();},{min:'.55',max:'1.2',step:'.05'}),
+          input('목선 깊이','range',candidate.outfit.necklineDepth ?? 1,value => {candidate.outfit.necklineDepth = value; edited();},{min:'.35',max:'1.4',step:'.05'}));
+      }
+      collarFields.append(button(candidate.outfit.neckInsetColor ? '목 안쪽 배색 빼기' : '목 안쪽 배색 넣기',() => {
           if (candidate.outfit.neckInsetColor) delete candidate.outfit.neckInsetColor;
           else candidate.outfit.neckInsetColor = candidate.colors.skin ?? '#f1dfcb';
           paintCollar(); edited();
@@ -516,41 +610,106 @@ export function mountAvatarDetails(container, appearance, onChange) {
     {min:'.8',max:'1.65',step:'.01'});
   const optionalCut = key => value => {
     if (value) candidate.outfit[key] = value; else delete candidate.outfit[key];
+    syncLength();
+    paintPartColors();
     edited();
   };
   const sleeves = select('소매 길이',candidate.outfit.sleeveLength ?? '',[['','옷 기본 길이'],['sleeveless','민소매'],['short','반팔'],['elbow','팔꿈치 길이'],['long','긴팔']],optionalCut('sleeveLength'));
   const shorts = select('반바지 길이',candidate.outfit.shortsLength ?? '',[['','기본 길이'],['short','짧게'],['knee','무릎까지']],optionalCut('shortsLength'));
   const dressCut = select('드레스 재단',candidate.outfit.dressCut ?? '',[['','기본 치마'],['a-line','A라인 원피스'],['pleated','주름 원피스']],optionalCut('dressCut'));
   const syncLength = () => {
-    length.hidden = !['dress','skirt'].includes(candidate.outfit.shape);
-    dressCut.hidden = candidate.outfit.shape !== 'dress';
-    shorts.hidden = candidate.outfit.shape !== 'shorts';
+    const shape = candidate.outfit.shape;
+    const skirt = ['dress','skirt'].includes(shape);
+    length.hidden = !skirt;
+    dressCut.hidden = shape !== 'dress';
+    shorts.hidden = shape !== 'shorts';
+    legFields.hidden = skirt;
+    bottomGrain.hidden = skirt && !(shape === 'dress' && candidate.outfit.dressCut);
+    paintTrims();
+    paintPatternDetails();
   };
+  const outfitChoices = node('div','','part-options part-options--outfit');
+  const shapeCards = new Map();
+  for (const shape of OUTFIT_SHAPES) {
+    const name = outfitNames[shape];
+    const card = previewCard('outfit',name,'옷 모양: ' + name,'avatar_detail_option_change',() => {
+      candidate.outfit.shape = shape;
+      syncLength();
+      syncShape();
+      paintPartColors();
+      edited();
+      containers.get('outfit').settings.scrollTop = 0;
+    },() => avatarDetailsFromStudio({...candidate,outfit:{...candidate.outfit,shape}}),'outfit');
+    shapeCards.set(shape,card);
+    outfitChoices.append(card);
+  }
+  function syncShape() {
+    for (const [shape,card] of shapeCards) card.setAttribute('aria-pressed',String(candidate.outfit.shape === shape));
+  }
+  syncShape();
+  section('outfit','옷 모양',outfitChoices,containers.get('outfit').pickerExtras);
+  const topGrain = input('상의 연필 채색 농도','range',candidate.outfit.topGrain ?? 0,
+    value => {candidate.outfit.topGrain = value; edited();},{min:'0',max:'1',step:'.05'});
+  const bottomGrain = input('하의 연필 채색 농도','range',candidate.outfit.bottomGrain ?? 0,
+    value => {candidate.outfit.bottomGrain = value; edited();},{min:'0',max:'1',step:'.05'});
   clothes.append(
-    select('의상 형태',candidate.outfit.shape,pairs(OUTFIT_SHAPES,outfitNames),value => {candidate.outfit.shape = value;syncLength();edited();}),
     sleeves, shorts, dressCut, length, pattern, patternColor, patternDetails, printFields, trimFields, collarFields, openingFields, beltFields, legFields,
-    ...[['topGrain','상의'],['bottomGrain','하의']].map(([key,label]) => input(label + ' 연필 채색 농도','range',candidate.outfit[key] ?? 0,
-      value => {candidate.outfit[key] = value; edited();},{min:'0',max:'1',step:'.05'})),
+    topGrain, bottomGrain,
   );
   syncLength();
-  const colors = node('div','','edit-controls');
+  const colorGroups = Object.entries(colorsByCategory).map(([category, keys]) => {
+    const fields = node('div','','edit-controls');
+    const group = section(category,'부분별 색',fields);
+    return {fields,keys,group};
+  });
   function paintColors() {
-    colors.replaceChildren(...COLOR_FIELDS.map(key => {
-      const name = basePalette[key];
-      const fallback = AVATAR_PALETTE[name][candidate.base[name]] ?? '#ddd9d2';
-      const labelNode = input(colorNames[key],'color',candidate.colors[key] ?? fallback,value => {
-        candidate.colors[key] = value;
+    for (const [key,field] of Object.entries(primaryColors)) {
+      const choices = choiceLists.get(field);
+      choices.querySelector('.part-color-field')?.remove();
+      const hairItem = key === 'hair' && candidate.items.find(item => partItems.hair.includes(item.kind));
+      const value = hairItem?.color ?? candidate.colors[key] ?? AVATAR_PALETTE[field][candidate.base[field]];
+      choices.append(input('직접 선택','color',value,next => {
+        if (hairItem) hairItem.color = next;
+        else candidate.colors[key] = next;
+        if (key === 'skin') paintPartColors();
         paintEquipmentColors();
         if (key === 'hair') paintHairColors();
         paint();
         edited();
-      });
-      labelNode.append(button('기본값',() => {delete candidate.colors[key];paintColors();paintEquipmentColors();paintHairColors();paint();edited();}));
-      return labelNode;
-    }));
+      }));
+    }
+    paintPartColors();
   }
-  paintColors();
-  details('의상',clothes,Boolean(appearance.details?.outfit));
+  function paintPartColors() {
+    for (const {fields,keys,group} of colorGroups) {
+      const available = keys.filter(key => (
+        (key !== 'feet' || isBarefoot(candidate.colors))
+        && (key !== 'sleeves' || effectiveSleeveLength(candidate.outfit) !== 'sleeveless')
+      ));
+      fields.replaceChildren(...available.map(key => {
+        const name = basePalette[key];
+        const base = AVATAR_PALETTE[name][candidate.base[name]];
+        const top = candidate.colors.top ?? base;
+        let fallback = base;
+        if (name === 'skin') fallback = candidate.colors.skin ?? base;
+        if (key === 'sleeves') fallback = top;
+        if (key === 'bottom') fallback = ['coverall','dress'].includes(candidate.outfit.shape) ? top : '#302e2c';
+        const labelNode = input(colorNames[key],'color',candidate.colors[key] ?? fallback,value => {
+          candidate.colors[key] = value;
+          if (key === 'top') paintPartColors();
+          edited();
+        });
+        return colorControl(labelNode,'기본값',() => {
+          if (key === 'feet') candidate.colors.feet = fallback;
+          else delete candidate.colors[key];
+          paintPartColors();
+          edited();
+        });
+      }));
+      group.hidden = available.length === 0;
+    }
+  }
+  section('outfit','옷 무늬와 마감',clothes);
   const finish = node('div','','edit-controls');
   const tone = input('전신 농담 강도','range',candidate.bodyFinish?.variation || .5,value => {
     candidate.bodyFinish = {variation:value}; edited();
@@ -564,106 +723,194 @@ export function mountAvatarDetails(container, appearance, onChange) {
     });
   tone.hidden = !candidate.bodyFinish?.variation;
   finish.append(finishMode,tone);
-  details('전신 재질',finish,Boolean(candidate.bodyFinish));
-  details('부분별 색',colors);
+  section('face','전신 재질',finish);
   const hairFields = node('div','','edit-controls');
+  const hairColorGroup = section('hair','머리 구역별 색',hairFields);
   function paintHairColors() {
     const inherited = candidate.colors.hair ?? AVATAR_PALETTE.hairColor[candidate.base.hairColor];
-    const keys = activeHairColors(candidate.base.hair);
+    const keys = [...activeHairColors(candidate.base.hair)];
+    if (hasFringeDesign(candidate.hairDesign) && !keys.includes('hairFront')) keys.push('hairFront');
     hairFields.replaceChildren(...keys.map(key => {
       const control = input(HAIR_COLORS[key] + ' 색','color',candidate.colors[key] ?? inherited,value => {
         candidate.colors[key] = value; edited();
       });
-      control.append(button('기본 머리색',() => { delete candidate.colors[key]; paintHairColors(); edited(); }));
-      return control;
+      return colorControl(control,'기본 머리색',() => { delete candidate.colors[key]; paintHairColors(); edited(); });
     }));
-    if (!keys.length) hairFields.append(node('p','머리 모양을 고르면 구역별로 색을 바꿀 수 있습니다.'));
+    hairColorGroup.hidden = !keys.length;
   }
   paintHairColors();
-  details('머리 구역별 색',hairFields);
-  const equipmentFields = node('div','','edit-controls');
+  const equipmentGroups = Object.entries(equipmentByCategory).map(([category, keys]) => {
+    const fields = node('div','','edit-controls');
+    const group = section(category,'장식 색',fields);
+    return {fields,keys,group,category};
+  });
   function paintEquipmentColors() {
     const swatches = equipmentSwatches(candidate.base, candidate.colors);
-    equipmentFields.replaceChildren(...activeEquipmentColors(candidate.base).map(key => {
-      const control = input(EQUIPMENT_COLORS[key],'color',swatches[key],value => { candidate.colors[key] = value; edited(); });
-      control.append(button('기본값',() => { delete candidate.colors[key]; paintEquipmentColors(); edited(); }));
-      return control;
-    }));
+    const available = activeEquipmentColors(candidate.base,candidate.colors);
+    for (const {fields,keys,group,category} of equipmentGroups) {
+      fields.replaceChildren(...keys.filter(key => available.includes(key)).map(key => {
+        const control = input(EQUIPMENT_COLORS[key],'color',swatches[key],value => { candidate.colors[key] = value; edited(); });
+        return colorControl(control,'기본값',() => { delete candidate.colors[key]; paintEquipmentColors(); edited(); });
+      }));
+      group.hidden = !fields.childElementCount || (category === 'hat' && !hasStockHat(candidate.base.hat,candidate.items));
+    }
   }
+  paintColors();
   paintEquipmentColors();
-  details('착용한 소품의 부분별 색',equipmentFields);
 
-  const itemFields = node('div','','edit-items');
-  const itemTools = node('div','','edit-controls');
-  let kind = 'cape';
-  const choices = select('새 소품',kind,pairs(ITEM_KINDS,kindNames),value => {kind = value;});
-  function addItem(template) {
-    const anchor = ANCHORS.find(key => key === template.anchor && !candidate.items.some(item => item.anchor === key));
-    if (!anchor) { notify(anchorNames[template.anchor] + '에 이미 소품이 있습니다. 기존 소품을 옮기거나 빼 주세요.'); return; }
-    candidate.items.push({...template,id:crypto.randomUUID()});
-    notify('');
+  const itemGroups = itemSections.map(({category,title,kinds,native,list,empty}) => {
+    const fields = node('div','','edit-items');
+    const cards = new Map();
+    const mainChoices = native || list;
+    const choices = mainChoices ? choiceLists.get(mainChoices) : node('div','','part-options');
+    if (category === 'backwear') choices.classList.add('part-options--backwear');
+    const exclusive = Boolean(native || empty);
+    const options = (empty ? ['',...kinds] : kinds).flatMap(attachmentChoices);
+    for (const option of options) {
+      const {kind} = option;
+      const name = kind ? option.name ?? kindNames[kind] : '없음';
+      const label = {hat:'모자 모양: ',hair:'머리 모양: ',handheld:'손에 드는 물건: '}[native] ?? '';
+      const card = previewCard(category,name,label + name,
+        kind ? 'avatar_detail_item_add' : 'avatar_detail_item_remove',
+        () => chooseItem(option,{category,kinds,native,exclusive,options}),
+        () => {
+          const stored = candidate.items.find(item => matchingAttachmentChoice(item,options) === option);
+          const items = kind ? [stored ?? partChoice(option,native,'preview-part')] : [];
+          if (native === 'hair') return avatarDetailsFromStudio({
+            ...candidate, base: {...candidate.base,hair:'bald',hat:'none'}, hairDesign: undefined, items,
+          });
+          return avatarDetailsFromStudio({...candidate,items});
+        }, native === 'hair' ? 'face' : kind ? 'attachment' : 'body');
+      card.dataset.extraPart = kind;
+      const removeHint = kind ? node('span','× 빼기','part-remove-hint') : null;
+      if (removeHint) {
+        removeHint.setAttribute('aria-hidden','true');
+        card.append(removeHint);
+      }
+      cards.set(option,{card,removeHint});
+      choices.append(card);
+    }
+    const {pickerExtras,selected} = containers.get(category);
+    if (!mainChoices) section(category,title,choices,pickerExtras);
+    selected.append(fields);
+    return {fields,kinds,cards,options};
+  });
+  function partChoice(option,native,id) {
+    const item = attachmentChoice(option,id);
+    if (native === 'hair') item.color = candidate.colors.hair ?? AVATAR_PALETTE.hairColor[candidate.base.hairColor];
+    return item;
+  }
+  function chooseItem(option,{category,kinds,native,exclusive,options}) {
+    const {kind} = option;
+    const matches = item => matchingAttachmentChoice(item,options) === option;
+    const baseBook = kind === 'book' && candidate.base.handheld === 'book';
+    if (baseBook || candidate.items.some(matches)) {
+      candidate.items = candidate.items.filter(item => !matches(item));
+      if (baseBook) candidate.base.handheld = 'none';
+      refreshItems();
+      return;
+    }
+    const items = candidate.items.filter(item => exclusive ? !kinds.includes(item.kind) : item.kind !== kind);
+    if (kind) {
+      const previous = candidate.items.find(item => item.kind === kind);
+      const item = partChoice(option,native,previous?.id ?? crypto.randomUUID());
+      if (previous) item.color = previous.color;
+      if (category === 'outfit') {
+        const worn = candidate.items.find(entry => kinds.includes(entry.kind));
+        if (worn) item.anchor = worn.anchor;
+      }
+      if (items.some(entry => entry.anchor === item.anchor)) {
+        notify(anchorNames[item.anchor] + '에 이미 소품이 있습니다. 기존 소품을 옮기거나 빼 주세요.');
+        return;
+      }
+      items.push(item);
+    }
+    candidate.items = items;
+    if (native === 'hair') {
+      candidate.base.hair = 'bald';
+      delete candidate.hairDesign;
+      syncHairDesign();
+      paintHairColors();
+    } else if (native) candidate.base[native] = 'none';
+    refreshItems();
+    containers.get(category).settings.scrollTop = 0;
+  }
+  function paintItems() {
+    earGroup.hidden = candidate.items.some(item => item.kind === 'button-ears' && item.anchor === 'head');
+    for (const {fields,kinds,cards,options} of itemGroups) {
+      const selected = candidate.items.filter(item => kinds.includes(item.kind));
+      const activeOptions = new Set();
+      fields.replaceChildren(...selected.flatMap(item => {
+        const option = matchingAttachmentChoice(item,options);
+        activeOptions.add(option);
+        return partItems.hair.includes(item.kind) ? [] : [renderItem(item,option?.name ?? kindNames[item.kind])];
+      }));
+      fields.hidden = !fields.childElementCount;
+      for (const [option,{card,removeHint}] of cards) {
+        const {kind} = option;
+        const selectedChoice = kind
+          ? activeOptions.has(option) || (kind === 'book' && candidate.base.handheld === 'book')
+          : !selected.length;
+        card.setAttribute('aria-pressed',String(selectedChoice));
+        if (removeHint) {
+          removeHint.hidden = !selectedChoice;
+          card.dataset.phCaptureAttributeAction = selectedChoice ? 'avatar_detail_item_remove' : 'avatar_detail_item_add';
+          if (selectedChoice) card.setAttribute('aria-description','다시 누르면 장착을 해제합니다.');
+          else card.removeAttribute('aria-description');
+        }
+      }
+    }
+  }
+  function refreshItems() {
+    syncHairDesign();
     paintItems();
+    paintColors();
+    paintEquipmentColors();
     edited();
   }
-  const add = button('소품 추가',() => {
-    const preferred = defaultAnchors[kind];
-    const anchor = PIN_KINDS.includes(kind)
-      ? [preferred,'hairRight','hairLeft','hairCenter'].find(key => !candidate.items.some(item => item.anchor === key)) ?? preferred
-      : preferred;
-    const color = {'wing-pair':WING_COLORS.base,'pointed-ears':'#242326','ribbed-brim-hat':'#844a2f','straw-hat':'#d2a869','rounded-cat-ears':'#242326',hammer:'#ad6f58'}[kind] ?? '#a6586f';
-    addItem({kind,anchor,color,size:1,length:1});
-  }, 'avatar_detail_item_add');
-  function paintItems() {
-    itemFields.replaceChildren(...candidate.items.map((item,index) => {
-      const row = node('div','','edit-row');
+  function renderItem(item,name) {
+    const row = node('div','','edit-controls');
+    const pinColors = pinColorNames[item.kind];
+    const fixed = isHeadPart(item.kind);
+    if (!fixed) {
       const positions = ANCHORS.filter(key => key === item.anchor || !candidate.items.some(entry => entry.anchor === key));
-      row.append(node('b',kindNames[item.kind]),select('위치',item.anchor,pairs(positions,anchorNames),value => {
+      row.append(select('위치',item.anchor,pairs(positions,anchorNames),value => {
         item.anchor = value;
         paintItems();
         edited();
-      }),input('색','color',item.color,value => {item.color = value;edited();}),
-      ...['size','length'].map((key,i) => input(i ? '길이' : '크기','range',item[key],value => {item[key] = value;edited();},{min:'.4',max:'1.8',step:'.01'})),
-      button('빼기',() => {candidate.items.splice(index,1);paintItems();edited();}, 'avatar_detail_item_remove'));
-      if (PIN_KINDS.includes(item.kind) || item.kind === 'rod') row.append(input(item.kind === 'rod' ? '막대 끝 색' : '핀 보조 색','color',item.accentColor ?? PIN_ACCENT,value => {
-        item.accentColor = value; edited();
       }));
-      if (item.kind === 'wing-pair') row.append(input('깃털 선 색','color',item.accentColor ?? WING_COLORS.feathers,value => {
-        item.accentColor = value; edited();
-      }));
-      if (item.kind === 'button-ears') row.append(select('둥근 귀 위치',item.earPlacement ?? 'crown',[['crown','머리 위 양옆'],['cheeks','볼 양옆']],value => {
-        if (value === 'cheeks') item.earPlacement = value;
-        else delete item.earPlacement;
-        edited();
-      }));
-      if (item.kind === 'pointed-hat') row.append(select('뾰족 모자 형태',item.hatStyle ?? 'ribbed',[['ribbed','세로 골과 챙'],['plain-cone','무지 고깔']],value => {
-        if (value === 'ribbed') delete item.hatStyle;
-        else item.hatStyle = value;
-        edited();
-      }));
-      if (item.kind === 'cape') row.append(select('망토 형태',item.cut ?? 'draped',[['draped','등으로 늘어뜨리기'],['spread','어깨 양옆으로 펼치기'],['train','길게 흐르는 뒷자락']],value => {
-        if (value === 'draped') delete item.cut;
-        else item.cut = value;
-        edited();
-      }));
-      if (item.kind === 'cape') row.append(select('망토 무늬',item.motif || 'none',[['none','없음'],['snow','눈송이 세 개']],value => {
-        if (value === 'none') delete item.motif;
-        else item.motif = value;
-        edited();
-      }));
-      return row;
+    }
+    row.append(input(pinColors?.[0] ?? '색','color',item.color,value => {item.color = value;edited();}));
+    if (!fixed) {
+      for (const [key,label] of [['size','크기'],['length','길이']]) {
+        row.append(input(label,'range',item[key],value => {item[key] = value;edited();},{min:'.4',max:'1.8',step:'.01'}));
+      }
+    }
+    if (pinColors || item.kind === 'rod') row.append(input(pinColors?.[1] ?? '막대 끝 색','color',item.accentColor ?? PIN_ACCENT,value => {
+      item.accentColor = value; edited();
     }));
+    if (item.kind === 'wing-pair') row.append(input('깃털 선 색','color',item.accentColor ?? WING_COLORS.feathers,value => {
+      item.accentColor = value; edited();
+    }));
+    if (item.kind === 'button-ears') row.append(select('둥근 귀 위치',item.earPlacement ?? 'crown',[['crown','머리 위 양옆'],['cheeks','볼 양옆']],value => {
+      if (value === 'cheeks') item.earPlacement = value;
+      else delete item.earPlacement;
+      edited();
+    }));
+    if (item.kind === 'cape') row.append(select('망토 형태',item.cut ?? 'draped',[['draped','등으로 늘어뜨리기'],['spread','어깨 양옆으로 펼치기'],['train','길게 흐르는 뒷자락']],value => {
+      if (value === 'draped') delete item.cut;
+      else item.cut = value;
+      edited();
+    }));
+    if (item.kind === 'cape') row.append(select('망토 무늬',item.motif || 'none',[['none','없음'],['snow','눈송이 세 개']],value => {
+      if (value === 'none') delete item.motif;
+      else item.motif = value;
+      edited();
+    }));
+    return fieldGroup(name,row);
   }
-  itemTools.append(choices,add);
-  const itemPanel = node('div');
-  itemPanel.append(itemFields,itemTools);
-  details('소품',itemPanel);
   paintItems();
   paint();
-  const expression = node('details', '', 'edit-expression');
-  const expressionSummary = node('summary', '표정과 얼굴 그리기');
-  expressionSummary.dataset.phCaptureAttributeAction = 'avatar_detail_face_toggle';
-  expression.append(expressionSummary, facePanel);
-  expression.open = Boolean(candidate.face);
-  grid.append(expression, more, notice);
-  container.replaceChildren(grid);
+  for (const [category, {detail}] of containers) detail.replaceChildren(grids.get(category));
+  return category => previews.get(category) ?? [];
 }

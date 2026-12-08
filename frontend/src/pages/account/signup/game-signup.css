@@ -5,7 +5,7 @@
   min-height: calc(100svh - var(--header-height));
   background: #142c36;
 }
-.signup-game {
+.game-avatar-workspace {
   --sg-paper: var(--color-surface);
   --sg-night: #142c36;
   --sg-view-height: calc(100svh - var(--header-height));
@@ -276,7 +276,7 @@
 .sg-enter:disabled {
   cursor: wait;
 }
-.signup-game :is(a, button):focus-visible {
+.game-avatar-workspace :is(a, button):focus-visible {
   outline: 3px solid var(--color-brand-ink);
   outline-offset: 4px;
 }
@@ -460,10 +460,10 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .signup-game *,
-  .signup-game::after,
-  .signup-game *::before,
-  .signup-game *::after {
+  .game-avatar-workspace *,
+  .game-avatar-workspace::after,
+  .game-avatar-workspace *::before,
+  .game-avatar-workspace *::after {
     animation-duration: 0.01ms !important;
     animation-delay: 0ms !important;
     transition-duration: 0.01ms !important;

@@ -1,6 +1,6 @@
 import { dressGeometry, coverallGeometry, fitDressMaterial } from './studio-tailoring.js';
 import { effectiveSleeveLength, toStudioAvatarAppearance } from './avatar-details.js';
-import { equipmentSwatches } from './equipment-colors.js';
+import { equipmentSwatches, isBarefoot } from './equipment-colors.js';
 import { createAvatarInstanceBatch } from './avatar-instance-batch.js';
 import { AVATAR_PARTS } from './avatar-part-definitions.js';
 import * as THREE from 'three';
@@ -55,7 +55,7 @@ function createCharacterBatch(scene, capacity, {
   const sculpt = createCharacterSculpt();
   const hairShapes = new Set(hairIds.map(id => AVATAR_PARTS.hair[id].traits.shape).filter(Boolean));
   const avatarSculpt = createAvatarBrandSculpt(hairShapes);
-  const accessorySculpt = createAvatarAccessories(avatarSculpt, customOnly);
+  const accessorySculpt = createAvatarAccessories(avatarSculpt);
   const bagSculpt = createAvatarBagShapes();
   const itemSculpt = createAvatarHandheldShapes();
   const bodyFinish = studioSurfaces?.bodyFinish;
@@ -249,7 +249,7 @@ function createCharacterBatch(scene, capacity, {
       hairNodes.normal = part(head, variant, custom ? 'avatarHair' : 'hair', [0, 0, 0], [1, 1, 1], [0, 0, 0], hairShape);
       if (custom) hairNodes.fitted = part(head, variant, 'avatarHair', [0, 0, 0], [1, 1, 1], [0, 0, 0], `${hairShape}WithHat`);
     }
-    const hats = custom ? buildChoices('hat', head, variant, { fitted: customOnly, tailored }) : {};
+    const hats = custom ? buildChoices('hat', head, variant, { tailored }) : {};
     const glasses = custom ? buildChoices('glasses', head, variant) : {};
     if (!custom && variant === 0) {
       part(torso, variant, 'navy', [0, 0.29, -0.245], [0.29, 0.30, 0.145], [0, 0, 0], 'soft');
@@ -468,13 +468,13 @@ function createCharacterBatch(scene, capacity, {
     if (appearance) {
       for (const [kind, group] of Object.entries(rig.items)) group.scale.setScalar(appearance.handheld === kind ? 1 : 0);
       for (const [kind, group] of Object.entries(rig.bags)) group.scale.setScalar(appearance.bag === kind ? 1 : 0);
-      for (const [kind, group] of Object.entries(rig.hats)) group.scale.setScalar(appearance.hat === kind ? 1 : 0);
+      for (const [kind, group] of Object.entries(rig.hats)) group.visible = appearance.hat === kind;
       if (rig.hairNodes.normal) {
         const showBase = !customFringe || keepsOriginalHair(appearance.hair);
         rig.hairNodes.normal.scale.setScalar(showBase && !underHat ? 1 : 0);
         rig.hairNodes.fitted.scale.setScalar(showBase && underHat ? 1 : 0);
       }
-      const bareFeet = Boolean(studio?.colors?.feet && !studio.colors.shoes);
+      const bareFeet = isBarefoot(studio?.colors);
       for (const leg of rig.legs) {
         for (const [kind, shoe] of Object.entries(leg.shoes)) shoe.scale.setScalar(!bareFeet && appearance.shoes === kind ? 1 : 0);
         if (leg.foot) leg.foot.visible = bareFeet;
@@ -656,12 +656,12 @@ function createCharacterBatch(scene, capacity, {
       if (!surface.boundingBox) surface.computeBoundingBox();
       let height = surface.boundingBox.max.y * (surface === avatarSculpt[faceShape] ? rig.faces[faceShape].scale.y : 1);
       if (hat.decoration) height = Math.max(height, hat.decoration.position[1] + hat.decoration.scale[1]);
+      if (hat.crown) height = corner.set(0, height, 0).applyMatrix4(rig.hats[appearance.hat].matrix).y;
       for (const item of studio?.items ?? []) {
         if (item.anchor === 'head') height = Math.max(height, .35 + .18 * item.size * item.length);
       }
       headTop.set(0, height, 0).applyMatrix4(rig.head.matrixWorld).applyMatrix4(scene.matrixWorld);
     }
-    studioItems?.update(studio?.items, rig);
     const selectionKey = `${variant}:${customFringe}:${appearanceKey}:${scale === 0}:${appearance ? reactionMouth : [anger, surprise, mouthOpen].join(':')}`;
     let selection = selections[index];
     if (selection?.key !== selectionKey) {
@@ -675,6 +675,12 @@ function createCharacterBatch(scene, capacity, {
       selections[index] = selection;
     }
     drawFringe(index,studio,rig,selection.palette,underHat);
+    if (studioItems && appearance) {
+      const shape = AVATAR_PARTS.hair[appearance.hair].traits.shape;
+      const showBase = !customFringe || keepsOriginalHair(appearance.hair);
+      const hair = shape && showBase ? shapes[underHat ? `${shape}WithHat` : shape] : undefined;
+      studioItems.update(studio?.items, rig, hair, designedHair.get(index)?.meshes);
+    }
     for (const [bucket, parts] of selection.batches) {
       bucket.batch.update(index, parts, color.set(selection.palette[bucket.materialName]));
     }

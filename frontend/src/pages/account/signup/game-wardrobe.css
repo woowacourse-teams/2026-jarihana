@@ -76,6 +76,24 @@
   background: var(--color-brand);
 }
 
+.gw-search {
+  flex-shrink: 0;
+  width: min(100%, 20rem);
+  min-height: 40px;
+  margin-top: 8px;
+  padding-inline: 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+}
+
+.gw-search-empty {
+  grid-column: 1 / -1;
+  color: var(--color-text-muted);
+}
+
 .gw-content {
   --gw-dir: -9px;
   margin-top: clamp(17px, 3.2cqw, 25px);
@@ -104,29 +122,6 @@
   border-radius: 9px;
   text-align: left;
 }
-
-.gw-preset--personal {
-  grid-column: 1 / -1;
-  grid-template-columns: minmax(78px, 112px) minmax(0, 1fr);
-  align-items: center;
-  gap: 14px;
-  padding: 9px;
-  border: 1px solid var(--color-brand-ink);
-  background: var(--color-brand-soft);
-}
-
-.gw-preset-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-bottom: 2px;
-  color: var(--color-brand-ink);
-  font-size: 13px;
-  font-weight: 760;
-  line-height: 1.3;
-}
-
-.gw-preset-badge svg { flex-shrink: 0; }
 
 .gw-portrait {
   position: relative;
@@ -206,42 +201,107 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 15%, transparent);
 }
 
+.gw-preset-personal {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-brand-soft);
+  color: var(--color-brand-ink);
+  font-size: var(--text-caption);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.25;
+  word-break: keep-all;
+}
+
+.gw-preset-personal svg {
+  flex-shrink: 0;
+}
+
 .gw-parts {
   min-width: 0;
 }
 .gw-parts .part-tabs {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 5px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: clamp(3px, 1.3cqw, 5px);
+  overflow: visible;
 }
 
 .gw-parts .part-tabs button {
   display: grid;
   align-content: center;
   justify-items: center;
-  gap: 4px;
-  min-height: 51px;
-  border-radius: 8px;
+  gap: 2px;
+  min-height: var(--touch-target);
+  padding: 3px 1px;
+  border: var(--border-thin) solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  box-shadow: 0 1px 0 var(--color-line);
   color: var(--color-text-muted);
-  font-size: 13px;
+  font-size: clamp(10px, 2.85cqw, 13px);
   font-weight: 650;
-  line-height: 1.25;
+  line-height: 1.15;
+  word-break: keep-all;
 }
 
 .gw-parts .part-tabs svg {
-  width: 21px;
-  height: 21px;
+  width: clamp(17px, 4.6cqw, 22px);
+  height: clamp(17px, 4.6cqw, 22px);
 }
+
 .gw-parts .part-tabs button[aria-selected="true"] {
+  border-color: var(--color-brand-ink);
   background: var(--color-brand-soft);
+  box-shadow: 0 1px 0 var(--color-brand-ink), inset 0 0 0 1px var(--color-brand-ink);
   color: var(--color-brand-ink);
+}
+
+.gw-parts .part-tabs button:focus-visible {
+  outline-offset: -3px;
 }
 
 .gw-parts .part-panel {
   display: grid;
-  gap: 20px;
-  padding: 19px 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--space-2);
+  min-block-size: 0;
+  padding-block: var(--space-2);
+  overflow: hidden;
   animation: gw-reveal 200ms ease-out;
+}
+
+.gw-parts :is(.part-picker, .part-settings) {
+  min-block-size: 0;
+  max-block-size: clamp(14rem, 54svh, 34rem);
+  overflow: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+}
+
+.gw-parts .part-picker {
+  padding: var(--space-1);
+}
+
+.gw-parts .part-settings {
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.gw-parts .part-settings .edit-items input[type="range"] {
+  width: 100%;
+  min-height: 24px;
+}
+
+.gw-parts .part-settings .edit-items label:has(input[type="range"]) {
+  flex: 1 1 calc(50% - 13px);
 }
 
 .gw-parts .part-group {
@@ -256,16 +316,10 @@
   font-size: 15px;
   font-weight: 760;
 }
-.gw-parts .part-options,
-.gw-parts .part-colors {
+.gw-parts .part-options {
   display: grid;
   gap: 8px;
-}
-.gw-parts .part-options {
   grid-template-columns: repeat(auto-fill, minmax(min(104px, 100%), 1fr));
-}
-.gw-parts .part-colors {
-  grid-template-columns: repeat(auto-fill, minmax(min(65px, 100%), 1fr));
 }
 
 .gw-parts .part-option {
@@ -300,17 +354,11 @@
   height: clamp(62px, 12cqw, 84px);
   object-fit: contain;
 }
+.gw-parts .part-option img:not([src]),
 .gw-parts .part-option img[src^="data:image/gif"] {
-  display: none;
+  visibility: hidden;
 }
-.gw-parts .part-swatch {
-  width: 27px;
-  height: 27px;
-  border-radius: 50%;
-  border: 1px solid color-mix(in srgb, var(--color-ink) 20%, transparent);
-}
-
-.gw-parts .edit-history {
+.game-wardrobe .edit-history {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -318,16 +366,16 @@
   border-top: 1px solid var(--color-line);
 }
 
-.gw-parts .edit-history button {
+.game-wardrobe .edit-history button {
   min-height: 44px;
   padding: 4px 2px;
   color: var(--color-text-muted);
   font-size: 13px;
 }
-.gw-parts .edit-history button:last-child {
+.game-wardrobe .edit-history button:last-child {
   margin-left: auto;
 }
-.gw-parts .edit-history button:disabled {
+.game-wardrobe .edit-history button:disabled {
   opacity: 0.5;
 }
 
@@ -335,14 +383,61 @@
   .gw-preset-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .gw-parts .part-tabs {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
   .gw-parts .part-options {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .gw-parts .part-colors {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@container wardrobe (min-width: 34rem) {
+  .gw-parts .part-panel--split {
+    grid-template-columns: minmax(0, 1fr) minmax(12.25rem, 36%);
+    gap: var(--space-3);
+  }
+}
+
+@container wardrobe (width < 34rem) {
+  .gw-parts .part-panel--split {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .gw-parts .part-view-switch:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px;
+    padding: 3px;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-sunken);
+  }
+
+  .gw-parts .part-view-switch button {
+    min-height: var(--touch-target);
+    border-radius: var(--radius-sm);
+    color: var(--color-text-muted);
+    font-size: var(--text-caption);
+    font-weight: 650;
+  }
+
+  .gw-parts .part-view-switch button[aria-pressed="true"] {
+    background: var(--color-surface);
+    box-shadow: 0 0 0 1px var(--color-line);
+    color: var(--color-brand-ink);
+  }
+
+  .gw-parts .part-panel--split[data-view="picker"] > .part-settings,
+  .gw-parts .part-panel--split[data-view="settings"] > .part-picker,
+  .gw-parts .part-panel--split .part-settings-title {
+    display: none;
+  }
+
+  .gw-parts :is(.part-picker, .part-settings) {
+    max-block-size: clamp(12rem, 36svh, 21rem);
+  }
+}
+
+@container wardrobe (min-width: 45rem) {
+  .gw-parts .part-tabs {
+    grid-template-columns: repeat(13, minmax(0, 1fr));
   }
 }
 
@@ -351,12 +446,15 @@
     transform: scale(1.045);
   }
   .gw-mode button:hover:not(:disabled),
-  .gw-parts .edit-history button:hover:not(:disabled) {
+  .game-wardrobe .edit-history button:hover:not(:disabled) {
     color: var(--color-brand-ink);
   }
   .gw-parts .part-option:hover:not([aria-pressed="true"]),
   .gw-parts .part-tabs button:hover:not([aria-selected="true"]) {
     background: color-mix(in srgb, var(--color-brand-soft) 50%, var(--color-surface));
+  }
+  .gw-parts .part-tabs button:hover {
+    border-color: var(--color-brand-ink);
   }
 }
 

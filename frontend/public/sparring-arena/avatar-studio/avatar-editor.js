@@ -1,8 +1,11 @@
 import { AVATAR_PARTS } from '../src/avatar-part-definitions.js';
 import { AVATAR_OPTIONS, AVATAR_PALETTE, avatarAppearanceKey } from '../src/avatar-appearance.js';
-import { appearanceWithPart, colorOverrides, createAvatarDraft } from './avatar-draft.js';
+import { isBarefoot } from '../src/equipment-colors.js';
+import { hasFringeDesign } from '../src/studio-fringe.js';
+import { appearanceWithPart, BARE_FEET, colorOverrides, createAvatarDraft } from './avatar-draft.js';
 import { createEditorIcon } from './avatar-editor-icons.js';
 import { mountAvatarDetails } from './avatar-details-editor.js';
+import { hasStockHat, partItems } from './avatar-item-options.js';
 
 const PAINTED_FACE_FIELDS = new Set(['eyes', 'eyebrows', 'nose', 'mouth']);
 
@@ -37,16 +40,45 @@ const CATEGORIES = [
   { id: 'shoes', name: '신발', fields: ['shoes', 'shoeColor'] },
   { id: 'hat', name: '모자', fields: ['hat', 'hatColor'] },
   { id: 'bag', name: '가방', fields: ['bag', 'bagColor'] },
-  { id: 'details', name: '세부 설정', fields: [] },
+  { id: 'backwear', name: '망토·날개', fields: [] },
   { id: 'handheld', name: '소지품', fields: ['handheld'] },
 ];
 
-export function createAvatarEditor(root, { portrait, onChange, initial }) {
+function createChoice(name, label, action, select, color) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'part-option';
+  button.dataset.phCaptureAttributeAction = action;
+  button.setAttribute('aria-label', label);
+  button.setAttribute('aria-pressed', 'false');
+  if (color) {
+    const swatch = document.createElement('span');
+    swatch.className = 'part-swatch';
+    swatch.style.backgroundColor = color;
+    swatch.setAttribute('aria-hidden', 'true');
+    button.append(swatch);
+  } else {
+    const image = document.createElement('img');
+    image.alt = '';
+    image.width = image.height = 72;
+    button.append(image);
+  }
+  const text = document.createElement('span');
+  text.textContent = name;
+  button.append(text);
+  button.addEventListener('click', select);
+  return button;
+}
+
+export function createAvatarEditor(root, { portrait, onChange, initial, historyRoot, canRenderPortraits = () => true }) {
   const draft = createAvatarDraft(initial), buttons = new Map(), tabs = [], panels = [];
-  const groups = new Map(), paintedLinks = [];
-  let active = draft.get().details ? 'details' : 'hair';
-  let pending = 0, detailPanel, detailsStale = true;
-  const visibleHair = new Set(), readyHair = new WeakMap();
+  const groups = new Map(), paintedLinks = [], detailPanels = new Map();
+  const choiceLists = new Map();
+  const initialDetails = draft.get().details;
+  let active = initialDetails?.face || initialDetails?.scar ? 'face' : 'hair';
+  let pending = 0, detailsStale = true, attachmentThumbnails;
+  const visibleHair = new Set();
+  let readyHair = new WeakMap();
   const hairObserver = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
     for (const { target, isIntersecting } of entries) {
       if (isIntersecting) visibleHair.add(target);
@@ -55,16 +87,30 @@ export function createAvatarEditor(root, { portrait, onChange, initial }) {
     if (active === 'hair') thumbnails();
   });
   function syncDetails() {
-    if (!detailsStale || active !== 'details') return;
-    const previous = new Map([...detailPanel.querySelectorAll('details')].map(node => [node.firstChild.textContent, node.open]));
-    mountAvatarDetails(detailPanel, draft.get(), appearance => {
+    if (!detailsStale) return;
+    const opened = new Map(Array.from(detailPanels, ([id, {detail}]) => [
+      id, new Map(Array.from(detail.querySelectorAll('details'), node => [node.firstChild.textContent, node.open])),
+    ]));
+    attachmentThumbnails = mountAvatarDetails(detailPanels, draft.get(), { choiceLists, createChoice, onChange: appearance => {
       if (draft.replace(appearance)) sync(false);
-    });
-    for (const node of detailPanel.querySelectorAll('details')) {
-      const title = node.firstChild.textContent;
-      if (previous.has(title)) node.open = previous.get(title);
+    } });
+    for (const [id, {detail}] of detailPanels) {
+      for (const node of detail.querySelectorAll('details')) {
+        const title = node.firstChild.textContent;
+        const previous = opened.get(id);
+        if (previous.has(title)) node.open = previous.get(title);
+      }
     }
     detailsStale = false;
+  }
+  function syncPanelLayout() {
+    const hasControls = container => [...container.children].some(child => !child.hidden);
+    for (const {panel,picker,pickerFields,pickerExtras,settings,selected,palette,detail,viewSwitch} of detailPanels.values()) {
+      picker.hidden = ![pickerFields,pickerExtras].some(hasControls);
+      settings.hidden = ![selected,palette,detail.firstElementChild].some(hasControls);
+      viewSwitch.hidden = picker.hidden || settings.hidden;
+      panel.classList.toggle('part-panel--split', !viewSwitch.hidden);
+    }
   }
   const tablist = document.createElement('div'); tablist.className = 'part-tabs';
   tablist.setAttribute('role', 'tablist'); tablist.setAttribute('aria-label', '꾸밀 부분');
@@ -72,6 +118,7 @@ export function createAvatarEditor(root, { portrait, onChange, initial }) {
   function thumbnails() {
     if (pending) cancelAnimationFrame(pending);
     pending = 0;
+    if (!canRenderPortraits()) return;
     const appearance = draft.get();
     const fields = CATEGORIES.find(category => category.id === active).fields;
     const hairKey = active === 'hair' ? avatarAppearanceKey(appearance) : '';
@@ -79,22 +126,29 @@ export function createAvatarEditor(root, { portrait, onChange, initial }) {
       .flatMap(field => Array.from(buttons.get(field), ([value, button]) => ({ field, value, button })))
       .filter(({ field, button }) => field !== 'hair'
         || ((!hairObserver || visibleHair.has(button)) && readyHair.get(button) !== hairKey));
-    if (!jobs.length) return;
+    const extra = attachmentThumbnails(active);
+    const total = jobs.length + extra.length;
+    if (!total) return;
 
     let index = 0;
     const perFrame = active === 'hair' ? 1 : 6;
     function renderNext() {
       pending = 0;
       for (const { field, value, button } of jobs.slice(index, index + perFrame)) {
-        const valueAppearance = appearanceWithPart(appearance, field, value);
-        if (field === 'hair') valueAppearance.hat = 'none';
+        const look = appearanceWithPart(appearance, field, value);
+        const valueAppearance = field === 'hair' ? appearanceWithPart(look, 'hat', 'none') : look;
         const framing = { shoes: 'feet', bag: 'bag', handheld: 'handheld' }[field];
         const image = button.querySelector('img');
         image.src = framing ? portrait(valueAppearance, 128, framing) : portrait(valueAppearance, 128);
         if (field === 'hair') readyHair.set(button, hairKey);
       }
-      index += perFrame;
-      if (index < jobs.length) pending = requestAnimationFrame(renderNext);
+      if (index < jobs.length) index = Math.min(index + perFrame, jobs.length);
+      else {
+        const { button, look, framing } = extra[index - jobs.length];
+        button.querySelector('img').src = portrait(look(), 128, framing);
+        index++;
+      }
+      if (index < total) pending = requestAnimationFrame(renderNext);
     }
     pending = requestAnimationFrame(renderNext);
   }
@@ -102,11 +156,28 @@ export function createAvatarEditor(root, { portrait, onChange, initial }) {
   function sync(refreshDetails = true) {
     const appearance = draft.get();
     const painted = Boolean(appearance.details?.face);
+    const colors = appearance.details?.colors;
+    const bareFeet = isBarefoot(colors);
+    const equipped = new Map(Object.entries(partItems).map(([part,kinds]) => [
+      part, appearance.details?.items?.find(item => kinds.includes(item.kind)),
+    ]));
     for (const [field, choices] of buttons) {
-      groups.get(field).hidden = painted && PAINTED_FACE_FIELDS.has(field);
-      const overridden = colorOverrides[field]?.some(key => appearance.details?.colors?.[key]);
+      groups.get(field).hidden = (painted && PAINTED_FACE_FIELDS.has(field))
+        || (field === 'hatColor' && !hasStockHat(appearance.hat, appearance.details?.items))
+        || (field === 'bagColor' && appearance.bag === 'none')
+        || (field === 'shoeColor' && bareFeet)
+        || (field === 'hairColor' && appearance.hair === 'bald'
+          && !equipped.get('hair') && !hasFringeDesign(appearance.details?.hairDesign));
+      const preset = AVATAR_PALETTE[field]?.[appearance[field]];
+      const overridden = colorOverrides[field]?.some(key => colors?.[key] && colors[key] !== preset);
       for (const [value, button] of choices) {
-        button.setAttribute('aria-pressed', String(!overridden && appearance[field] === value));
+        const coloredItem = field === 'hairColor' ? equipped.get('hair') : null;
+        const selected = field === 'shoes' && bareFeet
+          ? value === BARE_FEET
+          : coloredItem
+            ? coloredItem.color === AVATAR_PALETTE[field][value]
+            : !overridden && appearance[field] === value && !equipped.get(field);
+        button.setAttribute('aria-pressed', String(selected));
       }
     }
     for (const link of paintedLinks) link.hidden = !painted;
@@ -116,6 +187,7 @@ export function createAvatarEditor(root, { portrait, onChange, initial }) {
       detailsStale = true;
       syncDetails();
     }
+    syncPanelLayout();
     onChange(appearance);
     thumbnails();
   }
@@ -146,44 +218,75 @@ export function createAvatarEditor(root, { portrait, onChange, initial }) {
     });
     tabs.push(tab); tablist.append(tab);
     const panel = document.createElement('div'); panel.className = 'part-panel'; panel.id = `avatar-panel-${category.id}`;
-    panel.classList.toggle('part-panel--mixed', category.fields.length > 1);
-    panel.classList.toggle('part-panel--colors', Boolean(AVATAR_PALETTE[category.fields[0]]));
+    panel.dataset.view = 'picker';
     panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', tab.id);
-    if (category.id === 'details') detailPanel = panel;
+    if (historyRoot) panel.tabIndex = 0;
+    const picker = document.createElement('div');
+    picker.className = 'part-picker'; picker.id = `${panel.id}-choices`;
+    picker.setAttribute('role', 'group'); picker.setAttribute('aria-label', '파츠 카드');
+    const pickerFields = document.createElement('div'); pickerFields.className = 'part-picker-fields';
+    const pickerExtras = document.createElement('div'); pickerExtras.className = 'part-picker-extras';
+    picker.append(pickerFields, pickerExtras);
+    const settings = document.createElement('div');
+    settings.className = 'part-settings'; settings.id = `${panel.id}-settings`;
+    settings.setAttribute('role', 'group'); settings.setAttribute('aria-label', '상세 설정');
+    const heading = document.createElement('h3'); heading.className = 'part-settings-title'; heading.textContent = '상세 설정';
+    const selected = document.createElement('div'); selected.className = 'part-selected avatar-detail-panel';
+    const palette = document.createElement('div'); palette.className = 'part-palette';
+    const detail = document.createElement('div'); detail.className = 'part-detail';
+    const viewSwitch = document.createElement('div'); viewSwitch.className = 'part-view-switch';
+    viewSwitch.setAttribute('role', 'group'); viewSwitch.setAttribute('aria-label', '편집 화면 보기');
+    for (const [view,title,destination] of [['picker','파츠 선택',picker],['settings','상세 설정',settings]]) {
+      const button = document.createElement('button'); button.type = 'button'; button.textContent = title;
+      button.dataset.phCaptureAttributeAction = 'avatar_lab_panel_view_change';
+      button.setAttribute('aria-controls', destination.id);
+      button.setAttribute('aria-pressed', String(view === panel.dataset.view));
+      button.addEventListener('click', () => {
+        panel.dataset.view = view;
+        for (const choice of viewSwitch.children) choice.setAttribute('aria-pressed', String(choice === button));
+      });
+      viewSwitch.append(button);
+    }
     if (PAINTED_FACE_FIELDS.has(category.id)) {
       const link = document.createElement('button');
       link.type = 'button';
       link.className = 'painted-face-link';
-      link.textContent = '사용 중인 2D 표정 편집';
+      link.textContent = '표정 방식 바꾸기';
       link.dataset.phCaptureAttributeAction = 'avatar_detail_face_open';
-      link.addEventListener('click', () => selectCategory('details', true));
+      link.addEventListener('click', () => selectCategory('face', true));
       paintedLinks.push(link);
-      panel.append(link);
+      palette.append(link);
     }
     for (const field of category.fields) {
       const group = document.createElement('fieldset'), legend = document.createElement('legend');
-      legend.textContent = FIELDS[field].label; group.className = 'part-group'; group.append(legend);
+      legend.textContent = field === 'handheld' ? category.name : FIELDS[field].label;
+      group.className = 'part-group'; group.append(legend);
       groups.set(field, group);
-      const choices = document.createElement('div'); choices.className = AVATAR_PALETTE[field] ? 'part-colors' : 'part-options';
+      const colors = AVATAR_PALETTE[field];
+      const choices = document.createElement('div'); choices.className = colors ? 'part-colors' : 'part-options';
+      choiceLists.set(field, choices);
       const registry = new Map(); buttons.set(field, registry);
-      AVATAR_OPTIONS[field].forEach(value => {
-        const button = document.createElement('button'); button.type = 'button'; button.className = 'part-option';
-        button.dataset.part = field; button.dataset.value = value; button.dataset.phCaptureAttributeAction = FIELDS[field].action;
-        button.setAttribute('aria-label', `${FIELDS[field].label}: ${AVATAR_PARTS[field][value].label}`);
-        button.setAttribute('aria-pressed', 'false');
-        if (AVATAR_PALETTE[field]) {
-          const swatch = document.createElement('span'); swatch.className = 'part-swatch';
-          swatch.style.backgroundColor = AVATAR_PALETTE[field][value]; swatch.setAttribute('aria-hidden', 'true'); button.append(swatch);
-        } else {
-          const image = document.createElement('img'); image.alt = ''; image.width = image.height = 72; button.append(image);
-        }
-        const name = document.createElement('span'); name.textContent = AVATAR_PARTS[field][value].label; button.append(name);
-        button.addEventListener('click', () => { if (draft.setPart(field, value)) sync(); });
+      const options = field === 'shoes' ? [...AVATAR_OPTIONS[field], BARE_FEET] : AVATAR_OPTIONS[field];
+      options.filter(value => field !== 'handheld' || value !== 'book').forEach(value => {
+        const name = value === BARE_FEET ? '맨발' : AVATAR_PARTS[field][value].label;
+        const button = createChoice(name, `${FIELDS[field].label}: ${name}`, FIELDS[field].action,
+          () => {
+            if (draft.setPart(field, value)) {
+              sync();
+              if (!colors) settings.scrollTop = 0;
+            }
+          }, colors?.[value]);
+        button.dataset.part = field; button.dataset.value = value;
         registry.set(value, button); choices.append(button);
         if (field === 'hair') hairObserver?.observe(button);
       });
-      group.append(choices); panel.append(group);
+      group.append(choices);
+      (colors ? palette : pickerFields).append(group);
     }
+    settings.append(heading, selected, palette, detail);
+    const notice = document.createElement('p'); notice.className = 'part-notice'; notice.setAttribute('role', 'status');
+    detailPanels.set(category.id,{panel,picker,pickerFields,pickerExtras,settings,selected,palette,detail,viewSwitch,notice});
+    panel.append(viewSwitch, picker, settings, notice);
     panels.push(panel); root.append(panel);
   }
   const toolbar = document.createElement('div'); toolbar.className = 'edit-history'; toolbar.setAttribute('role', 'group'); toolbar.setAttribute('aria-label', '편집 기록');
@@ -195,10 +298,17 @@ export function createAvatarEditor(root, { portrait, onChange, initial }) {
   const undo = historyButton('되돌리기', 'avatar_lab_undo', draft.undo);
   const redo = historyButton('다시 하기', 'avatar_lab_redo', draft.redo);
   const reset = historyButton('처음 모습으로', 'avatar_lab_reset', draft.reset);
-  root.append(toolbar); selectCategory(active); sync();
+  (historyRoot ?? root).append(toolbar);
+  selectCategory(active); sync(false);
   return {
     replace(appearance) { if (draft.replace(appearance)) sync(); },
     getAppearance: draft.get,
-    dispose() { if (pending) cancelAnimationFrame(pending); hairObserver?.disconnect(); root.replaceChildren(); },
+    refreshThumbnails() { readyHair = new WeakMap(); thumbnails(); },
+    dispose() {
+      if (pending) cancelAnimationFrame(pending);
+      hairObserver?.disconnect();
+      toolbar.remove();
+      root.replaceChildren();
+    },
   };
 }
