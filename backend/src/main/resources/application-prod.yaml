@@ -10,8 +10,6 @@ spring:
   flyway:
     baseline-on-migrate: ${FLYWAY_BASELINE_ON_MIGRATE:false}
     baseline-version: 1
-    placeholders:
-      crewAvatarRequired: "true"
   jpa:
     hibernate:
       ddl-auto: validate

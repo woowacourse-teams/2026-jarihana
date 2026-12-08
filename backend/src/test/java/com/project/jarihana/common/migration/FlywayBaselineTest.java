@@ -1,7 +1,6 @@
 package com.project.jarihana.common.migration;
 
 import com.project.jarihana.support.IntegrationTestSupport;
-import db.migration.V66__apply_crew_avatars;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.FlywayException;
 import org.flywaydb.core.api.MigrationVersion;
@@ -31,7 +30,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -56,18 +54,15 @@ class FlywayBaselineTest extends IntegrationTestSupport {
     private record Migration(MigrationVersion version, String script) {
     }
 
-    // SQL은 classpath에서 찾고 Java 마이그레이션은 등록된 클래스 이름을 이력과 대조한다.
+    // 번호를 옮기거나 새 마이그레이션을 추가해도 이 파일을 고치지 않도록 개수와 순서는 classpath 파일 목록에서 계산한다.
     private static List<Migration> migrations() {
         try {
             Resource[] resources = new PathMatchingResourcePatternResolver()
                     .getResources("classpath*:db/migration/V*__*.sql");
-            var sqlMigrations = Arrays.stream(resources)
+            return Arrays.stream(resources)
                     .map(Resource::getFilename)
                     .map(script -> new Migration(MigrationVersion.fromVersion(
-                            script.substring(1, script.indexOf("__")).replace('_', '.')), script));
-            var crewAvatarMigration = new V66__apply_crew_avatars();
-            var javaMigration = new Migration(crewAvatarMigration.getVersion(), crewAvatarMigration.getClass().getName());
-            return Stream.concat(sqlMigrations, Stream.of(javaMigration))
+                            script.substring(1, script.indexOf("__")).replace('_', '.')), script))
                     .sorted(Comparator.comparing(Migration::version))
                     .toList();
         } catch (IOException exception) {
@@ -372,7 +367,7 @@ class FlywayBaselineTest extends IntegrationTestSupport {
 
                 // Then
                 assertThat(applied).isEqualTo(migrationCountAfter("20"));
-                assertThat(jdbc.queryForList("select script from flyway_schema_history where type in ('SQL', 'JDBC') "
+                assertThat(jdbc.queryForList("select script from flyway_schema_history where type = 'SQL' "
                         + "and success order by installed_rank", String.class))
                         .containsExactlyElementsOf(migrationScripts());
                 assertThat(jdbc.queryForList("""

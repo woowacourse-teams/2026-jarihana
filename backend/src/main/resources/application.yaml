@@ -29,8 +29,6 @@ spring:
     validate-on-migrate: true
     validate-migration-naming: true
     baseline-on-migrate: false
-    placeholders:
-      crewAvatarManifest: ${CREW_AVATAR_PRESETS_GZIP:}
   jpa:
     hibernate:
       ddl-auto: validate
