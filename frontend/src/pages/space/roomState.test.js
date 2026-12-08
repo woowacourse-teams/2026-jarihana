@@ -1017,6 +1017,7 @@ test("the two-floor map places new furniture on 13F and rejects unsupported lowe
   expect(position).toMatchObject({ level: 1 });
   const item = { id: "new-stool", kind: "stool", rotation: 0, ...position };
   expect(canPlace(item, room.items, room)).toBe(true);
-  expect(placedItemElevation(item, room)).toBe(3.8);
+  expect(placedItemElevation(item, room)).toBe(0);
+  expect(placedItemElevation({ ...item, level: 0 }, room)).toBe(-3.8);
   expect(canPlace({ ...item, level: 0, x: plan.spawn.x, z: plan.spawn.z }, room.items, room)).toBe(false);
 });

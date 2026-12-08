@@ -33,18 +33,19 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
     }
 
     public double floorAt(Vec3 point) {
+        double ground = geometry.path("groundElevation").asDouble(0);
         JsonNode stairs = geometry.path("stairs"), mezzanine = geometry.path("mezzanine");
         if (inside(stairs, point.x(), point.z())) {
             double progress = (point.z() - stairs.path("minZ").asDouble()) /
                     (stairs.path("maxZ").asDouble() - stairs.path("minZ").asDouble());
-            return ("maxZ".equals(stairs.path("ascendingToward").asString()) ? progress : 1 - progress)
+            return ground + ("maxZ".equals(stairs.path("ascendingToward").asString()) ? progress : 1 - progress)
                     * stairs.path("height").asDouble();
         }
-        double base = inside(mezzanine, point.x(), point.z()) && point.y() >= mezzanine.path("height").asDouble() - 0.2
-                ? mezzanine.path("height").asDouble() : 0;
+        boolean upper = inside(mezzanine, point.x(), point.z()) && point.y() >= mezzanine.path("height").asDouble() - 0.2;
+        double base = upper ? mezzanine.path("height").asDouble() : ground;
         double platform = 0;
         for (JsonNode area : geometry.path("facilityWalk")) {
-            if (area.path("level").asInt(0) != (base > 0 ? 1 : 0)) continue;
+            if (area.path("level").asInt(0) != (upper ? 1 : 0)) continue;
             platform = Math.max(platform, FacilityWalkSurface.heightAt(area.path("walkSurface"), point));
         }
         for (RoomAsset asset : assets.values()) {
@@ -114,8 +115,9 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
             for (JsonNode fixture : geometry.path("terrace").path("fixtures")) if (overlaps(fixture, point)) return false;
         }
         boolean upperFloor = floor >= mezzanine.path("height").asDouble(Double.MAX_VALUE) - 0.2;
+        double ground = geometry.path("groundElevation").asDouble(0);
         for (JsonNode area : geometry.path("facilityWalk")) {
-            if (area.path("level").asInt(0) == 1 ? !upperFloor : elevated && floor >= 2.5) continue;
+            if (area.path("level").asInt(0) == 1 ? !upperFloor : elevated && floor - ground >= 2.5) continue;
             if (area.has("walkSurface")) {
                 if (area.has("obstacle") && overlaps(area.path("obstacle"), point)) return false;
                 continue;

@@ -63,11 +63,14 @@ describe("walkable clubhouse", () => {
   test("the published 13F spawn and the stairs down to the library are walkable", () => {
     const plan = blueprint("startrack", 19);
     const room = createInitialRoom("startrack", { blueprint: plan });
-    const { stairs, mezzanine } = plan.geometry;
+    const { stairs, mezzanine, groundElevation } = plan.geometry;
     const x = (stairs.minX + stairs.maxX) / 2;
     const landing = { x, y: mezzanine.height, z: stairs.maxZ + 0.7 };
-    const lowerLanding = { x, y: 0, z: stairs.minZ - 0.75 };
+    const lowerLanding = { x, y: groundElevation, z: stairs.minZ - 0.75 };
 
+    expect(roomSpawn(room).y).toBe(0);
+    expect(mezzanine.height).toBe(0);
+    expect(groundElevation).toBe(-3.8);
     expect(isWalkablePosition(roomSpawn(room), room)).toBe(true);
     expect(isWalkablePosition(landing, room)).toBe(true);
     expect(moveWalker(landing, { x: 0, z: lowerLanding.z - landing.z }, room))

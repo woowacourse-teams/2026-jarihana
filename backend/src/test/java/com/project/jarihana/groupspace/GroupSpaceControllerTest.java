@@ -313,8 +313,9 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
         var response = given().get("/group-spaces/blueprints/startrack/default").then().statusCode(200)
                 .body("data.blueprintRef.version", equalTo(19))
                 .body("data.defaultRoom.version", equalTo(11))
-                .body("data.spawn.y", equalTo(3.8f))
-                .body("data.geometry.mezzanine.height", equalTo(3.8f))
+                .body("data.spawn.y", equalTo(0))
+                .body("data.geometry.mezzanine.height", equalTo(0))
+                .body("data.geometry.groundElevation", equalTo(-3.8f))
                 .body("data.geometry.stairs.ascendingToward", equalTo("maxZ"))
                 .extract().asString();
         var data = mapper.readTree(response).path("data");

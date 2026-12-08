@@ -300,14 +300,15 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
     targets() {
       if (!store) return [];
       const room = getRoom();
-      const mezzanine = room ? getRoomLayout(room).mezzanine?.height : undefined;
+      const layout = room && getRoomLayout(room);
+      const mezzanine = layout?.mezzanine?.height;
       return store.getState().items.filter((item) => ["WORLD", "SURFACE"].includes(item.location) && portableDefinition(item.kind)).flatMap((item) => {
         const placement = sharedItemPlacement(item, room);
         if (!placement) return [];
         const { furniture, position } = placement;
         return [{
           id: `shared-${item.id}`, itemId: item.id, x: position.x, z: position.z,
-          floor: (furniture ? furniture.level === 1 : position.y >= mezzanine - 0.2) ? mezzanine ?? 0 : 0,
+          floor: (furniture ? furniture.level === 1 : position.y >= mezzanine - 0.2) ? mezzanine ?? 0 : layout?.groundElevation ?? 0,
           minY: position.y - 0.1, maxY: position.y + 0.35,
           width: 0.45, depth: 0.45, label: "물건 집기", action: "space_item_pick_up", sharedItem: true
         }];

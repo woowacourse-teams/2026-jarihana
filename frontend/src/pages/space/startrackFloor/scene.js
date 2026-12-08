@@ -13,7 +13,6 @@ const boundsOf = object => new THREE.Box3().setFromObject(object, true);
 const asArea = ({ min, max }) => ({ minX: min.x, maxX: max.x, minZ: min.z, maxZ: max.z });
 const vector = () => new THREE.Vector3();
 const yardDoorRightX = planPoint(1219, 1253).x;
-const upperFloorHeight = -libraryElevation;
 
 export function createStartrackFloor(includeBlueprint = false) {
   const { root, interiors, seats, lowerWalkables } = createFloorModel();
@@ -41,11 +40,9 @@ export function createStartrackFloor(includeBlueprint = false) {
   root.add(base);
   root.updateMatrixWorld(true);
   addStageCamera(interiors, boundsOf(screen), openCeilingHeight);
-  // Measure the existing model in its architectural coordinates before converting elevations.
-  const geometry = includeBlueprint ? floorGeometry({ root, base, stage, screen, seating, seats, lowerWalkables }) : null;
-  root.position.y = upperFloorHeight;
-  if (!geometry) return { root };
-  const spawn = { ...planPoint(1111, 825), y: upperFloorHeight };
+  if (!includeBlueprint) return { root };
+  const geometry = floorGeometry({ root, base, stage, screen, seating, seats, lowerWalkables });
+  const spawn = { ...planPoint(1111, 825), y: 0 };
   const yardBoardZ = buildingBounds.maxZ + 0.9;
   const defaultRoom = { ...stagePlan.room, items: [
     ...geometry.fixedItems,
@@ -57,7 +54,7 @@ export function createStartrackFloor(includeBlueprint = false) {
 }
 
 function floorGeometry({ root, base, stage, screen, seating, seats, lowerWalkables }) {
-  const building = { ...buildingBounds, height: upperFloorHeight + openCeilingHeight };
+  const building = { ...buildingBounds, height: openCeilingHeight };
   const b = building;
   const y = yardBounds;
   const entrance = { ...y, minZ: b.maxZ };
@@ -185,9 +182,7 @@ function floorGeometry({ root, base, stage, screen, seating, seats, lowerWalkabl
   const fixedItems = localSeats.map(({ x, z, ...anchor }, index) => {
     const id = `floor-seat-${index + 1}`;
     const level = anchor.floor < 0 ? 0 : 1;
-    seatAnchors[id] = {
-      floor: anchor.floor + upperFloorHeight, surfaceY: anchor.surfaceY + upperFloorHeight, yaw: anchor.yaw
-    };
+    seatAnchors[id] = anchor;
     return { id, kind: "startrackFloorSeat", x, z, rotation: 0, level };
   });
   const display = boundsOf(screen).getCenter(vector());
@@ -196,8 +191,8 @@ function floorGeometry({ root, base, stage, screen, seating, seats, lowerWalkabl
     displayName: "스타트렉 · 13층", groundName: "라이브러리 · 12층", upperName: "스타트렉 · 13층",
     architectureStyle: "startrack",
     building, walls, entrance, exterior, clearPaths: [],
-    mezzanine: { ...y, height: upperFloorHeight },
-    stairs: { ...libraryStairs, height: upperFloorHeight, steps: libraryStairSteps, ascendingToward: "maxZ" },
+    mezzanine: { ...y, height: 0 },
+    stairs: { ...libraryStairs, height: -libraryElevation, steps: libraryStairSteps, ascendingToward: "maxZ" },
     mezzaninePaths: [], pillars: [],
     stairRails: [libraryStairs.minX, libraryStairs.maxX].map(x =>
       box(x - 0.04, x + 0.04, libraryStairs.minZ, libraryStairs.maxZ)),
@@ -207,9 +202,9 @@ function floorGeometry({ root, base, stage, screen, seating, seats, lowerWalkabl
       box(libraryStairs.maxX, atrium.maxX, atrium.minZ, atrium.maxZ),
       box(libraryStairs.minX, libraryStairs.maxX, atrium.minZ, libraryStairs.minZ)
     ],
-    groundWalkAreas: [atrium], groundObstacles: lowerWalkables,
+    groundElevation: libraryElevation, groundWalkAreas: [atrium], groundObstacles: lowerWalkables,
     yard: yardBounds, facilityWalk, facilityPlacement, fixedItems, seatAnchors,
     grandstandCamera: { x: display.x - 0.55, z: bench.z, targetX: bench.x, targetZ: bench.z },
-    floorLabels: floorLabels.map(label => ({ ...label, elevation: (label.elevation ?? 0) + upperFloorHeight }))
+    floorLabels
   };
 }

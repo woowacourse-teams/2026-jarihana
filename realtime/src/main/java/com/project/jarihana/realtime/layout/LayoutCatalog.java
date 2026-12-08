@@ -124,7 +124,8 @@ public final class LayoutCatalog {
     }
 
     private double floorElevation(JsonNode item, JsonNode geometry, Map<String, JsonNode> instances, JsonNode furniture) {
-        double base = item.path("level").asInt(0) == 1 ? geometry.path("mezzanine").path("height").asDouble() : 0;
+        double base = item.path("level").asInt(0) == 1 ? geometry.path("mezzanine").path("height").asDouble()
+                : geometry.path("groundElevation").asDouble(0);
         return base + supportHeight(item, instances, furniture);
     }
 

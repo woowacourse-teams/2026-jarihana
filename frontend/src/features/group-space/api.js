@@ -27,6 +27,7 @@ const seatAnchor = z.object({ floor: z.number(), surfaceY: z.number(), yaw: z.nu
 const geometrySchema = z.object({
   building: bounds.extend({ height: z.number() }), entrance: bounds, walls: z.array(wall), clearPaths: z.array(bounds),
   facilityWalk: z.array(walkFacility).optional(),
+  groundElevation: z.number().optional(),
   groundWalkAreas: z.array(bounds.refine(nonemptyBounds)).min(1).optional(),
   groundObstacles: z.array(bounds.refine(nonemptyBounds)).optional(),
   mezzanine: bounds.extend({ height: z.number() }).optional(), stairs: bounds.extend({ height: z.number(), steps: z.number().int().positive(), ascendingToward: z.enum(["minZ", "maxZ"]).optional() }).optional(),

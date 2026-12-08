@@ -20,14 +20,14 @@ class StartrackFloorSeatTest {
         var stairs = geometry.path("stairs");
         double stairX = (stairs.path("minX").asDouble() + stairs.path("maxX").asDouble()) / 2;
         double top = stairs.path("maxZ").asDouble();
-        var upper = new Vec3(stairX, 3.8, top + 0.7);
-        var lower = new Vec3(stairX, 0, stairs.path("minZ").asDouble() - 0.75);
-        assertThat(layout.spawn().y()).isEqualTo(3.8);
+        var upper = new Vec3(stairX, 0, top + 0.7);
+        var lower = new Vec3(stairX, -3.8, stairs.path("minZ").asDouble() - 0.75);
+        assertThat(layout.spawn().y()).isEqualTo(0);
         assertThat(layout.valid(layout.spawn(), false)).isTrue();
         assertThat(layout.pathAllowed(upper, lower, false)).isTrue();
         assertThat(layout.pathAllowed(lower, upper, false)).isTrue();
-        assertThat(layout.valid(new Vec3(stairX - 3.4, 3.8, top - 1), false)).isFalse();
-        assertThat(layout.valid(new Vec3(stairX - 3.4, 0, top - 1), false)).isTrue();
+        assertThat(layout.valid(new Vec3(stairX - 3.4, 0, top - 1), false)).isFalse();
+        assertThat(layout.valid(new Vec3(stairX - 3.4, -3.8, top - 1), false)).isTrue();
 
         double facade = geometry.path("building").path("maxZ").asDouble();
         var frontWalls = geometry.path("walls").valueStream()
@@ -36,11 +36,11 @@ class StartrackFloorSeatTest {
         var right = frontWalls.getLast();
         double doorX = (left.path("x").asDouble() + left.path("width").asDouble() / 2
                 + right.path("x").asDouble() - right.path("width").asDouble() / 2) / 2;
-        var indoor = new Vec3(doorX, 3.8, facade - 1);
-        var yard = new Vec3(doorX, 3.8, facade + 3);
+        var indoor = new Vec3(doorX, 0, facade - 1);
+        var yard = new Vec3(doorX, 0, facade + 3);
         assertThat(layout.pathAllowed(indoor, yard, false)).isTrue();
         assertThat(layout.pathAllowed(yard, indoor, false)).isTrue();
-        assertThat(layout.valid(new Vec3(doorX, 0, facade + 3), false)).isFalse();
+        assertThat(layout.valid(new Vec3(doorX, -3.8, facade + 3), false)).isFalse();
     }
 
     @Test

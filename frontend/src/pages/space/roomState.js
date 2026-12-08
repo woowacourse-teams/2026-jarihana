@@ -8,7 +8,7 @@ import { FLOOR_MATERIALS, WALL_MATERIALS } from "./surfaceCatalog";
 import { DINING_BAND_KINDS, createDiningBandPresetItems } from "./diningBandAssets";
 import { LEGACY_FACILITY_KINDS, createLegacyFacilityItems } from "./legacyFacilityCatalog";
 import { commonAssetStatus, commonFunctionForItem } from "./commonFunctionAssets";
-import { initialRoomDocument, bindRoomBlueprint, geometryVersion, ROOM_BLUEPRINT, BUILDING, BUILDING_WALLS, CLIMBING_V5, CLIMBING_V6, BOARDGAME_V6, CLEAR_PATHS, LOUNGE_LOFT_VERSION, PLAYER, ROOM_ZONES, YARD, boundsForBox, contains, facilityBounds, getRoomLayout, overlaps, roomArchitectureStyle } from "./roomLayout";
+import { initialRoomDocument, bindRoomBlueprint, geometryVersion, ROOM_BLUEPRINT, BUILDING, BUILDING_WALLS, CLIMBING_V5, CLIMBING_V6, BOARDGAME_V6, CLEAR_PATHS, LOUNGE_LOFT_VERSION, PLAYER, ROOM_ZONES, YARD, boundsForBox, contains, facilityBounds, getRoomLayout, itemElevation, overlaps, roomArchitectureStyle } from "./roomLayout";
 
 export { CATALOG } from "../../features/group-space/furnitureCatalog.js";
 
@@ -157,7 +157,7 @@ function supportHeight(item, items) {
 }
 
 export function placedItemElevation(item, room) {
-  const base = item.level === 1 ? getRoomLayout(room).mezzanine?.height || 0 : 0;
+  const base = itemElevation(item, room);
   const parent = item.parentId && room.items.find((other) => other.id === item.parentId);
   return parent ? placedItemElevation(parent, room) + surfaceHeight(parent, item.surfaceIndex) : base + (item.elevation || 0) + supportHeight(item, room.items);
 }
@@ -167,11 +167,12 @@ function fitsVerticalSpace(item, items, layout) {
   const parent = item.parentId && items.find((other) => other.id === item.parentId);
   const base = parent ? surfaceHeight(parent, item.surfaceIndex) + (parent.elevation || 0) + supportHeight(parent, items) : (item.elevation || 0) + supportHeight(item, items);
   const top = base + (assetType(item)?.height || 0) * (item.scaleY || 1);
-  const ceiling = layout.building.height - (item.level === 1 ? layout.mezzanine.height : 0);
+  const ground = layout.groundElevation ?? 0;
+  const ceiling = layout.building.height - (item.level === 1 ? layout.mezzanine.height : ground);
   if (top > ceiling + 0.02) return false;
   // Wall and ceiling assets may sit above the loft, but never through its slab.
   if (!item.level && layout.mezzanine && overlaps(bounds, layout.mezzanine) &&
-    base < layout.mezzanine.height && top > layout.mezzanine.height - 0.3 + 0.02) return false;
+    ground + base < layout.mezzanine.height && ground + top > layout.mezzanine.height - 0.3 + 0.02) return false;
   if (isUnderlay(item) || isMounted(item) || assetType(item)?.connectedSurface) return true;
   // A furniture base must sit entirely on a platform or entirely off it.
   return !items.some((other) => other.id !== item.id && (other.level || 0) === (item.level || 0) &&

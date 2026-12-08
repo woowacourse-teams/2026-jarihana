@@ -1075,7 +1075,7 @@ test("the 13F editor adds and persists furniture on the upper floor by default",
   const plant = sceneProps.room.items.at(-1);
   expect(plant).toMatchObject({ kind: "plant", level: 1 });
   click("저장");
-  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)).blueprint.spawn.y).toBe(3.8);
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)).blueprint.spawn.y).toBe(0);
   unmount();
   render(<SpaceStudioPage />);
   expect(sceneProps.room.items).toEqual(expect.arrayContaining([plant]));

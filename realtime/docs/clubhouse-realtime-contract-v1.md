@@ -56,7 +56,8 @@ payload는 action에 필요한 `assetId`, `shareId`, `seatSlot`, `slot`, `itemId
 
 ### 도면의 층별 보행 영역
 
-바닥은 `y=0`, 중층은 `mezzanine.height`를 기준으로 한다. `stairs`는 두 층을 연결하며
+아래층은 `groundElevation`(생략 시 0), 위층은 `mezzanine.height`를 기준으로 한다.
+스타트렉은 12층을 −3.8m, 13층과 마당을 0m에 둔다. `stairs.height`는 두 층의 높이 차이며
 `ascendingToward: "maxZ"`이면 Z가 커지는 방향으로 올라간다. 생략하면 기존처럼 Z가 작아지는
 방향으로 올라간다. 계단 양 끝에서는 캐릭터 반경 0.3m를 고려해 인접 바닥과 연결한다.
 

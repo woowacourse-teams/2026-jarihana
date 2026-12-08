@@ -1,6 +1,6 @@
 import { Box3, Ray, Vector3 } from "three";
 import { featureForRoomItem, ROOM_LIGHT_SWITCH_ID, ROOM_LIGHT_TOGGLE_ACTION } from "./clubhouseInteractions";
-import { boundsForBox, getRoomLayout, PLAYER } from "./roomLayout";
+import { boundsForBox, getRoomLayout, itemElevation, PLAYER } from "./roomLayout";
 import { isWalkablePosition, moveWalker } from "./roomNavigation";
 import { furnitureFootprint, curvedSections } from "./curvedFootprint";
 import { footprint } from "./roomState";
@@ -59,7 +59,7 @@ export function itemInteraction(item, elevation, occupied, room, canShareScreen 
     ...(seatAnchors?.length && { seatAnchors }),
     ...(platformHeight && { platformHeight }),
     id: item.id, item, name, x: item.x, z: item.z, width, depth,
-    floor: anchor?.floor ?? (seatCount ? elevation + platformHeight : item.level === 1 ? getRoomLayout(room).mezzanine?.height || 0 : 0),
+    floor: anchor?.floor ?? (seatCount ? elevation + platformHeight : itemElevation(item, room)),
     ...(curve && { hitAreas: curvedSections(furnitureFootprint(item, size)), curve }),
     minY: anchor ? anchor.surfaceY - 0.22 : platformHeight ? elevation + platformHeight - 0.105 : elevation,
     maxY: seatAnchors?.length ? Math.max(...seatAnchors.map(anchor => anchor.y)) : elevation + height * scaleY,

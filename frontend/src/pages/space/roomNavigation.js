@@ -44,10 +44,11 @@ function collisionContext(room) {
 }
 
 function floorHeight(position, { layout, platforms, surfaces }) {
-  if (layout.stairs && contains(layout.stairs, pointBounds(position))) return stairHeight(layout.stairs, position.z);
+  const ground = layout.groundElevation ?? 0;
+  if (layout.stairs && contains(layout.stairs, pointBounds(position))) return ground + stairHeight(layout.stairs, position.z);
   const upper = layout.mezzanine && (position.y || 0) >= layout.mezzanine.height - 0.2 &&
     contains(layout.mezzanine, pointBounds(position));
-  const base = upper ? layout.mezzanine.height : 0;
+  const base = upper ? layout.mezzanine.height : ground;
   let deckHeight = 0;
   for (const surface of surfaces) {
     if (surface.level !== (upper ? 1 : 0)) continue;
@@ -101,7 +102,7 @@ function walkablePosition(position, context, radius = PLAYER.radius) {
   if (!elevated && layout.terrace?.fixtures.some((fixture) => overlaps(bounds, boundsForBox(fixture)))) return false;
   if (layout.walls.some((wall) => overlaps(bounds, boundsForBox(wall)))) return false;
   if (!elevated && layout.groundObstacles?.some(area => overlaps(bounds, area))) return false;
-  if (facilities.some(area => ((area.level ?? 0) === 1 ? y >= (layout.mezzanine?.height ?? Infinity) - 0.2 : !elevated || y < 2.5) && overlaps(bounds, area))) return false;
+  if (facilities.some(area => ((area.level ?? 0) === 1 ? y >= (layout.mezzanine?.height ?? Infinity) - 0.2 : !elevated || y - (layout.groundElevation ?? 0) < 2.5) && overlaps(bounds, area))) return false;
   if (layout.handrails && touchesHandrail(layout, { ...position, y }, radius, PLAYER.height)) return false;
   return !blockedByFurniture();
 }
@@ -124,7 +125,7 @@ export function moveWalker(position, delta, room, path, airborneY) {
       if (rise < 0 && airborneY - candidate.y > 1.2) return;
       const higher = rise > 0 ? candidate : next;
       if (!context.platforms.some(p => p.maxStepHeight + 1e-6 >= Math.abs(rise) &&
-        Math.abs(p.height + (p.level ? context.layout.mezzanine?.height ?? 0 : 0) - higher.y) <= 1e-6 &&
+        Math.abs(p.height + (p.level ? context.layout.mezzanine?.height ?? 0 : context.layout.groundElevation ?? 0) - higher.y) <= 1e-6 &&
         footprintContains(p.bounds, pointBounds(higher)))) return;
     }
     if (walkablePosition(candidate, context)) Object.assign(next, candidate);
