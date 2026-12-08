@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { createRoomStore } from "../../features/group-space/realtime/roomStore.js";
 import { SpaceStudioPage } from "./SpaceStudioPage";
 import { ROOM_LIGHT_SWITCH_ID } from "./clubhouseInteractions";
+import { listenToRoomPlaySounds } from "./roomPlayAudio.js";
 import { DEFAULT_ROOM_ZOOM } from "./roomCameraZoom";
 import { createInitialRoom, findOpenPosition, validateRoom } from "./roomState";
 
@@ -18,6 +19,7 @@ jest.mock("../../features/group-space/realtime/useRoomRealtime.js", () => ({ use
 jest.mock("react-router", () => ({ Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a> }), { virtual: true });
 jest.mock("../../features/group-music/index.js", () => ({ useGroupMusic: () => ({ openMusic: mockOpenMusic }) }));
 jest.mock("./RoomCanvas", () => ({ RoomCanvas: (props) => { sceneProps = props; return <div data-testid="room-scene" />; } }));
+jest.mock("./roomPlayAudio.js", () => ({ listenToRoomPlaySounds: jest.fn() }));
 
 const groupContext = { id: 42, name: "우리 모임", memberCount: 8, backHref: "/groups/42", membersHref: "/groups/42?tab=members" };
 function options() {
@@ -46,6 +48,27 @@ test("the building sign follows the actual group name independently of the saved
   expect(sceneProps.signName).toBe("함께 오르는 우리");
   expect(sceneProps.room).toBe(originalRoom);
   expect(props.onSave).not.toHaveBeenCalled();
+});
+
+test("muting music keeps play sounds active and only the effects button stops or restarts them", () => {
+  const props = options();
+  const clubhouse = { ...props.clubhouse, muted: false, toggleMuted: jest.fn() };
+  const stopSounds = jest.fn();
+  listenToRoomPlaySounds.mockReturnValue(stopSounds);
+  mockRealtimeStatus = { status: "connected", roomPlay: true };
+  const { rerender } = render(<SpaceStudioPage {...props} clubhouse={clubhouse} />);
+  act(() => sceneProps.onStatusChange("ready"));
+  expect(listenToRoomPlaySounds).toHaveBeenCalledTimes(1);
+
+  rerender(<SpaceStudioPage {...props} clubhouse={{ ...clubhouse, muted: true }} />);
+  expect(stopSounds).not.toHaveBeenCalled();
+  const effects = screen.getByRole("button", { name: "효과음 음소거" });
+  fireEvent.click(effects);
+  expect(stopSounds).toHaveBeenCalledTimes(1);
+  fireEvent.click(effects);
+  expect(listenToRoomPlaySounds).toHaveBeenCalledTimes(2);
+  expect(clubhouse.toggleMuted).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "모임 음악 음소거" })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("a visitor can toggle the same light from settings and the first-person wall switch", () => {

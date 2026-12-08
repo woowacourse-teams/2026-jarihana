@@ -246,7 +246,8 @@ export function createRoomScene(container, callbacks) {
   let unsubscribeRealtime;
   const appliedAssets = new Map();
   const appliedAssetObjects = new Map();
-  const remotePlayers = createRemotePlayers(scene, () => renderMoving(), () => room, updateLighting.applyMaterial);
+  const remotePlayers = createRemotePlayers(scene, () => renderMoving(), () => room, updateLighting.applyMaterial,
+    () => view === "firstPerson" ? walkthrough.camera : null, pose => walkthrough.setSnowPose(pose));
   const gardenChanges = new Set();
   const paintedPetals = new Map();
   let waterDrops;

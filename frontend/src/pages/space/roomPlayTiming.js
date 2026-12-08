@@ -1,0 +1,2 @@
+export const PLAY_ACTION_DURATION_MS = { PUNCH: 450, THROW_SNOWBALL: 480 };
+export const PUNCH_CONTACT_MS = 120;

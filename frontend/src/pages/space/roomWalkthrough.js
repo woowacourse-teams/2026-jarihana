@@ -15,6 +15,7 @@ import { aimedInteraction, nearbySeatInteraction, nearestSeat, SEATED_CHOICES } 
 import { portableDefinition } from "../../features/group-space/furnitureCatalog.js";
 import { screenSharesOf } from "../../features/group-space/realtime/protocol.js";
 import { availableSeat, sharedInteractionTarget } from "./roomCapabilities.js";
+import { PLAY_ACTION_DURATION_MS } from "./roomPlayTiming.js";
 
 const WALK_VIEWS = new Set(["firstPerson", "thirdPerson"]);
 const SPRINT_KEYS = new Set(["ShiftLeft", "ShiftRight"]);
@@ -47,6 +48,8 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   let playerAppearance;
   let sharedAppearance;
   const avatarOrigin = new THREE.Vector3();
+  let avatarFrame;
+  let snowPose;
   let walkPhase = 0;
   let stride = 0;
   let prop;
@@ -95,6 +98,10 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   const movementPath = [];
   let applyingServer = false;
   let actionPending = false;
+  let playAction = "PUNCH";
+  let playReadyAt = 0;
+  let playRecoveryTimer;
+  let unsubscribePlay;
   let heldItemId = null;
   let serverEmote = null;
   let appliedRevision = null;
@@ -293,7 +300,39 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     const definition = realtime ? portableDefinition(held) : undefined;
     onInteractionChange?.({ target: nearby, menu, poseChoices: seated ? sharedPoseChoices() : null, held: realtime && !definition ? null : held,
       seatScreen: seatScreenAction(), throwable: Boolean(definition?.throwable), consumable: Boolean(definition?.consumable),
-      camera: Boolean(definition?.camera), shared: Boolean(realtime), pending: actionPending || consuming, feedback });
+      camera: Boolean(definition?.camera), shared: Boolean(realtime), pending: actionPending || consuming, feedback,
+      playAction: canPlay() ? playAction : null, playRecovering: performance.now() < playReadyAt });
+  }
+
+  function canPlay() {
+    return playMode && !seated && !heldItemId && !consuming && !menu && !approaching &&
+      realtime?.store.getStatus?.().roomPlay && realtime.connection.ready();
+  }
+
+  function selectPlayAction(action) {
+    if (!canPlay()) return;
+    playAction = action;
+    publishInteraction();
+  }
+
+  function clearPlayRecovery() {
+    window.clearTimeout(playRecoveryTimer);
+    playReadyAt = 0;
+  }
+
+  function startPlayRecovery(duration) {
+    window.clearTimeout(playRecoveryTimer);
+    playReadyAt = performance.now() + duration;
+    playRecoveryTimer = window.setTimeout(() => {
+      playReadyAt = 0;
+      publishInteraction();
+    }, duration);
+  }
+
+  function play() {
+    if (!canPlay() || actionPending || performance.now() < playReadyAt || !sendMovement(currentLocomotion(), true)) return;
+    startPlayRecovery(PLAY_ACTION_DURATION_MS[playAction]);
+    sharedCommand(playAction === "THROW_SNOWBALL" ? { action: playAction, aimPitch: pitch } : { action: playAction });
   }
 
   function sharedCommand(command) {
@@ -302,7 +341,12 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     publishInteraction();
     const authority = realtime;
     authority.connection.command(command).catch((error) => {
-      if (!disposed && realtime === authority) showFeedback(error.message || "동작을 완료하지 못했어요.");
+      if (disposed || realtime !== authority) return;
+      if (PLAY_ACTION_DURATION_MS[command.action]) {
+        clearPlayRecovery();
+        if (error.code === "COOLDOWN") return;
+      }
+      showFeedback(error.message || "동작을 완료하지 못했어요.");
     }).finally(() => { actionPending = false; if (!disposed) publishInteraction(); });
   }
 
@@ -509,18 +553,60 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   }
 
   function disposeAvatar() {
+    avatarFrame = null;
     customAvatar?.dispose();
     customAvatar = undefined;
     if (avatar) disposeObject(avatar);
     avatar = undefined;
   }
 
+  function drawLocalAvatar() {
+    if (!avatar || !avatarFrame) return;
+    const { appearance, locomotion, time, motion, held: visualHeld, lift, consume } = avatarFrame;
+    if (!appearance) animateMascot(avatar, locomotion, time, motion, snowPose);
+    if (!avatar.visible) return;
+    let hands;
+    if (appearance) {
+      customAvatar ??= createWalkingCharacters(avatar, 1, { prepareMaterial: prepareAvatarMaterial });
+      hands = drawClubhouseAvatar(customAvatar, 0, appearance, avatarOrigin, 1, 0,
+        { ...avatarFrame, snowPose }, selfSpeech ? headTop : null);
+    }
+    if (selfSpeech) placeSpeechAboveHead(speechAnchor, appearance ? headTop : null);
+    if (!prop) return;
+    if (hands) {
+      placeAvatarProp(prop, hands, visualHeld, avatar.scale.x);
+      prop.quaternion.copy(avatar.quaternion);
+    } else {
+      const grip = poseMascotGrip(avatar, visualHeld, Boolean(seated), lift, consume);
+      grip.getWorldPosition(prop.position);
+      grip.getWorldQuaternion(prop.quaternion);
+    }
+  }
+
+  function currentLocomotion() {
+    const translating = [...keys].some((key) => WALK_KEYS.has(key) || key === "ArrowUp" || key === "ArrowDown") || Boolean(approaching || walkStep) || stepUntil > 0;
+    return jumpHeight ? "jumping" : translating ? sprintKeys.size ? "running" : "walking" : "idle";
+  }
+
+  function sendMovement(locomotion, force = false) {
+    const ground = { x: position.x, y: position.y || 0, z: position.z };
+    // A batch can include the landing frame as well as the airborne crossing.
+    const climbed = movementPath.some((p, i) => i > 0 && p.y - movementPath[i - 1].y > WALK_STEP_HEIGHT);
+    const motion = climbed ? "jumping" : locomotion;
+    const sent = realtime.connection.move({ ...ground, y: ground.y + jumpHeight, yaw, locomotion: motion,
+      path: movementPath.length ? movementPath : [ground] }, force || climbed || (lastLocomotion !== motion && motion === "idle"));
+    if (sent) {
+      movementPath.length = 0;
+      lastLocomotion = motion;
+    }
+    return sent;
+  }
+
   function syncCamera(moving = false) {
     if (!active() || disposed) return;
     const forward = new THREE.Vector3(Math.sin(yaw), 0, -Math.cos(yaw));
     const floorHeight = position.y || 0;
-    const translating = [...keys].some((key) => WALK_KEYS.has(key) || key === "ArrowUp" || key === "ArrowDown") || Boolean(approaching || walkStep) || stepUntil > 0;
-    const locomotion = jumpHeight ? "jumping" : translating ? sprintKeys.size ? "running" : "walking" : "idle";
+    const locomotion = currentLocomotion();
     const fit = seated ? fitSeatedAvatar(getRoom(), seated) : null;
     const location = fit?.position ?? position;
     const now = performance.now();
@@ -550,11 +636,6 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     avatar.position.set(location.x, (location.y || 0) + jumpHeight, location.z);
     avatar.scale.setScalar(fit?.scale ?? 1);
     avatar.rotation.y = Math.PI - (fit?.yaw ?? yaw);
-    if (!appearance) {
-      animateMascot(avatar, seated ? "idle" : locomotion, time, motion);
-      const hand = avatar.getObjectByName("greeting-hand");
-      if (hand) hand.rotation.z = 0.21 + Math.sin(time / 140) * 0.35;
-    }
     avatar.visible = view === "thirdPerson";
     const eye = new THREE.Vector3(location.x, (location.y || 0) + jumpHeight + (fit ? 1.16 * fit.scale : PLAYER.eyeHeight), location.z);
     if (view === "firstPerson") {
@@ -591,16 +672,9 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     camera.updateMatrixWorld();
     const lift = Math.max(eating.lift, cupLiftAmount(cupLift, Boolean(seated && sharedPose === "drinking" && isCup(held)), now, reduceMotion?.matches));
     cupLiftMoving = now < cupLift.until;
-    let hands;
-    if (appearance && avatar.visible) {
-      customAvatar ??= createWalkingCharacters(avatar, 1, { prepareMaterial: prepareAvatarMaterial });
-      hands = drawClubhouseAvatar(customAvatar, 0, appearance, avatarOrigin, 1, 0, {
-        seated: Boolean(seated), locomotion, stride, held: visualHeld, lift, consume: eating.lift, greeting, time, motion,
-      }, selfSpeech ? headTop : null);
-    }
-    if (selfSpeech && avatar.visible) {
-      placeSpeechAboveHead(speechAnchor, appearance ? headTop : null);
-    }
+    avatarFrame = { appearance, seated: Boolean(seated), locomotion: seated ? "idle" : locomotion, stride,
+      held: visualHeld, lift, consume: eating.lift, greeting, time, motion };
+    drawLocalAvatar();
     if (prop) {
       firstPersonGrip.visible = view === "firstPerson";
       prop.visible = !consuming || eating.visible;
@@ -613,14 +687,6 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
         if (lift) prop.rotateZ(0.18 * lift);
       } else {
         prop.visible = avatar.visible && (!consuming || eating.visible);
-        if (hands) {
-          placeAvatarProp(prop, hands, visualHeld, avatar.scale.x);
-          prop.quaternion.copy(avatar.quaternion);
-        } else if (!appearance) {
-          const grip = poseMascotGrip(avatar, visualHeld, Boolean(seated), lift, eating.lift);
-          grip.getWorldPosition(prop.position);
-          grip.getWorldQuaternion(prop.quaternion);
-        }
       }
       const remaining = consuming ? eating.remaining : prop.userData.remaining ?? 1;
       const liquid = prop.getObjectByName("cup-liquid");
@@ -637,17 +703,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     }
     const zone = roomZoneAt(position.x, position.z, getRoom(), floorHeight);
     if (zone !== lastZone) { lastZone = zone; onPosition?.({ ...position, zone }); }
-    if (realtime && !applyingServer && !seated) {
-      // A batch can include the landing frame as well as the airborne crossing.
-      const climbed = movementPath.some((p, i) => i > 0 && p.y - movementPath[i - 1].y > WALK_STEP_HEIGHT);
-      const motion = climbed ? "jumping" : locomotion;
-      const sent = realtime.connection.move({ x: position.x, y: floorHeight + jumpHeight, z: position.z, yaw, locomotion: motion,
-        path: movementPath.length ? movementPath : [{ x: position.x, y: floorHeight, z: position.z }] }, climbed || (lastLocomotion !== motion && motion === "idle"));
-      if (sent) {
-        movementPath.length = 0;
-        lastLocomotion = motion;
-      }
-    }
+    if (realtime && !applyingServer && !seated) sendMovement(locomotion);
     render(moving);
   }
 
@@ -772,6 +828,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       return;
     }
     if (menu || approaching) return;
+    if (handlePlayKey(event)) return;
     if (SPRINT_KEYS.has(event.code)) { sprintKeys.add(event.code); return; }
     if (event.code === "Space") {
       event.preventDefault();
@@ -791,6 +848,13 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     }
   }
 
+  function handlePlayKey(event) {
+    if ((event.key !== "1" && event.key !== "2") || !canPlay()) return false;
+    event.preventDefault();
+    if (!event.repeat) selectPlayAction(event.key === "1" ? "PUNCH" : "THROW_SNOWBALL");
+    return true;
+  }
+
   function isPlayHudTarget(target) {
     if (target === document.body) return true;
     return Boolean(target.closest?.("button") && !target.closest("[contenteditable], [role='textbox']") &&
@@ -801,6 +865,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     if (!playMode || !acceptsInput() || menu || approaching || event.defaultPrevented ||
       event.altKey || event.ctrlKey || event.metaKey || !isPlayHudTarget(event.target)) return;
     // Keep native button shortcuts and focus traversal available after a panel returns focus to the HUD.
+    if (handlePlayKey(event)) return;
     if (SPRINT_KEYS.has(event.code)) sprintKeys.add(event.code);
     if (WALK_KEYS.has(event.code)) startMoving(event);
   }
@@ -829,8 +894,14 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     const hovering = hoverLook && !pointer && event.target instanceof Node && container.contains(event.target);
     if (locked || hovering) look(event.movementX || 0, event.movementY || 0);
   }
-  function activateHeldItem(event) {
-    if (!realtime || !acceptsInput() || event.button !== 0 || !held || menu || approaching || event.pointerType === "touch") return false;
+  function activatePrimary(event) {
+    if (!realtime || !acceptsInput() || event.button !== 0 || menu || approaching ||
+      event.pointerType === "touch" || event.sourceCapabilities?.firesTouchEvents) return false;
+    if (!heldItemId && (hoverLook || document.pointerLockElement === container) && canPlay()) {
+      play();
+      return true;
+    }
+    if (!held) return false;
     const definition = portableDefinition(held);
     if (definition?.consumable) { heldAction("CONSUME"); return true; }
     if (definition?.camera) { heldAction("CAPTURE"); return true; }
@@ -838,7 +909,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   }
   function onLockedMouseDown(event) {
     // Pointer lock retargets mouse input to the container, bypassing the canvas listener.
-    if (!selectingWithMouse && document.pointerLockElement === container && event.target === container) activateHeldItem(event);
+    if (!selectingWithMouse && document.pointerLockElement === container && event.target === container) activatePrimary(event);
   }
   function visibility() {
     if (document.hidden) suspendWalk();
@@ -861,6 +932,11 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
 
   return {
     camera, active,
+    setSnowPose(value) {
+      if (value === snowPose || disposed) return;
+      snowPose = value;
+      if (active() && avatar?.visible) drawLocalAvatar();
+    },
     isMoving: hasMotion,
     setSpeech(message, makeSprite) {
       if (message?.content === selfSpeech?.content && message?.memberName === selfSpeech?.memberName) return;
@@ -872,6 +948,20 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       }
     },
     setRealtime(value) {
+      if (realtime?.store !== value?.store) {
+        playAction = "PUNCH";
+        clearPlayRecovery();
+        unsubscribePlay?.();
+        unsubscribePlay = value?.store.subscribePlay?.(event => {
+          if (event.actorId !== value.store.getState().selfId) return;
+          // Start recovery with the visible swing, even when its broadcast arrives late.
+          const duration = PLAY_ACTION_DURATION_MS[event.kind === "SNOWBALL_THROW" ? "THROW_SNOWBALL" : event.kind];
+          if (duration) {
+            startPlayRecovery(duration);
+            publishInteraction();
+          }
+        });
+      }
       if (realtime !== value) movementPath.length = 0;
       if (realtime !== value) { consumption = null; consuming = false; previousState = undefined; }
       if (realtime && !value) { stand(); setHeld(null); heldItemId = null; serverEmote = null; sharedPose = "relaxed"; appliedEpoch = null; }
@@ -965,6 +1055,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       else if (!WALK_VIEWS.has(nextView) && !keepPose) visiting = false;
       controlsEnabled = interactive;
       lookDuringFlight = allowFlightLook;
+      if (!playing) playAction = "PUNCH";
       playMode = playing;
       view = nextView;
       const room = getRoom();
@@ -1006,6 +1097,11 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     chooseInteraction,
     command(action) {
       if (!acceptsInput()) return;
+      if (action?.type === "selectPlayAction") {
+        if (action.value === "PUNCH" || action.value === "THROW_SNOWBALL") selectPlayAction(action.value);
+        return;
+      }
+      if (action === "play") { play(); return; }
       if (action === "resumeMouseLook") {
         if (!hoverLook && document.pointerLockElement !== container && !menu && !approaching &&
           !window.matchMedia?.("(pointer: coarse)")?.matches) {
@@ -1049,13 +1145,17 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     },
     onDown(event) {
       if (!active()) return false;
-      if (!selectingWithMouse && activateHeldItem(event)) return true;
+      if (!selectingWithMouse && activatePrimary(event)) return true;
       if (!acceptsInput() || menu || approaching || pointerLocked) return true;
       container.focus({ preventScroll: true });
       const target = event.button === 0 ? interactionAtPointer(event) : null;
       pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, targetId: target?.id, slot: target?.aimedSeat?.slot };
       event.currentTarget.setPointerCapture(event.pointerId);
-      if (event.pointerType === "mouse" && !target) lockPointer();
+      if (event.pointerType === "mouse" && !target) {
+        // The click that restores mouse look must not become a second mousedown on the lock owner.
+        event.preventDefault?.();
+        lockPointer();
+      }
       return true;
     },
     onMove(event) {
@@ -1081,6 +1181,8 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     },
     dispose() {
       disposed = true;
+      unsubscribePlay?.();
+      clearPlayRecovery();
       consumption = null;
       consuming = false;
       window.clearTimeout(feedbackTimer);

@@ -6,9 +6,10 @@ const INTERPOLATION_DELAY_MS = 150;
 
 export function createRoomStore({ now = () => performance.now() } = {}) {
   let state = EMPTY;
-  let status = Object.freeze({ status: "idle", error: null, layoutRevision: null, roomChat: false });
+  let status = Object.freeze({ status: "idle", error: null, layoutRevision: null, roomChat: false, roomPlay: false });
   let chat = [];
   const chatListeners = new Set();
+  const playListeners = new Set();
   let clockOffset = 0;
   let clockTime = null;
   let clockLocalTime = 0;
@@ -25,10 +26,13 @@ export function createRoomStore({ now = () => performance.now() } = {}) {
   const listeners = new Set();
   const statusListeners = new Set();
   const samples = new Map();
-  function setStatus(next, error = null, roomChat = status.roomChat) {
+  function setStatus(next, error = null, capabilities = status) {
     const revision = state.layoutRevision ?? null;
-    if (status.status === next && status.error === error && status.layoutRevision === revision && status.roomChat === roomChat) return;
-    status = Object.freeze({ status: next, error, layoutRevision: revision, roomChat });
+    const roomChat = capabilities.roomChat === true;
+    const roomPlay = capabilities.roomPlay === true;
+    if (status.status === next && status.error === error && status.layoutRevision === revision &&
+      status.roomChat === roomChat && status.roomPlay === roomPlay) return;
+    status = Object.freeze({ status: next, error, layoutRevision: revision, roomChat, roomPlay });
     statusListeners.forEach((listener) => listener());
   }
   function notify() { listeners.forEach((listener) => listener(state)); }
@@ -41,6 +45,7 @@ export function createRoomStore({ now = () => performance.now() } = {}) {
   }
   function apply(message) {
     const snapshot = message.type === "ROOM_SNAPSHOT";
+    let newPlayEvents;
     const resetClock = clockTime === null || (snapshot && message.roomEpoch !== state.roomEpoch);
     if (!snapshot && (message.roomEpoch !== state.roomEpoch || message.connectionGeneration !== state.connectionGeneration)) return "stale";
     if (!snapshot && message.layoutRevision < state.layoutRevision) return "stale";
@@ -56,7 +61,9 @@ export function createRoomStore({ now = () => performance.now() } = {}) {
       if (snapshot || message.layoutRevision !== state.layoutRevision) samples.clear();
       const members = new Set(message.participants.map((actor) => actor.memberId));
       for (const memberId of samples.keys()) if (!members.has(memberId)) samples.delete(memberId);
-      state = { ...message, screenShares: screenSharesOf(message) };
+      const { playEvents, ...roomState } = message;
+      if (!snapshot && status.roomPlay && message.controlSeq > state.controlSeq) newPlayEvents = playEvents;
+      state = { ...roomState, screenShares: screenSharesOf(message) };
       state.participants.forEach((actor) => sample(actor, message.serverTime));
     }
     const receivedAt = now();
@@ -68,8 +75,9 @@ export function createRoomStore({ now = () => performance.now() } = {}) {
       serverNow(receivedAt);
       clockOffset += (message.serverTime - receivedAt - clockOffset) * 0.1;
     }
-    setStatus("connected", null, snapshot ? message.roomChat === true : status.roomChat);
+    setStatus("connected", null, snapshot ? message : status);
     notify();
+    newPlayEvents?.forEach(event => playListeners.forEach(listener => listener(event)));
     return "applied";
   }
   function interpolate(memberId, time = now()) {
@@ -87,6 +95,7 @@ export function createRoomStore({ now = () => performance.now() } = {}) {
   return {
     getState: () => state, getStatus: () => status, getChat: () => chat, serverNow,
     subscribeChat(listener) { chatListeners.add(listener); return () => chatListeners.delete(listener); },
+    subscribePlay(listener) { playListeners.add(listener); return () => playListeners.delete(listener); },
     receiveChat(message, receivedAt) {
       if (!status.roomChat || (status.status !== "connected" && status.status !== "syncing") ||
         message.roomId !== state.roomId || message.roomEpoch !== state.roomEpoch ||
@@ -105,7 +114,7 @@ export function createRoomStore({ now = () => performance.now() } = {}) {
         chat = [];
         chatListeners.forEach((listener) => listener());
       }
-      setStatus(next, null, false); notify();
+      setStatus(next, null, {}); notify();
     }
   };
 }

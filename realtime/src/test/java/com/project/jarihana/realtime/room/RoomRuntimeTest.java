@@ -44,6 +44,46 @@ class RoomRuntimeTest {
     private final RealtimeSocketMetrics socketMetrics = new RealtimeSocketMetrics(new SimpleMeterRegistry());
 
     @Test
+    void playBroadcastsOncePerActionAndSnapshotsDoNotReplayItsEffects() throws Exception {
+        List<JsonNode> own = new ArrayList<>(), observed = new ArrayList<>();
+        Peer player = peer("a", own), observer = peer("b", "2", observed);
+        RoomRuntime room = runtime(Runnable::run, () -> {});
+        room.join(player, TestRooms.admission("1"), TestRooms.layout(1, 0));
+        room.join(observer, TestRooms.admission("2"), TestRooms.layout(1, 0));
+        assertThat(own.getFirst().path("roomPlay").asBoolean()).isTrue();
+        long initialSeq = observed.getLast().path("controlSeq").asLong();
+        var command = command(own.getFirst(), "snow", Map.of("action", "THROW_SNOWBALL"));
+        room.message(player, command);
+        JsonNode launchState = observed.getLast();
+        JsonNode launch = launchState.path("playEvents").get(0);
+        assertThat(launchState.path("controlSeq").asLong()).isGreaterThan(initialSeq);
+        assertThat(launch.path("kind").asString()).isEqualTo("SNOWBALL_THROW");
+        assertThat(launch.path("velocity").path("y").asDouble()).isBetween(5.4, 5.5);
+        assertThat(own.getLast().path("playEvents")).isEqualTo(launchState.path("playEvents"));
+
+        int count = observed.size();
+        room.message(player, command);
+        assertThat(lastResult(own).path("success").asBoolean()).isTrue();
+        assertThat(observed).hasSize(count);
+        clock.set(2000);
+        room.tick();
+        JsonNode endState = observed.getLast();
+        JsonNode end = endState.path("playEvents").get(0);
+        assertThat(endState.path("controlSeq").asLong()).isGreaterThan(launchState.path("controlSeq").asLong());
+        assertThat(end.path("id")).isEqualTo(launch.path("id"));
+        assertThat(end.path("kind").asString()).isEqualTo("SNOWBALL_END");
+
+        room.message(observer, context(observed.getFirst(), "RESYNC"));
+        assertThat(observed.getLast().has("playEvents")).isFalse();
+        room.message(player, command(own.getFirst(), "invalid-aim", Map.of("action", "THROW_SNOWBALL", "aimPitch", "up")));
+        assertThat(lastResult(own).path("code").asString()).isEqualTo("INVALID_MESSAGE");
+        room.message(player, command(own.getFirst(), "lob", Map.of("action", "THROW_SNOWBALL", "aimPitch", 1.0)));
+        assertThat(observed.getLast().path("playEvents").get(0).path("velocity").path("y").asDouble()).isBetween(9.6, 9.8);
+        room.message(player, command(own.getFirst(), "greet", Map.of("action", "EMOTE", "kind", "wave")));
+        assertThat(observed.getLast().has("playEvents")).isFalse();
+    }
+
+    @Test
     void intentionalLeaveImmediatelyReleasesSeatDropsHeldItemAndCancelsProduction() throws Exception {
         List<JsonNode> own = new ArrayList<>(), observed = new ArrayList<>();
         Peer leaving = peer("a", own), observer = peer("b", "2", observed);
