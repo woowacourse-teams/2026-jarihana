@@ -1,4 +1,4 @@
-import { fireEvent, getByRole, within } from '@testing-library/dom';
+import { fireEvent, getByLabelText, getByRole, within } from '@testing-library/dom';
 import { createAvatarEditor } from '../../public/sparring-arena/avatar-studio/avatar-editor.js';
 import { createAvatarDraft } from '../../public/sparring-arena/avatar-studio/avatar-draft.js';
 import { AVATAR_PRESETS } from '../../public/sparring-arena/src/avatar-appearance.js';
@@ -45,6 +45,26 @@ describe('파츠 편집 화면', () => {
     expect(portrait).toHaveBeenCalledWith(expect.objectContaining({ hair: 'bob', face: 'wide', nose: 'small' }), 128);
     click('되돌리기'); expect(onChange.mock.lastCall[0].nose).toBe('round');
     click('다시 하기'); expect(onChange.mock.lastCall[0].nose).toBe('small');
+  });
+
+  it('2D 표정을 적용하면 같은 입을 입체 파츠로 겹쳐 고르지 않고 세부 편집에서 되돌린다', () => {
+    const canvas = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    try {
+      click('세부 설정', 'tab');
+      fireEvent.change(getByLabelText(root, '표정 방식'), { target: { value: 'simple' } });
+      fireEvent.change(getByLabelText(root, '입 모양', { exact: true }), { target: { value: 'v' } });
+      expect(onChange.mock.lastCall[0].details.face).toMatchObject({ preset: 'simple', mouthShape: 'v' });
+      click('입', 'tab');
+      expect(within(getByRole(root, 'tabpanel')).queryByRole('button', { name: '입: 동그란 입' })).toBeNull();
+      click('사용 중인 2D 표정 편집');
+      expect(getByLabelText(root, '입 모양', { exact: true })).toHaveValue('v');
+      click('되돌리기');
+      expect(getByLabelText(root, '입 모양', { exact: true })).toHaveValue('auto');
+      click('되돌리기');
+      expect(onChange.mock.lastCall[0].details).toBeUndefined();
+    } finally {
+      canvas.mockRestore();
+    }
   });
 
   it('화살표와 Home/End로 탭을 이동하고 선택하지 않은 패널은 숨긴다', () => {

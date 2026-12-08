@@ -71,6 +71,8 @@ Grafana의 **Jarihana → 자리하나 · 아지트 실시간**에서 개발·�
 
 전용 계정은 기존 입장·도면 조회 권한과 함께 `space_blueprint_geometry`, `space_blueprint_movement`, `space_runtime_migration.version`, `space_furniture_catalog_migration.version`, `space_portable_item_catalog_migration.version`, `space_portable_item_catalog(kind, definition)`, `space_furniture_catalog(kind, definition, placeable, display_order, min_room_version)`, `space_blueprint_runtime(template_key, blueprint_version, spawn, default_room)`을 읽을 수 있어야 한다.
 
+새 realtime 전용 DB 계정에는 `member_avatar.details` 조회 권한을 포함한다. [V63 마이그레이션](../../backend/src/main/resources/db/migration/V63__member_avatar_details.sql)은 `member_avatar.member_id`와 `member_avatar.hair`에 조회 권한이 있는 기존 전용 계정에 이 권한을 부여한다. 아바타가 입장 메시지에 담기는 방식은 [실시간 계약](../../realtime/docs/clubhouse-realtime-contract-v1.md#서버-상태)을 따른다.
+
 DB의 좌석과 상판 칸 수는 `seat_anchor_count`와 `surface_anchor_count` 범위에서 조정할 수 있다. 이 상한은 프론트 모델의 `seatModelAnchors.json`과 `propSurfaceAnchors.json`에 정의된 좌표 수를 기준으로 한다. 수납 용량은 화면 좌표와 별도로 관리한다.
 
 이미 이전 입장 토큰 형식으로 서비스 중이라면 API의 발급 방식과 realtime의 검증 방식이 모두 전환된 뒤 새 토큰으로 접속할 수 있다. 전환 시간을 잡고 기존 환경값을 보관한다. 이전 컨테이너로 돌아갈 경우 해당 API의 토큰 발급 버전도 함께 복원한다.
@@ -144,11 +146,7 @@ A가 **놀러가기**로 입장해 스크린의 **화면 공유** 버튼을 누�
 
 ## 확인할 시나리오
 
-독립 사용자 A/B와 늦은 C의 이동·착석·손 물건, 같은 좌석/물건 경쟁, 중복 명령, 가구 이동·삭제 중 진행 작업, 이전 연결 close, 권한 상실, DB 장애, realtime 재시작을 확인한다. 로컬 프로토콜 검증은 실제 계정·운영 WSS·다른 네트워크 검증을 대신하지 않는다.
-
-`bootJar` 빌드 후 Docker를 실행하고 저장소 루트에서 Node 24로 `node infra/realtime/verify-protocol.mjs`를 실행한다. 검증 스크립트는 개발·운영용으로 분리한 PostgreSQL 17 컨테이너 두 개에 기반 스키마와 아지트·아바타 마이그레이션을 적용하고, 읽기 전용 계정 두 개로 실제 Spring WebSocket 서버 하나를 연결한다. 같은 모임과 회원 ID로 개발과 운영에 동시에 접속해 배치·좌석·접속 권한·아바타가 각각의 DB와 방에 반영되는지 확인한다. `JAVA_HOME`은 JDK 21 경로로 지정한다. `REALTIME_PREVIOUS_JAR`에 직전 릴리스 JAR 경로를 주면 개발만 이관한 시점에도 기존 서버의 WebSocket이 명령을 처리하는지 검증한다. 결과와 로그는 출력된 임시 디렉터리에 남는다.
-
-프론트 production build 후 `--browser`를 추가하면 설치된 Playwright Chromium의 별도 브라우저 세션 두 개로 입장·인사·이동과 카메라 꺼내기·촬영 미리보기·활동 작성 화면 첨부를 확인한다. 게시 버튼은 누르지 않는다. 미리보기 서버는 loopback의 빈 포트를 할당받으므로 기존 5193 서버를 건드리지 않는다. 계정·모임 HTTP 응답은 fixture이고 멀티플레이 WebSocket은 실제 서버다.
+[로컬 통합 검증](../../realtime/README.md#로컬-통합-검증)에서 PostgreSQL과 WebSocket을 함께 테스트한다. 배포 환경에서는 아래 항목을 확인한다.
 
 ### 운영 환경 확인
 

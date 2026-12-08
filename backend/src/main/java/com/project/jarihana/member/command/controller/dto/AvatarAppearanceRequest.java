@@ -24,7 +24,8 @@ public record AvatarAppearanceRequest(
         String hatColor,
         String bag,
         String bagColor,
-        String handheld
+        String handheld,
+        JsonNode details
 ) {
     public AvatarAppearanceRequest {
         if (version == null || !version.isIntegralNumber() || !version.canConvertToInt() || version.intValue() != 1) {
@@ -56,6 +57,6 @@ public record AvatarAppearanceRequest(
         selections.put(AvatarCatalog.BAG, bag);
         selections.put(AvatarCatalog.BAG_COLOR, bagColor);
         selections.put(AvatarCatalog.HANDHELD, handheld);
-        return AvatarAppearance.of(version.intValue(), selections);
+        return AvatarAppearance.of(version.intValue(), selections, details);
     }
 }

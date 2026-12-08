@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, Pencil } from "lucide-react";
 import { AVATAR_PRESETS } from "../../../public/sparring-arena/src/avatar-appearance.js";
 import { consumeReturnTarget, useAuth } from "../../features/auth/index.js";
+import { getSignupAvatar } from "../../features/avatar/api.js";
 import { memberSignupFormSchema, useSignupMember } from "../../features/member/index.js";
 import { Button, ErrorState, Skeleton } from "../../shared/ui/index.js";
 import { AccountLayout } from "./AccountLayout.jsx";
@@ -48,12 +49,13 @@ function GameDialogue({ line, ready }) {
 }
 
 export function SignupPage() {
-  const { login, status } = useAuth();
+  const { login, status, sessionVersion } = useAuth();
   const signup = useSignupMember();
   const [name, setName] = useState("");
   const [composing, setComposing] = useState(false);
   const [greetingName, setGreetingName] = useState("");
   const [appearance, setAppearance] = useState(starter);
+  const [recommendation, setRecommendation] = useState(null);
   const [renderer, setRenderer] = useState(null);
   const [ready, setReady] = useState(false);
   const [entering, setEntering] = useState(null);
@@ -63,6 +65,8 @@ export function SignupPage() {
   const submitting = useRef(false);
   const notifyReady = useCallback(() => setReady(true), []);
   const busy = signup.isPending || Boolean(entering);
+  const recommendedAppearance = status === "signup-required" && recommendation?.sessionVersion === sessionVersion
+    ? recommendation?.appearance : null;
 
   const parsedName = memberSignupFormSchema.safeParse({ crewName: name });
   const validName = parsedName.success && !composing ? parsedName.data.crewName : "";
@@ -77,6 +81,15 @@ export function SignupPage() {
     const timer = window.setTimeout(() => setGreetingName(validName), 320);
     return () => clearTimeout(timer);
   }, [validName]);
+
+  useEffect(() => {
+    if (status !== "signup-required") return;
+    const request = new AbortController();
+    void getSignupAvatar({ signal: request.signal }).then(({ appearance: look }) => {
+      if (!request.signal.aborted) setRecommendation({ appearance: look, sessionVersion });
+    }).catch(() => {});
+    return () => request.abort();
+  }, [status, sessionVersion]);
 
   useEffect(() => {
     if (!entering) return;
@@ -216,6 +229,7 @@ export function SignupPage() {
           <div className="sg-wardrobe">
             <GameWardrobe
               appearance={appearance}
+              recommendedAppearance={recommendedAppearance}
               renderer={renderer}
               disabled={busy}
               onChange={setAppearance}

@@ -93,7 +93,9 @@ screenShare:null|{assetId,shareId,presenterMemberId,status:PREPARING|LIVE}
 
 `SURFACE`와 `STORAGE` 소품의 위치는 `assetId`와 `slot`으로 식별한다. 기존 클라이언트에는 호환을 위해 현재 가구 배치에서 계산한 `position`도 제공한다. 브라우저는 상판의 표시와 클릭에 현재 가구 배치와 로컬 좌표를 사용하고, 수납은 슬롯 점유와 꺼내기 동작으로 표시한다. 바닥의 `WORLD` 위치와 `THROWN`의 위치·속도는 서버가 제공한다.
 
-`avatarAppearance`은 입장할 때 토큰 발급 환경의 DB에서 읽은 회원의 외형이다. 버전 1은 `{version,hair,skin,hairColor,face,eyes,eyebrows,nose,mouth,glasses,outfit,shoes,shoeColor,hat,hatColor,bag,bagColor,handheld}`를 보낸다. 저장한 외형이 없거나 필드가 없는 이전 메시지에는 `avatarColor`로 기본 캐릭터를 표시한다. 외형을 저장한 뒤 다시 입장하면 최신 외형이 같은 방에 반영된다.
+`avatarAppearance`은 입장할 때 토큰 발급 환경의 DB에서 읽은 회원의 외형이다. 버전 1은 `{version,hair,skin,hairColor,face,eyes,eyebrows,nose,mouth,glasses,outfit,shoes,shoeColor,hat,hatColor,bag,bagColor,handheld}`를 보낸다. 상세 꾸미기 데이터가 있으면 [회원 아바타 API의 `details`](../../backend/docs/context/api/endpoints/member-avatar.md#상세-꾸미기)도 포함한다. 아직 상세 꾸미기 DB 마이그레이션이 적용되지 않은 환경과 상세 설정이 없는 조합은 `details`를 생략한다. 저장한 외형이 없거나 메시지에서 `avatarAppearance`가 누락되면 `avatarColor`로 기본 캐릭터를 표시한다. 외형을 저장한 뒤 다시 입장하면 최신 외형이 같은 방에 반영된다.
+
+실시간 방에서는 얼굴 브러시가 256점을 넘으면 각 획의 양 끝을 포함해 점을 골라 보낸다. 상세 꾸미기 메시지가 6,000바이트를 넘으면 오래된 획부터 줄인다. 저장한 외형에는 원래 브러시 데이터가 유지된다.
 
 `MOVEMENT_FRAME`은 같은 context와 `participants:[{memberId,position,yaw,locomotion}]`을 포함한다. controlSeq는 해당 프레임의 전제 상태 순번이다. 제어 상태를 먼저 적용하고 이후 프레임을 적용한다. frameSeq 공백은 허용하며, 이전 frame/epoch/generation은 버린다. ROOM_STATE는 전체 상태이므로 더 최신의 전체 상태로 건너뛰어도 복구할 수 있다.
 

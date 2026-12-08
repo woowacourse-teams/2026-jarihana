@@ -11,6 +11,7 @@ const ICONS = {
   shoes: [['path', { d: 'M7 11h10v9l14 5q4 1 4 7H5V20ZM5 32v3h30v-3M18 23l3-3M24 26l3-3' }]],
   hat: [['path', { d: 'M9 25V20a11 11 0 0 1 22 0v5M5 25h30v5H5ZM20 9v4M11 24h18' }]],
   bag: [['rect', { x: 8, y: 10, width: 24, height: 26, rx: 7 }], ['path', { d: 'M15 10V7q5-6 10 0v3M8 21h24M14 27h12M5 17v13M35 17v13' }]],
+  details: [['path', { d: 'M6 10h28M6 20h28M6 30h28M13 6v8M26 16v8M17 26v8' }]],
   handheld: [['path', { d: 'M9 15h22l-3 20H12ZM7 11h26v4H7ZM15 7V4M23 7V4M16 24h8' }]],
 };
 

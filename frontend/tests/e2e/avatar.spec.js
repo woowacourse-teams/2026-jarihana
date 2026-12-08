@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { AVATAR_BASIC_APPEARANCE } from "../../public/sparring-arena/src/avatar-appearance.js";
+import { avatarDetailsFromStudio } from "../../public/sparring-arena/src/avatar-details.js";
 import { expect as baseExpect, test } from "playwright/test";
 import { installApiFixture, assertSurface } from "./api-fixture.js";
 
@@ -235,4 +236,82 @@ test("미래 파츠가 섞여도 카드와 편집기를 표시하고 운영 빌�
   await expect(page).toHaveURL(/\/my$/);
   expect(state.avatar.appearance).toEqual({ ...AVATAR_BASIC_APPEARANCE, hair: "flowing", handheld: "phone" });
   await assertSurface(page, state, { axe: true });
+});
+
+test("크루 본인 추천을 맨 위에 강조하고 선택한 외형으로 가입한다", async ({ page }) => {
+  const appearance = avatarDetailsFromStudio({
+    base: { ...AVATAR_BASIC_APPEARANCE, hair: "deepSweepPart" },
+    face: { preset: "simple", mouthShape: "tongue-corner" }, earExposure: "both"
+  });
+  const state = await installApiFixture(page, { auth: "signup-required", signupAvatar: appearance });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/signup");
+  const cards = page.locator("#gw-presets").getByRole("button");
+  const recommended = page.getByRole("button", { name: "나를 위해 만든 캐릭터" });
+  await expect(cards.first()).toHaveAccessibleName("나를 위해 만든 캐릭터");
+  await expect(recommended).toHaveAttribute("aria-pressed", "false");
+  await expect(recommended.locator("img")).toBeVisible({ timeout: 15000 });
+  await page.screenshot({ path: "test-results/avatar-crew-signup-mobile.png", fullPage: true });
+  await cards.nth(1).click();
+  await expect(recommended).toHaveAttribute("aria-pressed", "false");
+  await recommended.click();
+  await expect(recommended).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("textbox", { name: "닉네임" }).fill("자리");
+  await page.getByRole("button", { name: "가입하고 입장하기" }).click();
+  await expect(page).toHaveURL(/\/my$/);
+  const signup = state.requests.find(({ method, path }) => method === "POST" && path === "/members");
+  expect(signup.postData.appearance).toEqual(appearance);
+  expect(state.unexpectedResponses).toEqual([]);
+});
+
+test("회원가입 세부 설정에서 고른 2D 표정·흉터를 가입 요청에 담는다", async ({ page }) => {
+  const state = await installApiFixture(page, { auth: "signup-required" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/signup");
+  await expect(page.getByRole("button", { name: "나를 위해 만든 캐릭터" })).toHaveCount(0);
+  await page.getByRole("button", { name: "직접 꾸미기" }).click();
+  await page.getByRole("tab", { name: "세부 설정" }).click();
+  await page.locator("summary").filter({ hasText: /^표정과 얼굴 그리기$/ }).click();
+  await page.getByLabel("표정 방식").selectOption("simple");
+  await page.getByLabel("입 모양", { exact: true }).selectOption("v");
+  await page.locator("summary").filter({ hasText: /^흉터$/ }).click();
+  await page.getByLabel("흉터 모양").selectOption("stitched");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: "test-results/avatar-details-signup-mobile.png", fullPage: true });
+  await page.getByRole("textbox", { name: "닉네임" }).fill("자리");
+  await page.getByRole("button", { name: "가입하고 입장하기" }).click();
+  await expect(page).toHaveURL(/\/my$/);
+  const signup = state.requests.find(({ method, path }) => method === "POST" && path === "/members");
+  expect(signup.postData.appearance.details).toMatchObject({
+    face: { preset: "simple", mouthShape: "v" },
+    scar: { style: "stitched" }
+  });
+
+  expect(state.unexpectedResponses).toEqual([]);
+});
+
+test("마이페이지 세부 설정에서 저장된 2D 표정·흉터를 다시 편집한다", async ({ page }) => {
+  test.setTimeout(120000);
+  const state = await installApiFixture(page);
+  state.avatar = {
+    customized: true,
+    appearance: {
+      ...AVATAR_BASIC_APPEARANCE,
+      details: { face: { preset: "simple", mouthShape: "v" }, scar: { style: "stitched" } }
+    }
+  };
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/my/avatar");
+  await expect(editor(page).getByRole("tab", { name: "세부 설정" })).toHaveAttribute("aria-selected", "true");
+  await expect(editor(page).getByLabel("입 모양", { exact: true })).toHaveValue("v");
+  await expect(editor(page).getByLabel("흉터 모양")).toHaveValue("stitched");
+  await editor(page).getByLabel("입 모양", { exact: true }).selectOption("smile");
+  await page.screenshot({ path: "test-results/avatar-details-member-desktop.png", fullPage: true });
+  await page.getByRole("button", { name: "저장하기", exact: true }).click();
+  await expect(page).toHaveURL(/\/my$/);
+  expect(state.avatar.appearance.details.face.mouthShape).toBe("smile");
+  await page.goto("/my/avatar");
+  await expect(editor(page).getByRole("tab", { name: "세부 설정" })).toHaveAttribute("aria-selected", "true");
+  await expect(editor(page).getByLabel("입 모양", { exact: true })).toHaveValue("smile");
+  expect(state.unexpectedResponses).toEqual([]);
 });

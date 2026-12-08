@@ -41,6 +41,7 @@ TRUNCATE TABLE
     sparring_vote,
     refresh_token,
     refresh_token_family,
+    crew_avatar_preset,
     crew_roster,
     proposal_comment,
     proposal_interest,

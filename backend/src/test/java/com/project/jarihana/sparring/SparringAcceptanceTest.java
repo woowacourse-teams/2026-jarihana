@@ -41,6 +41,7 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.BufferedReader;
 import java.io.EOFException;
@@ -69,6 +70,8 @@ import java.util.stream.IntStream;
 import javax.sql.DataSource;
 
 class SparringAcceptanceTest extends IntegrationTestSupport {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
     @Autowired MemberRepository members;
     @Autowired MemberAvatarRepository avatars;
     @Autowired AccessTokenProvider tokens;
@@ -131,7 +134,9 @@ class SparringAcceptanceTest extends IntegrationTestSupport {
 
     private void assertAuthorAppearanceInHistoryAndStream() throws Exception {
         // Given
-        String mint = memberWithAvatar("민트", "avatar-mint", "curly");
+        String mint = memberWithAvatar("민트", "avatar-mint", "curly", """
+                {"face":{"mouthShape":"v"}}
+                """);
         String coral = memberWithAvatar("코랄", "avatar-coral", "bob");
         String noAvatar = member("기본", "avatar-default");
         long id = createTopic(mint);
@@ -151,6 +156,7 @@ class SparringAcceptanceTest extends IntegrationTestSupport {
                 Assertions.assertTimeoutPreemptively(Duration.ofSeconds(8), () -> {
                     var snapshot = readEvent(reader, "snapshot");
                     Assertions.assertEquals("curly", snapshot.getString("posts[0].appearance.hair"));
+                    Assertions.assertEquals("v", snapshot.getString("posts[0].appearance.details.face.mouthShape"));
                     Assertions.assertNull(snapshot.get("posts[1].appearance"));
 
                     // When
@@ -166,6 +172,7 @@ class SparringAcceptanceTest extends IntegrationTestSupport {
                     Assertions.assertEquals("bob", update.getString("posts[0].appearance.hair"));
                     Assertions.assertEquals("MINT", update.getString("posts[0].replyTo.side"));
                     Assertions.assertEquals("curly", update.getString("posts[0].replyTo.appearance.hair"));
+                    Assertions.assertEquals("v", update.getString("posts[0].replyTo.appearance.details.face.mouthShape"));
                 });
             }
         }
@@ -173,6 +180,7 @@ class SparringAcceptanceTest extends IntegrationTestSupport {
                 .body("data.items[0].appearance.version", equalTo(1))
                 .body("data.items[0].appearance.hair", equalTo("bob"))
                 .body("data.items[0].replyTo.appearance.hair", equalTo("curly"))
+                .body("data.items[0].replyTo.appearance.details.face.mouthShape", equalTo("v"))
                 .body("data.items[1].appearance", nullValue());
         given().queryParam("afterId", original).get("/sparrings/" + id + "/posts").then().statusCode(200)
                 .body("data.items[1].appearance.hair", equalTo("bob"))
@@ -183,7 +191,9 @@ class SparringAcceptanceTest extends IntegrationTestSupport {
     @DisplayName("장식 아바타는 현재 토론의 투표자 중 최대 240명의 외형을 편 구분 없이 공개한다")
     void exposesBoundedAvatarPoolsForCurrentVotes() {
         // Given
-        String first = memberWithAvatar("첫투표", "pool-first", "curly");
+        String first = memberWithAvatar("첫투표", "pool-first", "curly", """
+                {"outfit":{"shape":"coverall"}}
+                """);
         long topic = createTopic(first);
         vote(first, topic, "MINT");
         List<String> mintNames = List.of("가나", "다라", "마바", "사아", "자차", "카타", "파하");
@@ -213,6 +223,7 @@ class SparringAcceptanceTest extends IntegrationTestSupport {
                 .body("data", not(hasKey("coral")))
                 .body("data.appearances", hasSize(240))
                 .body("data.appearances[0..7].hair", everyItem(equalTo("curly")))
+                .body("data.appearances[0].details.outfit.shape", equalTo("coverall"))
                 .body("data.appearances[8].hair", equalTo("parted"))
                 .body("data.appearances[9].hair", equalTo("bob"))
                 .body("data.appearances.hair", everyItem(not(equalTo("long"))))
@@ -978,10 +989,15 @@ class SparringAcceptanceTest extends IntegrationTestSupport {
     }
 
     private String memberWithAvatar(String name, String github, String hair) {
+        return memberWithAvatar(name, github, hair, null);
+    }
+
+    private String memberWithAvatar(String name, String github, String hair, String details) {
         Member saved = members.save(Member.create(name, 23, github, Course.BACKEND));
         var selections = new EnumMap<>(AvatarCatalog.basicSelections());
         selections.put(AvatarCatalog.HAIR, hair);
-        avatars.save(MemberAvatar.of(saved.getId(), AvatarAppearance.of(1, selections)));
+        avatars.save(MemberAvatar.of(saved.getId(), AvatarAppearance.of(1, selections,
+                details == null ? null : JSON.readTree(details))));
         return tokens.issue(saved.getId()).value();
     }
 

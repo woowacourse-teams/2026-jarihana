@@ -131,8 +131,7 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
     if (avatarCount > avatarCapacity) {
       characters?.dispose();
       avatarCapacity = Math.max(4, avatarCount, avatarCapacity * 2);
-      characters = createWalkingCharacters(layer, avatarCapacity, { lightweight: true });
-      for (const mesh of characters.pickMeshes) prepareAvatarMaterial(mesh.material);
+      characters = createWalkingCharacters(layer, avatarCapacity, { lightweight: true, prepareMaterial: prepareAvatarMaterial });
       drawnAvatars = 0;
     }
     const visibleItems = state.items.filter((item) => ["WORLD", "SURFACE", "THROWN"].includes(item.location));
