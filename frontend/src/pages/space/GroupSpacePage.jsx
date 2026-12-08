@@ -4,7 +4,7 @@ import { useAuth } from "../../features/auth/index.js";
 import { useGroup } from "../../features/group/index.js";
 import { fetchDefaultSpaceBlueprint, fetchGroupSpace, useFurnitureCatalog, useGroupSpace, useSaveGroupSpace } from "../../features/group-space/index.js";
 import { useChristmasEvent } from "../../features/group-space/christmasEvent.js";
-import { christmasPlacement } from "../../features/group-space/christmasPlacement.js";
+import { christmasPlacement, isStartrackOrganizer } from "../../features/group-space/christmasPlacement.js";
 import { Button, ErrorState, Skeleton } from "../../shared/ui/index.js";
 import { ClubhouseSetupDialog } from "./ClubhouseSetupDialog.jsx";
 import { SpaceStudioPage } from "./SpaceStudioPage.jsx";
@@ -182,14 +182,13 @@ function LoadedGroupSpace({ groupId, memberId, canChooseCrewBench, group, snapsh
       canChooseCrewBench={canChooseCrewBench}
       groupContext={{ id: group.id, name: group.name, memberCount: group.memberCount,
         backHref: `/groups/${groupId}`, membersHref: `/groups/${groupId}?tab=members` }} />
-    {needsSetup && <ClubhouseSetupDialog {...setup} memberId={memberId} onSave={saveInitialTemplate} />}
+    {needsSetup && <ClubhouseSetupDialog {...setup} onSave={saveInitialTemplate} />}
   </>;
 }
 
 export function GroupSpaceLoader({ groupId, memberId, clubhouse, onSavedLayout, setup }) {
   const { member } = useAuth();
-  // The existing profile uses the numeric GitHub account ID in avatarUrl.
-  const canChooseCrewBench = member?.avatarUrl === "https://avatars.githubusercontent.com/u/33351653";
+  const canChooseCrewBench = isStartrackOrganizer(member?.avatarUrl);
   const [hasLoaded, setHasLoaded] = useState(false);
   const catalog = useFurnitureCatalog();
   const group = useGroup(groupId);

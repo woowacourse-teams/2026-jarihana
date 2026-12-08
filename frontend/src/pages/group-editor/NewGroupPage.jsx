@@ -5,7 +5,6 @@ import { useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
 
 import { useSpaceTemplates } from "../../features/group-space/hooks.js";
-import { useAuth } from "../../features/auth/index.js";
 import { useCreateGroup } from "../../features/group/index.js";
 import {
   DEFAULT_GROUP_IMAGE_URL,
@@ -151,7 +150,6 @@ function draftSummary(values) {
 }
 
 export function NewGroupPage() {
-  const { member, user } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const createMutation = useCreateGroup();
@@ -201,7 +199,7 @@ export function NewGroupPage() {
 
   const values = useWatch({ control });
   const type = values.type ?? "STUDY";
-  const catalog = useSpaceTemplates(type !== "SESSION", (member ?? user)?.id);
+  const catalog = useSpaceTemplates(type !== "SESSION");
   const clubhouseTemplateKey = chosenTemplate ?? catalog.data?.[0]?.id;
   const needsTemplate = type !== "SESSION" &&
     (catalog.isError || !catalog.data?.some(({ id }) => id === clubhouseTemplateKey));

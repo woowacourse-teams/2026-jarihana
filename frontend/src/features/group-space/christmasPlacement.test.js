@@ -53,11 +53,11 @@ test("extra wanted snowmen keep their authored outfit and poster", () => {
   expect(christmasPlacement(blueprint({ snowmen: [...snowmen, { ...other, wantedPoster: undefined }] }))).toBeNull();
 });
 
-test("the event card is only shown to the configured organizer, after the regular cards", () => {
+test("the event card is only shown to the Startrack organizer, after the regular cards", () => {
   const event = { id: CHRISTMAS_TEMPLATE };
   const regular = [{ id: "lounge" }, { id: "startrack" }];
   const templates = [event, ...regular];
-  expect(visibleSpaceTemplates(templates, 14, "14")).toEqual([...regular, event]);
-  expect(visibleSpaceTemplates(templates, 7, "14")).toEqual(regular);
-  expect(visibleSpaceTemplates(templates, 14, "")).toEqual(regular);
+  expect(visibleSpaceTemplates(templates, "https://avatars.githubusercontent.com/u/33351653")).toEqual([...regular, event]);
+  expect(visibleSpaceTemplates(templates, "https://avatars.githubusercontent.com/u/33351654")).toEqual(regular);
+  expect(visibleSpaceTemplates(templates)).toEqual(regular);
 });

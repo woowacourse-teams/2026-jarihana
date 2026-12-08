@@ -81,9 +81,14 @@ export function christmasPlacement(blueprint) {
   return { ...placement, gifts: placement.gifts.map(onGround), snowmen, wantedSnowmen };
 }
 
-export function visibleSpaceTemplates(templates, memberId, organizerId = process.env.APP_CHRISTMAS_TEMPLATE_MEMBER_ID) {
+export function isStartrackOrganizer(avatarUrl) {
+  // The existing profile uses the numeric GitHub account ID in avatarUrl.
+  return avatarUrl === "https://avatars.githubusercontent.com/u/33351653";
+}
+
+export function visibleSpaceTemplates(templates, avatarUrl) {
   const regular = templates.filter(({ id }) => id !== CHRISTMAS_TEMPLATE);
-  return organizerId && String(memberId) === organizerId
+  return isStartrackOrganizer(avatarUrl)
     ? [...regular, ...templates.filter(({ id }) => id === CHRISTMAS_TEMPLATE)]
     : regular;
 }

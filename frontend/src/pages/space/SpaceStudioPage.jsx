@@ -356,7 +356,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const restrictedGround = Boolean(layout.groundWalkAreas && hasMezzanine);
   const activePlacementArea = !hasMezzanine && placementArea === "mezzanine" ? "building" :
     restrictedGround && placementArea === "building" ? (activeFloorView === "ground" ? "ground" : "mezzanine") : placementArea;
-  const themeCatalog = useSpaceTemplates(canEdit, memberId);
+  const themeCatalog = useSpaceTemplates(canEdit);
   const templates = themeCatalog.isError ? [] : themeCatalog.data ?? [];
   const selectedTemplateAvailable = templates.some(({ id }) => id === pendingTemplate);
   const activeTemplate = templates.find(({ id }) => id === room.template);
