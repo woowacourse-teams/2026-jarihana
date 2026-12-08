@@ -7,7 +7,7 @@ import { bindRoomBlueprint, boundsForBox, getRoomLayout, PLAYER, ROOM_BLUEPRINT,
 import { createLegacyFacilityItems } from "./legacyFacilityCatalog";
 import {
   ATMOSPHERE_PRESETS, TEMPLATE_ATMOSPHERES, CATALOG, DEFAULT_ATMOSPHERE, MAX_ITEMS, MAX_PHOTO_LENGTH, STORAGE_KEY, applyRoomTemplate, canPlace,
-  createInitialRoom, findOpenPosition, footprint, historyReducer, isFixedMapItem, isSafeRecordLink,
+  createInitialRoom, editableItemCount, findOpenPosition, footprint, historyReducer, isFixedMapItem, isSafeRecordLink,
   loadRoom, readSavedRoom, saveRoom, snapPosition, validateRoom
 } from "./roomState";
 
@@ -133,6 +133,45 @@ describe("space placement", () => {
 });
 
 describe("hobby clubhouse templates", () => {
+  const oldStarTrack = blueprint("startrack", 18);
+  const fixedChairs = ["map-chair-first", "map-chair-second"].map(id => ({ id, kind: "roundChair", x: 0, z: 0, rotation: 0 }));
+  const legacyFixture = {
+    ...oldStarTrack,
+    geometry: { ...oldStarTrack.geometry, fixedItems: fixedChairs },
+    defaultRoom: { ...oldStarTrack.defaultRoom, items: [] }
+  };
+  const starTrack13F = {
+    ...legacyFixture,
+    blueprintRef: { templateKey: "startrack", version: 19 },
+    geometry: { ...legacyFixture.geometry, seatAnchors: Object.fromEntries(fixedChairs.map(chair => [chair.id, { floor: 0, surfaceY: 0.45, yaw: 0 }])) }
+  };
+
+  test("Star Track 13F accepts published fixed seats that overlap while rejecting changes to their placements", () => {
+    const room = createInitialRoom("startrack", { blueprint: starTrack13F });
+    const chair = room.items[0];
+    expect(canPlace(chair, room.items, room)).toBe(true);
+    expect(canPlace({ ...chair, x: 0.1 }, room.items, room)).toBe(false);
+    expect(validateRoom(room)).toEqual(room);
+    expect(validateRoom({ ...room, items: [{ ...chair, x: 0.1 }, room.items[1]] })).toBeNull();
+    const legacy = bindRoomBlueprint(room, legacyFixture);
+    expect(canPlace(chair, legacy.items, legacy)).toBe(false);
+    expect(validateRoom(legacy)).toBeNull();
+  });
+
+  test("Star Track 13F keeps the full memory allowance alongside its fixed seats", () => {
+    const initial = createInitialRoom("startrack", { blueprint: starTrack13F });
+    const memories = Array.from({ length: MAX_ITEMS }, (_, i) => ({
+      id: `memory-${i}`, kind: "memory", x: 0, z: 0, rotation: 0, note: `기록 ${i}`
+    }));
+    const room = { ...initial, items: [...initial.items, ...memories] };
+    expect(editableItemCount(room)).toBe(MAX_ITEMS);
+    expect(readSavedRoom(room)).toEqual(room);
+    const overflow = { ...room, items: [...room.items, { ...memories[0], id: "overflow" }] };
+    expect(readSavedRoom(overflow)).toBeNull();
+    const legacy = bindRoomBlueprint(room, legacyFixture);
+    expect(readSavedRoom(legacy)).toBeNull();
+  });
+
   test("the published grandstand survives local saves and cannot be moved, removed or duplicated", () => {
     const plan = blueprint("startrack", 14);
     const room = createInitialRoom("startrack", { blueprint: plan });
@@ -189,7 +228,7 @@ describe("hobby clubhouse templates", () => {
   });
 
   test("the published Star Track layout restores three tiers opposite the screen and accepts ground-floor placements", () => {
-    const plan = blueprint("startrack");
+    const plan = blueprint("startrack", 18);
     const room = applyRoomTemplate(createInitialRoom("lounge"), "startrack", plan);
     expect(room.atmosphere).toEqual(TEMPLATE_ATMOSPHERES.startrack);
     expect(validateRoom(room)).toEqual(room);
@@ -860,7 +899,7 @@ test.each(["dining", "band"])("legacy %s retains a visible editable board for it
 
 describe("expanded island preserves the original entrance", () => {
   test.each(templateKeys)("%s can save furniture on every side of its lawn without changing existing items or settings", (template) => {
-    const original = createInitialRoom(template, { blueprint: blueprint(template) });
+    const original = createInitialRoom(template, { blueprint: blueprint(template, template === "startrack" ? 18 : undefined) });
     const { building, island } = getRoomLayout(original);
     const outdoor = [
       { id: "front-bench", kind: "bench", x: 4, z: building.maxZ + 7, rotation: 0 },

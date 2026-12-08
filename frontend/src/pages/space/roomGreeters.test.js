@@ -39,7 +39,7 @@ it("places a larger roster throughout the yard with one raised hand per person",
 });
 
 it("seats each preview member on a different bench slot up to the saved layout's capacity", () => {
-  const room = createInitialRoom("startrack", { blueprint: blueprint("startrack") });
+  const room = createInitialRoom("startrack", { blueprint: blueprint("startrack", 18) });
   const ids = Array.from({ length: 45 }, (_, i) => i + 1);
   const [members] = createRoomGreeters(room, ids, true).children;
   expect(members.userData.memberIds).toEqual(ids.slice(0, 36));

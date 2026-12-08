@@ -1,5 +1,5 @@
 import { ENTRANCE, PLAYER, getRoomLayout, roomSpawn, roomZoneAt } from "./roomLayout";
-import { isWalkablePosition, moveWalker } from "./roomNavigation";
+import { isWalkablePosition, moveWalker, walkFloorHeight } from "./roomNavigation";
 import * as roomState from "./roomState";
 import { installFurnitureCatalog } from "../../features/group-space/furnitureCatalog";
 import { blueprint, furnitureCatalog } from "../../../tests/fixtures/clubhouse-seeds.cjs";
@@ -7,6 +7,55 @@ import { blueprint, furnitureCatalog } from "../../../tests/fixtures/clubhouse-s
 const { canPlace, createInitialRoom, placedItemElevation } = roomState;
 
 describe("walkable clubhouse", () => {
+  test("the library is reached by stairs, with separate upper and lower obstacles", () => {
+    const plan = blueprint("startrack", 18);
+    const building = { minX: -10, maxX: 10, minZ: -10, maxZ: 10 };
+    const geometry = { ...plan.geometry, building, walls: [], handrails: [],
+      atrium: { minX: -5, maxX: 5, minZ: -8, maxZ: 0, elevation: -3.8,
+        stairs: { minX: 2, maxX: 4, minZ: -5, maxZ: 0 },
+        lowerObstacles: [{ minX: -3, maxX: -1, minZ: -7, maxZ: -6 }] },
+      facilityWalk: [{ minX: 0, maxX: 1, minZ: -6.5, maxZ: -5.5 }] };
+    const room = { ...createInitialRoom("startrack", { blueprint: { ...plan, geometry } }), items: [] };
+    const landing = { x: 3, y: 0, z: 1 };
+    const library = { x: 3, y: -3.8, z: -6 };
+
+    expect(moveWalker(landing, { x: 0, z: -7 }, room)).toEqual({ ...library, z: expect.closeTo(-6) });
+    expect(moveWalker(library, { x: 0, z: 7 }, room)).toEqual({ ...landing, z: expect.closeTo(1) });
+    expect(moveWalker({ x: 0, y: 0, z: 1 }, { x: 0, z: -3 }, room).z).toBeGreaterThanOrEqual(PLAYER.radius);
+    expect(isWalkablePosition({ x: 0, y: 0, z: -6 }, room)).toBe(false);
+    expect(isWalkablePosition({ x: 0, y: -3.8, z: -6 }, room)).toBe(true);
+    expect(isWalkablePosition({ x: -2, y: -3.8, z: -6.5 }, room)).toBe(false);
+    expect(isWalkablePosition({ x: 2.1, y: -1.9, z: -2.5 }, room)).toBe(false);
+  });
+
+  test("rectangular deck segments choose the highest overlapping surface", () => {
+    const plan = blueprint("startrack", 18);
+    const low = { shape: "rect", minX: -2, maxX: 2, minZ: 0, maxZ: 4, height: .25 };
+    const high = { ...low, minZ: 2, maxZ: 3, height: .5 };
+    const geometry = { ...plan.geometry, facilityWalk: [{ walkSurface: low }, { walkSurface: high }] };
+    const room = { ...createInitialRoom("startrack", { blueprint: { ...plan, geometry } }), items: [] };
+
+    expect(walkFloorHeight({ x: 0, y: 0, z: 1 }, room)).toBe(.25);
+    expect(walkFloorHeight({ x: 0, y: .25, z: 2 }, room)).toBe(.5);
+    expect(walkFloorHeight({ x: 2.1, y: .5, z: 2 }, room)).toBe(0);
+  });
+
+  test("the published 13F spawn and the stairs down to the library are walkable", () => {
+    const plan = blueprint("startrack", 19);
+    const room = createInitialRoom("startrack", { blueprint: plan });
+    const { stairs, elevation } = plan.geometry.atrium;
+    const x = (stairs.minX + stairs.maxX) / 2;
+    const landing = { x, y: 0, z: stairs.maxZ + 0.7 };
+    const lowerLanding = { x, y: elevation, z: stairs.minZ - 0.75 };
+
+    expect(isWalkablePosition(roomSpawn(room), room)).toBe(true);
+    expect(isWalkablePosition(landing, room)).toBe(true);
+    expect(moveWalker(landing, { x: 0, z: lowerLanding.z - landing.z }, room))
+      .toEqual({ ...lowerLanding, z: expect.closeTo(lowerLanding.z) });
+    expect(moveWalker(lowerLanding, { x: 0, z: landing.z - lowerLanding.z }, room))
+      .toEqual({ ...landing, z: expect.closeTo(landing.z) });
+  });
+
   test("movement follows overlapping rounded surfaces and an offset obstacle with arbitrary facility names", () => {
     const plan = blueprint("startrack", 17);
     const walkSurface = { shape: "roundFront", x: 2, minZ: -7, arcStartZ: -6, halfWidth: 2, radiusZ: 1, height: 0.12 };
@@ -34,7 +83,7 @@ describe("walkable clubhouse", () => {
   });
 
   test.each([-12, 15])("Star Track's side aisle at x=%s connects the entrance to the open presentation floor", x => {
-    const plan = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack");
+    const plan = blueprint("startrack", 18);
     const room = createInitialRoom("startrack", { blueprint: plan });
     const spawn = roomSpawn(room);
     const aisle = moveWalker(spawn, { x: x - spawn.x, z: 0 }, room);

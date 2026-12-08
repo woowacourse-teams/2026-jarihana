@@ -1,0 +1,861 @@
+{
+  "building": {
+    "minX": -15,
+    "maxX": 15,
+    "minZ": -12,
+    "maxZ": 7,
+    "height": 5.6
+  },
+  "facilityWalk": [
+    {
+      "id": "screen-plinth",
+      "minX": -4.85,
+      "maxX": 4.85,
+      "minZ": -10.55,
+      "maxZ": -8.15,
+      "walkSurface": {
+        "shape": "roundFront",
+        "x": 0,
+        "minZ": -10.505,
+        "arcStartZ": -10.055,
+        "halfWidth": 4.73,
+        "radiusZ": 1.84,
+        "height": 0.22
+      },
+      "obstacle": {
+        "x": 0,
+        "z": -10.075,
+        "width": 8.6,
+        "depth": 0.14
+      }
+    },
+    {
+      "id": "rear-planter",
+      "minX": -9.6,
+      "maxX": 9.6,
+      "minZ": 5.25,
+      "maxZ": 6.1
+    },
+    {
+      "id": "presenter-counter",
+      "minX": 11.2,
+      "maxX": 11.65,
+      "minZ": -4.318,
+      "maxZ": -3.25,
+      "renderBounds": {
+        "minX": 11.2,
+        "maxX": 13.45,
+        "minZ": -5.495,
+        "maxZ": -3.25
+      }
+    },
+    {
+      "id": "bleacher-av-rack",
+      "minX": 11.24,
+      "maxX": 11.92,
+      "minZ": -3.25,
+      "maxZ": -2.66
+    },
+    {
+      "id": "presenter-counter-2",
+      "minX": 11.65,
+      "maxX": 12.1,
+      "minZ": -4.597,
+      "maxZ": -3.517
+    },
+    {
+      "id": "presenter-counter-3",
+      "minX": 12.1,
+      "maxX": 12.55,
+      "minZ": -4.885,
+      "maxZ": -3.796
+    },
+    {
+      "id": "presenter-counter-4",
+      "minX": 12.55,
+      "maxX": 13,
+      "minZ": -5.185,
+      "maxZ": -4.084
+    },
+    {
+      "id": "presenter-counter-5",
+      "minX": 13,
+      "maxX": 13.45,
+      "minZ": -5.495,
+      "maxZ": -4.384
+    }
+  ],
+  "handrails": [
+    {
+      "id": "left-stair-rail",
+      "points": [
+        [
+          -11.2,
+          0.21,
+          -4.05
+        ],
+        [
+          -11.2,
+          0.42,
+          -3.7416666666667
+        ],
+        [
+          -11.2,
+          0.42,
+          -3.125
+        ],
+        [
+          -11.2,
+          0.63,
+          -2.8166666666667
+        ],
+        [
+          -11.2,
+          0.84,
+          -2.5083333333333
+        ],
+        [
+          -11.2,
+          1.05,
+          -2.2
+        ],
+        [
+          -11.2,
+          1.47,
+          -1.8916666666667
+        ],
+        [
+          -11.2,
+          1.47,
+          -1.275
+        ],
+        [
+          -11.2,
+          1.68,
+          -0.9666666666667
+        ],
+        [
+          -11.2,
+          1.89,
+          -0.6583333333333
+        ],
+        [
+          -11.2,
+          2.1,
+          -0.35
+        ],
+        [
+          -11.2,
+          2.52,
+          -0.0416666666667
+        ],
+        [
+          -11.2,
+          2.52,
+          0.575
+        ]
+      ]
+    },
+    {
+      "id": "right-stair-rail",
+      "points": [
+        [
+          11.2,
+          0.21,
+          -4.05
+        ],
+        [
+          11.2,
+          0.42,
+          -3.7416666666667
+        ],
+        [
+          11.2,
+          0.42,
+          -3.125
+        ],
+        [
+          11.2,
+          0.63,
+          -2.8166666666667
+        ],
+        [
+          11.2,
+          0.84,
+          -2.5083333333333
+        ],
+        [
+          11.2,
+          1.05,
+          -2.2
+        ],
+        [
+          11.2,
+          1.47,
+          -1.8916666666667
+        ],
+        [
+          11.2,
+          1.47,
+          -1.275
+        ],
+        [
+          11.2,
+          1.68,
+          -0.9666666666667
+        ],
+        [
+          11.2,
+          1.89,
+          -0.6583333333333
+        ],
+        [
+          11.2,
+          2.1,
+          -0.35
+        ],
+        [
+          11.2,
+          2.52,
+          -0.0416666666667
+        ]
+      ]
+    },
+    {
+      "id": "rack-front-rail",
+      "points": [
+        [
+          11.2,
+          2.52,
+          -0.0416666666667
+        ],
+        [
+          11.6,
+          2.52,
+          -0.6791666666667
+        ],
+        [
+          12,
+          2.52,
+          -0.925
+        ],
+        [
+          12.8,
+          2.52,
+          -1.4416666666667
+        ],
+        [
+          13.6,
+          2.52,
+          -1.9916666666667
+        ],
+        [
+          14.4,
+          2.52,
+          -2.575
+        ]
+      ]
+    },
+    {
+      "id": "upper-deck-side-rail",
+      "points": [
+        [
+          14.4,
+          2.52,
+          -2.575
+        ],
+        [
+          14.4,
+          2.52,
+          -1.45
+        ],
+        [
+          14.4,
+          2.52,
+          -0.325
+        ]
+      ]
+    },
+    {
+      "id": "bleacher-back-rail",
+      "points": [
+        [
+          -9.6,
+          2.52,
+          2.675
+        ],
+        [
+          -8.8,
+          2.52,
+          3.0583333333333
+        ],
+        [
+          -8,
+          2.52,
+          3.4083333333333
+        ],
+        [
+          -7.2,
+          2.52,
+          3.725
+        ],
+        [
+          -6.4,
+          2.52,
+          4.0083333333333
+        ],
+        [
+          -5.6,
+          2.52,
+          4.2583333333333
+        ],
+        [
+          -4.8,
+          2.52,
+          4.475
+        ],
+        [
+          -4,
+          2.52,
+          4.6583333333333
+        ],
+        [
+          -3.2,
+          2.52,
+          4.8083333333333
+        ],
+        [
+          -2.4,
+          2.52,
+          4.925
+        ],
+        [
+          -1.6,
+          2.52,
+          5.0083333333333
+        ],
+        [
+          -0.8,
+          2.52,
+          5.0583333333333
+        ],
+        [
+          0,
+          2.52,
+          5.075
+        ],
+        [
+          0.8,
+          2.52,
+          5.0583333333333
+        ],
+        [
+          1.6,
+          2.52,
+          5.0083333333333
+        ],
+        [
+          2.4,
+          2.52,
+          4.925
+        ],
+        [
+          3.2,
+          2.52,
+          4.8083333333333
+        ],
+        [
+          4,
+          2.52,
+          4.6583333333333
+        ],
+        [
+          4.8,
+          2.52,
+          4.475
+        ],
+        [
+          5.6,
+          2.52,
+          4.2583333333333
+        ],
+        [
+          6.4,
+          2.52,
+          4.0083333333333
+        ],
+        [
+          7.2,
+          2.52,
+          3.725
+        ],
+        [
+          8,
+          2.52,
+          3.4083333333333
+        ],
+        [
+          8.8,
+          2.52,
+          3.0583333333333
+        ],
+        [
+          9.6,
+          2.52,
+          2.675
+        ],
+        [
+          10.4,
+          2.52,
+          2.2583333333333
+        ],
+        [
+          11.2,
+          2.52,
+          1.8083333333333
+        ],
+        [
+          12,
+          2.52,
+          1.325
+        ],
+        [
+          12.8,
+          2.52,
+          0.8083333333333
+        ],
+        [
+          13.6,
+          2.52,
+          0.2583333333333
+        ],
+        [
+          14.4,
+          2.52,
+          -0.325
+        ]
+      ]
+    },
+    {
+      "id": "left-landing-return",
+      "points": [
+        [
+          -11.2,
+          2.52,
+          0.575
+        ],
+        [
+          -10.4,
+          2.52,
+          1.025
+        ],
+        [
+          -9.6,
+          2.52,
+          1.4416666666667
+        ]
+      ]
+    },
+    {
+      "id": "left-landing-side",
+      "points": [
+        [
+          -9.6,
+          2.52,
+          1.4416666666667
+        ],
+        [
+          -9.6,
+          2.52,
+          2.675
+        ]
+      ]
+    }
+  ],
+  "fixedItems": [
+    {
+      "id": "bench-front",
+      "kind": "startrackPlank",
+      "x": 0,
+      "z": -0.75,
+      "rotation": 2,
+      "scaleY": 0.5
+    },
+    {
+      "id": "bench-middle",
+      "kind": "startrackPlank",
+      "x": 0,
+      "z": 1.1,
+      "rotation": 2,
+      "scaleY": 1.75
+    },
+    {
+      "id": "bench-back",
+      "kind": "startrackPlank",
+      "x": 0,
+      "z": 2.95,
+      "rotation": 2,
+      "scaleY": 3
+    },
+    {
+      "id": "landing-bench",
+      "kind": "startrackLandingPlank",
+      "x": 10.4,
+      "z": 1.31666666666667,
+      "rotation": 2,
+      "scaleY": 3
+    },
+    {
+      "id": "wing-bench",
+      "kind": "startrackWingPlank",
+      "x": 12.8,
+      "z": -0.18333333333333,
+      "rotation": 2,
+      "scaleY": 3
+    },
+    {
+      "id": "step-left-1",
+      "kind": "startrackLeftStairTread",
+      "x": -10.4,
+      "z": -3.4625,
+      "rotation": 2,
+      "scaleY": 0.25,
+      "color": "#b2d749"
+    },
+    {
+      "id": "step-left-2",
+      "kind": "startrackLeftStairTread",
+      "x": -10.4,
+      "z": -3.1541666666667,
+      "rotation": 2,
+      "scaleY": 0.5,
+      "color": "#b2d749"
+    },
+    {
+      "id": "step-left-2-rear",
+      "kind": "startrackLeftStairTread",
+      "x": -10.4,
+      "z": -2.8458333333333,
+      "rotation": 2,
+      "scaleY": 0.5,
+      "color": "#b2d749"
+    },
+    {
+      "id": "step-left-3",
+      "kind": "startrackLeftStairTread",
+      "x": -10.4,
+      "z": -2.5375,
+      "rotation": 2,
+      "scaleY": 0.75,
+      "color": "#b2d749"
+    },
+    {
+      "id": "step-left-4",
+      "kind": "startrackLeftStairTread",
+      "x": -10.4,
+      "z": -2.2291666666667,
+      "rotation": 2,
+      "scaleY": 1,
+      "color": "#b2d749"
+    },
+    {
+      "id": "step-left-5",
+      "kind": "startrackLeftStairTread",
+      "x": -10.4,
+      "z": -1.9208333333333,
+      "rotation": 2,
+      "scaleY": 1.25,
+      "color": "#b2d749"
+    },
+    {
+      "id": "step-left-6",
+      "kind": "startrackLeftStairTread",
+      "x": -10.4,
+      "z": -1.6125,
+      "rotation": 2,
+      "scaleY": 1.5,
+      "color": "#b2d749"
+    },
+    {
+      "id": "step-left-7",
+      "kind": "startrackLeftStairLanding",
+      "x": -10.4,
+      "z": -1.15,
+      "rotation": 2,
+      "scaleY": 1.75,
+      "color": "#b2d749"
+    },
+    {
+      "id": "step-left-8",
+      "kind": "startrackLeftStairTread",
+      "x": -10.4,
+      "z": -0.6875,
+      "rotation": 2,
+      "scaleY": 2,
+      "color": "#b2d749"
+    },
+    {
+      "id": "step-left-9",
+      "kind": "startrackLeftStairTread",
+      "x": -10.4,
+      "z": -0.3791666666667,
+      "rotation": 2,
+      "scaleY": 2.25,
+      "color": "#b2d749"
+    },
+    {
+      "id": "step-left-10",
+      "kind": "startrackLeftStairTread",
+      "x": -10.4,
+      "z": -0.0708333333333,
+      "rotation": 2,
+      "scaleY": 2.5,
+      "color": "#b2d749"
+    },
+    {
+      "id": "step-left-11",
+      "kind": "startrackLeftStairTread",
+      "x": -10.4,
+      "z": 0.2375,
+      "rotation": 2,
+      "scaleY": 2.75,
+      "color": "#b2d749"
+    },
+    {
+      "id": "step-left-12",
+      "kind": "startrackLeftStairLanding",
+      "x": -10.4,
+      "z": 0.7,
+      "rotation": 2,
+      "scaleY": 3,
+      "color": "#b2d749"
+    },
+    {
+      "id": "step-right-1",
+      "kind": "startrackRightStairTread",
+      "x": 10.4,
+      "z": -3.4625,
+      "rotation": 2,
+      "scaleY": 0.25,
+      "color": "#aaa8a0"
+    },
+    {
+      "id": "step-right-2",
+      "kind": "startrackRightStairTread",
+      "x": 10.4,
+      "z": -3.1541666666667,
+      "rotation": 2,
+      "scaleY": 0.5,
+      "color": "#aaa8a0"
+    },
+    {
+      "id": "step-right-2-rear",
+      "kind": "startrackRightStairTread",
+      "x": 10.4,
+      "z": -2.8458333333333,
+      "rotation": 2,
+      "scaleY": 0.5,
+      "color": "#aaa8a0"
+    },
+    {
+      "id": "step-right-3",
+      "kind": "startrackRightStairTread",
+      "x": 10.4,
+      "z": -2.5375,
+      "rotation": 2,
+      "scaleY": 0.75,
+      "color": "#aaa8a0"
+    },
+    {
+      "id": "step-right-4",
+      "kind": "startrackRightStairTread",
+      "x": 10.4,
+      "z": -2.2291666666667,
+      "rotation": 2,
+      "scaleY": 1,
+      "color": "#aaa8a0"
+    },
+    {
+      "id": "step-right-5",
+      "kind": "startrackRightStairTread",
+      "x": 10.4,
+      "z": -1.9208333333333,
+      "rotation": 2,
+      "scaleY": 1.25,
+      "color": "#aaa8a0"
+    },
+    {
+      "id": "step-right-6",
+      "kind": "startrackRightStairTread",
+      "x": 10.4,
+      "z": -1.6125,
+      "rotation": 2,
+      "scaleY": 1.5,
+      "color": "#aaa8a0"
+    },
+    {
+      "id": "step-right-7",
+      "kind": "startrackRightStairLanding",
+      "x": 10.4,
+      "z": -1.15,
+      "rotation": 2,
+      "scaleY": 1.75,
+      "color": "#aaa8a0"
+    },
+    {
+      "id": "step-right-8",
+      "kind": "startrackRightStairTread",
+      "x": 10.4,
+      "z": -0.6875,
+      "rotation": 2,
+      "scaleY": 2,
+      "color": "#aaa8a0"
+    },
+    {
+      "id": "step-right-9",
+      "kind": "startrackRightStairTread",
+      "x": 10.4,
+      "z": -0.3791666666667,
+      "rotation": 2,
+      "scaleY": 2.25,
+      "color": "#aaa8a0"
+    },
+    {
+      "id": "step-right-10",
+      "kind": "startrackRightStairTread",
+      "x": 10.4,
+      "z": -0.0708333333333,
+      "rotation": 2,
+      "scaleY": 2.5,
+      "color": "#aaa8a0"
+    },
+    {
+      "id": "step-right-11",
+      "kind": "startrackRightStairTread",
+      "x": 10.4,
+      "z": 0.2375,
+      "rotation": 2,
+      "scaleY": 2.75,
+      "color": "#aaa8a0"
+    }
+  ],
+  "planter": {
+    "id": "planter-bench",
+    "kind": "startrackPlanterBench",
+    "x": 7.25,
+    "z": -9,
+    "rotation": 0
+  },
+  "room": {
+    "version": 11,
+    "template": "startrack",
+    "name": "스타트렉",
+    "theme": "studio",
+    "avatarColor": "#536bd6",
+    "accentColor": "#7b9b6d",
+    "matColor": "#7d8b9d",
+    "food": "pizza",
+    "coverPhoto": "",
+    "notice": "",
+    "atmosphere": {
+      "backgroundColor": "#c4d9e1",
+      "backgroundStyle": "gradient",
+      "ambient": 100,
+      "sunlight": 90,
+      "warmth": 35,
+      "sunAngle": 330,
+      "lamps": 85,
+      "shadowSoftness": 60,
+      "shadows": true,
+      "wallColor": "",
+      "floorColor": "",
+      "wallMaterial": "auto",
+      "floorMaterial": "concrete",
+      "wallPatternScale": 1,
+      "floorPatternScale": 1
+    }
+  },
+  "plank": {
+    "kind": "startrackPlank",
+    "name": "스타트렉 반원형 관람 벤치",
+    "category": "furniture",
+    "collection": "startrack",
+    "minRoomVersion": 11,
+    "placeable": false,
+    "width": 19.2,
+    "depth": 4.25,
+    "height": 0.84,
+    "curveRise": 2.4,
+    "surfaces": [],
+    "interaction": {
+      "capabilities": [
+        "seatable"
+      ],
+      "seatCount": 10,
+      "seatPositions": [
+        [
+          -8.1,
+          1.20859
+        ],
+        [
+          -6.3,
+          0.53359
+        ],
+        [
+          -4.5,
+          0.02734
+        ],
+        [
+          -2.7,
+          -0.31016
+        ],
+        [
+          -0.9,
+          -0.47891
+        ],
+        [
+          0.9,
+          -0.47891
+        ],
+        [
+          2.7,
+          -0.31016
+        ],
+        [
+          4.5,
+          0.02734
+        ],
+        [
+          6.3,
+          0.53359
+        ],
+        [
+          8.1,
+          1.20859
+        ]
+      ],
+      "maxStepHeight": 1.05
+    },
+    "walkableHeight": 0.84
+  },
+  "openings": {
+    "left": [],
+    "right": [],
+    "back": [
+      {
+        "x": -9.85,
+        "width": 8.2,
+        "sill": 0.45,
+        "top": 4.8,
+        "divisions": 4
+      },
+      {
+        "x": 9.85,
+        "width": 8.2,
+        "sill": 0.45,
+        "top": 4.8,
+        "divisions": 4
+      }
+    ]
+  }
+}

@@ -7,7 +7,7 @@ import { footprint } from "./roomState";
 import { capabilitiesFor, portableDefinition } from "../../features/group-space/furnitureCatalog.js";
 import { curveCenterAt, curveProfile } from "../../features/group-space/curveProfile.js";
 import { assetScale, localToWorld } from "./assetCustomization.js";
-import { seatedAvatarPlacement, usableSeatCount } from "./seatedAvatar.js";
+import { floorSeatAnchor, seatedAvatarPlacement, usableSeatCount } from "./seatedAvatar.js";
 
 const SEAT_REACH = 2.2;
 const FEATURE_LABELS = { dashboard: "공지 읽기", activities: "활동 기록 보기", info: "모임 정보 보기", music: "음악 열기" };
@@ -34,6 +34,8 @@ export const GARDEN_CHOICES = [WATER, ...FLOWER_CHOICES];
 
 export function itemInteraction(item, elevation, occupied, room, canShareScreen = false) {
   const definition = capabilitiesFor(item.kind);
+  const anchor = floorSeatAnchor(item, room);
+  if (item.kind === "startrackFloorSeat" && !anchor) return null;
   const seatCount = usableSeatCount(item.kind);
   const feature = featureForRoomItem(item);
   const projector = canShareScreen && definition.capabilities.includes("screenShare");
@@ -56,9 +58,10 @@ export function itemInteraction(item, elevation, occupied, room, canShareScreen 
   return {
     ...(seatAnchors?.length && { seatAnchors }),
     ...(platformHeight && { platformHeight }),
-    id: item.id, item, name, x: item.x, z: item.z, width, depth, floor: seatCount ? elevation + platformHeight : item.level === 1 ? getRoomLayout(room).mezzanine?.height || 0 : 0,
+    id: item.id, item, name, x: item.x, z: item.z, width, depth,
+    floor: anchor?.floor ?? (seatCount ? elevation + platformHeight : item.level === 1 ? getRoomLayout(room).mezzanine?.height || 0 : 0),
     ...(curve && { hitAreas: curvedSections(furnitureFootprint(item, size)), curve }),
-    minY: platformHeight ? elevation + platformHeight - 0.105 : elevation,
+    minY: anchor ? anchor.surfaceY - 0.22 : platformHeight ? elevation + platformHeight - 0.105 : elevation,
     maxY: seatAnchors?.length ? Math.max(...seatAnchors.map(anchor => anchor.y)) : elevation + height * scaleY,
     label: seatCount ? "앉기" : feature ? FEATURE_LABELS[feature] : plant ? "화분 돌보기" : drinks.length ? "커피 내리기" : snacks.length ? "간식 고르기" : "사용하기",
     action: seatCount ? "space_seat_sit" : undefined,
@@ -178,7 +181,7 @@ export function nearestSeat(target, position, room, occupiedSlots = new Set()) {
     const inReach = candidate => !anchor || Math.hypot(candidate.x - anchor.x, candidate.z - anchor.z) <= SEAT_REACH;
     if (!inReach(position)) continue;
     let candidates;
-    if (target.platformHeight) {
+    if (target.platformHeight || item.kind === "startrackFloorSeat") {
       candidates = [position];
     } else if (radial) {
       // Walk up to the outside edge in front of this seat, along its radius from the tree.

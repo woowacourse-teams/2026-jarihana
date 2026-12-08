@@ -1,0 +1,69 @@
+import * as THREE from "three";
+
+function noise(x, y, scale) {
+  const a = Math.floor(x / scale), b = Math.floor(y / scale);
+  const t = x / scale - a, u = y / scale - b;
+  const sample = (i, j) => {
+    const bits = Math.imul(i + 4047, 374761393) + Math.imul(j + 1043, 668265263);
+    return ((Math.imul(bits ^ (bits >>> 13), 1274126177) >>> 10) & 1023) / 1023;
+  };
+  const top = THREE.MathUtils.lerp(sample(a, b), sample(a + 1, b), t);
+  const bottom = THREE.MathUtils.lerp(sample(a, b + 1), sample(a + 1, b + 1), t);
+  return THREE.MathUtils.lerp(top, bottom, u) - 0.5;
+}
+
+function grayTexture(size, shades) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const context = canvas.getContext("2d");
+  const pixels = context.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4;
+      pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = shades(x, y);
+      pixels.data[i + 3] = 255;
+    }
+  }
+  context.putImageData(pixels, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+export function tileMap() {
+  return grayTexture(384, (x, y) => {
+    const joint = Math.min(x % 192, y % 192, 192 - x % 192, 192 - y % 192);
+    if (joint <= 1) return 177 + noise(x, y, 1) * 9;
+    const slab = [208, 211, 214, 209][Math.floor(x / 192) + 2 * Math.floor(y / 192)];
+    return slab + noise(x, y, 64) * 8 + noise(x, y, 15) * 7 + noise(x, y, 1) * 11;
+  });
+}
+
+export function concreteMap() {
+  return grayTexture(256, (x, y) => {
+    const fine = noise(x, y, 1);
+    const seam = Math.abs(y % 64 - 2);
+    const hole = Math.hypot(x % 128 - 35, (y % 128 - 17) * 4);
+    const joints = (seam < 1 ? 18 : 0) + (hole < 3.7 ? 40 : hole < 5 ? 10 : 0);
+    return 223 + noise(x, y * 4.5, 34) * 25 + noise(x, y * 4.5, 8) * 17 + fine * 18
+      - (fine < -0.475 ? 25 : 0) - joints;
+  });
+}
+
+export function woodMap() {
+  return grayTexture(256, (x, y) => {
+    const warp = y * 0.07 + noise(x, y, 85) * 9;
+    const grain = x + warp;
+    return 239 + noise(grain * 7, y * 0.25, 18) * 24
+      + noise(grain * 16, y * 0.20, 13) * 13 + noise(x, y, 1) * 5;
+  });
+}
+
+export function fabricMap() {
+  return grayTexture(128, (x, y) => {
+    const weave = (x % 3 === 0 ? -12 : 0) + (y % 3 === 0 ? -12 : 0);
+    return 234 + weave + noise(x, y, 15) * 20 + noise(x, y, 1) * 14;
+  });
+}

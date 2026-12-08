@@ -50,6 +50,17 @@ export function frameRoomFrontCamera(camera, { layout, template, aspect }) {
 
 // Stand just in front of the display, facing the benches like the campus photo.
 export function frameGrandstandCamera(camera, layout, aspect, zoom) {
+  if (layout.grandstandCamera) {
+    const { x, z, targetX, targetZ } = layout.grandstandCamera;
+    camera.position.set(x, 2.65, z);
+    camera.lookAt(targetX, 1.4, targetZ);
+    camera.aspect = aspect;
+    camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.max(0.58, 1.10 / aspect)));
+    camera.zoom = zoom / DEFAULT_ROOM_ZOOM;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    return;
+  }
   const wall = layout.facilityWalk?.find(area => area.id === "screen-plinth");
   if (!wall) return;
   const wingRail = layout.facilityWalk.find(area => area.id === "upper-deck-side-rail");

@@ -308,60 +308,143 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("스타트렉 도면을 교체하면 넓어진 발표 광장과 연장된 상단 좌석을 함께 저장한다")
+    @DisplayName("13층 스타트렉을 기본 도면으로 저장하고 고정 좌석 규칙을 함께 제공한다")
     void savesAndRestoresStartrack() {
         var response = given().get("/group-spaces/blueprints/startrack/default").then().statusCode(200)
-                .body("data.blueprintRef.version", equalTo(18))
-                .body("data.geometry.fixedItems.size()", equalTo(30))
-                .body("data.geometry.fixedItems.find { it.id == 'planter-bench' }", nullValue())
+                .body("data.blueprintRef.version", equalTo(19))
                 .body("data.defaultRoom.version", equalTo(11))
-                .body("data.geometry.building.minZ", equalTo(-12))
-                .body("data.geometry.walls[0].z", equalTo(-12))
-                .body("data.geometry.facilityWalk.find { it.id == 'screen-plinth' }.minZ", equalTo(-10.55f))
-                .body("data.geometry.facilityWalk.find { it.id == 'screen-plinth' }.maxX", equalTo(4.85f))
-                .body("data.geometry.facilityWalk.find { it.id == 'screen-plinth' }.walkSurface.height", equalTo(0.22f))
-                .body("data.geometry.facilityWalk.find { it.id == 'screen-plinth' }.obstacle.width", equalTo(8.6f))
-                .body("data.geometry.facilityPlacement.find { it.id == 'screen-plinth' }.maxZ", equalTo(-8.15f))
-                .body("data.geometry.handrails.find { it.id == 'right-stair-rail' }.points.size()", equalTo(12))
-                .body("data.geometry.facilityWalk.find { it.id == 'presenter-counter' }.renderBounds.minZ", equalTo(-5.495f))
-                .body("data.geometry.facilityPlacement.find { it.id == 'bleacher-av-rack' }.minZ", equalTo(-3.25f))
-                .body("data.defaultRoom.items.find { it.id == 'step-right-1' }.color", equalTo("#aaa8a0"))
-                .body("data.defaultRoom.items.findAll { it.kind == 'startrackPlank' }.size()", equalTo(3))
                 .extract().asString();
-        ObjectNode room = (ObjectNode) mapper.readTree(response).path("data").path("defaultRoom");
+        var data = mapper.readTree(response).path("data");
+        ObjectNode room = (ObjectNode) data.path("defaultRoom");
+        assertThat(data.path("geometry").path("fixedItems").valueStream()
+                .anyMatch(item -> item.path("kind").asString().equals("startrackFloorSeat"))).isTrue();
         given().get("/group-spaces/furniture-catalog").then().statusCode(200)
-                .body("data.items.findAll { it.collection == 'startrack' && !it.placeable }.size()", equalTo(16))
-                .body("data.items.find { it.kind == 'startrackPlanterBench' }.placeable", equalTo(true))
+                .body("data.items.find { it.kind == 'startrackFloorSeat' }.placeable", equalTo(false))
+                .body("data.items.find { it.kind == 'startrackFloorSeat' }.interaction.seatCount", equalTo(1))
                 .body("data.items.find { it.kind == 'startrackPlank' }.interaction.maxStepHeight", equalTo(1.05f))
-                .body("data.items.find { it.kind == 'startrackPlank' }.interaction.seatCount", equalTo(10))
-                .body("data.items.find { it.kind == 'startrackLandingPlank' }.interaction.seatCount", equalTo(1))
-                .body("data.items.find { it.kind == 'startrackWingPlank' }.interaction.seatCount", equalTo(2))
-                .body("data.items.find { it.kind == 'startrackWingDeck' }.curveCenterX", equalTo(-12.8f))
-                .body("data.items.find { it.kind == 'startrackPlanterBench' }.interaction.seatCount", equalTo(6))
-                .body("data.items.find { it.kind == 'startrackPlanterBench' }.interaction.seatPositions.size()", equalTo(6));
+                .body("data.items.find { it.kind == 'startrackPlanterBench' }.interaction.seatCount", equalTo(6));
 
         save(leader, ROOM, 0).then().statusCode(200);
         ObjectNode replacement = mapper.createObjectNode().put("expectedRevision", 1).put("replaceLayout", true);
         replacement.set("room", room);
         replacement.putObject("blueprintRef").put("templateKey", "startrack").put("version", 18);
+        request(leader).body(replacement.toString()).put(path()).then().statusCode(409);
+        replacement.putObject("blueprintRef").put("templateKey", "startrack").put("version", 19);
         request(leader).body(replacement.toString()).put(path()).then().statusCode(200)
-                .body("data.blueprintRef.version", equalTo(18))
+                .body("data.blueprintRef.version", equalTo(19))
                 .body("data.blueprintRef.templateKey", equalTo("startrack"));
-        request(member).get(path()).then().statusCode(200)
-                .body("data.room.items.find { it.id == 'planter-bench' }.kind", equalTo("startrackPlanterBench"))
-                .body("data.room.items.find { it.id == 'planter-bench' }.x", equalTo(7.25f))
-                .body("data.room.items.find { it.id == 'planter-bench' }.z", equalTo(-9))
-                .body("data.room.items.find { it.id == 'wing-deck' }", nullValue())
-                .body("data.room.items.find { it.id == 'landing-bench' }.rotation", equalTo(2))
-                .body("data.room.items.find { it.id == 'wing-bench' }.rotation", equalTo(2))
-                .body("data.room.items.find { it.id == 'step-right-8' }.scaleY", equalTo(2.0f))
-                .body("data.room.items.findAll { it.kind.endsWith('StairLanding') }.size()", equalTo(3))
-                .body("data.room.items.find { it.id == 'bench-back' }.scaleY", equalTo(3))
-                .body("data.room.items.find { it.id == 'bench-back' }.rotation", equalTo(2));
+        var restored = request(member).get(path()).then().statusCode(200)
+                .body("data.blueprintRef.version", equalTo(19))
+                .extract().asString();
+        assertThat(mapper.readTree(restored).path("data").path("room").path("items"))
+                .isEqualTo(room.path("items"));
+    }
 
-        ((ObjectNode) room.path("items").get(0)).put("level", 1);
-        replacement.put("expectedRevision", 2).put("replaceLayout", false);
-        request(leader).body(replacement.toString()).put(path()).then().statusCode(400);
+    @Test
+    @DisplayName("13층 고정 좌석은 편집 가능한 가구 400개 제한에 포함하지 않는다")
+    void keepsFullFurnitureBudgetWithFixedStartrackSeats() {
+        String response = given().get("/group-spaces/blueprints/startrack/default").then().statusCode(200)
+                .extract().asString();
+        var data = mapper.readTree(response).path("data");
+        var room = (ObjectNode) data.path("defaultRoom");
+        var items = room.putArray("items");
+        data.path("geometry").path("fixedItems").forEach(items::add);
+        for (int count = 0; count < 400; count++) {
+            items.addObject().put("id", "memory-" + count).put("kind", "memory")
+                    .put("x", 0).put("z", 0).put("rotation", 0);
+        }
+        ObjectNode edit = mapper.createObjectNode().put("expectedRevision", 0);
+        edit.set("room", room);
+        edit.putObject("blueprintRef").put("templateKey", "startrack").put("version", 19);
+        request(leader).body(edit.toString()).put(path()).then().statusCode(200);
+        items.addObject().put("id", "over-budget").put("kind", "memory")
+                .put("x", 0).put("z", 0).put("rotation", 0);
+        edit.put("expectedRevision", 1);
+        request(leader).body(edit.toString()).put(path()).then().statusCode(400);
+    }
+
+    @Test
+    @DisplayName("13층 발행 시 기존 스타트렉 저장본의 배치를 교체하고 다른 테마는 보존한다")
+    void migratesExistingStartrackRoomsToThirteenthFloor() throws IOException {
+        String replacement = migration("replace_startrack_with_thirteenth_floor.sql");
+        jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<Void>) connection -> {
+            connection.setAutoCommit(false);
+            try (var statement = connection.createStatement()) {
+                for (String table : List.of("space_furniture_catalog", "space_blueprint",
+                        "space_blueprint_runtime", "space_blueprint_default", "group_space")) {
+                    statement.execute("CREATE TEMP TABLE " + table + " (LIKE public." + table + " INCLUDING ALL)");
+                }
+                statement.execute("""
+                        INSERT INTO space_furniture_catalog
+                        SELECT * FROM public.space_furniture_catalog WHERE kind <> 'startrackFloorSeat';
+                        INSERT INTO space_blueprint
+                        SELECT * FROM public.space_blueprint WHERE template_key = 'startrack' AND blueprint_version < 19;
+                        INSERT INTO space_blueprint_runtime
+                        SELECT * FROM public.space_blueprint_runtime WHERE template_key = 'startrack' AND blueprint_version < 19;
+                        INSERT INTO space_blueprint_default
+                        SELECT * FROM public.space_blueprint_default WHERE template_key IN ('startrack', 'boardgame');
+                        UPDATE space_blueprint_default SET blueprint_version = 18 WHERE template_key = 'startrack';
+                        INSERT INTO group_space (id, group_id, blueprint_template_key, blueprint_version, room_json,
+                                                 revision, created_at, updated_at)
+                        SELECT blueprint_version, blueprint_version, template_key, blueprint_version,
+                               (default_room || '{"name":"우리 스타트렉","notice":"다음 발표"}'::jsonb
+                                || jsonb_build_object('items', default_room->'items' || '[{
+                                    "id":"memory-kept","kind":"memory","x":0,"z":0,"rotation":1,"level":0,
+                                    "title":"추억","note":"기록","photo":"data:image/png;base64,AAAA",
+                                    "link":"https://example.com/memory"
+                                }]'::jsonb))::text,
+                               7, '2026-01-01', '2026-01-02'
+                        FROM space_blueprint_runtime WHERE blueprint_version IN (11, 18);
+                        """);
+                try (var insert = connection.prepareStatement("""
+                        INSERT INTO group_space (id, group_id, blueprint_template_key, blueprint_version, room_json,
+                                                 revision, created_at, updated_at)
+                        VALUES (1, 1, 'boardgame', 8, ?, 3, '2026-01-01', '2026-01-02')
+                        """)) {
+                    insert.setString(1, ROOM);
+                    insert.executeUpdate();
+                }
+                statement.execute(replacement);
+                try (var rows = statement.executeQuery("""
+                        SELECT room_json, revision, space.blueprint_version, blueprint.geometry->'fixedItems'
+                        FROM group_space space
+                        LEFT JOIN space_blueprint blueprint ON blueprint.template_key = space.blueprint_template_key
+                             AND blueprint.blueprint_version = space.blueprint_version
+                        ORDER BY group_id
+                        """)) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getString(1)).isEqualTo(ROOM);
+                    assertThat(rows.getLong(2)).isEqualTo(3);
+                    assertThat(rows.getInt(3)).isEqualTo(8);
+                    for (int existing = 0; existing < 2; existing++) {
+                        assertThat(rows.next()).isTrue();
+                        var stored = mapper.readTree(rows.getString(1));
+                        var fixed = mapper.readTree(rows.getString(4));
+                        assertThat(stored.path("name").asString()).isEqualTo("우리 스타트렉");
+                        assertThat(stored.path("notice").asString()).isEqualTo("다음 발표");
+                        var items = stored.path("items");
+                        assertThat(items.size()).isEqualTo(fixed.size() + 1);
+                        assertThat(items.valueStream().limit(fixed.size()).toList())
+                                .containsExactlyElementsOf(fixed.valueStream().toList());
+                        var memory = items.get(fixed.size());
+                        assertThat(memory.path("id").asString()).isEqualTo("memory-kept");
+                        assertThat(memory.path("kind").asString()).isEqualTo("memory");
+                        assertThat(memory.path("title").asString()).isEqualTo("추억");
+                        assertThat(memory.path("note").asString()).isEqualTo("기록");
+                        assertThat(memory.path("photo").asString()).isEqualTo("data:image/png;base64,AAAA");
+                        assertThat(memory.path("link").asString()).isEqualTo("https://example.com/memory");
+                        assertThat(memory.path("x").asDouble()).isEqualTo(-1.5);
+                        assertThat(rows.getLong(2)).isEqualTo(8);
+                        assertThat(rows.getInt(3)).isEqualTo(19);
+                    }
+                    assertThat(rows.next()).isFalse();
+                }
+            } finally {
+                connection.rollback();
+                connection.setAutoCommit(true);
+            }
+            return null;
+        });
     }
 
     @ParameterizedTest
@@ -395,8 +478,8 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("도면 참조를 생략해도 새 스타트렉은 현재 도면의 고정 시설을 갖춘다")
-    void newStartrackRequiresItsFixedGrandstandEvenWithoutReference() {
+    @DisplayName("도면 참조를 생략해도 새 스타트렉은 현재 도면의 고정 좌석을 갖춘다")
+    void newStartrackRequiresItsFixedSeatsEvenWithoutReference() {
         var preset = mapper.readTree(given().get("/group-spaces/blueprints/startrack/default").asString()).path("data");
         ObjectNode room = (ObjectNode) preset.get("defaultRoom");
         ObjectNode empty = room.deepCopy();
@@ -405,13 +488,13 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
         save(leader, ROOM, 0).then().statusCode(200);
         save(leader, empty.toString(), 1).then().statusCode(400);
         save(leader, room.toString(), 1).then().statusCode(200)
-                .body("data.blueprintRef.version", equalTo(18))
-                .body("data.geometry.fixedItems.size()", equalTo(30));
+                .body("data.blueprintRef.version", equalTo(19))
+                .body("data.geometry.fixedItems.find { it.kind == 'startrackFloorSeat' }.kind", equalTo("startrackFloorSeat"));
     }
 
     @Test
-    @DisplayName("고정 관람석을 바꾸거나 다른 도면으로 옮기는 요청을 거부하고 일반 가구 편집을 저장한다")
-    void preventsChangesToMapOwnedGrandstand() {
+    @DisplayName("고정 좌석을 바꾸거나 다른 도면으로 옮기는 요청을 거부하고 일반 가구 편집을 저장한다")
+    void preventsChangesToMapOwnedSeats() {
         var preset = mapper.readTree(given().get("/group-spaces/blueprints/startrack/default").asString()).path("data");
         ObjectNode room = (ObjectNode) preset.get("defaultRoom");
         ObjectNode edit = mapper.createObjectNode().put("expectedRevision", 0);
@@ -422,7 +505,7 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
         ArrayNode items = room.withArray("items");
         ObjectNode original = (ObjectNode) items.get(0);
         for (var change : List.of(original.deepCopy().put("x", 1), original.deepCopy().put("scaleZ", 1.5),
-                original.deepCopy().put("rotation", 0), original.deepCopy().put("color", "#efefef"),
+                original.deepCopy().put("rotation", (original.path("rotation").asInt() + 1) % 4), original.deepCopy().put("color", "#efefef"),
                 original.deepCopy().put("parentId", "wing-deck"), original.deepCopy().put("kind", "leafyPlant"))) {
             items.set(0, change);
             request(leader).body(edit.toString()).put(path()).then().statusCode(400);
@@ -434,11 +517,10 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
         request(leader).body(edit.toString()).put(path()).then().statusCode(400);
         items.remove(items.size() - 1);
 
-        ObjectNode planter = (ObjectNode) items.valueStream()
-                .filter(item -> item.path("id").asString().equals("planter-bench")).findFirst().orElseThrow();
-        planter.put("x", 7.25);
+        items.addObject().put("id", "my-planter").put("kind", "startrackPlanterBench")
+                .put("x", 7.25).put("z", -9).put("rotation", 0);
         request(leader).body(edit.toString()).put(path()).then().statusCode(200)
-                .body("data.room.items.find { it.id == 'planter-bench' }.x", equalTo(7.25f));
+                .body("data.room.items.find { it.id == 'my-planter' }.x", equalTo(7.25f));
 
         var lounge = mapper.readTree(given().get("/group-spaces/blueprints/lounge/default").asString()).path("data");
         var loungeRoom = (ObjectNode) lounge.get("defaultRoom");

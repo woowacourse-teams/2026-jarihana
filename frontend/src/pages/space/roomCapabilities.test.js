@@ -4,7 +4,7 @@ import { aimedInteraction, itemInteraction, nearbySeatInteraction, nearestSeat }
 import { createInitialRoom, placedItemElevation } from "./roomState";
 import { bindRoomBlueprint } from "./roomLayout";
 import { isWalkablePosition, moveWalker } from "./roomNavigation";
-import { installFurnitureCatalog, installSpaceCatalog } from "../../features/group-space/furnitureCatalog.js";
+import { CATALOG, installFurnitureCatalog, installSpaceCatalog } from "../../features/group-space/furnitureCatalog.js";
 import { seatedAvatarPlacement, usableSeatCount } from "./seatedAvatar.js";
 
 const room = createInitialRoom("dining");
@@ -28,6 +28,36 @@ test("every advertised seat slot has an avatar placement", () => {
   const { furnitureCatalog } = require("../../../tests/fixtures/clubhouse-seeds.cjs");
   for (const { kind, interaction } of furnitureCatalog.filter(asset => asset.interaction?.seatCount)) {
     expect(usableSeatCount(kind)).toBe(interaction.seatCount);
+  }
+});
+
+test("a fixed floor seat uses its measured pose and can only be picked from the same floor", () => {
+  const currentCatalog = CATALOG;
+  installFurnitureCatalog([...currentCatalog, {
+    kind: "startrackFloorSeat", name: "좌석", width: 0.72, depth: 0.72, height: 0.5, underlay: true,
+    interaction: { capabilities: ["seatable"], seatCount: 1, seatPositions: [[0, 0]] }
+  }]);
+  try {
+    const seat = { id: "library-chair", kind: "startrackFloorSeat", x: 2, z: 1, rotation: 0 };
+    const library = bindRoomBlueprint({ ...room, items: [seat] }, {
+      blueprintRef: { templateKey: "startrack", version: 19 },
+      geometry: {
+        walls: [],
+        atrium: { minX: 0, maxX: 4, minZ: 0, maxZ: 4, elevation: -3.2,
+          stairs: { minX: 3, maxX: 4, minZ: 0, maxZ: 1 } },
+        seatAnchors: { [seat.id]: { floor: -3.2, surfaceY: -2.75, yaw: 0.73 } }
+      }
+    });
+    expect(seatedAvatarPlacement(seat, 0, library)).toMatchObject({
+      position: { x: 2, y: expect.closeTo(-3.085), z: 1 }, scale: 1, viewYaw: 0.73
+    });
+    const target = itemInteraction(seat, 0, false, library);
+    const approach = { x: 2, y: -3.2, z: 2 };
+    expect(nearbySeatInteraction([target], approach, library)).toMatchObject({ id: seat.id, aimedSeat: { slot: 0 } });
+    expect(nearbySeatInteraction([target], { ...approach, y: 0 }, library)).toBeNull();
+    expect(nearbySeatInteraction([{ ...target, occupiedSlots: new Set([0]) }], approach, library)).toBeNull();
+  } finally {
+    installFurnitureCatalog(currentCatalog);
   }
 });
 
@@ -169,7 +199,7 @@ test("nearby seat prompts respect walls, reach, level and occupied slots", () =>
 
 test("the empty space inside the grandstand curve cannot be aimed at as a seat", () => {
   const { blueprint } = require("../../../tests/fixtures/clubhouse-seeds.cjs");
-  const plaza = createInitialRoom("startrack", { blueprint: blueprint("startrack") });
+  const plaza = createInitialRoom("startrack", { blueprint: blueprint("startrack", 18) });
   const bench = plaza.items.find(item => item.id === "bench-front");
   const target = itemInteraction(bench, 0, false, plaza);
   const position = { x: 0, y: 0, z: bench.z - 0.9 };
@@ -215,7 +245,7 @@ test("two visitors between neighboring outer seats can sit together, and a dista
 
 test.each([0, 1])("all six planter seats face away from the tree after %s quarter turns", rotation => {
   const { blueprint } = require("../../../tests/fixtures/clubhouse-seeds.cjs");
-  const plaza = createInitialRoom("startrack", { blueprint: blueprint("startrack") });
+  const plaza = createInitialRoom("startrack", { blueprint: blueprint("startrack", 18) });
   const ring = { ...plaza.items.find(item => item.kind === "startrackPlanterBench"), rotation };
   const room = { ...plaza, items: plaza.items.map(item => item.id === ring.id ? ring : item) };
   const target = itemInteraction(ring, placedItemElevation(ring, room), false, room);

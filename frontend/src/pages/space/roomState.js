@@ -66,6 +66,20 @@ export function isFixedMapItem(room, id) {
   return Boolean(room?.[ROOM_BLUEPRINT]?.geometry?.fixedItems?.some(item => item.id === id));
 }
 
+function usesPublishedSeatAnchors(room) {
+  return Object.hasOwn(room?.[ROOM_BLUEPRINT]?.geometry ?? {}, "seatAnchors");
+}
+
+export function editableItemCount(room) {
+  const fixedIds = budgetExcludedFixedIds(room);
+  return fixedIds?.size ? room.items.filter(item => !fixedIds.has(item?.id)).length : room.items.length;
+}
+
+export function budgetExcludedFixedIds(room) {
+  if (!usesPublishedSeatAnchors(room)) return undefined;
+  return new Set(room[ROOM_BLUEPRINT].geometry.fixedItems?.map(item => item.id));
+}
+
 // Published furniture documents contain only scalar fields. Compare by key, independently of JSON field order.
 function matchesMapItem(item, fixed) {
   return Object.keys(item).length === Object.keys(fixed).length && Object.entries(fixed).every(([key, value]) => item[key] === value);
@@ -89,7 +103,7 @@ export function createInitialRoom(template = "lounge", options = {}) {
 export function restoreCommonFunctionAssets(room) {
   const missing = commonAssetStatus(room.items).filter((entry) => !entry.items.length && canAddFurniture(entry.kind, room.version));
   if (!missing.length) return room;
-  if (room.items.length + missing.length > MAX_ITEMS) throw new Error("공통 에셋을 놓을 자리가 부족해요. 가구를 정리한 뒤 다시 추가해 주세요.");
+  if (editableItemCount(room) + missing.length > MAX_ITEMS) throw new Error("공통 에셋을 놓을 자리가 부족해요. 가구를 정리한 뒤 다시 추가해 주세요.");
   const items = [...room.items];
   for (const asset of missing) {
     const position = findOpenPosition(asset.kind, items, room, "building");
@@ -104,7 +118,7 @@ export function restoreCommonFunctionAssets(room) {
 export function applyRoomTemplate(room, templateId, blueprint) {
   const fresh = createInitialRoom(templateId, { blueprint });
   const memories = room.items.filter((item) => item.kind === "memory");
-  if (fresh.items.length + memories.length > MAX_ITEMS) throw new Error("추억을 모두 옮길 자리가 부족해요. 액자를 정리한 뒤 다시 골라 주세요.");
+  if (editableItemCount(fresh) + memories.length > MAX_ITEMS) throw new Error("추억을 모두 옮길 자리가 부족해요. 액자를 정리한 뒤 다시 골라 주세요.");
   const memoryIds = new Set(memories.map((item) => item.id));
   const reserved = new Set([...memoryIds, ...fresh.items.map(item => item.id)]);
   function unusedId(id) {
@@ -222,6 +236,7 @@ function canPlaceInLayout(item, items, layout, facilities, version = 9, keepSave
 export function canPlace(item, items, template = "lounge") {
   const fixed = template?.[ROOM_BLUEPRINT]?.geometry?.fixedItems?.find(entry => entry.id === item.id);
   if (fixed && !matchesMapItem(item, fixed)) return false;
+  if (fixed && usesPublishedSeatAnchors(template)) return true;
   const previous = items.find((entry) => entry.id === item.id);
   const nextItems = previous ? transformAttachedItems(items, item.id, item) : [...items, item];
   return [item, ...nextItems.filter((entry) => entry.parentId === item.id)].every((entry) =>
@@ -384,7 +399,7 @@ const PLACEMENT_FIELDS = ["kind", "x", "z", "rotation", "level", "scaleX", "scal
 export function validateRoom(value, { preserveVersion = Boolean(value?.[ROOM_BLUEPRINT]), savedRoom } = {}) {
   if (!value || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, LOUNGE_LOFT_VERSION].includes(value.version) || typeof value.name !== "string" ||
     !value.name.trim() || value.name.length > 30 || !THEMES.some((t) => t.id === value.theme) ||
-    !AVATAR_COLORS.includes(value.avatarColor) || !Array.isArray(value.items) || value.items.length > (value.version < 7 ? 48 : value.version < 9 ? 64 : value.version === 9 ? 160 : MAX_ITEMS)) return null;
+    !AVATAR_COLORS.includes(value.avatarColor) || !Array.isArray(value.items) || editableItemCount(value) > (value.version < 7 ? 48 : value.version < 9 ? 64 : value.version === 9 ? 160 : MAX_ITEMS)) return null;
   const template = value.template ?? "lounge";
   const blueprint = value[ROOM_BLUEPRINT];
   if (blueprint) {
@@ -409,6 +424,7 @@ export function validateRoom(value, { preserveVersion = Boolean(value?.[ROOM_BLU
     geometryVersion(savedRoom) === geometryVersion(value);
   const ids = new Set();
   const fixedItems = new Map(value[ROOM_BLUEPRINT]?.geometry?.fixedItems?.map(item => [item.id, item]));
+  const usesPublishedPlacements = usesPublishedSeatAnchors(value);
   const items = [];
   for (const item of value.items) {
     const type = item && assetType(item);
@@ -446,7 +462,8 @@ export function validateRoom(value, { preserveVersion = Boolean(value?.[ROOM_BLU
     const candidates = value.version >= 9 ? value.items : items;
     const saved = savedItems.get(clean.id);
     const keepPlacement = sameLayout && saved && PLACEMENT_FIELDS.every(key => clean[key] === saved[key]);
-    const placed = value[ROOM_BLUEPRINT] ? canPlaceInLayout(clean, candidates, getRoomLayout(value), facilityBounds(value, true), value.version, keepPlacement) :
+    const placed = blueprint ? fixed && usesPublishedPlacements ||
+      canPlaceInLayout(clean, candidates, getRoomLayout(value), facilityBounds(value, true), value.version, keepPlacement) :
       validPlacement(clean, candidates, value.version >= 10 ? value : template);
     if (!placed) return null;
     items.push(clean);

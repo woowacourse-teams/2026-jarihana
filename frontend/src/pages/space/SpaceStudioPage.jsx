@@ -34,7 +34,7 @@ import { useGroupMusic } from "../../features/group-music/index.js";
 import {
   ACCENT_COLORS, ATMOSPHERE_PRESETS, AVATAR_COLORS, CATALOG, DEFAULT_ATMOSPHERE, FOOD_OPTIONS,
   MAX_ITEMS, TEMPLATE_ATMOSPHERES, THEMES,
-  applyRoomTemplate, canPlace, createInitialRoom, findOpenPosition, historyReducer,
+  applyRoomTemplate, canPlace, createInitialRoom, editableItemCount, findOpenPosition, historyReducer,
   isFixedMapItem, isSafeRecordLink, loadRoom, readSavedRoom, restoreCommonFunctionAssets, sameRoom, saveRoom, snapPosition, validateRoom
 } from "./roomState";
 import { geometryVersion, getRoomLayout, roomArchitectureStyle, ROOM_BLUEPRINT } from "./roomLayout";
@@ -446,7 +446,7 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
       onRecordDisplayed?.(displayRequest.requestId);
       return;
     }
-    const position = latest.items.length < MAX_ITEMS && findOpenPosition("memory", latest.items, latest, "building");
+    const position = editableItemCount(latest) < MAX_ITEMS && findOpenPosition("memory", latest.items, latest, "building");
     if (!position) {
       announce("액자를 놓을 빈자리가 부족해요. 활동 기록은 그대로 있어요.", true);
       onRecordDisplayed?.(displayRequest.requestId);
@@ -672,7 +672,7 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
 
   function addItem(kind) {
     if (!canAddFurniture(kind, room.version)) return;
-    if (room.items.length >= MAX_ITEMS) { announce(`가구는 ${MAX_ITEMS}개까지 놓을 수 있어요.`, true); return; }
+    if (editableItemCount(room) >= MAX_ITEMS) { announce(`가구는 ${MAX_ITEMS}개까지 놓을 수 있어요.`, true); return; }
     const area = kind === "memory" ? (activeFloorView === "mezzanine" ? "mezzanine" : "building") : activePlacementArea;
     const selectedSurface = furnitureType(kind)?.prop && selected && furnitureType(selected.kind)?.surfaces.length ? selected : null;
     const attached = selectedSurface ? findSurfacePosition(kind, selectedSurface) : null;
@@ -719,7 +719,7 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
   function duplicateSelected() {
     if (!canDuplicate) return;
     const contents = room.items.filter(item => item.parentId === selected.id);
-    if (room.items.length + contents.length + 1 > MAX_ITEMS) { announce(`가구는 ${MAX_ITEMS}개까지 놓을 수 있어요.`, true); return; }
+    if (editableItemCount(room) + contents.length + 1 > MAX_ITEMS) { announce(`가구는 ${MAX_ITEMS}개까지 놓을 수 있어요.`, true); return; }
     const position = selected.parentId ? findSurfacePosition(selected.kind, room.items.find(item => item.id === selected.parentId), undefined, selected) :
       findOpenPosition(selected.kind, room.items, room, selected.level ? "mezzanine" : "building", selected.rotation,
         { scaleX:selected.scaleX,scaleY:selected.scaleY,scaleZ:selected.scaleZ,elevation:selected.elevation });

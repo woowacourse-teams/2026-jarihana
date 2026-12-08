@@ -7,7 +7,7 @@ import { Button, ErrorState, Skeleton } from "../../shared/ui/index.js";
 import { ClubhouseSetupDialog } from "./ClubhouseSetupDialog.jsx";
 import { SpaceStudioPage } from "./SpaceStudioPage.jsx";
 import { ROOM_BLUEPRINT, bindRoomBlueprint, LOUNGE_LOFT_VERSION } from "./roomLayout.js";
-import { LOUNGE_LOFT_WRITES_ENABLED, createInitialRoom, readSavedRoom, validateRoom } from "./roomState.js";
+import { LOUNGE_LOFT_WRITES_ENABLED, budgetExcludedFixedIds, createInitialRoom, readSavedRoom, validateRoom } from "./roomState.js";
 
 function SpaceError({ error, groupId, onRetry, clubhouse }) {
   const denied = error?.status === 403;
@@ -97,7 +97,9 @@ function LoadedGroupSpace({ groupId, memberId, group, snapshot, initialRoom, clu
     try {
       const expectedRevision = initialSetup ? 0 : revision.current;
       const blueprintRef = room[ROOM_BLUEPRINT]?.blueprintRef;
+      const fixedItemIds = budgetExcludedFixedIds(normalized);
       const response = await mutation.mutateAsync({ room: normalized, expectedRevision, ...(blueprintRef && { blueprintRef }),
+        ...(fixedItemIds?.size && { fixedItemIds }),
         ...(blueprintRef && replaceLayout && expectedRevision > 0 && { replaceLayout: true }) });
       const saved = response.room && persistedRoom(response, group.name);
       if (!saved || response.revision <= revision.current || (blueprintRef &&

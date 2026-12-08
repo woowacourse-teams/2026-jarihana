@@ -49,10 +49,26 @@ public final class LayoutCatalog {
             interactionFloor = elevation
                     + definition.path("walkableHeight").asDouble() * scale(item, "scaleY");
         }
+        if (kind.equals("startrackFloorSeat")) {
+            JsonNode anchor = geometry.path("seatAnchors").path(item.path("id").asString());
+            interactionFloor = finiteSeatField(anchor, "floor");
+            double surfaceY = finiteSeatField(anchor, "surfaceY");
+            finiteSeatField(anchor, "yaw");
+            if (surfaceY < interactionFloor || surfaceY - interactionFloor > 1.5) {
+                throw new RuleViolation("INVALID_LAYOUT");
+            }
+            elevation = interactionFloor;
+        }
         return asset(item.path("id").asString(), kind, definition,
                 new Vec3(item.path("x").asDouble(), elevation, item.path("z").asDouble()),
                 item.path("rotation").asDouble(), scale(item, "scaleX"), scale(item, "scaleY"), scale(item, "scaleZ"),
                 !definition.hasNonNull("mount") && !underlay(definition), interactionFloor);
+    }
+
+    private static double finiteSeatField(JsonNode anchor, String field) {
+        JsonNode value = anchor.path(field);
+        if (!value.isNumber() || !Double.isFinite(value.asDouble())) throw new RuleViolation("INVALID_LAYOUT");
+        return value.asDouble();
     }
 
     private RoomAsset asset(String id, String kind, JsonNode definition, Vec3 position, double rotation,

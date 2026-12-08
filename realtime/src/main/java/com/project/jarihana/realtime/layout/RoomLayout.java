@@ -33,6 +33,16 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
     }
 
     public double floorAt(Vec3 point) {
+        JsonNode atrium = geometry.path("atrium");
+        if (!atrium.isMissingNode()) {
+            JsonNode flight = atrium.path("stairs");
+            double elevation = atrium.path("elevation").asDouble();
+            if (inside(flight, point.x(), point.z())) {
+                double top = flight.path("maxZ").asDouble();
+                return elevation * (top - point.z()) / (top - flight.path("minZ").asDouble());
+            }
+            if (point.y() < 0 && inside(atrium, point.x(), point.z())) return elevation;
+        }
         JsonNode stairs = geometry.path("stairs"), mezzanine = geometry.path("mezzanine");
         if (inside(stairs, point.x(), point.z())) {
             return (stairs.path("maxZ").asDouble() - point.z()) /
@@ -73,6 +83,23 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
     }
 
     private boolean insideStructure(Vec3 point, double floor) {
+        JsonNode atrium = geometry.path("atrium");
+        if (!atrium.isMissingNode()) {
+            JsonNode flight = atrium.path("stairs");
+            boolean stairLane = point.x() - 0.3 >= flight.path("minX").asDouble() &&
+                    point.x() + 0.3 <= flight.path("maxX").asDouble();
+            if (inside(flight, point.x(), point.z())) return stairLane;
+            if (floor < 0) {
+                if (!inside(atrium, point.x() - 0.3, point.z() - 0.3) ||
+                        !inside(atrium, point.x() + 0.3, point.z() + 0.3) ||
+                        (!stairLane && overlapsArea(flight, point))) return false;
+                for (JsonNode obstacle : atrium.path("lowerObstacles")) {
+                    if (overlapsArea(obstacle, point)) return false;
+                }
+                return true;
+            }
+            if (overlapsArea(atrium, point) && !(stairLane && point.z() >= flight.path("maxZ").asDouble())) return false;
+        }
         JsonNode mezzanine = geometry.path("mezzanine");
         boolean elevated = !mezzanine.isMissingNode() && (floor >= mezzanine.path("height").asDouble() - 0.2 ||
                 inside(geometry.path("stairs"), point.x(), point.z()));
@@ -109,8 +136,7 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
                     if (area.has("obstacle") && overlaps(area.path("obstacle"), point)) return false;
                     continue;
                 }
-                if (point.x() + 0.3 > area.path("minX").asDouble() && point.x() - 0.3 < area.path("maxX").asDouble() &&
-                        point.z() + 0.3 > area.path("minZ").asDouble() && point.z() - 0.3 < area.path("maxZ").asDouble()) return false;
+                if (overlapsArea(area, point)) return false;
             }
         }
         for (JsonNode rail : geometry.path("handrails")) {
@@ -211,5 +237,10 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
     private static boolean overlaps(JsonNode box, Vec3 point) {
         return Math.abs(point.x() - box.path("x").asDouble()) < box.path("width").asDouble() / 2 + 0.3 &&
                 Math.abs(point.z() - box.path("z").asDouble()) < box.path("depth").asDouble() / 2 + 0.3;
+    }
+
+    private static boolean overlapsArea(JsonNode area, Vec3 point) {
+        return point.x() + 0.3 > area.path("minX").asDouble() && point.x() - 0.3 < area.path("maxX").asDouble() &&
+                point.z() + 0.3 > area.path("minZ").asDouble() && point.z() - 0.3 < area.path("maxZ").asDouble();
     }
 }

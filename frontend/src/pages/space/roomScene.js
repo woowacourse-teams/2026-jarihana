@@ -1,3 +1,4 @@
+import { createStartrackFloor } from "./startrackFloor/scene";
 import { createRoomRendering } from "./roomRendering";
 import { createRoomFrameQuality } from "./roomFrameQuality";
 import { createProjectorSurface } from "./projectorSurface.js";
@@ -173,7 +174,8 @@ export function createRoomScene(container, callbacks) {
     const { assetId, seatSlot, video } = display.projection;
     const furniture = objects.get(assetId);
     const seatShare = Number.isInteger(seatSlot);
-    const seat = furniture && seatShare && fitSeatedAvatar(room, { assetId, slot: seatSlot });
+    const floorSeat = seatShare && room?.items.some(item => item.id === assetId && item.kind === "startrackFloorSeat");
+    const seat = seatShare && (furniture || floorSeat) && fitSeatedAvatar(room, { assetId, slot: seatSlot });
     if (seat) {
       if (!display.laptop) {
         display.laptop = createDetailAsset("propLaptop", { liveScreen: true });
@@ -186,7 +188,7 @@ export function createRoomScene(container, callbacks) {
       laptop.rotation.y = -yaw;
       laptop.position.set(position.x, position.y + 0.51 * scale, position.z);
       laptop.translateZ(-0.40 * scale);
-      laptop.visible = furniture.visible;
+      laptop.visible = furniture?.visible ?? true;
       display.surface.set(laptop, video);
     } else {
       display.surface.set(seatShare ? null : furniture, video);
@@ -692,13 +694,14 @@ export function createRoomScene(container, callbacks) {
         reflections.dispose();
       }
     }
-    shell = createRoomShell({ floorColor: colors.floor, wallColor: colors.wall,
+    const floorPlan = nextRoom.template === "startrack" && geometryVersion(nextRoom) === 19;
+    shell = floorPlan ? createStartrackFloor().root : createRoomShell({ floorColor: colors.floor, wallColor: colors.wall,
       [ROOM_BLUEPRINT]: nextRoom[ROOM_BLUEPRINT], template: nextRoom.template, version: nextRoom.version, atmosphere: nextRoom.atmosphere, onSurfaceReady: render, accentColor: nextRoom.accentColor, matColor: nextRoom.matColor });
     applyBakedWallOcclusion(shell, nextRoom.template, geometryVersion(nextRoom));
     signs = ["exterior-tenant-lettering", "entry-led-sign"].map((name) => shell.getObjectByName(name)).filter(Boolean);
     islandGround = shell.getObjectByName("floating-island");
     const layout = getRoomLayout(nextRoom);
-    shell.add(createRoomCeilingLighting(layout));
+    if (!floorPlan) shell.add(createRoomCeilingLighting(layout));
     scene.add(shell);
   }
 
@@ -1027,6 +1030,7 @@ export function createRoomScene(container, callbacks) {
     });
     const plan = getRoomLayout(room);
     displayRoom.items.forEach((item) => {
+      if (item.kind === "startrackFloorSeat") return;
       let object = objects.get(item.id);
       const soft = ["sofa", "armchair", "beanbag", "gameChair", "roundChair", "clubSofa"].includes(item.kind);
       const seatIndex = [...item.id].reduce((sum, character) => sum + character.charCodeAt(0), 0);
@@ -1145,6 +1149,7 @@ export function createRoomScene(container, callbacks) {
     const display = frontage && roomArchitectureStyle(room) !== "startrack" ? getDioramaBounds(getRoomLayout(room)) : null;
     room.items.forEach((item) => {
       const object = objects.get(item.id);
+      if (!object) return;
       const size = footprint(item);
       object.visible = (object.userData.stairAccent ? walking || floorView !== "ground" : levelVisible(object.userData.roomLevel)) && (!display || (
         item.x - size.width / 2 >= display.minX && item.x + size.width / 2 <= display.maxX &&

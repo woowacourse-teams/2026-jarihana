@@ -38,7 +38,7 @@ function expectFits(bounds) {
 const TEMPLATES = ["lounge", "climbing", "boardgame", "dining", "band", "study", "photo"];
 
 test("the Star Track orbit reveals all three rows across the screen", () => {
-  const blueprint = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack");
+  const blueprint = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack", 18);
   const layout = blueprint.geometry;
   const room = createInitialRoom("startrack", { blueprint });
   const rows = room.items.filter(item => item.kind === "startrackPlank");
@@ -58,7 +58,7 @@ test("the Star Track orbit reveals all three rows across the screen", () => {
 });
 
 test.each([1.7, .65])("Star Track group detail looks at the seated members from the screen at aspect %s", aspect => {
-  const layout = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack").geometry;
+  const layout = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack", 18).geometry;
   const camera = framedFront("startrack", aspect, layout);
   const screen = layout.facilityWalk.find(area => area.id === "screen-plinth");
   expect(camera.position.z).toBeGreaterThan(screen.maxZ);
@@ -76,7 +76,7 @@ test.each([1.7, .65])("Star Track group detail looks at the seated members from 
 });
 
 test.each([1.8, 2.2, .7, .46])("the indoor grandstand camera keeps all three rows and their front curvature visible at aspect %s", aspect => {
-  const plan = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack");
+  const plan = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack", 18);
   const camera = new THREE.PerspectiveCamera(40, 1, .08, 160);
   frameGrandstandCamera(camera, plan.geometry, aspect, DEFAULT_ROOM_ZOOM);
   const screen = plan.geometry.facilityWalk.find(area => area.id === "screen-plinth");

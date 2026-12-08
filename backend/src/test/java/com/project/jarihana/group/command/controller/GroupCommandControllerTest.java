@@ -171,7 +171,7 @@ class GroupCommandControllerTest extends IntegrationTestSupport {
     @DisplayName("선택한 기본 도면과 배치를 모임 생성 즉시 첫 아지트로 조회할 수 있다.")
     @ParameterizedTest
     @CsvSource({"CLUB, lounge, 12", "STUDY, climbing, 11", "CLUB, boardgame, 11", "STUDY, dining, 11",
-            "CLUB, band, 11", "STUDY, study, 11", "CLUB, photo, 11", "CLUB, startrack, 18"})
+            "CLUB, band, 11", "STUDY, study, 11", "CLUB, photo, 11", "CLUB, startrack, 19"})
     void createsGroupWithSelectedClubhouse(String type, String template, int version) {
         Member member = memberRepository.save(Member.create("가온", 8, "clubhouse-creator", Course.BACKEND));
         String token = accessTokenProvider.issue(member.getId()).value();
