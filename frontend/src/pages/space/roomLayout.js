@@ -347,7 +347,8 @@ export function getRoomLayout(template = "lounge", version = 11) {
   };
 }
 export function itemElevation(item, template) {
-  return item.level === 1 ? getRoomLayout(template).mezzanine?.height || 0 : 0;
+  const layout = getRoomLayout(template);
+  return item.level === 1 ? layout.mezzanine?.height ?? 0 : layout.groundElevation ?? 0;
 }
 export function boundsForBox({ x, z, width, depth }) {
   return { minX: x - width / 2, maxX: x + width / 2, minZ: z - depth / 2, maxZ: z + depth / 2 };

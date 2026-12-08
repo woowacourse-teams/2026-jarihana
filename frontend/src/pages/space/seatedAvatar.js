@@ -33,12 +33,26 @@ export function grandstandSeatCount(items) {
 export function usableSeatCount(kind) {
   const { seatCount, seatPositions } = capabilitiesFor(kind);
   if (!seatCount) return 0;
-  const anchors = furnitureType(kind)?.walkableHeight ? seatPositions : seatModelAnchors[kind]?.seats;
+  const anchors = kind === "startrackFloorSeat" || furnitureType(kind)?.walkableHeight
+    ? seatPositions : seatModelAnchors[kind]?.seats;
   return Math.min(seatCount, anchors?.length ?? 0);
+}
+
+export function floorSeatAnchor(item, room) {
+  return item.kind === "startrackFloorSeat" ? getRoomLayout(room).seatAnchors?.[item.id] : undefined;
 }
 
 export function seatedAvatarPlacement(item, slot, room) {
   if (!item || !Number.isInteger(slot) || slot < 0 || slot >= usableSeatCount(item.kind)) return null;
+  if (item.kind === "startrackFloorSeat") {
+    const anchor = floorSeatAnchor(item, room);
+    if (!anchor) return null;
+    const { surfaceY, yaw } = anchor;
+    return {
+      position: { x: item.x, y: surfaceY - 0.335, z: item.z }, surfaceY, scale: 1,
+      slot, localX: 0, localZ: 0, yaw, viewYaw: yaw
+    };
+  }
   const model = seatModelAnchors[item.kind];
   const seat = model?.seats?.[slot];
   const type = furnitureType(item.kind);

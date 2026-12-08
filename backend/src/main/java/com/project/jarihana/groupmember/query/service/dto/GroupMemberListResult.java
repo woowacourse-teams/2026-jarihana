@@ -1,5 +1,7 @@
 package com.project.jarihana.groupmember.query.service.dto;
 
+import com.project.jarihana.member.domain.AvatarAppearance;
+
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -22,7 +24,8 @@ public record GroupMemberListResult(
             String avatarUrl,
             String course,
             String role,
-            LocalDateTime joinedAt
+            LocalDateTime joinedAt,
+            AvatarAppearance avatarAppearance
     ) {
 
         public Item(
@@ -35,7 +38,7 @@ public record GroupMemberListResult(
                 String role,
                 LocalDateTime joinedAt
         ) {
-            this(groupMemberId, memberId, crewName, generation, "CREW", avatarUrl, course, role, joinedAt);
+            this(groupMemberId, memberId, crewName, generation, "CREW", avatarUrl, course, role, joinedAt, null);
         }
     }
 }

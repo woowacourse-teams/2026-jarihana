@@ -71,6 +71,35 @@ test("default geometry is read separately and PUT sends only its reference", asy
   expect(body).toEqual({ room, expectedRevision: 1, blueprintRef, replaceLayout: true });
 });
 
+test("a Startrack blueprint keeps its lower library, freestanding platforms and seat poses", async () => {
+  const area = { minX: -2, maxX: 2, minZ: -4, maxZ: -1 };
+  const walkSurface = { ...area, shape: "rect", height: 0.28 };
+  const seat = { floor: 0, surfaceY: 0.5, yaw: Math.PI / 2 };
+  const geometry = {
+    ...emptySpace.geometry,
+    mezzanine: { ...area, height: 3.8 }, stairs: { ...area, height: 3.8, steps: 20, ascendingToward: "maxZ" },
+    mezzaninePaths: [], pillars: [], railings: [], stairRails: [], groundWalkAreas: [area], groundObstacles: [],
+    facilityWalk: [area, { level: 1, walkSurface }], seatAnchors: { "library-seat": seat },
+    grandstandCamera: { x: 0, z: 1, targetX: 3, targetZ: 1 },
+    floorLabels: [{ title: "라이브러리 · 12층", x: 0, z: -2, elevation: 0 }]
+  };
+  const release = { ...emptySpace, defaultRoom: { ...emptySpace.defaultRoom, template: "startrack" },
+    blueprintRef: { templateKey: "startrack", version: 19 }, spawn: { x: 0, y: 3.8, z: 1 }, geometry };
+  wire.mockResolvedValueOnce(reply(release));
+  expect(await fetchGroupSpace(41)).toMatchObject({ geometry, spawn: release.spawn });
+
+  for (const patch of [
+    { facilityWalk: [{ walkSurface: { ...walkSurface, minX: walkSurface.maxX } }] },
+    { facilityWalk: [{ level: 2, walkSurface }] },
+    { groundWalkAreas: [{ ...area, minX: area.maxX }] },
+    { stairs: { ...geometry.stairs, ascendingToward: "east" } },
+    { seatAnchors: { "library-seat": { ...seat, surfaceY: seat.floor - 0.01 } } }
+  ]) {
+    wire.mockResolvedValueOnce(reply({ ...release, geometry: { ...geometry, ...patch } }));
+    await expect(fetchGroupSpace(41)).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+  }
+});
+
 test.each([[409, "GROUP_SPACE_CONFLICT"], [403, "GROUP_SPACE_FORBIDDEN"]])(
   "HTTP %s preserves its code and status without retrying a write", async (status, code) => {
     wire.mockImplementation(() => Promise.resolve(reply(null, status, code)));
@@ -91,6 +120,20 @@ test("UTF-8 room payload exceeding the server limit is rejected before sending",
   const room = { text: "가".repeat(Math.ceil(MAX_SPACE_BYTES / 3)) };
   expect(() => saveGroupSpace(41, { room, expectedRevision: 0 })).toThrow("2MB");
   expect(wire).not.toHaveBeenCalled();
+});
+
+test("fixed Star Track seats are sent alongside a full room without consuming its byte allowance", async () => {
+  const seat = { id: "map-seat", kind: "startrackFloorSeat", x: -2, z: 3, rotation: 0 };
+  const room = { text: "x".repeat(MAX_SPACE_BYTES - 27), items: [seat] };
+  const request = { room, expectedRevision: 3 };
+  expect(() => saveGroupSpace(41, request)).toThrow("2MB");
+  let sentBody;
+  wire.mockImplementationOnce(async (request) => {
+    sentBody = await request.clone().json();
+    return reply({ room: sentBody.room, revision: 4, canEdit: true, updatedAt: "2026-11-09T14:30:00" });
+  });
+  await saveGroupSpace(41, { ...request, fixedItemIds: new Set([seat.id]) });
+  expect(sentBody).toEqual({ room, expectedRevision: 3 });
 });
 
 test("memory links use ASCII host and encoded path on the wire without changing the draft", async () => {

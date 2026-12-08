@@ -19,6 +19,13 @@ const item = z.discriminatedUnion("location", [
   itemState.extend({ location: z.enum(["HELD", "WORLD", "THROWN"]), position: point }),
   itemState.extend({ location: z.enum(["SURFACE", "STORAGE"]), assetId: id, slot: z.number().int().nonnegative() })
 ]);
+const playEvent = z.object({ id, actorId: id, at: z.number().finite(), position: point });
+const playImpact = playEvent.extend({ targetId: id.nullish() });
+const roomPlayEvent = z.discriminatedUnion("kind", [
+  playImpact.extend({ kind: z.literal("PUNCH") }),
+  playEvent.extend({ kind: z.literal("SNOWBALL_THROW"), velocity: point }),
+  playImpact.extend({ kind: z.literal("SNOWBALL_END") })
+]);
 const context = {
   protocolVersion: z.literal(1), roomId: id, roomEpoch: id, connectionGeneration: id,
   layoutRevision: z.number().int().nonnegative(), controlSeq: z.number().int().nonnegative(),
@@ -41,6 +48,7 @@ export function projectorReservation(state) {
 const state = z.object({ ...context, type: z.enum(["ROOM_SNAPSHOT", "ROOM_STATE"]), selfId: id,
   screenShare: screenShare.nullish(), screenShares: z.array(screenShare).max(200).optional(),
   catalogGeneration: z.number().int().nonnegative().optional(), roomChat: z.boolean().optional(),
+  roomPlay: z.boolean().optional(), playEvents: z.array(roomPlayEvent).max(200).optional(),
   participants: z.array(participant).max(200), items: z.array(item).max(2000),
   assets: z.record(id, z.object({ open: z.boolean().optional(), on: z.boolean().optional(), wateredAt: z.number().optional(),
     production: z.object({ itemId: id, kind: z.string(), completesAt: z.number() }).passthrough().nullable().optional() }).passthrough()) });
@@ -62,6 +70,7 @@ const MESSAGES = {
   CHAT_UNAVAILABLE: "아지트 대화에 연결되지 않았어요.",
   TOO_FAR: "물건에 조금 더 가까이 가 주세요.", OCCUPIED: "다른 모임원이 앉아 있는 자리예요.",
   HANDS_FULL: "손에 든 물건을 먼저 내려놓아 주세요.", STORAGE_CLOSED: "문을 먼저 열어 주세요.",
+  SEATED: "자리에서 일어난 뒤 다시 시도해 주세요.",
   STORAGE_EMPTY: "남아 있는 물건이 없어요.", SURFACE_FULL: "선반에 이미 물건이 있어요.",
   CUP_REQUIRED: "빈 컵을 먼저 준비해 주세요.", ITEM_REQUIRED: "이 자세에 필요한 물건을 먼저 들어 주세요.",
   ITEM_NOT_FOUND: "이 물건은 이미 옮겨졌거나 없어졌어요.", ASSET_NOT_FOUND: "가구가 바뀌었어요. 새 배치를 확인해 주세요.",

@@ -1,0 +1,208 @@
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { createChristmasWorld } from "./christmasWorld";
+import { createTreeDecorations } from "./tree/tree-ornaments";
+
+jest.mock("three/addons/loaders/GLTFLoader.js", () => ({
+  GLTFLoader: jest.fn(() => ({ loadAsync: () => new Promise(() => {}) }))
+}));
+jest.mock("./tree/tree-ornaments", () => ({ makeSlots: jest.fn(), createTreeDecorations: jest.fn() }));
+
+const wantedSnowman = { id: "snowman-wanted", x: 2, y: 0, z: 0, body: "round", hat: "earmuffs",
+  hatColor: "#e33d50", scarf: "#3f92e7", prop: "star", wantedPoster: { clues: ["빨간 귀마개", "파란 목도리", "손에 든 금빛 별"] } };
+const configuration = {
+  tree: { x: 0, y: 0, z: 4, rotation: 1.2 },
+  gifts: [{ id: "gift-1", x: 1, y: 0, z: 2 }, { id: "gift-2", x: 3, y: 0, z: 2 }],
+  snowmen: [wantedSnowman],
+  wantedSnowmen: [wantedSnowman]
+};
+let runtime;
+let context;
+beforeEach(() => {
+  context = {
+    fillRect: jest.fn(), fillText: jest.fn(), strokeRect: jest.fn(), createRadialGradient: () => ({ addColorStop() {} }),
+    beginPath: jest.fn(), moveTo: jest.fn(), bezierCurveTo: jest.fn(), stroke: jest.fn(), arc: jest.fn(), fill: jest.fn()
+  };
+  jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context);
+});
+afterEach(() => { runtime?.dispose(); runtime = undefined; jest.restoreAllMocks(); });
+
+test("only the viewer's discoveries open their boxes and remove their interaction targets", () => {
+  const scene = new THREE.Scene();
+  runtime = createChristmasWorld(scene, configuration, jest.fn());
+  expect(scene.getObjectByName("christmas-tree").rotation.y).toBe(1.2);
+  expect(runtime.targets().map(target => target.christmasKind)).toEqual(["tree", "snowman"]);
+  runtime.setState({ myGiftIds: [], ornaments: [], giftRanking: [{ count: 1, giftIds: ["gift-1"] }] });
+  expect(runtime.targets().map(target => target.christmasKind)).toEqual(["tree", "gift", "gift", "snowman"]);
+  const firstGift = scene.getObjectByName("gift-1");
+  expect(firstGift.getObjectByName("gift-lid").rotation.x).toBe(0);
+  runtime.setState({ myGiftIds: ["gift-1"], ornaments: [] });
+  expect(firstGift.visible).toBe(true);
+  expect(firstGift.getObjectByName("gift-lid").rotation.x).toBeLessThan(-Math.PI / 2);
+  expect(scene.getObjectByName("gift-2").getObjectByName("gift-lid").rotation.x).toBe(0);
+  expect(runtime.targets().filter(target => target.christmasKind === "gift").map(target => target.christmasId)).toEqual(["gift-2"]);
+  runtime.setState({ myGiftIds: [], ornaments: [] });
+  expect(firstGift.getObjectByName("gift-lid").rotation.x).toBe(0);
+  expect(runtime.targets().filter(target => target.christmasKind === "gift")).toHaveLength(2);
+});
+
+test("gift glow plays at the newly opened box and does not replay on state refresh", () => {
+  const scene = new THREE.Scene();
+  runtime = createChristmasWorld(scene, configuration, jest.fn());
+  const state = { myGiftIds: ["gift-1"], ornaments: [] };
+  runtime.setState(state);
+  expect(runtime.giftGlowActive()).toBe(false);
+
+  runtime.playGiftGlow("gift-1");
+  const glow = scene.getObjectByName("christmas-gift-glow");
+  expect(glow.parent.name).toBe("gift-1");
+  expect(runtime.giftGlowActive()).toBe(true);
+  const camera = new THREE.PerspectiveCamera();
+  const building = { minX: -1, maxX: 1, minZ: -1, maxZ: 1, height: 4 };
+  runtime.animate(1000, camera, building);
+  runtime.animate(1300, camera, building);
+  expect(runtime.giftGlowActive()).toBe(true);
+  runtime.animate(2700, camera, building);
+  runtime.setState({ ...state });
+  expect(runtime.giftGlowActive()).toBe(false);
+  expect(glow.parent.getObjectByName("gift-lid").rotation.x).toBeLessThan(-Math.PI / 2);
+});
+
+test("scoreboard attaches to the real screen, updates data, and restores its original material", () => {
+  const scene = new THREE.Scene(), shell = new THREE.Group();
+  const original = new THREE.MeshBasicMaterial();
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(8, 4.5), original);
+  screen.name = "presentation-screen"; screen.position.set(0, 2.8, -7); shell.add(screen);
+  runtime = createChristmasWorld(scene, configuration, jest.fn());
+  runtime.attachScreen(shell);
+  expect(screen.material).not.toBe(original);
+  expect(screen.material.map.isCanvasTexture).toBe(true);
+  runtime.setState({ giftRanking: [{ rank: 1, nickname: "크루", count: 5 }], snowmanWinner: { nickname: "산타" } });
+  expect(context.fillText).toHaveBeenCalledWith("1  크루", 74, 256, 590);
+  expect(context.fillText).toHaveBeenCalledWith("산타 님 발견!", 890, 433, 300);
+  expect(runtime.targets().find(target => target.christmasKind === "screen")).toMatchObject({ floor: 0, x: 0, action: "christmas_progress_open" });
+  runtime.detachScreen();
+  expect(screen.material).toBe(original);
+  expect(runtime.targets().some(target => target.christmasKind === "screen")).toBe(false);
+});
+
+test("notice board highlights on focus and shows live hunt progress", () => {
+  const scene = new THREE.Scene();
+  const noticeBoard = { x: 5, y: 0, z: 3, rotation: Math.PI / 2 };
+  runtime = createChristmasWorld(scene, { ...configuration, noticeBoard }, jest.fn());
+
+  const target = runtime.targets().find(({ christmasId }) => christmasId === "notice-board");
+  expect(target).toMatchObject({ x: 5, z: 3, floor: 0, action: "christmas_progress_open", customHighlight: true });
+  expect(target.depth).toBeCloseTo(3.5);
+  expect(target.width).toBeCloseTo(0.32);
+
+  const glow = scene.getObjectByName("christmas-notice-board-glow");
+  expect(glow.visible).toBe(false);
+  runtime.setTarget(target);
+  expect(glow.visible).toBe(true);
+  runtime.setTarget(null);
+  expect(glow.visible).toBe(false);
+
+  runtime.setState({ myGiftIds: ["gift-1"], snowmanWinner: { nickname: "모카" } });
+  expect(context.fillText).toHaveBeenCalledWith("내 기록 1 / 2", expect.any(Number), expect.any(Number), expect.any(Number));
+  expect(context.fillText).toHaveBeenCalledWith("최초 발견 · 모카", expect.any(Number), expect.any(Number), expect.any(Number));
+  runtime.setState({ myGiftIds: ["gift-1"] }, true);
+  runtime.setTarget(target);
+  expect(runtime.targets()).toEqual([]);
+  expect(glow.visible).toBe(false);
+  expect(scene.getObjectByName("christmas-tree")).toBeDefined();
+  expect(scene.getObjectByName("gift-1").getObjectByName("gift-lid").rotation.x).toBe(0);
+  expect(context.fillText).toHaveBeenCalledWith("모임원만 이벤트에 참여할 수 있어요.", 500, 465, 850);
+  runtime.setState({ myGiftIds: [] });
+  expect(runtime.targets().map(({ christmasKind }) => christmasKind)).toContain("gift");
+});
+
+test("aiming from the yard selects the visible letter mesh and highlights just the letter", async () => {
+  const scene = new THREE.Scene();
+  const foliage = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshBasicMaterial());
+  const assets = [];
+  GLTFLoader.mockImplementationOnce(() => ({
+    loadAsync: async () => {
+      const model = new THREE.Group();
+      assets.push(model);
+      return { scene: model };
+    }
+  }));
+  const letter = new THREE.Mesh(new THREE.PlaneGeometry(.4, .65), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  letter.position.set(0, 0, 1.1);
+  const ornament = { model: letter, letter, hasLetter: true };
+  const setLetterRim = jest.fn();
+  createTreeDecorations.mockImplementationOnce((model) => {
+    model.add(letter);
+    return {
+      setDecorations: (records) => new Map(records.map(({ slot }) => [slot, ornament])),
+      setLetterRim, dispose: jest.fn()
+    };
+  });
+  const ready = Promise.withResolvers();
+  runtime = createChristmasWorld(scene, { ...configuration, tree: { x: 0, y: 0, z: 0, height: 2 } }, ready.resolve);
+  assets[0].add(foliage);
+  runtime.setState({ ornaments: [{ slot: "r1-01", author: "하나", type: "letter", message: "메리 크리스마스!" }] });
+  await ready.promise;
+  scene.updateMatrixWorld(true);
+  const ray = (x, z) => new THREE.Ray(new THREE.Vector3(x, 0, z), new THREE.Vector3(0, 0, -Math.sign(z)));
+  const visible = runtime.letterAt(ray(0, 12));
+  expect(visible?.target).toMatchObject({ christmasKind: "letter", christmasId: "r1-01", label: "하나 님의 편지 읽기" });
+  expect(runtime.letterAt(ray(0, -12))).toBeNull();
+  expect(runtime.letterAt(ray(0.5, 12))).toBeNull();
+  expect(runtime.letterAt(ray(0, 30))).toBeNull();
+  runtime.setTarget(visible.target);
+  expect(setLetterRim).toHaveBeenLastCalledWith(ornament, true, true);
+  runtime.setTarget(null);
+  expect(setLetterRim).toHaveBeenLastCalledWith(ornament, true, false);
+  runtime.setState({ ornaments: [{ slot: "r1-01", author: "하나", type: "letter", message: "메리 크리스마스!" }] }, true);
+  expect(runtime.letterAt(ray(0, 12))).toBeNull();
+});
+
+test("hundreds of snowmen use shared draw batches and follow the assigned color", () => {
+  runtime = createChristmasWorld(new THREE.Scene(), { ...configuration, snowmen: Array.from({ length: 300 }, (_, index) => ({ ...configuration.snowmen[0], x: index * 2 })) }, jest.fn());
+  const batches = [];
+  runtime.group.traverse(node => { if (node.isInstancedMesh) batches.push(node); });
+  expect(batches.length).toBeLessThan(20);
+  expect(batches.some(batch => batch.material.color.getHexString() === "e33d50")).toBe(true);
+  expect(runtime.targets().filter(target => target.christmasKind === "snowman")).toHaveLength(300);
+});
+
+test("snow falls in the yard and wraps above the roof even as the camera crosses inside", () => {
+  const scene = new THREE.Scene();
+  runtime = createChristmasWorld(scene, configuration, jest.fn());
+  const positions = scene.getObjectByName("christmas-snow").geometry.getAttribute("position");
+  const building = { minX: -40, maxX: 40, minZ: -20, maxZ: 10, height: 4.65 };
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 1.6, 35);
+  runtime.animate(1000, camera, building);
+  const initialY = positions.getY(0);
+  runtime.animate(1050, camera, building);
+  expect(initialY - positions.getY(0)).toBeCloseTo(.05 * .42);
+
+  camera.position.z = 8;
+  runtime.animate(1100, camera, building);
+  let flakesOverRoof = 0;
+  let flakesBelowRoofOutside = 0;
+  for (let i = 0; i < positions.count; i += 1) {
+    const z = camera.position.z + positions.getZ(i);
+    if (z <= building.maxZ) {
+      expect(positions.getY(i)).toBeGreaterThan(building.height);
+      flakesOverRoof += 1;
+    } else if (positions.getY(i) < building.height) flakesBelowRoofOutside += 1;
+  }
+  expect(flakesOverRoof).toBeGreaterThan(0);
+  expect(flakesBelowRoofOutside).toBeGreaterThan(0);
+});
+
+test("disposing an event removes its objects and owned screen texture", () => {
+  const scene = new THREE.Scene(), shell = new THREE.Group();
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(8, 4.5), new THREE.MeshBasicMaterial());
+  screen.name = "presentation-screen"; shell.add(screen);
+  runtime = createChristmasWorld(scene, configuration, jest.fn());
+  runtime.attachScreen(shell);
+  const disposeTexture = jest.spyOn(screen.material.map, "dispose");
+  runtime.dispose(); runtime = undefined;
+  expect(scene.children).toHaveLength(0);
+  expect(disposeTexture).toHaveBeenCalledTimes(1);
+});

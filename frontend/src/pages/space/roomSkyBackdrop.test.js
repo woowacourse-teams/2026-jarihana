@@ -38,3 +38,26 @@ test("turns the sky with the player without adding parallax during walking", () 
   expect(sky.mesh.visible).toBe(false);
   sky.dispose();
 });
+
+test("shows a static aurora with reduced motion and limits the effect to Christmas nights", () => {
+  const camera = new THREE.PerspectiveCamera();
+  const sky = createRoomSkyBackdrop();
+  const { winterGlow, winterTime } = sky.mesh.material.uniforms;
+  sky.update({ phase: "night", weather: "clear" });
+  sky.frame(camera, false, 1, 1000);
+  expect(winterGlow.value).toBe(0);
+
+  sky.setChristmas(true);
+  sky.frame(camera, false, 1, 2000);
+  sky.frame(camera, false, 1, 6500);
+  expect(winterGlow.value).toBe(1);
+  expect(winterTime.value).toBe(4.5);
+  sky.frame(camera, false);
+  expect(winterGlow.value).toBe(1);
+  expect(winterTime.value).toBe(-1);
+
+  sky.update({ phase: "day", weather: "clear" });
+  sky.frame(camera, false, 1, 7000);
+  expect(winterGlow.value).toBe(0);
+  sky.dispose();
+});

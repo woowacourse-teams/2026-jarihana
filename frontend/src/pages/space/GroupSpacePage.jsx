@@ -3,11 +3,13 @@ import { Link, useParams } from "react-router";
 import { useAuth } from "../../features/auth/index.js";
 import { useGroup } from "../../features/group/index.js";
 import { fetchDefaultSpaceBlueprint, fetchGroupSpace, useFurnitureCatalog, useGroupSpace, useSaveGroupSpace } from "../../features/group-space/index.js";
+import { useChristmasEvent } from "../../features/group-space/christmasEvent.js";
+import { christmasPlacement, isStartrackOrganizer } from "../../features/group-space/christmasPlacement.js";
 import { Button, ErrorState, Skeleton } from "../../shared/ui/index.js";
 import { ClubhouseSetupDialog } from "./ClubhouseSetupDialog.jsx";
 import { SpaceStudioPage } from "./SpaceStudioPage.jsx";
 import { ROOM_BLUEPRINT, bindRoomBlueprint, LOUNGE_LOFT_VERSION } from "./roomLayout.js";
-import { LOUNGE_LOFT_WRITES_ENABLED, createInitialRoom, readSavedRoom, validateRoom } from "./roomState.js";
+import { LOUNGE_LOFT_WRITES_ENABLED, budgetExcludedFixedIds, createInitialRoom, readSavedRoom, validateRoom } from "./roomState.js";
 
 function SpaceError({ error, groupId, onRetry, clubhouse }) {
   const denied = error?.status === 403;
@@ -48,7 +50,7 @@ async function defaultBlueprint(templateKey) {
   return blueprint;
 }
 
-function LoadedGroupSpace({ groupId, memberId, group, snapshot, initialRoom, clubhouse, setup, catalogData, onCatalogChange }) {
+function LoadedGroupSpace({ groupId, memberId, isMember, canChooseCrewBench, group, snapshot, initialRoom, clubhouse, setup, catalogData, onCatalogChange }) {
   const [layout, setLayout] = useState(() => ({
     room: initialRoom,
     sharedRoom: initialRoom,
@@ -64,6 +66,11 @@ function LoadedGroupSpace({ groupId, memberId, group, snapshot, initialRoom, clu
   const revision = useRef(snapshot.revision);
   const saving = useRef(false);
   const mutation = useSaveGroupSpace(groupId, layout.revision > 0 ? layout.room : undefined);
+  const blueprint = layout.sharedRoom[ROOM_BLUEPRINT];
+  const christmasConfiguration = useMemo(() => christmasPlacement(blueprint), [blueprint]);
+  const canPlayChristmas = Boolean(isMember && memberId);
+  const christmasEvent = useChristmasEvent(groupId, memberId,
+    Boolean(canPlayChristmas && christmasConfiguration && clubhouse && clubhouse.presentation !== "web" && clubhouse.mode !== "decorate"));
 
   const acceptSnapshot = useCallback((response, room, sharedRoom = room) => {
     revision.current = response.revision;
@@ -97,7 +104,9 @@ function LoadedGroupSpace({ groupId, memberId, group, snapshot, initialRoom, clu
     try {
       const expectedRevision = initialSetup ? 0 : revision.current;
       const blueprintRef = room[ROOM_BLUEPRINT]?.blueprintRef;
+      const fixedItemIds = budgetExcludedFixedIds(normalized);
       const response = await mutation.mutateAsync({ room: normalized, expectedRevision, ...(blueprintRef && { blueprintRef }),
+        ...(fixedItemIds?.size && { fixedItemIds }),
         ...(blueprintRef && replaceLayout && expectedRevision > 0 && { replaceLayout: true }) });
       const saved = response.room && persistedRoom(response, group.name);
       if (!saved || response.revision <= revision.current || (blueprintRef &&
@@ -168,15 +177,19 @@ function LoadedGroupSpace({ groupId, memberId, group, snapshot, initialRoom, clu
   const scene = clubhouse && needsSetup ? { ...clubhouse, inputBlocked: true } : clubhouse;
   return <>
     <SpaceStudioPage clubhouse={scene} initialRoom={unconfigured && firstDraft ? firstDraft : layout.room} sharedRoom={layout.sharedRoom} layoutRevision={layout.revision} memberId={memberId}
+      christmasConfiguration={christmasConfiguration} christmasEvent={canPlayChristmas ? christmasEvent : undefined}
       onLoadBlueprint={loadBlueprint} onLayoutChange={reloadLayout} catalogData={catalogData} onCatalogChange={onCatalogChange}
       layoutError={layoutError} onSave={save} canEdit={canEdit} savedAt={savedAt}
+      canChooseCrewBench={canChooseCrewBench}
       groupContext={{ id: group.id, name: group.name, memberCount: group.memberCount,
         backHref: `/groups/${groupId}`, membersHref: `/groups/${groupId}?tab=members` }} />
     {needsSetup && <ClubhouseSetupDialog {...setup} onSave={saveInitialTemplate} />}
   </>;
 }
 
-export function GroupSpaceLoader({ groupId, memberId, clubhouse, onSavedLayout, setup }) {
+export function GroupSpaceLoader({ groupId, memberId, isMember, clubhouse, onSavedLayout, setup }) {
+  const { member } = useAuth();
+  const canChooseCrewBench = isStartrackOrganizer(member?.avatarUrl);
   const [hasLoaded, setHasLoaded] = useState(false);
   const catalog = useFurnitureCatalog();
   const group = useGroup(groupId);
@@ -208,8 +221,9 @@ export function GroupSpaceLoader({ groupId, memberId, clubhouse, onSavedLayout, 
   }
   if (!room) return <SpaceError clubhouse={clubhouse} groupId={groupId} onRetry={() => void space.refetch()} />;
   if (!hasLoaded) setHasLoaded(true);
-  return <LoadedGroupSpace key={`${groupId}:${memberId}`} groupId={groupId} memberId={memberId}
+  return <LoadedGroupSpace key={`${groupId}:${memberId}`} groupId={groupId} memberId={memberId} isMember={isMember}
     clubhouse={clubhouse} group={group.data} snapshot={space.data} initialRoom={room} setup={setup}
+    canChooseCrewBench={canChooseCrewBench}
     catalogData={catalogData} onCatalogChange={catalog.refetch} />;
 }
 

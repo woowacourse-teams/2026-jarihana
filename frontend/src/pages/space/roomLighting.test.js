@@ -251,7 +251,7 @@ test.each(["lounge", "climbing", "boardgame", "dining", "band", "study", "photo"
 });
 
 test("plaza sky reflections and window light follow local conditions independently of the ceiling switch", () => {
-  const rig = setup(), room = createInitialRoom("startrack", { blueprint: blueprint("startrack") });
+  const rig = setup(), room = createInitialRoom("startrack", { blueprint: blueprint("startrack", 18) });
   const shell = createRoomShell(room), { building } = getRoomLayout(room);
   const window = shell.getObjectByName("startrack-daylight-window").material;
   const skyline = shell.getObjectByName("campus-curtain-walls").material[0];
@@ -298,6 +298,38 @@ test("plaza sky reflections and window light follow local conditions independent
     rig.update({ ...DEFAULT_ATMOSPHERE, ambient: 0, sunlight: 0 }, shell, false, "startrack", { building });
     expect(materials.every(material => material.emissiveIntensity === 0)).toBe(true);
   } finally { disposeObject(shell); rig.dispose(); }
+});
+
+test("Startrack 13F fill follows facade daylight and its floor occlusion follows the shadow toggle", () => {
+  const rig = setup();
+  const floor = new THREE.Group();
+  floor.name = "startrack-floor-13";
+  const material = rig.bulb.material;
+  const occlusion = new THREE.Texture();
+  occlusion.userData.startrackFloorOcclusion = true;
+  material.aoMap = occlusion;
+  floor.add(rig.bulb);
+  rig.scene.add(floor);
+  const building = { minX: -40, maxX: 40, minZ: -24, maxZ: 14, height: 4.65 };
+  const illuminate = (phase, shadows, generalLighting = true) => rig.update({
+    ...DEFAULT_ATMOSPHERE, shadows, outdoorLight: { phase, weather: "clear" }
+  }, rig.scene, false, "startrack", { building, generalLighting });
+  try {
+    illuminate("day", true, false);
+    const shader = { uniforms: {}, fragmentShader: "#include <lights_fragment_end>" };
+    material.onBeforeCompile(shader);
+    const { startrackDaylight, roomFill } = shader.uniforms;
+    expect(startrackDaylight.value).toBe(1);
+    expect(roomFill.value.r).toBe(0);
+    expect(material.aoMapIntensity).toBe(0.8);
+    illuminate("night", false);
+    expect(startrackDaylight.value).toBe(0);
+    expect(roomFill.value.r).toBeGreaterThan(0);
+    expect(material.aoMapIntensity).toBe(0);
+    floor.removeFromParent();
+    illuminate("day", true);
+    expect(startrackDaylight.value).toBe(-1);
+  } finally { occlusion.dispose(); rig.dispose(); }
 });
 
 test("neon keeps its colored emission while lamp controls dim both the tube and its spill", () => {

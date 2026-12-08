@@ -45,8 +45,9 @@ function IntroHelp() {
 
 export default function ClubhousePlayHud({
   view, onViewChange, onOpenFeature, canChat, unreadCount, onDecorate,
-  muted, onToggleMuted, generalLighting, onToggleLighting, inputBlocked, onOverlayChange, ready = true,
-  roomMessages, sendRoomChat, roomConnected
+  musicMuted, onToggleMusicMuted, effectsMuted, onToggleEffectsMuted,
+  generalLighting, onToggleLighting, inputBlocked, onOverlayChange, ready = true,
+  roomMessages, sendRoomChat, roomConnected, roomPlay
 }) {
   const [overlay, setOverlay] = useState(null);
   const roomChatOpen = overlay === "roomChat";
@@ -148,11 +149,17 @@ export default function ClubhousePlayHud({
           <span>조명</span>
         </button>}
       </div>
-      {onToggleMuted && <button type="button" className="space-studio__edge-button" aria-label="모임 음악 음소거"
-        title={muted ? "소리 켜기" : "소리 끄기"}
-        aria-pressed={muted} data-ph-capture-attribute-action="group_music_mute" onClick={onToggleMuted}>
-        {muted ? <VolumeX size={22} aria-hidden="true" /> : <Volume2 size={22} aria-hidden="true" />}
-        <span>소리</span>
+      {onToggleMusicMuted && <button type="button" className="space-studio__edge-button" aria-label="모임 음악 음소거"
+        title={musicMuted ? "음악 켜기" : "음악 끄기"}
+        aria-pressed={musicMuted} data-ph-capture-attribute-action="group_music_mute" onClick={onToggleMusicMuted}>
+        <Music size={22} aria-hidden="true">{musicMuted && <path d="m3 3 18 18" />}</Music>
+        <span>음악</span>
+      </button>}
+      {onToggleEffectsMuted && <button type="button" className="space-studio__edge-button" aria-label="효과음 음소거"
+        title={effectsMuted ? "효과음 켜기" : "효과음 끄기"}
+        aria-pressed={effectsMuted} data-ph-capture-attribute-action="space_play_effects_mute" onClick={onToggleEffectsMuted}>
+        {effectsMuted ? <VolumeX size={22} aria-hidden="true" /> : <Volume2 size={22} aria-hidden="true" />}
+        <span>효과음</span>
       </button>}
       <button type="button" className="space-studio__edge-button" aria-label="조작 도움말" title="조작 도움말"
         aria-haspopup="dialog" data-ph-capture-attribute-action="space_play_help_open" onClick={() => setOverlay("help")}>
@@ -175,6 +182,7 @@ export default function ClubhousePlayHud({
         <dt>둘러보기</dt><dd><span className="clubhouse-play-hud__keyboard-copy">Q로 마우스 선택 모드로 전환해요. 화면의 빈 곳을 클릭하면 다시 둘러볼 수 있어요.</span><span className="clubhouse-play-hud__touch-copy">공간 화면을 밀어 시선을 돌려요.</span></dd>
         {roomMessages && <><dt>아지트 대화</dt><dd>Enter로 입력·전송하고 Esc로 접어요. 터치 화면에서는 왼쪽 아래 대화 안내를 탭하세요. 새로고침하거나 나가면 내역이 사라져요.</dd></>}
         <dt>상호작용</dt><dd><span className="clubhouse-play-hud__keyboard-copy">대상 가까이에서 바라보고 E · 숫자키로 행동 선택 · R로 소품 내려놓기</span><span className="clubhouse-play-hud__touch-copy">가까이에서 대상을 바라보고 화면에 나타나는 행동을 눌러요.</span></dd>
+        {roomPlay && <><dt>맨손과 눈덩이</dt><dd><span className="clubhouse-play-hud__keyboard-copy">1은 맨손, 2는 눈덩이예요. 좌클릭하면 때리거나 던져요.</span><span className="clubhouse-play-hud__touch-copy">맨손이나 눈덩이를 고르고 옆의 ‘때리기’ 또는 ‘눈 던지기’를 눌러요.</span> 시선을 살짝 올리면 눈덩이가 더 멀리 날아가요.</dd></>}
         <dt>손에 든 물건</dt><dd><span className="clubhouse-play-hud__keyboard-copy">마우스 왼쪽 클릭으로 먹기 · 마시기 · 사진 찍기. 화면의 좌클릭 안내도 누를 수 있어요.</span><span className="clubhouse-play-hud__touch-copy">화면에 나타나는 먹기 · 마시기 · 사진 찍기 버튼을 눌러요.</span></dd>
       </dl>
     </Modal>

@@ -21,6 +21,8 @@
 | 모임 공간 | `GET` | `/api/group-spaces/blueprints` | `PUBLIC` | 선택 가능한 기본 도면과 테마 카드 목록 |
 | 모임 공간 | `GET` | `/api/group-spaces/blueprints/{templateKey}/default` | `PUBLIC` | 테마의 신규 기본 도면 버전과 geometry |
 | 모임 공간 | `GET` | `/api/group-spaces/weather` | `PUBLIC` | 서울의 날씨 코드와 당일 일출·일몰, 이전 응답 여부 |
+| 크리스마스 이벤트 | `GET` | `/api/groups/{groupId}/christmas-event` | `MEMBER + 현재 소속` | [선물 순위·수배 눈사람·트리 편지 현황](christmas-event.md) |
+| 크리스마스 이벤트 | `POST` | `/api/groups/{groupId}/christmas-event/actions` | `MEMBER + 현재 소속` | [선물 발견·눈사람 지목·내 장식 저장과 제거](christmas-event.md) |
 | 실시간 아지트 | `POST` | `/api/groups/{groupId}/space/join-token` | `MEMBER` | 현재 회원·모임에 한정된 60초 입장 토큰 |
 | 공지 | `GET` | `/api/groups/{groupId}/announcements` | `PUBLIC + 공개 범위` | 모임 구성원 공개와 전체 공개 공지를 최신순으로 조회 |
 | 공지 | `POST` | `/api/groups/{groupId}/announcements` | `LEADER` | 활동 중인 모임에 공개 범위를 지정해 공지 등록 |

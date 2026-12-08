@@ -20,6 +20,7 @@ management:
           additional-path: "server:/healthz"
 realtime:
   enabled: ${REALTIME_ENABLED:false}
+  room-capacity: 100
   dev:
     token-key: ${REALTIME_DEV_TOKEN_KEY:}
     db-jdbc-url: ${REALTIME_DEV_DB_JDBC_URL:}

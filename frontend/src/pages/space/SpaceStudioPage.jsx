@@ -1,3 +1,4 @@
+import { STARTRACK_CREW_BENCH } from "./startrackCrewExhibit";
 import { canAddFurniture, capabilitiesFor, furnitureType } from "../../features/group-space/furnitureCatalog.js";
 import { useQuery } from "@tanstack/react-query";
 import { fetchDefaultSpaceBlueprint } from "../../features/group-space/api.js";
@@ -10,6 +11,7 @@ import { RoomPhotoDialog } from "./RoomPhotoDialog.jsx";
 import { ProjectorDialog, ScreenShareList, useScreenShare } from "./ProjectorDialog.jsx";
 import { ScreenShareSettingsDialog } from "./ScreenShareSettingsDialog.jsx";
 import { RoomConnectionToast } from "./RoomConnectionToast.jsx";
+import { listenToRoomPlaySounds } from "./roomPlayAudio.js";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
@@ -33,13 +35,14 @@ import { useGroupMusic } from "../../features/group-music/index.js";
 import {
   ACCENT_COLORS, ATMOSPHERE_PRESETS, AVATAR_COLORS, CATALOG, DEFAULT_ATMOSPHERE, FOOD_OPTIONS,
   MAX_ITEMS, TEMPLATE_ATMOSPHERES, THEMES,
-  applyRoomTemplate, canPlace, createInitialRoom, findOpenPosition, historyReducer,
+  applyRoomTemplate, canPlace, createInitialRoom, editableItemCount, findOpenPosition, historyReducer,
   isFixedMapItem, isSafeRecordLink, loadRoom, readSavedRoom, restoreCommonFunctionAssets, sameRoom, saveRoom, snapPosition, validateRoom
 } from "./roomState";
 import { geometryVersion, getRoomLayout, roomArchitectureStyle, ROOM_BLUEPRINT } from "./roomLayout";
 import { featureForRoomItem, ROOM_LIGHT_SWITCH_ID, ROOM_LIGHT_TOGGLE_ACTION, SPEECH_DURATION_MS } from "./clubhouseInteractions";
 import { COMMON_FUNCTION_ASSETS, commonAssetStatus, commonFunctionForItem } from "./commonFunctionAssets";
 import { prepareRoomPhoto } from "./roomPhoto";
+import { ChristmasActivities, useChristmasActivities } from "./christmas/ChristmasActivities.jsx";
 import "./studio-hud-theme.css";
 import "./space-studio.css";
 
@@ -191,7 +194,7 @@ export function StandaloneSpaceStudioPage() {
   return <SpaceStudioPage initialBlueprint={blueprint.data} onLoadBlueprint={fetchDefaultSpaceBlueprint} catalogData={catalog.data} />;
 }
 
-export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, layoutRevision = 0, memberId, onLayoutChange, catalogData, onCatalogChange, layoutError, onSave, onLoadBlueprint, canEdit: editPermission = true, groupContext, savedAt, clubhouse }) {
+export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initialBlueprint, sharedRoom, layoutRevision = 0, memberId, onLayoutChange, catalogData, onCatalogChange, layoutError, onSave, onLoadBlueprint, canEdit: editPermission = true, groupContext, savedAt, clubhouse, christmasConfiguration, christmasEvent }) {
   const webPreview = clubhouse?.presentation === "web";
   const canEdit = !webPreview && editPermission && (!clubhouse || clubhouse.mode === "decorate");
   const playMode = Boolean(clubhouse && !webPreview && !canEdit);
@@ -235,6 +238,12 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
   const [cameraOpen, setCameraOpen] = useState(!clubhouse);
   const [playOverlayOpen, setPlayOverlayOpen] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
+  const [effectsMuted, setEffectsMuted] = useState(false);
+  const playSoundsEnabled = sceneReady && mediaRuntime && realtimeStatus.roomPlay &&
+    realtimeStatus.status === "connected" && !effectsMuted;
+  useEffect(() => {
+    if (playSoundsEnabled) return listenToRoomPlaySounds(mediaRuntime);
+  }, [playSoundsEnabled, mediaRuntime]);
   const onSceneStatus = clubhouse?.onSceneStatus;
   const updateSceneStatus = useCallback((status) => {
     setSceneReady(status === "ready");
@@ -322,8 +331,22 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
   const shareListOpen = mediaRuntime && projector?.controller === controller && projector.list && shares.length > 0;
   const dialogMedia = (share && media.sessions[share.shareId]) ??
     (media.local?.assetId === openProjector?.id ? media.local : null) ?? { phase: "idle", error: media.error };
-  const walkInputBlocked = playMode && Boolean(clubhouse.inputBlocked || playOverlayOpen || capturedPhoto ||
+  const christmasVisit = Boolean(playMode && christmasConfiguration);
+  const christmasActive = Boolean(christmasVisit && memberId && christmasEvent);
+  const playInputBlocked = playMode && Boolean(clubhouse.inputBlocked || playOverlayOpen || capturedPhoto ||
     openProjector || shareListOpen || media.local?.phase === "selecting");
+  const christmasReady = christmasVisit && sceneReady && !clubhouse.cameraFlight && !clubhouse.orientationBlocked && !playInputBlocked;
+  const christmas = useChristmasActivities(christmasEvent, {
+    active: christmasActive, giftCount: christmasConfiguration?.gifts.length, guideMemberId: christmasActive && christmasReady ? memberId : null
+  });
+  const christmasState = christmasEvent?.state;
+  const { openedGiftId } = christmas;
+  const christmasScene = useMemo(() => {
+    if (!christmasVisit) return null;
+    if (!christmasActive) return { configuration: christmasConfiguration, readOnly: true };
+    return { configuration: christmasConfiguration, state: christmasState, openedGiftId };
+  }, [christmasVisit, christmasActive, christmasConfiguration, christmasState, openedGiftId]);
+  const walkInputBlocked = playInputBlocked || Boolean(christmas.dialog);
   const onActivityLinksChange = clubhouse?.onActivityLinksChange;
   useEffect(() => {
     onActivityLinksChange?.(visibleRoom.items.filter((item) => item.kind === "memory" && item.link).map((item) => item.link));
@@ -338,15 +361,19 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
   const hasMezzanine = Boolean(layout.mezzanine);
   const upperFloorName = layout.upperName || "중층 라운지";
   const activeFloorView = hasMezzanine ? floorView : "all";
-  const activePlacementArea = !hasMezzanine && placementArea === "mezzanine" ? "building" : placementArea;
+  const restrictedGround = Boolean(layout.groundWalkAreas && hasMezzanine);
+  const activePlacementArea = !hasMezzanine && placementArea === "mezzanine" ? "building" :
+    restrictedGround && placementArea === "building" ? (activeFloorView === "ground" ? "ground" : "mezzanine") : placementArea;
   const themeCatalog = useSpaceTemplates(canEdit);
   const templates = themeCatalog.isError ? [] : themeCatalog.data ?? [];
   const selectedTemplateAvailable = templates.some(({ id }) => id === pendingTemplate);
   const activeTemplate = templates.find(({ id }) => id === room.template);
   const templateName = activeTemplate?.name || layout.displayName || room.template;
+  const canChooseCatalogItem = kind => canAddFurniture(kind, room.version) &&
+    (kind !== STARTRACK_CREW_BENCH || (canChooseCrewBench && room.template === "startrack"));
   const collections = new Map(COMMON_COLLECTIONS);
   if (category === "furniture") {
-    const available = new Set(CATALOG.filter(item => item.category === "furniture" && canAddFurniture(item.kind, room.version))
+    const available = new Set(CATALOG.filter(item => item.category === "furniture" && canChooseCatalogItem(item.kind))
       .map(item => item.collection || "common"));
     for (const { id, name } of templates) if (available.has(id)) collections.set(id, name);
     for (const id of available) if (!collections.has(id)) collections.set(id, id);
@@ -439,7 +466,7 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
       onRecordDisplayed?.(displayRequest.requestId);
       return;
     }
-    const position = latest.items.length < MAX_ITEMS && findOpenPosition("memory", latest.items, latest, "building");
+    const position = editableItemCount(latest) < MAX_ITEMS && findOpenPosition("memory", latest.items, latest, "building");
     if (!position) {
       announce("액자를 놓을 빈자리가 부족해요. 활동 기록은 그대로 있어요.", true);
       onRecordDisplayed?.(displayRequest.requestId);
@@ -500,7 +527,7 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
     setPlacementArea(nextArea);
     setView(nextArea === "yard" ? "site" : "perspective");
     if (hasMezzanine && nextArea === "mezzanine") changeFloorView("mezzanine");
-    else if (activeFloorView === "mezzanine") changeFloorView(nextArea === "yard" ? "all" : "ground");
+    else if (activeFloorView === "mezzanine" || restrictedGround) changeFloorView(nextArea === "yard" ? "all" : "ground");
   }
 
   function commandWalk(action) {
@@ -664,9 +691,9 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
   }
 
   function addItem(kind) {
-    if (!canAddFurniture(kind, room.version)) return;
-    if (room.items.length >= MAX_ITEMS) { announce(`가구는 ${MAX_ITEMS}개까지 놓을 수 있어요.`, true); return; }
-    const area = kind === "memory" ? (activeFloorView === "mezzanine" ? "mezzanine" : "building") : activePlacementArea;
+    if (!canChooseCatalogItem(kind)) return;
+    if (editableItemCount(room) >= MAX_ITEMS) { announce(`가구는 ${MAX_ITEMS}개까지 놓을 수 있어요.`, true); return; }
+    const area = kind === "memory" ? (activeFloorView === "mezzanine" || restrictedGround && activeFloorView !== "ground" ? "mezzanine" : restrictedGround ? "ground" : "building") : activePlacementArea;
     const selectedSurface = furnitureType(kind)?.prop && selected && furnitureType(selected.kind)?.surfaces.length ? selected : null;
     const attached = selectedSurface ? findSurfacePosition(kind, selectedSurface) : null;
     const position = attached || findOpenPosition(kind, room.items, room, area);
@@ -712,7 +739,7 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
   function duplicateSelected() {
     if (!canDuplicate) return;
     const contents = room.items.filter(item => item.parentId === selected.id);
-    if (room.items.length + contents.length + 1 > MAX_ITEMS) { announce(`가구는 ${MAX_ITEMS}개까지 놓을 수 있어요.`, true); return; }
+    if (editableItemCount(room) + contents.length + 1 > MAX_ITEMS) { announce(`가구는 ${MAX_ITEMS}개까지 놓을 수 있어요.`, true); return; }
     const position = selected.parentId ? findSurfacePosition(selected.kind, room.items.find(item => item.id === selected.parentId), undefined, selected) :
       findOpenPosition(selected.kind, room.items, room, selected.level ? "mezzanine" : "building", selected.rotation,
         { scaleX:selected.scaleX,scaleY:selected.scaleY,scaleZ:selected.scaleZ,elevation:selected.elevation });
@@ -1080,11 +1107,18 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
           <button type="button" data-ph-capture-attribute-action="space_screen_share_audio_play" onClick={controller.playAudio}>발표 소리 재생</button>
         </div>}
         {!clubhouse && <RoomSky outdoors={outdoorLight} />}
+        {christmasActive && <ChristmasActivities event={christmasEvent} activities={christmas} memberId={memberId}
+          configuration={christmasConfiguration}
+          showProgress={christmasReady && !christmas.dialog} />}
+        {christmasReady && !christmasActive && <p className="christmas-progress christmas-progress--guest" role="status">
+          크리스마스 이벤트는 모임원만 참여할 수 있어요.
+        </p>}
         <RoomCanvas editable={canEdit && !saving && !hudHidden && !exterior} focusBuilding={canEdit} room={canvasRoom} catalogData={catalogData} signName={groupContext?.name} outdoorLight={outdoorLight} selectedId={canEdit && !hudHidden && !exterior ? selected?.id ?? null : null} onSelect={selectSceneItem} onMove={moveItem}
           onInvalid={invalidPlacement} interactive={view !== "grandstand" && !clubhouse?.cameraFlight && !clubhouse?.orientationBlocked && !templateSwitching} view={webPreview ? "front" : view} previewExterior={clubhouse?.previewExterior} previewWideAngle={clubhouse?.previewWideAngle} zoom={webPreview ? 1 : zoom} cameraReset={cameraReset} onZoomChange={setZoom} floorView={webPreview || (clubhouse && exterior) ? "all" : activeFloorView} onThumbnails={canEdit && !templateSwitching && (category === "furniture" || category === "memories") ? setThumbnails : undefined}
           visitPointerLockRef={clubhouse?.visitPointerLockRef} walkCommand={walkCommand}
           onExitWalk={playMode ? undefined : () => changeView("perspective")} onWalkPosition={playMode ? undefined : updateWalkPosition}
           playMode={playMode} walkInputBlocked={walkInputBlocked} preserveWalkPose={Boolean(clubhouse && !webPreview)}
+          christmasEvent={christmasScene} onChristmasInteraction={christmasActive ? christmas.interact : undefined}
           studioWideAngle={canEdit && clubhouse ? studioWideAngle : 0} studioCameraTurn={studioCameraTurn}
           onStatusChange={updateSceneStatus} realtime={sceneRealtime} realtimeStatus={realtimeStatus}
           onCapture={setCapturedPhoto} onSharedLighting={setGeneralLighting} projection={projections}
@@ -1100,11 +1134,12 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
           view={playView} onViewChange={changeView} onOpenFeature={clubhouse.onOpenFeature}
           canChat={clubhouse.canChat} unreadCount={clubhouse.unreadCount}
           roomMessages={roomChatEnabled ? roomMessages : undefined} sendRoomChat={roomRealtime.connection.sendChat}
-          roomConnected={realtimeStatus.status === "connected"}
-          onDecorate={editPermission && clubhouse.canDecorate !== false ? toggleClubhouseMode : undefined}
-          muted={clubhouse.muted} onToggleMuted={clubhouse.toggleMuted}
+          roomConnected={realtimeStatus.status === "connected"} roomPlay={shared && realtimeStatus.roomPlay}
+          onDecorate={!christmasVisit && editPermission && clubhouse.canDecorate !== false ? toggleClubhouseMode : undefined}
+          musicMuted={clubhouse.muted} onToggleMusicMuted={clubhouse.toggleMuted}
+          effectsMuted={effectsMuted} onToggleEffectsMuted={() => setEffectsMuted(muted => !muted)}
           generalLighting={generalLighting} onToggleLighting={canToggleLighting ? toggleGeneralLighting : undefined}
-          inputBlocked={Boolean(clubhouse.inputBlocked || clubhouse.orientationBlocked || capturedPhoto || openProjector || media.phase === "selecting")} onOverlayChange={setPlayOverlayOpen} ready={sceneReady} />}
+          inputBlocked={Boolean(clubhouse.inputBlocked || clubhouse.orientationBlocked || capturedPhoto || openProjector || media.phase === "selecting" || christmas.dialog)} onOverlayChange={setPlayOverlayOpen} ready={sceneReady} />}
 
         <div className="space-studio__scene-ui" id="space-hud-scene" hidden={hudHidden || webPreview || playMode}>
         {clubhouse && canEdit && <section className="space-studio__view-tools" aria-label="View 도구">
@@ -1436,14 +1471,14 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
         </div>}
         <div className="space-studio__catalog" aria-label="꾸미기 항목">
           {category === "furniture" && <div className="space-studio__placement" role="group" aria-label="새 가구를 놓을 곳">
-            <button type="button" aria-pressed={activePlacementArea === "building"} data-ph-capture-attribute-action="space_place_building"
-              onClick={() => changePlacementArea("building")}>{hasMezzanine ? "1층에 놓기" : "실내에 놓기"}</button>
+            <button type="button" aria-pressed={activePlacementArea === "building" || activePlacementArea === "ground"} data-ph-capture-attribute-action="space_place_building"
+              onClick={() => changePlacementArea("building")}>{restrictedGround ? `${layout.groundName || "아래층"}에 놓기` : hasMezzanine ? "1층에 놓기" : "실내에 놓기"}</button>
             {hasMezzanine && <button type="button" aria-pressed={activePlacementArea === "mezzanine"} data-ph-capture-attribute-action="space_place_mezzanine"
-              onClick={() => changePlacementArea("mezzanine")}>{layout.upperName ? "2층에 놓기" : "중층에 놓기"}</button>}
+              onClick={() => changePlacementArea("mezzanine")}>{restrictedGround ? `${layout.upperName || "위층"}에 놓기` : layout.upperName ? "2층에 놓기" : "중층에 놓기"}</button>}
             <button type="button" aria-pressed={activePlacementArea === "yard"} data-ph-capture-attribute-action="space_place_yard"
               onClick={() => changePlacementArea("yard")}>마당에 놓기</button>
           </div>}
-          {(category === "furniture" || category === "memories") && CATALOG.filter((item) => canAddFurniture(item.kind, room.version) && item.category === category &&
+          {(category === "furniture" || category === "memories") && CATALOG.filter((item) => canChooseCatalogItem(item.kind) && item.category === category &&
             (category !== "furniture" || (assetCollection === "all" || (item.collection || "common") === assetCollection) &&
               item.name.includes(assetSearch.trim()))).map((item) => {
             const Icon = ITEM_ICONS[item.kind] || Box;

@@ -5,12 +5,15 @@ import com.project.jarihana.group.domain.RecurringGroupSchedule;
 import com.project.jarihana.group.query.repository.GroupJpaRepository;
 import com.project.jarihana.group.query.repository.GroupMemberJpaRepository;
 import com.project.jarihana.groupmember.domain.GroupMember;
+import com.project.jarihana.member.command.repository.MemberAvatarRepository;
 import com.project.jarihana.member.command.repository.MemberRepository;
+import com.project.jarihana.member.domain.AvatarAppearance;
 import com.project.jarihana.member.domain.Bootcamp;
 import com.project.jarihana.member.domain.BootcampStatus;
 import com.project.jarihana.member.domain.Career;
 import com.project.jarihana.member.domain.Course;
 import com.project.jarihana.member.domain.Member;
+import com.project.jarihana.member.domain.MemberAvatar;
 import com.project.jarihana.member.domain.MemberField;
 import com.project.jarihana.support.IntegrationTestSupport;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +28,8 @@ import java.util.Set;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasKey;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 
 class GroupMemberQueryControllerTest extends IntegrationTestSupport {
@@ -39,6 +44,9 @@ class GroupMemberQueryControllerTest extends IntegrationTestSupport {
 
     @Autowired
     private MemberRepository memberRepository;
+
+    @Autowired
+    private MemberAvatarRepository avatars;
 
     private Group group;
 
@@ -109,6 +117,34 @@ class GroupMemberQueryControllerTest extends IntegrationTestSupport {
                 .body("data.items[0].role", equalTo("LEADER"))
                 .body("data.nextCursor", nullValue())
                 .body("data.hasNext", equalTo(false));
+    }
+
+    @DisplayName("아바타를 요청하면 해당 페이지의 저장된 외형만 공개 구성원 목록에 포함한다.")
+    @Test
+    void includesSavedAppearancesOnRequest() {
+        // Given
+        Member leader = saveMember("가온", Course.BACKEND, "avatar-leader");
+        Member member = saveMember("마루", Course.FRONTEND, "avatar-member");
+        groupMemberRepository.save(GroupMember.createLeader(group, leader, JOINED_AT));
+        groupMemberRepository.save(GroupMember.createMember(group, member, JOINED_AT.plusHours(1)));
+        avatars.save(MemberAvatar.of(leader.getId(), AvatarAppearance.basic()));
+
+        // When & Then
+        given()
+                .get("/groups/{groupId}/members", group.getId())
+                .then()
+                .statusCode(200)
+                .body("data.items[1]", not(hasKey("avatarAppearance")));
+
+        given()
+                .queryParam("includeAvatar", true)
+                .get("/groups/{groupId}/members", group.getId())
+                .then()
+                .statusCode(200)
+                .body("data.items[0]", not(hasKey("avatarAppearance")))
+                .body("data.items[1].memberId", equalTo(leader.getId().intValue()))
+                .body("data.items[1].avatarAppearance.version", equalTo(1))
+                .body("data.items[1].avatarAppearance.outfit", equalTo("cream"));
     }
 
     @DisplayName("부트캠프와 현직자 구성원도 회원 유형과 함께 조회하고 기수와 과정은 비워 둔다.")

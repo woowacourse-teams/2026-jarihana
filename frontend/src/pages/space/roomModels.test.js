@@ -190,7 +190,7 @@ test("the wide Star Track plinth supports the freestanding screen in front of th
 });
 
 test("the Star Track counter front meets the front of the lowest riser at full desk height", () => {
-  const plan = blueprint("startrack");
+  const plan = blueprint("startrack", 18);
   const shell = createRoomShell(createInitialRoom("startrack", { blueprint: plan }));
   const firstTread = plan.geometry.fixedItems.find(item => item.id === "step-right-1");
   const right = createFurniture(firstTread.kind, { plankScaleY: firstTread.scaleY, color: firstTread.color });
