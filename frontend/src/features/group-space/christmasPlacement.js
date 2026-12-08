@@ -1,0 +1,89 @@
+import { z } from "zod";
+import { moundHeightAt, moundSurfaces } from "./moundSurface.js";
+
+export const CHRISTMAS_TEMPLATE = "startrack-christmas";
+export const GIFT_TOTAL = 10;
+export const WANTED_SNOWMAN = "snowman-wanted";
+const WANTED_CLUES = ["빨간 귀마개", "파란 목도리", "손에 든 금빛 별"];
+
+const point = z.object({ x: z.number(), z: z.number(), y: z.number().default(0), rotation: z.number().default(0) });
+const color = z.string().regex(/^#[0-9a-f]{6}$/i);
+const clue = z.string().trim().min(1).max(160).optional();
+const wantedPoster = z.object({
+  title: z.string().trim().min(1).max(40),
+  clues: z.array(clue.unwrap()).min(1).max(3),
+  portrait: z.string().regex(/^wanted-snowman-[a-z0-9-]+\.png$/),
+  sighting: clue
+});
+const isAdditionalWanted = (id) => /^snowman-wanted-[a-z0-9][a-z0-9-]*$/.test(id);
+const gift = point.extend({ id: z.string().regex(/^gift-(?:[1-9]|10)$/), hint: clue });
+const snowman = point.extend({
+  id: z.string().regex(/^snowman-[a-z0-9-]{1,32}$/),
+  body: z.enum(["round", "tall"]).optional(),
+  hat: z.enum(["earmuffs", "top", "beanie", "none"]).optional(),
+  hatColor: color.optional(),
+  scarf: color.optional(),
+  prop: z.enum(["star", "cane", "none"]).optional(),
+  wantedPoster: wantedPoster.optional()
+}).refine(({ id, wantedPoster: poster }) => id === WANTED_SNOWMAN || isAdditionalWanted(id) === Boolean(poster));
+const uniqueIds = (objects) => new Set(objects.map(({ id }) => id)).size === objects.length;
+const placementSchema = z.object({
+  tree: point.extend({ height: z.number().min(3).max(18).optional() }),
+  noticeBoard: point.optional(),
+  wantedSighting: clue,
+  gifts: z.array(gift).length(GIFT_TOTAL).refine(uniqueIds),
+  snowmen: z.array(snowman).min(2).max(400).refine(uniqueIds)
+    .refine((entries) => entries.some(({ id }) => id === WANTED_SNOWMAN))
+});
+
+const wanted = { hat: "earmuffs", hatColor: "#e33d50", scarf: "#3f92e7", prop: "star" };
+const hats = ["earmuffs", "beanie", "top", "none"];
+const colors = ["#e33d50", "#3f92e7", "#e5aa38", "#38adaa", "#a885dc"];
+const props = ["star", "cane", "none"];
+
+export function findSnowmanWinner(state, id) {
+  return state?.snowmanWinners?.[id] ?? (id === WANTED_SNOWMAN ? state?.snowmanWinner : undefined);
+}
+
+export function christmasPlacement(blueprint) {
+  if (blueprint?.blueprintRef?.templateKey !== CHRISTMAS_TEMPLATE) return null;
+  const parsed = placementSchema.safeParse(blueprint.geometry?.christmasEvent);
+  if (!parsed.success) return null;
+  const placement = parsed.data;
+  const mounds = moundSurfaces(blueprint.geometry);
+  const onGround = (point) => ({ ...point, y: Math.max(point.y, ...mounds.map(mound => moundHeightAt(point, mound))) });
+  const snowmen = placement.snowmen.map((entry, index) => {
+    const snow = {
+      body: index % 3 === 0 ? "tall" : "round",
+      hat: hats[index % hats.length],
+      hatColor: colors[Math.floor(index / hats.length) % colors.length],
+      scarf: colors[(index + 1) % colors.length],
+      prop: props[index % props.length],
+      ...onGround(entry)
+    };
+    if (snow.id !== WANTED_SNOWMAN) return snow;
+    return { ...snow, ...wanted, wantedPoster: snow.wantedPoster ?? {
+      title: "금빛 별 눈사람", clues: WANTED_CLUES, portrait: `wanted-snowman-${snow.body}.png`, sighting: placement.wantedSighting
+    } };
+  });
+  const wantedSnowmen = snowmen.filter(({ wantedPoster: poster }) => Boolean(poster));
+  for (const snow of snowmen) {
+    if (snow.wantedPoster) continue;
+    const matchingProps = wantedSnowmen.filter((target) => snow.hat === target.hat &&
+      snow.hatColor.toLowerCase() === target.hatColor.toLowerCase() &&
+      snow.scarf.toLowerCase() === target.scarf.toLowerCase()).map(({ prop }) => prop);
+    if (matchingProps.includes(snow.prop)) {
+      const differentProp = ["cane", "none", "star"].find((prop) => !matchingProps.includes(prop));
+      if (differentProp) snow.prop = differentProp;
+      else snow.scarf = "#263b52";
+    }
+  }
+  return { ...placement, gifts: placement.gifts.map(onGround), snowmen, wantedSnowmen };
+}
+
+export function visibleSpaceTemplates(templates, memberId, organizerId = process.env.APP_CHRISTMAS_TEMPLATE_MEMBER_ID) {
+  const regular = templates.filter(({ id }) => id !== CHRISTMAS_TEMPLATE);
+  return organizerId && String(memberId) === organizerId
+    ? [...regular, ...templates.filter(({ id }) => id === CHRISTMAS_TEMPLATE)]
+    : regular;
+}

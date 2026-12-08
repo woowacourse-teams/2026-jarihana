@@ -1,0 +1,283 @@
+.ui-dialog.christmas-status-dialog {
+  --paper: #f5eddb;
+  --ink: #352b22;
+  --pine: #274c3e;
+  --ribbon: #843a35;
+  --rule: #cdbb9a;
+  --muted: #6d5844;
+  --garland-height: clamp(2.6rem, 8vw, 4rem);
+  --board-padding: clamp(.85rem, 3vw, 1.6rem);
+  width: calc(100vw - 1.5rem);
+  max-width: 49rem;
+  max-height: calc(100dvh - 1.5rem);
+  padding: var(--board-padding);
+  padding-top: calc(var(--garland-height) + .35rem);
+  border: 5px solid #634631;
+  border-radius: .55rem;
+  color: var(--ink);
+  background: radial-gradient(ellipse at 23% 0%, #fff9e9, var(--paper) 68%);
+  box-shadow: 0 20px 75px #050a0adc, 0 0 0 1px #b79360;
+}
+
+.christmas-status-garland {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: var(--garland-height);
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.christmas-status-dialog .ui-dialog__title {
+  display: flex;
+  align-items: center;
+  gap: clamp(.35rem, 2vw, .75rem);
+  min-height: 2.65rem;
+  color: var(--pine);
+  font: 750 clamp(1.2rem, 5vw, 1.85rem)/1.2 "Noto Serif KR", AppleMyungjo, Georgia, serif;
+  letter-spacing: -.055em;
+}
+
+.christmas-status-wreath {
+  width: clamp(1.9rem, 6vw, 2.65rem);
+  height: auto;
+  flex: none;
+}
+
+.christmas-status-dialog .ui-dialog__close {
+  top: calc(var(--garland-height) + .35rem);
+  right: var(--board-padding);
+  border: 1px solid var(--rule);
+  border-radius: .32rem;
+  color: var(--ribbon);
+  background: #f8efd9;
+}
+
+.christmas-status-dialog .ui-dialog__close:hover:not(:disabled) { background: #ead9b9; }
+.christmas-status-dialog .ui-dialog__content { margin-top: .95rem; }
+.christmas-status-dialog :focus-visible { outline: 2px solid #8a5938; outline-offset: 2px; }
+
+.christmas-status-dialog .ui-tabs__list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .3rem;
+  overflow: visible;
+  border-bottom: 1px solid var(--rule);
+}
+
+.christmas-status-dialog .ui-tabs__tab {
+  min-height: 2.75rem;
+  padding: .35rem .2rem;
+  border: 1px solid #cbb99c;
+  border-bottom: 0;
+  border-radius: .35rem .35rem 0 0;
+  color: #604630;
+  background: #eadcc2;
+  font-size: clamp(.75rem, 3.5vw, .9rem);
+}
+.christmas-status-dialog .ui-tabs__tab[aria-selected="true"] {
+  color: #fff4dc;
+  background: var(--pine);
+  border-color: var(--pine);
+}
+.christmas-status-dialog .ui-tabs__tab[aria-selected="true"]::after {
+  height: 2px;
+  background: #dcbc72;
+  animation: none;
+}
+.christmas-status-dialog .ui-tabs__tab[aria-selected="false"]:hover { background: #e5d1ad; }
+.christmas-status-dialog .ui-tabs__panel:not([hidden]) { min-height: 15rem; padding-top: .95rem; }
+
+.christmas-status-board :is(h3, p) { margin: 0; }
+.christmas-status-board h3 { font-size: clamp(1rem, 3.5vw, 1.23rem); line-height: 1.25; }
+.christmas-status-card__header,
+.christmas-status-entries { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+
+.christmas-status-gifts {
+  border: 1px solid var(--rule);
+  border-radius: .35rem;
+  padding: clamp(.75rem, 3vw, 1.25rem);
+  background: #fcf5e6;
+}
+.christmas-status-gift-count {
+  color: var(--ribbon);
+  font-size: 1.55rem;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.christmas-status-gift-slots {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: clamp(.2rem, 1.2vw, .55rem);
+  margin: .9rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.christmas-status-gift-slots li {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  position: relative;
+  min-height: clamp(3.1rem, 11vw, 4.7rem);
+  border: 1px dashed #c7b7a0;
+  border-radius: .3rem;
+  color: #705c46;
+  background: #f0e7d4;
+  font-size: .73rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.christmas-status-gift-slots li[data-found="true"] {
+  border: 1px solid #b58f51;
+  color: #68461f;
+  background: radial-gradient(ellipse at 50% 55%, #fff2c8, #edd6a1);
+  box-shadow: inset 0 0 0 2px #fff2cc;
+}
+.christmas-status-gift-slots img {
+  display: block;
+  width: clamp(1.3rem, 6vw, 2.75rem);
+  height: auto;
+}
+.christmas-status-gift-slots li:nth-child(3n + 2) img { filter: hue-rotate(104deg); }
+.christmas-status-gift-slots li:nth-child(3n) img { filter: hue-rotate(221deg); }
+.christmas-status-gift-slots li[data-found="false"] img { filter: grayscale(.8) opacity(.48); }
+.christmas-status-gift-number { line-height: 1.25; }
+
+.christmas-status-reward { margin-bottom: .8rem; }
+.christmas-status-entries strong { color: var(--ribbon); }
+.christmas-status-note, .christmas-status-hint { color: var(--muted); font-size: .84rem; overflow-wrap: anywhere; }
+.christmas-status-board .christmas-status-hint { margin-top: .45rem; }
+.christmas-status-clue-button {
+  width: 100%;
+  min-height: 2.5rem;
+  border: 1px solid #c5b091;
+  border-radius: .3rem;
+  background: transparent;
+  color: #59412e;
+  font: inherit;
+  font-size: .86rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+.christmas-status-clue-button:is(:hover, [aria-expanded="true"]) { background: #e9dbbf; }
+
+.christmas-status-posters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: .85rem;
+}
+
+.christmas-status-poster {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: .6rem;
+  padding: 1rem .85rem .85rem;
+  border: 1px solid #c9b387;
+  border-radius: .28rem;
+  background: radial-gradient(ellipse at 34% 18%, #fbf1d6, #edddba 95%);
+  box-shadow: 0 2px 5px #6e462023;
+}
+
+.christmas-status-poster::before {
+  position: absolute;
+  top: .38rem;
+  left: calc(50% - .17rem);
+  width: .34rem;
+  height: .34rem;
+  border-radius: 50%;
+  background: #99724b;
+  box-shadow: 0 1px 2px #674f37;
+  content: "";
+}
+
+.christmas-status-eyebrow { color: #715137; font-size: .7rem; font-weight: 800; }
+.christmas-status-wanted-state {
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-width: 3.4rem;
+  min-height: 1.67rem;
+  border: 1px solid #ac9369;
+  border-radius: .2rem;
+  color: #65482f;
+  font-size: .72rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.christmas-status-wanted-state[data-found="true"] {
+  border: 3px double var(--ribbon);
+  color: var(--ribbon);
+  transform: rotate(-8deg);
+}
+
+.christmas-status-wanted-details {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: .65rem;
+}
+.christmas-status-wanted-portrait {
+  display: block;
+  width: clamp(4.5rem, 17vw, 6.4rem);
+  height: auto;
+  flex: none;
+}
+.christmas-status-wanted-portrait[data-found="false"] { filter: brightness(0) opacity(.84); }
+
+.christmas-status-clues { flex: 1; margin: 0; padding: 0; list-style: none; }
+.christmas-status-clues li {
+  display: flex;
+  align-items: baseline;
+  gap: .44rem;
+  padding: .27rem 0;
+  border-bottom: 1px solid #c4ab7f85;
+  overflow-wrap: anywhere;
+  font-size: .8rem;
+  font-weight: 700;
+}
+.christmas-status-clues li:last-child { border-bottom: 0; }
+.christmas-status-clues li::before {
+  width: .49rem;
+  height: .49rem;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ribbon);
+  content: "";
+}
+.christmas-status-clues li:nth-child(2)::before { background: var(--pine); }
+.christmas-status-clues li:nth-child(3)::before { background: #ab762e; }
+.christmas-status-winner { display: flex; gap: .4rem; color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
+.christmas-status-winner span { flex: none; }
+.christmas-status-winner strong { color: #4f3926; }
+
+.christmas-status-records h3 { padding: 0 0 .55rem; border-bottom: 3px double var(--rule); }
+.christmas-status-records h3:not(:first-child) { margin-top: 1.2rem; }
+.christmas-status-records > p { padding-top: .55rem; }
+
+.christmas-event-ranking, .christmas-status-finders { margin: 0; padding: 0; list-style: none; }
+.christmas-event-ranking li {
+  display: grid;
+  grid-template-columns: 2.4rem minmax(0, 1fr) auto;
+  gap: .12rem .5rem;
+  align-items: baseline;
+  padding: .55rem .3rem;
+  border-bottom: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+.christmas-event-ranking__rank, .christmas-event-ranking__count { color: var(--ribbon); font-size: .83rem; }
+.christmas-event-ranking__boxes { grid-column: 2 / -1; color: var(--muted); font-size: .78rem; }
+.christmas-status-finders > div { display: flex; justify-content: space-between; gap: .6rem; padding: .55rem .3rem; border-bottom: 1px solid var(--rule); }
+.christmas-status-finders :is(dt, dd) { margin: 0; font-size: .83rem; overflow-wrap: anywhere; }
+.christmas-status-finders dd { color: var(--ribbon); font-weight: 750; text-align: right; }
+.christmas-status-error { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; margin-bottom: .6rem; }
+
+@media (max-width: 570px) {
+  .christmas-status-posters { grid-template-columns: minmax(0, 1fr); }
+}

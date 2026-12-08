@@ -90,7 +90,7 @@ function withinInteractionHeight(target, y) {
     Math.abs(target.floor - target.platformHeight - y) <= 0.01;
 }
 
-function wallBlocks(room, sight, distanceSquared) {
+export function wallBlocks(room, sight, distanceSquared) {
   // Use the room plan for occlusion so walking never has to raycast the furnished scene.
   if (!wallBounds.has(room)) {
     wallBounds.set(room, getRoomLayout(room).walls.map((wall) => {

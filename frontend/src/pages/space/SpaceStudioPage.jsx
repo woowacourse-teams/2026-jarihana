@@ -42,6 +42,7 @@ import { geometryVersion, getRoomLayout, roomArchitectureStyle, ROOM_BLUEPRINT }
 import { featureForRoomItem, ROOM_LIGHT_SWITCH_ID, ROOM_LIGHT_TOGGLE_ACTION, SPEECH_DURATION_MS } from "./clubhouseInteractions";
 import { COMMON_FUNCTION_ASSETS, commonAssetStatus, commonFunctionForItem } from "./commonFunctionAssets";
 import { prepareRoomPhoto } from "./roomPhoto";
+import { ChristmasActivities, useChristmasActivities } from "./christmas/ChristmasActivities.jsx";
 import "./studio-hud-theme.css";
 import "./space-studio.css";
 
@@ -193,7 +194,7 @@ export function StandaloneSpaceStudioPage() {
   return <SpaceStudioPage initialBlueprint={blueprint.data} onLoadBlueprint={fetchDefaultSpaceBlueprint} catalogData={catalog.data} />;
 }
 
-export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initialBlueprint, sharedRoom, layoutRevision = 0, memberId, onLayoutChange, catalogData, onCatalogChange, layoutError, onSave, onLoadBlueprint, canEdit: editPermission = true, groupContext, savedAt, clubhouse }) {
+export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initialBlueprint, sharedRoom, layoutRevision = 0, memberId, onLayoutChange, catalogData, onCatalogChange, layoutError, onSave, onLoadBlueprint, canEdit: editPermission = true, groupContext, savedAt, clubhouse, christmasConfiguration, christmasEvent }) {
   const webPreview = clubhouse?.presentation === "web";
   const canEdit = !webPreview && editPermission && (!clubhouse || clubhouse.mode === "decorate");
   const playMode = Boolean(clubhouse && !webPreview && !canEdit);
@@ -330,8 +331,14 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const shareListOpen = mediaRuntime && projector?.controller === controller && projector.list && shares.length > 0;
   const dialogMedia = (share && media.sessions[share.shareId]) ??
     (media.local?.assetId === openProjector?.id ? media.local : null) ?? { phase: "idle", error: media.error };
+  const christmasActive = Boolean(playMode && memberId && christmasConfiguration && christmasEvent);
+  const christmas = useChristmasActivities(christmasEvent, christmasActive);
+  const christmasState = christmasEvent?.state;
+  const christmasScene = useMemo(() => christmasActive
+    ? { configuration: christmasConfiguration, state: christmasState } : null,
+  [christmasActive, christmasConfiguration, christmasState]);
   const walkInputBlocked = playMode && Boolean(clubhouse.inputBlocked || playOverlayOpen || capturedPhoto ||
-    openProjector || shareListOpen || media.local?.phase === "selecting");
+    openProjector || shareListOpen || media.local?.phase === "selecting" || christmas.dialog);
   const onActivityLinksChange = clubhouse?.onActivityLinksChange;
   useEffect(() => {
     onActivityLinksChange?.(visibleRoom.items.filter((item) => item.kind === "memory" && item.link).map((item) => item.link));
@@ -349,7 +356,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const restrictedGround = Boolean(layout.groundWalkAreas && hasMezzanine);
   const activePlacementArea = !hasMezzanine && placementArea === "mezzanine" ? "building" :
     restrictedGround && placementArea === "building" ? (activeFloorView === "ground" ? "ground" : "mezzanine") : placementArea;
-  const themeCatalog = useSpaceTemplates(canEdit);
+  const themeCatalog = useSpaceTemplates(canEdit, memberId);
   const templates = themeCatalog.isError ? [] : themeCatalog.data ?? [];
   const selectedTemplateAvailable = templates.some(({ id }) => id === pendingTemplate);
   const activeTemplate = templates.find(({ id }) => id === room.template);
@@ -1092,11 +1099,15 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
           <button type="button" data-ph-capture-attribute-action="space_screen_share_audio_play" onClick={controller.playAudio}>발표 소리 재생</button>
         </div>}
         {!clubhouse && <RoomSky outdoors={outdoorLight} />}
+        {christmasActive && <ChristmasActivities event={christmasEvent} activities={christmas} memberId={memberId}
+          configuration={christmasConfiguration}
+          showProgress={!walkInputBlocked && !clubhouse.cameraFlight && sceneReady} />}
         <RoomCanvas editable={canEdit && !saving && !hudHidden && !exterior} focusBuilding={canEdit} room={canvasRoom} catalogData={catalogData} signName={groupContext?.name} outdoorLight={outdoorLight} selectedId={canEdit && !hudHidden && !exterior ? selected?.id ?? null : null} onSelect={selectSceneItem} onMove={moveItem}
           onInvalid={invalidPlacement} interactive={view !== "grandstand" && !clubhouse?.cameraFlight && !clubhouse?.orientationBlocked && !templateSwitching} view={webPreview ? "front" : view} previewExterior={clubhouse?.previewExterior} previewWideAngle={clubhouse?.previewWideAngle} zoom={webPreview ? 1 : zoom} cameraReset={cameraReset} onZoomChange={setZoom} floorView={webPreview || (clubhouse && exterior) ? "all" : activeFloorView} onThumbnails={canEdit && !templateSwitching && (category === "furniture" || category === "memories") ? setThumbnails : undefined}
           visitPointerLockRef={clubhouse?.visitPointerLockRef} walkCommand={walkCommand}
           onExitWalk={playMode ? undefined : () => changeView("perspective")} onWalkPosition={playMode ? undefined : updateWalkPosition}
           playMode={playMode} walkInputBlocked={walkInputBlocked} preserveWalkPose={Boolean(clubhouse && !webPreview)}
+          christmasEvent={christmasScene} onChristmasInteraction={christmasActive ? christmas.interact : undefined}
           studioWideAngle={canEdit && clubhouse ? studioWideAngle : 0} studioCameraTurn={studioCameraTurn}
           onStatusChange={updateSceneStatus} realtime={sceneRealtime} realtimeStatus={realtimeStatus}
           onCapture={setCapturedPhoto} onSharedLighting={setGeneralLighting} projection={projections}
@@ -1113,11 +1124,11 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
           canChat={clubhouse.canChat} unreadCount={clubhouse.unreadCount}
           roomMessages={roomChatEnabled ? roomMessages : undefined} sendRoomChat={roomRealtime.connection.sendChat}
           roomConnected={realtimeStatus.status === "connected"} roomPlay={shared && realtimeStatus.roomPlay}
-          onDecorate={editPermission && clubhouse.canDecorate !== false ? toggleClubhouseMode : undefined}
+          onDecorate={!christmasActive && editPermission && clubhouse.canDecorate !== false ? toggleClubhouseMode : undefined}
           musicMuted={clubhouse.muted} onToggleMusicMuted={clubhouse.toggleMuted}
           effectsMuted={effectsMuted} onToggleEffectsMuted={() => setEffectsMuted(muted => !muted)}
           generalLighting={generalLighting} onToggleLighting={canToggleLighting ? toggleGeneralLighting : undefined}
-          inputBlocked={Boolean(clubhouse.inputBlocked || clubhouse.orientationBlocked || capturedPhoto || openProjector || media.phase === "selecting")} onOverlayChange={setPlayOverlayOpen} ready={sceneReady} />}
+          inputBlocked={Boolean(clubhouse.inputBlocked || clubhouse.orientationBlocked || capturedPhoto || openProjector || media.phase === "selecting" || christmas.dialog)} onOverlayChange={setPlayOverlayOpen} ready={sceneReady} />}
 
         <div className="space-studio__scene-ui" id="space-hud-scene" hidden={hudHidden || webPreview || playMode}>
         {clubhouse && canEdit && <section className="space-studio__view-tools" aria-label="View 도구">

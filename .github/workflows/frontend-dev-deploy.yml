@@ -66,6 +66,7 @@ jobs:
           DISABLE_REACT_DEVTOOLS: "1"
           APP_ANALYTICS_ENABLED: "false"
           APP_DEPLOY_ENV: development
+          APP_CHRISTMAS_TEMPLATE_MEMBER_ID: ${{ vars.CHRISTMAS_TEMPLATE_MEMBER_ID }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
           set -euo pipefail

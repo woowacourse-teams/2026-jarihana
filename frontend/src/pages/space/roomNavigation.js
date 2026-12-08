@@ -4,6 +4,7 @@ import { CATALOG, assetType, footprint, isMounted, isUnderlay, placedItemElevati
 import { legacyScreenFacility } from "./startrackScreenPlinth";
 import { touchesHandrail } from "./roomHandrails";
 import { furnitureFootprint, footprintContains, footprintsOverlap } from "./curvedFootprint";
+import { moundHeightAt } from "../../features/group-space/moundSurface.js";
 
 const pointBounds = ({ x, z }) => ({ minX: x, maxX: x, minZ: z, maxZ: z });
 const stairHeight = (stairs, z) => (stairs.ascendingToward === "maxZ" ? z - stairs.minZ : stairs.maxZ - z) / (stairs.maxZ - stairs.minZ) * stairs.height;
@@ -31,7 +32,7 @@ function collisionContext(room) {
     if (!area.walkSurface && room.template === "startrack" && geometryVersion(room) === 17 && area.id === "screen-plinth") {
       area = legacyScreenFacility(area);
     }
-    if (area.walkSurface?.shape === "roundFront" || area.walkSurface?.shape === "rect") {
+    if (["roundFront", "rect", "mound"].includes(area.walkSurface?.shape)) {
       surfaces.push({ ...area.walkSurface, level: area.level ?? 0 });
       if (area.obstacle) facilities.push({ ...boundsForBox(area.obstacle), level: area.level ?? 0 });
     } else {
@@ -52,6 +53,10 @@ function floorHeight(position, { layout, platforms, surfaces }) {
   let deckHeight = 0;
   for (const surface of surfaces) {
     if (surface.level !== (upper ? 1 : 0)) continue;
+    if (surface.shape === "mound") {
+      deckHeight = Math.max(deckHeight, moundHeightAt(position, surface));
+      continue;
+    }
     if (surface.shape === "rect") {
       if (contains(surface, pointBounds(position))) deckHeight = Math.max(deckHeight, surface.height);
       continue;

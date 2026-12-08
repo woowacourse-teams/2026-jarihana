@@ -1628,3 +1628,26 @@ test.each(["relock", "escape", "blocked"])("a click during the browser unlock co
     delete document.exitPointerLock;
   }
 });
+
+
+test.each(["gift", "tree", "snowman"])("Christmas %s interaction preserves mouse lock only for gifts", (kind) => {
+  const room = { ...createInitialRoom("lounge"), items: [] };
+  const target = { ...lightInteraction({ x: PLAYER.spawn.x, y: 1.35, z: PLAYER.spawn.z - 1.05 }), feature: "christmas", christmasKind: kind };
+  const container = document.createElement("div");
+  const onInteract = jest.fn();
+  const walk = createWalkthrough(new THREE.Scene(), container, {
+    getRoom: () => room, getObstacles: () => [], render: jest.fn(), getInteractionTargets: () => [target], onInteract
+  });
+  try {
+    walk.update("firstPerson", room.avatarColor);
+    Object.defineProperty(document, "pointerLockElement", { configurable: true, value: container });
+    document.exitPointerLock = jest.fn();
+    container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyE" }));
+    expect(onInteract).toHaveBeenCalledWith(target);
+    expect(document.exitPointerLock).toHaveBeenCalledTimes(kind === "gift" ? 0 : 1);
+  } finally {
+    walk.dispose();
+    delete document.pointerLockElement;
+    delete document.exitPointerLock;
+  }
+});

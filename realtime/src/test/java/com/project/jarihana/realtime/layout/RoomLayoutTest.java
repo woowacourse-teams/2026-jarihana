@@ -348,6 +348,24 @@ class RoomLayoutTest {
     }
 
     @Test
+    void aHillIsAWalkableSlopeWithTheSameHeightOnBothSides() {
+        JsonNode geometry = mapper.readTree("""
+                {"building":{"minX":-20,"maxX":20,"minZ":-20,"maxZ":20},
+                 "mezzanine":{"minX":-20,"maxX":20,"minZ":-20,"maxZ":20,"height":0},
+                 "facilityWalk":[{"level":1,"walkSurface":{"shape":"mound","x":0,"z":0,
+                     "radiusX":12,"radiusZ":12,"height":6}}]}
+                """);
+        Vec3 start = new Vec3(0, 0, -13), summit = new Vec3(0, 6, 0), end = new Vec3(0, 0, 13);
+        RoomLayout layout = new RoomLayout(1, 1, Map.of(), geometry, start, mapper.createObjectNode());
+
+        assertThat(layout.floorAt(new Vec3(0, 0, -6))).isEqualTo(3.375);
+        assertThat(layout.floorAt(new Vec3(0, 0, 6))).isEqualTo(3.375);
+        assertThat(layout.pathAllowed(start, summit, false)).isTrue();
+        assertThat(layout.pathAllowed(summit, end, false)).isTrue();
+        assertThat(layout.valid(new Vec3(0, 0, 0), false)).isFalse();
+    }
+
+    @Test
     void invalidWalkSurfaceDimensionsAreRejectedWhenLoadingTheLayout() {
         JsonNode geometry = mapper.readTree("""
                 {"facilityWalk":[{"walkSurface":{"shape":"roundFront","x":3,"minZ":1,"arcStartZ":2,

@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { installSpaceCatalog } from "./furnitureCatalog.js";
 import { fetchFurnitureCatalog, fetchGroupSpace, fetchSpaceTemplates, saveGroupSpace } from "./api.js";
+import { visibleSpaceTemplates } from "./christmasPlacement.js";
 
 export const groupSpaceKeys = {
   detail: (groupId, memberId) => ["group-space", String(groupId), memberId]
@@ -26,11 +27,11 @@ export function useFurnitureCatalog() {
   return useQuery(furnitureCatalogQuery);
 }
 
-export function useSpaceTemplates(enabled = true) {
+export function useSpaceTemplates(enabled = true, memberId) {
   return useQuery({
     queryKey: ["space-blueprint-templates"],
     queryFn: ({ signal }) => fetchSpaceTemplates(signal),
-    select: (catalog) => catalog.templates,
+    select: (catalog) => visibleSpaceTemplates(catalog.templates, memberId),
     enabled,
     staleTime: 0,
     retry: false

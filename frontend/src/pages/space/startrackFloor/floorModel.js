@@ -18,7 +18,7 @@ const color = {
   road: "#d8d1bb", teal: "#80aba2", cushion: "#726c75"
 };
 
-export function createFloorModel() {
+export function createFloorModel(winterYard = false) {
   const root = new THREE.Group();
   const seats = [];
   function addSeat(x, z, surfaceY, yaw, floor = 0) {
@@ -177,7 +177,7 @@ export function createFloorModel() {
     ].filter(([x1, x2, z1, z2]) => x2 > x1 && z2 > z1);
   }
   for (const extent of aroundAtrium(y)) slab(color.sand, ...extent, -2.75, 1.4);
-  for (const [x1, x2, z1, z2] of [
+  if (!winterYard) for (const [x1, x2, z1, z2] of [
     [y.minX, y.maxX, y.minZ, b.minZ], [y.minX, y.maxX, b.maxZ, y.maxZ],
     [y.minX, b.minX, b.minZ, b.maxZ], [b.maxX, y.maxX, b.minZ, b.maxZ]
   ]) slab(color.lawn, x1, x2, z1, z2, -0.20, 2.55);
@@ -254,18 +254,20 @@ export function createFloorModel() {
   addConcreteFloor(interiors, floorSurfaces);
   root.add(interiors);
 
-  // The yard approach meets the aisle between the coworking and focus zones.
-  const path = p(1192, 1253);
-  slab(color.road, path.x - 1.20, path.x + 1.20, b.maxZ, y.maxZ, -0.15, 0.12);
-  slab(color.road, b.minX - 1.8, b.maxX + 1.8, b.maxZ, b.maxZ + 2.2, -0.14, 0.12);
-  slab(color.road, b.minX - 1.8, b.minX, b.minZ, b.maxZ, -0.15, 0.12);
-  slab(color.road, b.maxX, b.maxX + 1.8, b.minZ, b.maxZ, -0.15, 0.12);
-  for (const [x, z, radius] of [
-    [-58, 16, 3.3], [-57, -16, 3.0], [-30, 37, 2.8], [36, 37, 3.0],
-    [60, 16, 3.4], [59, -15, 2.8], [30, -36, 3.0], [-29, -37, 2.7]
-  ]) {
-    round(color.turf, x, z, radius * 2.4, radius * 1.9, 0.07, -0.20);
-    tree(x - radius * 0.16, z, radius, -0.14);
+  if (!winterYard) {
+    // The yard approach meets the aisle between the coworking and focus zones.
+    const path = p(1192, 1253);
+    slab(color.road, path.x - 1.20, path.x + 1.20, b.maxZ, y.maxZ, -0.15, 0.12);
+    slab(color.road, b.minX - 1.8, b.maxX + 1.8, b.maxZ, b.maxZ + 2.2, -0.14, 0.12);
+    slab(color.road, b.minX - 1.8, b.minX, b.minZ, b.maxZ, -0.15, 0.12);
+    slab(color.road, b.maxX, b.maxX + 1.8, b.minZ, b.maxZ, -0.15, 0.12);
+    for (const [x, z, radius] of [
+      [-58, 16, 3.3], [-57, -16, 3.0], [-30, 37, 2.8], [36, 37, 3.0],
+      [60, 16, 3.4], [59, -15, 2.8], [30, -36, 3.0], [-29, -37, 2.7]
+    ]) {
+      round(color.turf, x, z, radius * 2.4, radius * 1.9, 0.07, -0.20);
+      tree(x - radius * 0.16, z, radius, -0.14);
+    }
   }
   for (const x of [-20, -14, 20, 26]) bench(x, b.maxZ + 3.8, 2.5, 0.62, color.wood);
 

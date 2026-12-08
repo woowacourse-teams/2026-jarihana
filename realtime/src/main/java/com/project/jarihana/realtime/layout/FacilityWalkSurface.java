@@ -23,6 +23,13 @@ final class FacilityWalkSurface {
                     throw new RuleViolation("INVALID_LAYOUT");
                 }
             }
+            case "mound" -> {
+                number(surface, "x");
+                number(surface, "z");
+                if (number(surface, "radiusX") <= 0 || number(surface, "radiusZ") <= 0) {
+                    throw new RuleViolation("INVALID_LAYOUT");
+                }
+            }
             default -> throw new RuleViolation("INVALID_LAYOUT");
         }
         if (area.has("obstacle")) {
@@ -34,7 +41,14 @@ final class FacilityWalkSurface {
     }
 
     static double heightAt(JsonNode surface, Vec3 point) {
-        if (surface.isMissingNode() || point.z() < surface.path("minZ").asDouble()) return 0;
+        if (surface.isMissingNode()) return 0;
+        if ("mound".equals(surface.path("shape").asString())) {
+            double dx = (point.x() - surface.path("x").asDouble()) / surface.path("radiusX").asDouble();
+            double dz = (point.z() - surface.path("z").asDouble()) / surface.path("radiusZ").asDouble();
+            double rise = Math.max(0, 1 - dx * dx - dz * dz);
+            return surface.path("height").asDouble() * rise * rise;
+        }
+        if (point.z() < surface.path("minZ").asDouble()) return 0;
         if ("rect".equals(surface.path("shape").asString())) {
             return point.z() <= surface.path("maxZ").asDouble()
                     && point.x() >= surface.path("minX").asDouble() && point.x() <= surface.path("maxX").asDouble()

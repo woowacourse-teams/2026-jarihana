@@ -4,12 +4,12 @@ import { useSpaceTemplates } from "../../features/group-space/hooks.js";
 import { Button, Modal } from "../../shared/ui/index.js";
 import { ClubhouseThemePicker } from "./ClubhouseThemePicker.jsx";
 
-export function ClubhouseSetupDialog({ onComplete, onDismiss, onSave }) {
+export function ClubhouseSetupDialog({ memberId, onComplete, onDismiss, onSave }) {
   const [selected, setSelected] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const inFlight = useRef(false);
-  const catalog = useSpaceTemplates();
+  const catalog = useSpaceTemplates(true, memberId);
   const choices = catalog.isError ? [] : catalog.data ?? [];
   const defaultTemplate = choices[0]?.id;
   const selectedAvailable = choices.some(({ id }) => id === selected);

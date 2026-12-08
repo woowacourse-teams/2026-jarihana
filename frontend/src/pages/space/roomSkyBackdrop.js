@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { roomSkyPalette } from "./roomSkyPalette";
+import { christmasNightSky } from "./christmas/christmasNightSky";
 
 export function frameRoomBackdrop(camera, activeCamera) {
   if (activeCamera.isPerspectiveCamera) {
@@ -24,6 +25,8 @@ export function createRoomSkyBackdrop() {
     horizon: { value: new THREE.Color() },
     overcast: { value: 0 },
     night: { value: 0 },
+    winterGlow: { value: 0 },
+    winterTime: { value: -1 },
     coverage: { value: 1 }
   };
   const material = new THREE.ShaderMaterial({
@@ -41,7 +44,7 @@ export function createRoomSkyBackdrop() {
       }`,
     fragmentShader: `
       uniform vec3 zenith, middle, horizon;
-      uniform float overcast, night, coverage;
+      uniform float overcast, night, coverage, winterGlow, winterTime;
       varying vec3 skyDirection;
 
       float hash(vec2 p) {
@@ -58,6 +61,8 @@ export function createRoomSkyBackdrop() {
                    mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
       }
 
+      ${christmasNightSky}
+
       void main() {
         vec3 dir = normalize(skyDirection);
         float elevation = dir.y;
@@ -70,6 +75,9 @@ export function createRoomSkyBackdrop() {
           float cloud = smoothstep(mix(0.53, 0.30, overcast), mix(0.74, 0.62, overcast), density)
             * smoothstep(0.02, 0.22, elevation);
           vec3 cloudColor = mix(middle, vec3(1.0), mix(0.60, 0.025, night));
+          if (winterGlow > 0.0 && elevation > 0.13) {
+            color += winterSkyLight(dir, winterTime) * winterGlow;
+          }
           color = mix(color, cloudColor, cloud * mix(0.54, 0.70, overcast));
         }
 
@@ -85,9 +93,14 @@ export function createRoomSkyBackdrop() {
   const stars = createStars();
   mesh.add(stars);
   let outdoors;
+  let christmas = false;
+  let winterStartedAt;
 
   return {
     mesh,
+    setChristmas(enabled) {
+      christmas = enabled;
+    },
     update(light) {
       outdoors = light;
       stars.visible = light?.phase === "night" && light.weather === "clear";
@@ -99,12 +112,21 @@ export function createRoomSkyBackdrop() {
       uniforms.overcast.value = Number(light.weather !== "clear");
       uniforms.night.value = Number(light.phase === "night");
     },
-    frame(camera, frontage, pixelRatio = 1) {
+    frame(camera, frontage, pixelRatio = 1, motionTime) {
       mesh.visible = Boolean(outdoors) && !frontage;
       if (!mesh.visible) return;
       // Distant sky follows rotation, with no translation parallax.
       mesh.position.copy(camera.position);
       stars.material.uniforms.pixelRatio.value = pixelRatio;
+      const winterNight = christmas && outdoors.phase === "night";
+      uniforms.winterGlow.value = winterNight ? (outdoors.weather === "clear" ? 1 : 0.35) : 0;
+      if (winterNight && motionTime !== undefined) {
+        winterStartedAt ??= motionTime;
+        uniforms.winterTime.value = (motionTime - winterStartedAt) / 1000;
+      } else {
+        winterStartedAt = undefined;
+        uniforms.winterTime.value = -1;
+      }
       // The screen-space rain/snow particles can show through the sky behind the scene.
       uniforms.coverage.value = outdoors.weather === "rain" || outdoors.weather === "snow" ? 0.78 : 1;
     },

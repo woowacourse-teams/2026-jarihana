@@ -3,6 +3,8 @@ import { Link, useParams } from "react-router";
 import { useAuth } from "../../features/auth/index.js";
 import { useGroup } from "../../features/group/index.js";
 import { fetchDefaultSpaceBlueprint, fetchGroupSpace, useFurnitureCatalog, useGroupSpace, useSaveGroupSpace } from "../../features/group-space/index.js";
+import { useChristmasEvent } from "../../features/group-space/christmasEvent.js";
+import { christmasPlacement } from "../../features/group-space/christmasPlacement.js";
 import { Button, ErrorState, Skeleton } from "../../shared/ui/index.js";
 import { ClubhouseSetupDialog } from "./ClubhouseSetupDialog.jsx";
 import { SpaceStudioPage } from "./SpaceStudioPage.jsx";
@@ -64,6 +66,10 @@ function LoadedGroupSpace({ groupId, memberId, canChooseCrewBench, group, snapsh
   const revision = useRef(snapshot.revision);
   const saving = useRef(false);
   const mutation = useSaveGroupSpace(groupId, layout.revision > 0 ? layout.room : undefined);
+  const blueprint = layout.sharedRoom[ROOM_BLUEPRINT];
+  const christmasConfiguration = useMemo(() => christmasPlacement(blueprint), [blueprint]);
+  const christmasEvent = useChristmasEvent(groupId, memberId,
+    Boolean(christmasConfiguration && clubhouse && clubhouse.presentation !== "web" && clubhouse.mode !== "decorate"));
 
   const acceptSnapshot = useCallback((response, room, sharedRoom = room) => {
     revision.current = response.revision;
@@ -170,12 +176,13 @@ function LoadedGroupSpace({ groupId, memberId, canChooseCrewBench, group, snapsh
   const scene = clubhouse && needsSetup ? { ...clubhouse, inputBlocked: true } : clubhouse;
   return <>
     <SpaceStudioPage clubhouse={scene} initialRoom={unconfigured && firstDraft ? firstDraft : layout.room} sharedRoom={layout.sharedRoom} layoutRevision={layout.revision} memberId={memberId}
+      christmasConfiguration={christmasConfiguration} christmasEvent={christmasEvent}
       onLoadBlueprint={loadBlueprint} onLayoutChange={reloadLayout} catalogData={catalogData} onCatalogChange={onCatalogChange}
       layoutError={layoutError} onSave={save} canEdit={canEdit} savedAt={savedAt}
       canChooseCrewBench={canChooseCrewBench}
       groupContext={{ id: group.id, name: group.name, memberCount: group.memberCount,
         backHref: `/groups/${groupId}`, membersHref: `/groups/${groupId}?tab=members` }} />
-    {needsSetup && <ClubhouseSetupDialog {...setup} onSave={saveInitialTemplate} />}
+    {needsSetup && <ClubhouseSetupDialog {...setup} memberId={memberId} onSave={saveInitialTemplate} />}
   </>;
 }
 
