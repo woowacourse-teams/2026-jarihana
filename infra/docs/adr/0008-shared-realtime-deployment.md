@@ -4,7 +4,7 @@
 
 날짜: 2026-11-13
 
-관련 결정: [인프라 ADR 0007](0007-clubhouse-realtime-service.md), [공통 아키텍처 문서](../../../docs/clubhouse-realtime-architecture.md)
+관련 결정: [인프라 ADR 0007](0007-clubhouse-realtime-service.md), [공통 아키텍처 문서](../../../realtime/docs/clubhouse-realtime-architecture.md)
 
 ## 배경
 
@@ -105,4 +105,4 @@ workflow 안에 절차를 모아 배포 흐름을 한 파일에서 볼 수 있�
 
 앱과 Alloy는 같은 EC2의 자원·장애 범위를 공유한다. 앱 배포에서 Alloy readiness 실패는 경고로 남기며 앱을 자동 롤백하지 않는다. 따라서 앱 헬스 통과와 관측 경로 정상은 각각 확인해야 한다. 대시보드는 별도의 Monitoring Deploy로 배포된다.
 
-구현: [Compose](../../realtime/compose.yaml), [Alloy](../../realtime/config.alloy), [Grafana 대시보드](../../monitoring/grafana/provisioning/dashboards/json/jarihana-realtime.json). 설치·명령어·운영 확인은 [실행 가이드](../../realtime/README.md), 결과는 [검증 기록](../../realtime/VERIFICATION.md)에 둔다.
+구현: [Compose](../../realtime/compose.yaml), [Alloy](../../realtime/config.alloy), [Grafana 대시보드](../../monitoring/grafana/provisioning/dashboards/json/jarihana-realtime.json). 설치와 명령어는 [실행 가이드](../../realtime/README.md)를, 운영 확인은 [운영 환경 확인 절차](../../realtime/README.md#운영-환경-확인)를 따른다.

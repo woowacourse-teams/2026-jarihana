@@ -18,9 +18,17 @@ export function frameRoomFrontCamera(camera, { layout, template, aspect }) {
   const { building, terrace } = layout;
   const apron = getDioramaBounds(layout);
   const centerX = (building.minX + building.maxX) / 2;
-  // Keep the camera level and shift the lens upward so verticals stay straight.
   camera.position.set(centerX, 1.45, apron.maxZ + 7.5);
   camera.rotation.set(0, 0, 0);
+  const screen = template === "startrack" && layout.facilityWalk?.find(area => area.id === "screen-plinth");
+  if (screen) {
+    // Stand on the plaza near the first row and frame the seated group at eye level.
+    camera.position.set(centerX, 1.8, screen.maxZ + 0.8);
+    camera.lookAt(centerX, 1.9, building.maxZ - 4);
+    camera.updateMatrixWorld();
+    camera.focus = building.maxZ - 4 - camera.position.z;
+    return { halfHeight: THREE.MathUtils.clamp(0.9 / aspect, 0.36, 0.95), centerY: 0 };
+  }
   camera.focus = camera.position.z - building.maxZ;
   camera.updateMatrixWorld();
   const facade = projectVolumes(camera, [{
@@ -38,6 +46,35 @@ export function frameRoomFrontCamera(camera, { layout, template, aspect }) {
   // Fit the facade horizontally and keep the front lip of the paving above the body seam.
   const span = Math.max((facade.max.y - lower) / 0.95, (facade.max.x - facade.min.x) / (aspect * 0.94));
   return { halfHeight: span / 2, centerY: lower + span * 0.475 };
+}
+
+// Stand just in front of the display, facing the benches like the campus photo.
+export function frameGrandstandCamera(camera, layout, aspect, zoom) {
+  const wall = layout.facilityWalk?.find(area => area.id === "screen-plinth");
+  if (!wall) return;
+  const wingRail = layout.facilityWalk.find(area => area.id === "upper-deck-side-rail");
+  const screenCenter = (wall.minX + wall.maxX) / 2;
+  const wing = layout.handrails?.find(rail => rail.id === "upper-deck-side-rail");
+  const tipX = wing?.points[0][0] ?? wingRail?.maxX ?? screenCenter;
+  const opposite = layout.handrails?.find(rail => rail.id === "left-stair-rail");
+  const centerX = wing && opposite ? (tipX + opposite.points[0][0]) / 2 :
+    THREE.MathUtils.lerp(screenCenter, tipX, 0.21);
+  const cameraZ = wall.minZ + 0.64;
+  const targetZ = layout.building.maxZ - 4;
+  const upperLevel = wing?.points[0][1] ?? 1.68;
+  camera.position.set(centerX, upperLevel + 1.77, cameraZ);
+  camera.lookAt(centerX, upperLevel * 0.5 + 0.51, targetZ);
+  camera.aspect = aspect;
+  // Frame the three rows from the screen, leaving the AV-side extension in view.
+  const wingZ = wing?.points[0][2] ?? wingRail?.maxZ;
+  const horizontalSpan = wingZ === undefined ? 1.42 :
+    Math.max(1.12, (tipX - centerX) / (wingZ - cameraZ) * 1.14,
+      opposite ? (centerX - opposite.points[0][0]) / (opposite.points[0][2] - cameraZ) * 1.06 : 0);
+  const halfHeight = THREE.MathUtils.clamp(horizontalSpan / aspect, 0.45, 2.1);
+  camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(halfHeight));
+  camera.zoom = zoom / DEFAULT_ROOM_ZOOM;
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
 }
 
 export function setRoomFrontLens(camera, lens, aspect, wideAngle) {
@@ -92,7 +129,7 @@ export function frameRoomCamera(camera, { layout, template, view = "perspective"
   const front = view === "front";
   const exterior = view === "exterior";
   const upper = Boolean(layout.mezzanine) && floorView === "mezzanine";
-  const buildingOnly = focusBuilding && view === "perspective" && !upper;
+  const buildingOnly = (focusBuilding || template === "startrack") && view === "perspective" && !upper;
   const closeInterior = view === "perspective" && !upper && aspect >= 1.35;
   const building = layout.building;
   const center = upper
@@ -106,6 +143,7 @@ export function frameRoomCamera(camera, { layout, template, view = "perspective"
   const offset = front ? new THREE.Vector3(0, -1.6, 30)
     : exterior ? new THREE.Vector3(-18, 15, 36)
     : view === "top" ? new THREE.Vector3(0, 36, 0.01)
+    : template === "startrack" && view === "perspective" ? new THREE.Vector3(7.5, 22, 32)
     : fromLeft ? new THREE.Vector3(-17, height, 27) : new THREE.Vector3(19, height, 29);
   camera.position.copy(center).add(offset);
   camera.lookAt(center);

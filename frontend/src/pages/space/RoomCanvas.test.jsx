@@ -10,6 +10,21 @@ function props() { return { room: createInitialRoom(), selectedId: "sofa", view:
 
 beforeEach(() => { jest.resetAllMocks(); createFurnitureThumbnails.mockReturnValue({}); });
 
+test("clubhouse advertises Q during mouse look and displays the resume button when unlocked", async () => {
+  const runtime = { update: jest.fn(), command: jest.fn(), dispose: jest.fn() };
+  createRoomScene.mockReturnValue(runtime);
+  render(<RoomCanvas {...props()} view="firstPerson" playMode />);
+  await waitFor(() => expect(createRoomScene).toHaveBeenCalledTimes(1));
+  const { onWalkPointerLock } = createRoomScene.mock.calls[0][1];
+
+  act(() => onWalkPointerLock("locked"));
+  expect(screen.getByRole("status")).toHaveTextContent(/Q\s*마우스 선택/);
+
+  act(() => onWalkPointerLock("free"));
+  fireEvent.click(screen.getByRole("button", { name: "마우스로 둘러보기" }));
+  expect(runtime.command).toHaveBeenCalledWith("lockPointer");
+});
+
 test.each([["cookie", "쿠키 먹기"], ["tea", "마시기"], ["camera", "사진 찍기"]])(
   "held %s exposes a left-click action and blocks repeat consumption while pending", async (held, label) => {
     const runtime = { update: jest.fn(), command: jest.fn(), dispose: jest.fn() };

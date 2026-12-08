@@ -1,6 +1,27 @@
 import * as THREE from "three";
 import { resolveSurface, resolveFloorProfile } from "./surfaceCatalog";
 import { createSurfaceMaterial } from "./architecturalMaterials";
+import concreteFloorImage from "./materials/startrack_concrete.webp";
+
+function finishStartrackConcrete(material, onReady) {
+  const fallback = material.map;
+  let disposed = false;
+  material.addEventListener("dispose", () => { disposed = true; });
+  material.roughness = 0.71;
+  material.bumpScale = 0.0009;
+  new THREE.ImageLoader().load(concreteFloorImage, (bitmap) => {
+    if (disposed) return;
+    const photo = new THREE.Texture(bitmap);
+    photo.colorSpace = THREE.SRGBColorSpace;
+    photo.wrapS = photo.wrapT = THREE.RepeatWrapping;
+    photo.repeat.copy(fallback.repeat);
+    photo.anisotropy = fallback.anisotropy;
+    photo.needsUpdate = true;
+    material.map = photo;
+    fallback.dispose();
+    onReady?.();
+  });
+}
 
 export function finishArchitecture(root, template, layout, atmosphere = {}, onReady) {
   const { building: b, mezzanine: m } = layout;
@@ -17,7 +38,11 @@ export function finishArchitecture(root, template, layout, atmosphere = {}, onRe
     const scale = atmosphere[`${surface}PatternScale`] || 1;
     const profile = surface === "floor" ? resolveFloorProfile(template, atmosphere.floorMaterial || "auto") : {};
     const key = `${JSON.stringify(profile)}:${kind}:${object.material.color.getHex()}:${width}:${height}:${scale}`;
-    if (!finishes.has(key)) finishes.set(key, createSurfaceMaterial(kind, object.material.color, width, height, scale, onReady, profile));
+    if (!finishes.has(key)) {
+      const material = createSurfaceMaterial(kind, object.material.color, width, height, scale, onReady, profile);
+      if (template === "startrack" && surface === "floor" && kind === "concrete") finishStartrackConcrete(material, onReady);
+      finishes.set(key, material);
+    }
     retired.add(object.material);
     object.material = finishes.get(key);
     object.userData.surfaceMaterial = kind;

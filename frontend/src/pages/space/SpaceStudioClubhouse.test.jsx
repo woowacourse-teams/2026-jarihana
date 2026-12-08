@@ -9,6 +9,10 @@ let sceneProps;
 const mockOpenMusic = jest.fn();
 let mockRealtimeStatus = { status: "connected" };
 const mockSharedCommand = jest.fn().mockResolvedValue({ success: true });
+jest.mock("../../features/group-space/hooks.js", () => ({
+  ...jest.requireActual("../../features/group-space/hooks.js"),
+  useSpaceTemplates: () => ({ data: require("../../../tests/fixtures/clubhouse-seeds.cjs").themeCards })
+}));
 const mockRuntime = { connection: { command: mockSharedCommand, ready: () => true } };
 jest.mock("../../features/group-space/realtime/useRoomRealtime.js", () => ({ useRoomRealtime: () => ({ runtime: mockRuntime, status: mockRealtimeStatus, messages: [] }) }));
 jest.mock("react-router", () => ({ Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a> }), { virtual: true });

@@ -127,7 +127,7 @@ public final class RoomReadRepository {
         var cached = blueprints.get(key);
         if (cached != null) return cached;
         var blueprint = databases.client(environment).sql("""
-                SELECT b.geometry, r.spawn, r.default_room FROM space_blueprint b
+                SELECT b.geometry, r.spawn, r.default_room FROM space_blueprint_geometry b
                 JOIN space_blueprint_runtime r USING (template_key, blueprint_version)
                 WHERE b.template_key = :template AND b.blueprint_version = :version AND b.geometry_schema_version = 1
                   AND jsonb_typeof(b.geometry->'building') = 'object' AND jsonb_typeof(b.geometry->'walls') = 'array'

@@ -1,6 +1,7 @@
 import { capabilitiesFor, portableDefinition } from "../../features/group-space/furnitureCatalog.js";
 import { projectorReservation } from "../../features/group-space/realtime/protocol.js";
 import { seatedAvatarPlacement } from "./seatedAvatar.js";
+import { nearestSeat } from "./walkInteractions.js";
 import propSurfaceAnchors from "./propSurfaceAnchors.json";
 
 const LABELS = { cup: "빈 컵", coffee: "아메리카노", latte: "라테", tea: "차", cookie: "쿠키", book: "책", camera: "카메라" };
@@ -15,8 +16,13 @@ export function usableSurfaceAnchor(kind, slot) {
   return slot < usableSurfaceSlotCount(kind) ? propSurfaceAnchors[kind]?.[slot] : null;
 }
 
+function occupiedSeatSlots(target, state) {
+  return new Set(state.participants.filter((actor) => actor.seat?.assetId === target.id).map((actor) => actor.seat.slot));
+}
+
 export function availableSeat(target, position, state, room) {
-  const occupied = new Set(state.participants.filter((actor) => actor.seat?.assetId === target.id).map((actor) => actor.seat.slot));
+  const occupied = occupiedSeatSlots(target, state);
+  if (capabilitiesFor(target.item.kind).seatPositions) return nearestSeat(target, position, room, occupied)?.slot;
   const distance = ({ x, z }) => Math.hypot(x - position.x, z - position.z);
   return Array.from({ length: target.seatCount }, (_, slot) => seatedAvatarPlacement(target.item, slot, room))
     .filter((seat) => seat && !occupied.has(seat.slot))
@@ -86,5 +92,10 @@ export function sharedInteractionTarget(target, state) {
   if (caps.includes("switchable")) add("toggle", asset.on === false ? "조명 켜기" : "조명 끄기", { action: "TOGGLE" }, "space_general_lighting_toggle");
   if (caps.includes("camera")) add("capture", "사진 찍기", { action: "CAPTURE" }, "space_camera_capture");
   if (caps.length === 1 && caps[0] === "surface" && !choices.length) return null;
-  return { ...target, choices, carry: false, hint: definition.producer && !cup ? "빈 컵을 들거나 기계 위에 놓고 사용해 주세요." : "지금 사용할 수 있는 물건이 없어요.", label: target.seatCount ? "앉기" : choices.length ? "사용하기" : target.label };
+  return {
+    ...target, choices, carry: false,
+    ...(target.seatAnchors && { occupiedSlots: occupiedSeatSlots(target, state) }),
+    hint: definition.producer && !cup ? "빈 컵을 들거나 기계 위에 놓고 사용해 주세요." : "지금 사용할 수 있는 물건이 없어요.",
+    label: target.seatCount ? "앉기" : choices.length ? "사용하기" : target.label
+  };
 }

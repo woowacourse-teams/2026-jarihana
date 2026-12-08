@@ -4,6 +4,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
 
+import { useSpaceTemplates } from "../../features/group-space/hooks.js";
 import { useCreateGroup } from "../../features/group/index.js";
 import {
   DEFAULT_GROUP_IMAGE_URL,
@@ -162,7 +163,7 @@ export function NewGroupPage() {
   const [contentTab, setContentTab] = useState("intro");
   const [representativeImageKey, setRepresentativeImageKey] = useState(null);
   const [representativeImagePreview, setRepresentativeImagePreview] = useState(null);
-  const [clubhouseTemplateKey, setClubhouseTemplateKey] = useState("lounge");
+  const [chosenTemplate, setChosenTemplate] = useState(null);
 
   useEffect(
     () => () => {
@@ -198,6 +199,10 @@ export function NewGroupPage() {
 
   const values = useWatch({ control });
   const type = values.type ?? "STUDY";
+  const catalog = useSpaceTemplates(type !== "SESSION");
+  const clubhouseTemplateKey = chosenTemplate ?? catalog.data?.[0]?.id;
+  const needsTemplate = type !== "SESSION" &&
+    (catalog.isError || !catalog.data?.some(({ id }) => id === clubhouseTemplateKey));
   const description = values.description ?? "";
   const daysOfWeek = values.daysOfWeek ?? [];
   const flexibleTime = values.flexibleTime ?? false;
@@ -239,7 +244,7 @@ export function NewGroupPage() {
   }
 
   const submit = handleSubmit(async (formValues) => {
-    if (representativeImageUpload.isPending || descriptionImageUpload.isPending) return;
+    if (needsTemplate || representativeImageUpload.isPending || descriptionImageUpload.isPending) return;
     await createLock.run(async () => {
       try {
         const result = await createMutation.mutateAsync(
@@ -364,8 +369,9 @@ export function NewGroupPage() {
           <section className="group-editor__clubhouse">
             <h2>아지트 선택</h2>
             <ClubhouseThemePicker
+              catalog={catalog}
               disabled={createMutation.isPending || createLock.pending}
-              onSelect={setClubhouseTemplateKey}
+              onSelect={setChosenTemplate}
               selected={clubhouseTemplateKey}
             />
           </section>
@@ -410,6 +416,7 @@ export function NewGroupPage() {
         <Button
           data-ph-capture-attribute-action="group_create"
           form="group-create-form"
+          disabled={needsTemplate}
           pending={
             createMutation.isPending ||
             createLock.pending ||

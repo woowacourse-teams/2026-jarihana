@@ -1,0 +1,153 @@
+# 아지트 실시간 계약 v1
+
+기존 API·DB는 접근 권한과 저장 배치의 원본이고 realtime은 방의 일시 상태를 소유한다. 프로젝터 화면 공유는 같은 WebSocket에서 제어하고 LiveKit으로 영상을 전달한다. 현재 로컬 구현 범위와 운영 배치 결정은 [인프라 ADR 0009](../../infra/docs/adr/0009-projector-livekit-direction.md)에 기록한다.
+
+## 인증과 API
+
+- 기존 API: `POST /api/groups/{groupId}/space/join-token`. 기존 로그인/CSRF 정책 사용. 일반 응답 envelope의 data는 `{token,websocketUrl,expiresAt}`. expiresAt은 Unix epoch milliseconds.
+- 클라이언트는 응답의 `websocketUrl`로 연결한다. realtime의 WebSocket 경로는 `/ws/realtime`이다.
+- 브라우저의 혼자 둘러보기, 독립 스튜디오, 랜딩과 공동 입장은 현재 환경의 `GET /api/group-spaces/furniture-catalog`에서 가구와 소품 규칙을 받는다.
+- JWT HS256의 `iss`는 개발 `jarihana-api-dev`, 운영 `jarihana-api-prod`다. 공통 필드는 `aud=jarihana-realtime`, `sub=memberId`, `roomId=groupId`, `jti`, `iat/exp`(seconds)다. 입장 수명은 60초다.
+- realtime은 발급자와 환경별 입장 키로 서명을 함께 검증한 뒤 해당 환경의 PostgreSQL에서 회원, 모임, 역할, 저장 배치를 읽는다. 각 환경의 기존 API가 배치 저장과 스키마 변경을 담당한다.
+- 서버는 발급 환경과 `roomId`를 묶어서 방을 구분한다. 같은 모임이나 회원 ID도 환경이 다르면 별도 상태를 갖는다. WebSocket 경로와 메시지의 `roomId` 형식은 공통이다.
+- 저장된 방이 없으면 해당 환경 DB의 단층 도면 `lounge:11`에 발행한 기본 방과 시작 위치를 사용한다. 입장만으로 `group_space` 행을 만들거나 revision을 올리지 않는다.
+- 저장 문서는 v11과 기본 아지트 v12를 지원한다. 도면 발행 버전은 저장 문서 형식과 독립적이다. v10 이하 문서로 공동 입장하면 `LAYOUT_UPGRADE_REQUIRED`를 반환한다. 기존 가구를 편집하고 저장하면 문서 버전을 유지한다. 모임장이 템플릿 전체 교체를 선택하고 저장하면 새 템플릿의 기본 가구가 적용되고 공동 입장이 가능해진다.
+- 권한은 입장할 때 확인하고, 회원 탈퇴·모임 상태·모임 역할 변경 시 관련 연결만 다시 확인한다. DB 알림 연결이 끊기면 신규 입장은 재시도 가능한 오류를 반환한다. 기존 연결은 기본 60초 안에 복구되지 않으면 `ACCESS_EXPIRED`로 종료한다. 모임원이 아니어도 기존 방문 정책이 허용하면 GUEST로 입장한다.
+- realtime은 저장 배치에서 상호작용에 필요한 가구 정보를 계산하고 배치 revision을 알린다. 클라이언트는 기존 공개 API로 권한에 맞는 배치를 읽는다.
+
+편집기와 저장 API, realtime은 같은 환경의 가구 카탈로그를 사용한다. `placeable=false`인 종류도 기존 방의 충돌과 상호작용에 참여한다. 전용 3D 모델이나 행동을 쓰는 가구는 클라이언트와 서버가 해당 모델과 행동을 지원해야 한다.
+
+## 공통 필드
+
+모든 ID(`roomId`, `memberId`, `selfId`, `itemId`, `assetId`, `shareId`, `roomEpoch`, `connectionGeneration`)는 문자열이다. slot은 0기반 정수. 위치는 `{x,y,z}`, yaw는 radians, 시각은 epoch milliseconds, remaining은 0..1이다.
+
+AUTH_JOIN 이후 클라이언트 메시지는 `{type,roomEpoch,connectionGeneration,layoutRevision,...}`를 갖는다. 서버는 인증된 소켓의 사용자·방을 기준으로 처리하고 수신자가 신원을 바꿀 수 없다.
+
+```json
+{"type":"AUTH_JOIN","protocolVersion":1,"token":"<short-lived token>","seatRefs":true}
+```
+
+`seatRefs`는 선택 항목이다. `true`로 입장한 연결은 좌석을 가구 ID와 슬롯 번호로 받는다. 생략한 연결의 좌석 호환 필드는 아래 서버 상태를 따른다.
+
+```json
+{"type":"MOVE","roomEpoch":"...","connectionGeneration":"...","layoutRevision":1,"moveSeq":1,"payload":{"x":-2,"y":0,"z":6.8,"yaw":0,"locomotion":"idle"}}
+```
+
+locomotion은 `idle`, `walking`, `running`, `jumping`이다. MOVE는 위치 제안이며 서버가 속도·경계·층을 검증한다.
+
+`payload.path`는 직전 전송 위치부터 이번 위치까지의 바닥 좌표 배열이다(최대 64개).
+클라이언트 보행기의 0.15m 이하 X→Z 미세 이동마다 끝점을 기록한다. 서버는 시작점이 현재 위치와
+일치하는지, 각 X→Z 구간의 충돌·층, 마지막 점과 payload 위치가 일치하는지 검사한다.
+속도 검증에는 각 미세 이동의 수평 변위 길이를 합산하며, 서버 시각 기준 초당 5.8m를 충전하고
+최대 1초 지연분과 0.25m 여유만 유지한다. 경로가 있는 MOVE는 큐에서 생략하지 않으며 기존 방 큐 상한을 따른다.
+path가 없는 이전 클라이언트는 직선 경로 검증을 유지한다. 배포 시 서버를 먼저 갱신한다.
+
+```json
+{"type":"COMMAND","roomEpoch":"...","connectionGeneration":"...","layoutRevision":1,"commandId":"unique-in-connection","payload":{"action":"SIT","assetId":"sofa","slot":0}}
+```
+
+명령 action: `SIT`, `STAND`, `POSE`, `TAKE`, `PICKUP`, `PLACE`, `DROP`, `THROW`, `CONSUME`, `RETURN`, `OPEN`, `CLOSE`, `PRODUCE`, `CANCEL_PRODUCTION`, `TOGGLE`, `WATER`, `EMOTE`, `START_SCREEN_SHARE`, `WATCH_SCREEN_SHARE`, `STOP_SCREEN_SHARE`.
+
+payload는 action에 필요한 `assetId`, `shareId`, `seatSlot`, `slot`, `itemId`, `kind`, `position`, `velocity`, `pose`만 받는다. 거리·대상 capability·점유·소유·현재 배치·역할은 서버가 검사한다. 서버가 좌석 위치와 생산 완료 시각을 정한다. 서버는 같은 연결에서 최근 명령 최대 128건의 결과를 60초간 보관하고 중복 `commandId`가 오면 보관된 결과를 돌려준다. 화면 공유 토큰을 다시 보낼 때는 아래의 권한 검사를 거친다.
+
+`RESYNC`는 전체 스냅샷을 요청한다. `PING`/`PONG`은 연결 확인용이다. 재접속 시 미확정 COMMAND를 자동 재전송하지 않는다.
+
+### 아지트 대화
+
+클라이언트는 `AUTH_JOIN`에 `roomChat: true`를 보내고 `ROOM_SNAPSHOT`에서 같은 값을 받으면 채팅을 사용할 수 있다.
+입장한 회원과 방문자는 `CHAT_SEND`에 현재 방의 연결 정보, `commandId`, `payload.text`를 담아 보낸다.
+서버는 공백뿐인 본문, 여러 줄, UTF-16 기준 200자를 넘는 본문을 거절한다. 한 연결에서 발언 사이에는 최소 500ms를 둔다.
+승인한 발언은 같은 방에서 이 기능을 지원하는 현재 접속자에게 `ROOM_CHAT`으로 전달한다.
+이벤트에는 수신자의 연결 정보와 서버가 정한 `messageId`, `senderId`, `displayName`, `text`가 들어간다.
+발신자에게는 자신의 `commandId`를 함께 보내며, 거절은 해당 ID의 실패 `COMMAND_RESULT`로 알린다.
+브라우저는 이번 입장에서 받은 대화만 탭 메모리에 보관한다. DB와 방 스냅샷에는 본문을 저장하지 않으며, 재접속 중 놓친 발언은 다시 전달하지 않는다.
+
+화면 이탈·아지트 변경처럼 의도한 퇴장은 WebSocket close `1000 / LEAVE`로 구분한다. 해당 연결 세대의 좌석·손 물건·생산을 즉시 정리한다. 비정상 연결 종료에는 기본 5초 재접속 유예를 적용한다.
+
+## 서버 상태
+
+`ROOM_SNAPSHOT`(입장/복구), `ROOM_STATE`(중요 상태 변경)는 다음 공통 형태다.
+
+```text
+type, protocolVersion:1, roomId, roomEpoch, connectionGeneration,
+layoutRevision, controlSeq, frameSeq, serverTime, selfId,
+participants: [{
+  memberId, displayName, avatarColor, avatarAppearance?:object|null,
+  position:{x,y,z}, yaw, locomotion,
+  seat:{assetId,slot}|null,
+  heldItemId:string|null, pose,
+  emote:{kind,startedAt,expiresAt}|null
+}],
+items: [{
+  id, kind, holderId:string|null, sourceAssetId:string|null,
+  location:HELD|WORLD|SURFACE|STORAGE|THROWN,
+  position:{x,y,z}, assetId:string|null, slot:int|null, remaining,
+  velocity:{x,y,z}|null, startedAt:number|null
+}],
+assets:{ [assetId]:{open,on,wateredAt,production} },
+screenShares:[{assetId,shareId,presenterMemberId,status:PREPARING|LIVE,seatSlot?:integer}],
+screenShare:null|{assetId,shareId,presenterMemberId,status:PREPARING|LIVE}
+```
+
+새 연결의 `position`과 `yaw`는 서버 판정용 자세다. 착석 중 `position`은 가구에 접근한 안전한 바닥 위치를 유지한다. 기존 연결의 호환 응답에는 `seat.position`, `seat.approach`, `seat.yaw`와 기존 브라우저가 기대하는 참가자의 착석 `position`, `yaw`를 포함한다. 입장, RESYNC, 오류 복구, 브로드캐스트와 이동 프레임은 접속할 때 고른 직렬화 방식을 유지한다. production은 진행 중 `{id,itemId,kind,startedAt,completesAt}` 또는 null이다.
+
+`SURFACE`와 `STORAGE` 소품의 위치는 `assetId`와 `slot`으로 식별한다. 기존 클라이언트에는 호환을 위해 현재 가구 배치에서 계산한 `position`도 제공한다. 브라우저는 상판의 표시와 클릭에 현재 가구 배치와 로컬 좌표를 사용하고, 수납은 슬롯 점유와 꺼내기 동작으로 표시한다. 바닥의 `WORLD` 위치와 `THROWN`의 위치·속도는 서버가 제공한다.
+
+`avatarAppearance`은 입장할 때 토큰 발급 환경의 DB에서 읽은 회원의 외형이다. 버전 1은 `{version,hair,skin,hairColor,face,eyes,eyebrows,nose,mouth,glasses,outfit,shoes,shoeColor,hat,hatColor,bag,bagColor,handheld}`를 보낸다. 저장한 외형이 없거나 필드가 없는 이전 메시지에는 `avatarColor`로 기본 캐릭터를 표시한다. 외형을 저장한 뒤 다시 입장하면 최신 외형이 같은 방에 반영된다.
+
+`MOVEMENT_FRAME`은 같은 context와 `participants:[{memberId,position,yaw,locomotion}]`을 포함한다. controlSeq는 해당 프레임의 전제 상태 순번이다. 제어 상태를 먼저 적용하고 이후 프레임을 적용한다. frameSeq 공백은 허용하며, 이전 frame/epoch/generation은 버린다. ROOM_STATE는 전체 상태이므로 더 최신의 전체 상태로 건너뛰어도 복구할 수 있다.
+
+`COMMAND_RESULT`는 `{type,commandId,success,code,message,...context}`를 요청한 연결에 보낸다. 성공 code는 `OK`다. 화면 공유를 시작하거나 시청하는 데 성공하면 아래의 `data`도 보낸다. 개별 결과가 방 controlSeq를 증가시키지 않는다.
+
+`ERROR`: `{type,code,message,retryable,...context}`. 권한 없음·교체·프로토콜 불일치는 자동 재접속하지 않는다. 일시 연결 실패에는 backoff+jitter를 사용한다. 서버의 CLOSE 상세 코드는 realtime README에서 실행 구현과 함께 기록한다.
+
+이동 거절의 `reason`은 `SPEED_LIMIT`, `BLOCKED_PATH`, `PATH_START`, `PATH_END`, `STEP_LIMIT`,
+`PATH_LIMIT`, `INVALID_POSE`로 원인을 구분한다. `INVALID_MOVEMENT`와 `LAYOUT_MISMATCH`는 연결을
+종료하지 않고 스냅샷으로 보정한다. 클라이언트는 보정 중 이동을 멈추고 RESYNC를 요청하며,
+2.5초 안에 스냅샷을 받지 못하면 새 입장 토큰으로 자동 재접속한다. 일시적인 입장 API 503과
+권한 재확인 유효 기한 만료도 새 입장 시도를 거치며, 실제 접근 거절·로그인 만료·기능 비활성화는 재시도하지 않는다.
+복구는 상단의 작은 상태 알림으로 표시하고 복구 완료 알림은 3.5초 뒤 숨긴다.
+
+## 프로젝터와 좌석 화면 공유
+
+같은 방에서 여러 사람이 좌석별로 화면을 공유한다. 한 사람은 한 화면을 송출하고 다른 사람들의 화면을 동시에 볼 수 있다. 공용 프로젝터는 방마다 한 사람이 사용하며 좌석 공유와 병행할 수 있다. 프로젝터에는 카탈로그의 `screenShare` 기능이 필요하고, 좌석은 발표자가 해당 가구의 지정된 칸에 앉아 있어야 한다. 점유와 시청 권한은 realtime이 메모리에 보관한다.
+
+| `COMMAND.payload` | 서버가 확인하는 조건 | 요청한 연결에 보내는 성공 결과 |
+| --- | --- | --- |
+| `{"action":"START_SCREEN_SHARE","assetId":"screen-1"}` | 현재 방의 모임원·모임장이 가구에 접근할 수 있고, 자신의 공유와 방의 프로젝터 공유가 모두 없어야 한다. | 새 `shareId`와 화면 영상 게시용 접속 정보. 새 공유의 상태는 `PREPARING`이다. |
+| `{"action":"START_SCREEN_SHARE","assetId":"sofa-1","seatSlot":0}` | 모임원·모임장이 해당 좌석 칸에 앉아 있고 준비 중이거나 송출 중인 자신의 공유가 없어야 한다. | 프로젝터와 같은 접속 정보를 발급하고 공유 상태에 `seatSlot`을 담는다. |
+| `{"action":"WATCH_SCREEN_SHARE","shareId":"…"}` | 같은 아지트에 입장한 게스트·모임원·모임장이 현재 `LIVE`인 공유를 요청할 수 있다. 발표자는 자신의 공유를 구독할 수 없다. 방 안에서는 프로젝터와의 거리 제한이 없다. | 해당 공유의 구독 전용 접속 정보 |
+| `{"action":"STOP_SCREEN_SHARE","shareId":"…"}` | 현재 공유의 발표자만 준비 또는 송출을 종료할 수 있다. | `OK`. `screenShares`에서 요청한 공유만 제거한다. |
+
+시작·시청 성공 응답의 `data`는 `{"shareId":"…","livekitUrl":"…","token":"…"}`이다. realtime은 환경·모임·공유 ID로 구분한 LiveKit 방에만 입장할 수 있는 60초짜리 토큰을 발급한다. 같은 방의 다른 연결과 늦게 입장한 연결에는 `ROOM_STATE` 또는 `ROOM_SNAPSHOT`의 공개 상태를 보낸다. `screenShares`는 준비 중이거나 송출 중인 모든 공유를 포함한다. 이전 클라이언트용 `screenShare`에는 공용 프로젝터 공유 또는 `null`을 담는다. 좌석 공유에는 0부터 시작하는 `seatSlot`이 포함된다. `RESYNC`도 공개 상태만 복구한다.
+
+시청자는 자신의 송출 여부와 무관하게 `ROOM_STATE`나 `ROOM_SNAPSHOT`에 있는 다른 사람의 `LIVE` 공유를 `shareId`별로 요청할 수 있다. 좌석 공유의 발표자가 일어나거나 배치 변경으로 자리를 잃으면 서버는 해당 공유를 종료한다.
+
+같은 연결이 시작·시청 명령의 `commandId`를 다시 보내면, 서버는 기존 `shareId`와 요청자의 발표 또는 시청 권한이 현재도 유효한지 확인한다. 유효하면 기존 응답을 돌려주며 토큰 만료 시각도 그대로다. 조건이 달라졌으면 `SCREEN_SHARE_NOT_FOUND`를 반환하고 토큰은 보내지 않는다.
+
+realtime은 LiveKit이 `POST /internal/livekit/webhooks`에 보낸 서명과 본문을 검증한다. 현재 공유의 발표자가 화면 영상 트랙을 게시했다는 이벤트를 받으면 `PREPARING`에서 `LIVE`로 전환한다. 준비 기한은 60초다. 서버는 게시 이벤트를 처리하는 시점에 기한이 지났으면 점유를 해제한다. 웹훅이 오지 않아도 다음 방 갱신에서 만료를 반영한다.
+
+발표자가 트랙 게시를 중단하거나 LiveKit 방을 나가면 공유를 종료한다. LiveKit 방 종료, 발표자의 아지트 연결 종료·교체 또는 모임원 권한 상실, 가구 삭제나 `screenShare` 기능 제거도 종료 조건이다. 아바타에 재접속 유예가 있어도 화면 공유는 해제한다. 시청자가 게스트로 바뀌어도 아지트에 머무르면 시청을 계속할 수 있다. 시청자만 아지트를 나가거나 입장 권한을 잃으면 해당 시청자를 LiveKit에서 내보내고 발표는 계속한다. 다음 공유에는 새 `shareId`를 발급하므로 이전 공유의 웹훅은 새 상태를 바꾸지 않는다.
+
+같은 사람이 중복 송출을 요청하거나 사용 중인 공용 프로젝터를 점유하려 하면 `SCREEN_SHARE_BUSY`, 준비 중인 공유를 시청하면 `SCREEN_SHARE_NOT_LIVE`, 이미 끝난 공유 ID에는 `SCREEN_SHARE_NOT_FOUND`를 반환한다. 게스트의 발표 시작·종료 요청 등 권한이 없는 요청은 `SCREEN_SHARE_FORBIDDEN`, 미디어 서버 설정이 비활성인 상태에서 시작하면 `SCREEN_SHARE_UNAVAILABLE`다.
+
+## 가구·물건과 배치 교체
+
+- 환경별 DB의 `space_furniture_catalog.definition.interaction`이 종류별 기능을 정의한다. `seatCount`, `surface.slots`, `storage.capacity`는 각각 좌석, 상판과 수납의 칸 수다. 같은 환경의 `space_portable_item_catalog.definition`에 소품의 휴대·소비·투척·빈 용기 규칙을 둔다. 브라우저는 두 카탈로그를 `GET /api/group-spaces/furniture-catalog`에서 함께 읽는다.
+- instance rotation은 기존 저장 계약의 사분회전(0..3), scaleX/Y/Z, elevation, level, parentId/surfaceIndex를 적용한다.
+- 프론트에서 좌석 번호에 맞는 높이와 상대 좌표를 현재 가구 위치·회전·배율·층에 적용한다. `avatarOffsetY`는 캐릭터 원점, `seatFit`은 좌판 앞쪽과 팔걸이 간격에 맞춘 보정이다. 1인칭 카메라, 로컬 3인칭 아바타, 원격 참가자가 같은 계산을 사용한다.
+- 환경 DB의 `space_furniture_catalog.definition`에서 치수·장착 방식·부착면 높이를 읽고, 모임에 연결된 도면 버전에서 지형과 시작 위치를 읽는다.
+- 서버는 좌석 범위·가구와의 거리·같은 층·중복 점유를 검사하고, 앉아 있는 동안 이동을 거절한다. 일어나거나 좌석이 이동·삭제·종류 변경되면 점유를 해제하고 안전한 접근 위치로 복귀시킨다.
+- realtime은 가구 ID, 상판·수납 구분과 슬롯 번호로 범위와 점유를 검사한다. 같은 가구의 상판 0번과 수납 0번을 각각 점유할 수 있다. 프론트의 가구 기준 좌표는 소품 밑면을 받치는 위치다. 가구를 옮기거나 돌리거나 크기를 바꿔도 슬롯이 남으면 소품은 가구를 따라간다.
+- 선반에 놓인 소품은 같은 층에서 가구에 다가가 집을 수 있다. 높은 선반은 가구 메뉴에서도 소품을 집을 수 있다. 카페 음료는 생산 가구의 상판 슬롯에 놓인다.
+- 가구가 삭제되거나 현재 슬롯을 잃으면 그곳에 놓였거나 수납된 소품을 방에서 제거한다. 바닥에 있거나 던져졌거나 손에 든 소품은 `sourceAssetId`로 출처만 기록하며 출처 가구를 삭제한 뒤에도 방에 남는다.
+- 생산 중 기계 이동·삭제는 취소하며 컵을 복구한다. 작업 ID·방 세대·배치 버전으로 오래된 완료를 차단한다.
+- 퇴장 시 좌석 해제, 손 물건 내려놓기, 생산 취소를 같은 방 처리 구간에서 수행한다.
+- 저장 전 꾸미기 초안은 개인 상태다. 같은 모임의 새 배치를 적용하면 기존 참여자와 새 규칙에서 휴대할 수 있는 손 소품을 유지하고, 배치 변경으로 유효하지 않은 참여자 위치와 바닥 소품 위치를 안전한 곳으로 보정한다.
+- DB 커밋 뒤 새 layoutRevision을 적용한다. 이전 revision 명령은 LAYOUT_MISMATCH로 거절한다. 프론트는 최신 저장 배치를 읽은 뒤 조작을 재개한다.
+- 환경별 카탈로그 변경은 기존 연결의 `ROOM_SNAPSHOT`·`ROOM_STATE`에 `catalogGeneration`으로 알린다. 브라우저는 해당 HTTP 카탈로그를 다시 읽는다. 서버는 저장 배치 revision이 같아도 새 규칙으로 검증하고 범위를 벗어난 좌석과 소품을 정리한다.
+- 배치·카탈로그·권한의 변경은 PostgreSQL 커밋 후 알림으로 전달된다. 구독 연결을 복구하면 열린 방의 배치·접속 권한과 환경별 카탈로그를 다시 읽어 누락을 복구한다. 다른 groupId로 이동하면 기존 연결을 정리하고 새 방의 스냅샷을 받는다.
+
+## 검증 범위
+
+규칙·동시 점유·중복 명령·세대/배치 변경·늦은 입장·느린 연결은 서버 테스트로 검증한다. 프론트는 메시지 적용·재접속·렌더 연결·공유 행동 승인/거절을 테스트한다. 실사용 흐름은 별도 로그인 A/B와 늦은 C로 검증한다. 이 계약 작성은 구현·운영 배포 완료를 뜻하지 않는다.

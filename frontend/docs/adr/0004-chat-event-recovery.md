@@ -3,7 +3,7 @@
 - 상태: 채택, 로컬 구현 / 운영 적용 대기
 - 결정일: 2026-10-25
 - 보완일: 2026-10-26
-- 관련 문서: [백엔드 ADR 0028](../../../backend/docs/adr/0028-durable-group-chat-and-postgres-notify.md), [공통 채팅 계약](../../../docs/chat-implementation-contract.md)
+- 관련 문서: [백엔드 ADR 0028](../../../backend/docs/adr/0028-durable-group-chat-and-postgres-notify.md), [공통 채팅 계약](../../../backend/docs/context/api/endpoints/chat-implementation-contract.md)
 
 ## 배경
 
