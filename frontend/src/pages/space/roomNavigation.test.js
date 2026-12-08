@@ -39,8 +39,9 @@ describe("walkable clubhouse", () => {
     const spawn = roomSpawn(room);
     const aisle = moveWalker(spawn, { x: x - spawn.x, z: 0 }, room);
     expect(aisle.x).toBeCloseTo(x);
-    const front = moveWalker(aisle, { x: 0, z: -4.6 - aisle.z }, room);
-    expect(front.z).toBeCloseTo(-4.6);
+    expect(isWalkablePosition({ x: 13, y: 0, z: -4.6 }, room)).toBe(false);
+    const front = moveWalker(aisle, { x: 0, z: -6 - aisle.z }, room);
+    expect(front.z).toBeCloseTo(-6);
     const center = moveWalker(front, { x: -front.x, z: 0 }, room);
     expect(center.x).toBeCloseTo(0);
     expect(roomZoneAt(center.x, center.z, room)).toBe("스타트렉 발표 광장");

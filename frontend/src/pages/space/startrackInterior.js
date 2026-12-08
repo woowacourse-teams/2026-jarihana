@@ -13,6 +13,10 @@ function slab(profile, height) {
   }).rotateX(-Math.PI / 2);
 }
 
+const avCabinetFinish = "#bdbab1";
+const avCabinetRoughness = 0.54;
+const stairTreadThickness = 0.045;
+
 const galleryCurvature = 2.4 / 9.6 ** 2;
 const mainSupports = Array.from({ length: 9 }, (_, i) => -9 + i * 2.25);
 
@@ -184,9 +188,13 @@ export function createStartrackStep(kit, color = "#9e9a90") {
 
 export function createStartrackCurvedStep(kit, definition, scaleY, color = "#b2d749") {
   const section = curvedSection(definition);
-  const thickness = 0.045 / scaleY;
+  const thickness = stairTreadThickness / scaleY;
   const riser = definition.walkableHeight - thickness;
-  kit.mesh(curvedBoard(section.stripDepth, section, riser), "#a6a59d", 0, 0, 0).name = "stair-riser";
+  const besideMonitorStation = kit.group.name.startsWith("startrackRightStair");
+  const side = kit.mesh(curvedBoard(section.stripDepth, section, riser),
+    besideMonitorStation ? avCabinetFinish : "#a6a59d", 0, 0, 0);
+  side.name = "stair-riser";
+  if (besideMonitorStation) side.material.roughness = avCabinetRoughness;
   const tread = kit.mesh(curvedBoard(section.stripDepth, section, thickness), color, 0, riser, 0);
   tread.name = "stair-tread";
   tread.userData.customFinish = true;
@@ -612,29 +620,121 @@ function addGuardRail(root, { id, points }, steel, sharedPosts, box) {
   }
 }
 
-function addMonitorStation(root, bounds, box, integrated = false) {
+const avWorktopFinish = "#f1eee7";
+
+function roundedAvPart(parent, name, size, position, color, radius, roughness = 0.55) {
+  const part = new THREE.Mesh(new RoundedBoxGeometry(...size, 3, radius),
+    new THREE.MeshStandardMaterial({ color, roughness }));
+  part.name = name;
+  part.position.set(...position);
+  part.castShadow = part.receiveShadow = true;
+  parent.add(part);
+  return part;
+}
+
+function monitorCounterProfile(bounds, rack) {
+  const centerX = (bounds.minX + bounds.maxX) / 2;
+  const centerZ = (bounds.minZ + bounds.maxZ) / 2;
+  const left = bounds.minX - centerX + 0.01;
+  const right = bounds.maxX - centerX - 0.01;
+  const front = bounds.minZ - centerZ + 0.01;
+  const join = rack.minZ - centerZ + 0.009;
+  const rackEdge = rack.maxX - centerX;
+  const radius = 0.036;
+  const profile = new THREE.Shape();
+  profile.moveTo(left + radius, -front);
+  profile.lineTo(right - radius, -front);
+  profile.quadraticCurveTo(right, -front, right, -front - radius);
+  const bend = join * 0.24;
+  profile.lineTo(right, -bend);
+  profile.bezierCurveTo(right, -join * 0.72, rackEdge, -join * 0.52, rackEdge, -join);
+  profile.lineTo(left + 0.032, -join);
+  profile.quadraticCurveTo(left, -join, left, -join + radius);
+  profile.lineTo(left, -front - radius);
+  profile.quadraticCurveTo(left, -front, left + radius, -front);
+  profile.closePath();
+  return profile;
+}
+
+function curvedMonitorCounter(bounds, firstTread) {
+  const centerX = (bounds.minX + bounds.maxX) / 2;
+  const centerZ = (bounds.minZ + bounds.maxZ) / 2;
+  const [stairX, , stairZ] = firstTread;
+  const left = stairX - centerX;
+  const right = bounds.maxX - centerX;
+  const depth = bounds.maxZ - stairZ;
+  // Extend the same parabola that defines the front of the stair tread.
+  const frontAt = x => stairZ - centerZ - galleryCurvature * (x - left) * (x - left + 2 * stairX);
+  const strip = thickness => {
+    const shape = new THREE.Shape();
+    const midpoint = (left + right) / 2;
+    const controlZ = 2 * frontAt(midpoint) - (frontAt(left) + frontAt(right)) / 2;
+    shape.moveTo(left, -frontAt(left));
+    shape.quadraticCurveTo(midpoint, -controlZ, right, -frontAt(right));
+    shape.lineTo(right, -frontAt(right) - thickness);
+    shape.quadraticCurveTo(midpoint, -controlZ - thickness, left, -frontAt(left) - thickness);
+    shape.closePath();
+    return shape;
+  };
+  return { profile: strip(depth), fascia: strip(0.045), frontAt, depth };
+}
+
+function addCounterSection(station, profile, name, bottom, height, color) {
+  const section = new THREE.Mesh(slab(profile, height),
+    new THREE.MeshStandardMaterial({ color, roughness: avCabinetRoughness }));
+  section.name = name;
+  section.position.y = bottom;
+  section.castShadow = section.receiveShadow = true;
+  station.add(section);
+}
+
+function addMonitorStation(root, bounds, box, integrated, rack, stairRail) {
   const station = new THREE.Group();
   station.name = "startrack-monitor-station";
   station.position.set((bounds.minX + bounds.maxX) / 2, 0, (bounds.minZ + bounds.maxZ) / 2);
   root.add(station);
   const width = bounds.maxX - bounds.minX - 0.02, depth = bounds.maxZ - bounds.minZ - 0.02;
-  const counter = new THREE.Mesh(new RoundedBoxGeometry(width, 0.92, depth, 3, 0.07),
-    new THREE.MeshStandardMaterial({ color: "#e8e5db", roughness: 0.54 }));
-  counter.name = "av-counter";
-  counter.castShadow = counter.receiveShadow = true;
-  counter.position.y = 0.49;
-  station.add(counter);
-  box("counter-plinth", width - 0.15, 0.04, depth - 0.12, "#a8ada6", 0, 0.02, 0, station);
-  if (integrated) {
-    box("counter-worktop", width, 0.038, depth, "#f1eee4", 0, 0.934, 0, station);
-    box("counter-return", width - 0.10, 0.08, 0.055, "#b6b9ae", 0, 0.083, depth / 2 - 0.023, station);
+  const joinsRack = integrated && rack && Math.abs(rack.minZ - bounds.maxZ) < 0.04 &&
+    rack.maxX > bounds.minX && rack.maxX < bounds.maxX;
+  const firstTread = stairRail?.points[0];
+  const curved = firstTread && Math.abs(bounds.minX - firstTread[0]) < 0.01 &&
+      bounds.minZ < firstTread[2] && bounds.maxZ > firstTread[2]
+    ? curvedMonitorCounter(bounds, firstTread) : null;
+  if (curved) {
+    addCounterSection(station, curved.profile, "av-counter", 0, 0.95, avCabinetFinish);
+    addCounterSection(station, curved.fascia, "counter-raised-front", 0.95, 0.13, avCabinetFinish);
+  } else if (joinsRack) {
+    const profile = monitorCounterProfile(bounds, rack);
+    addCounterSection(station, profile, "av-counter", 0.03, 0.88, avCabinetFinish);
+    addCounterSection(station, profile, "av-curved-worktop-return", 0.91, 0.04, avWorktopFinish);
+    addCounterSection(station, profile, "counter-plinth", 0, 0.03, "#a8ada6");
+  } else {
+    roundedAvPart(station, "av-counter", [width, 0.92, depth], [0, 0.49, 0], avCabinetFinish, 0.07);
+    box("counter-plinth", width - 0.15, 0.04, depth - 0.12, "#a8ada6", 0, 0.02, 0, station);
   }
 
-  for (const x of [-width * 0.21, width * 0.21]) {
-    box("monitor-foot", 0.31, 0.025, 0.24, "#c0c6bf", x, 0.961, 0, station);
-    box("monitor-neck", 0.075, 0.21, 0.06, "#b2bab6", x, 1.07, 0.01, station);
-    box("monitor-back", 0.5, 0.34, 0.054, "#f0efe7", x, 1.26, 0, station);
-    box("monitor-display", 0.47, 0.306, 0.009, "#384745", x, 1.26, 0.0295, station);
+  for (const x of [-width * 0.22, width * 0.22]) {
+    const monitorOffset = x < 0 ? -0.045 : 0.018;
+    const monitorZ = (curved ? curved.frontAt(x) + curved.depth / 2 : 0) + monitorOffset;
+    const monitorY = x < 0 ? 1.295 : 1.26;
+    const monitorWidth = Math.min(width * 0.40, 0.58);
+    roundedAvPart(station, "monitor-foot", [0.29, 0.025, 0.22], [x, 0.963, monitorZ - 0.035], "#e0dfd8", 0.01);
+    roundedAvPart(station, "monitor-neck", [0.063, 0.29, 0.039], [x, 1.115, monitorZ - 0.08], "#f0efe9", 0.013);
+    roundedAvPart(station, "monitor-back", [monitorWidth, 0.348, 0.061], [x, monitorY, monitorZ], "#f1f0ec", 0.018);
+    roundedAvPart(station, "monitor-mount", [0.119, 0.099, 0.038], [x, monitorY - 0.032, monitorZ - 0.039],
+      "#deddd6", 0.012);
+    roundedAvPart(station, "monitor-display", [monitorWidth - 0.025, 0.318, 0.009], [x, monitorY + 0.003, monitorZ + 0.031],
+      "#252a2d", 0.004, 0.31);
+    const cable = new THREE.CubicBezierCurve3(
+      new THREE.Vector3(x + 0.037, monitorY - 0.086, monitorZ - 0.046),
+      new THREE.Vector3(x + 0.132, monitorY - 0.093, monitorZ - 0.106),
+      new THREE.Vector3(x + 0.102, 0.98, monitorZ - 0.136),
+      new THREE.Vector3(x + 0.102, 0.947, monitorZ - 0.136)
+    );
+    const lead = new THREE.Mesh(new THREE.TubeGeometry(cable, 12, 0.006, 5, false),
+      new THREE.MeshStandardMaterial({ color: "#323231", roughness: 0.78 }));
+    lead.name = "monitor-cable";
+    station.add(lead);
   }
   if (typeof CanvasRenderingContext2D !== "undefined") {
     const canvas = document.createElement("canvas");
@@ -650,17 +750,26 @@ function addMonitorStation(root, bounds, box, integrated = false) {
     ctx.fillText("Star Track", left, 66);
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
-    const lettering = new THREE.Mesh(new THREE.PlaneGeometry(width * 0.83, width * 0.83 * 88 / 512),
+    const labelX = width * 0.17;
+    const labelZ = curved ? curved.frontAt(labelX) : -depth / 2;
+    const label = new THREE.PlaneGeometry(width * 0.54, width * 0.54 * 88 / 512, curved ? 32 : 1);
+    if (curved) {
+      const vertices = label.attributes.position;
+      for (let i = 0; i < vertices.count; i++) {
+        vertices.setZ(i, labelZ - curved.frontAt(labelX - vertices.getX(i)));
+      }
+    }
+    const lettering = new THREE.Mesh(label,
       new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }));
     lettering.name = "counter-lettering";
     lettering.rotation.y = Math.PI;
-    lettering.position.set(0, 0.57, -depth / 2 - 0.002);
+    lettering.position.set(labelX, 0.78, labelZ - 0.002);
     station.add(lettering);
-    if (integrated) {
+    if (integrated && !curved) {
       const sideLettering = lettering.clone();
       sideLettering.name = "counter-aisle-lettering";
       sideLettering.scale.setScalar(Math.min(1, depth / width));
-      sideLettering.position.set(-width / 2 - 0.002, 0.57, 0);
+      sideLettering.position.set(-width / 2 - 0.002, 0.78, -depth * 0.13);
       sideLettering.rotation.y = -Math.PI / 2;
       station.add(sideLettering);
     }
@@ -783,22 +892,33 @@ function addEquipmentRack(root, bounds, box, integrated = false) {
   root.add(rack);
   const spanX = bounds.maxX - bounds.minX, spanZ = bounds.maxZ - bounds.minZ;
   const w = integrated ? spanZ : spanX, d = integrated ? spanX : spanZ;
+  if (integrated) rack.rotation.y = -Math.PI / 2;
+  const face = -d / 2;
+  const rackHeight = integrated ? 1.08 : 0.96;
+  roundedAvPart(rack, "av-cabinet", [w, rackHeight - 0.04, d], [0, (rackHeight + 0.04) / 2, 0], "#25282a", 0.022);
+  box("rack-toekick", w - 0.04, 0.043, d - 0.05, "#242628", 0, 0.0215, 0.008, rack);
   if (integrated) {
-    // Controls face the aisle. The short cabinet returns directly into the stair side.
-    rack.rotation.y = Math.PI / 2;
-    box("rack-toekick", w - 0.025, 0.075, d - 0.03, "#a6aba0", 0, 0.0375, 0, rack);
-    box("av-rack-head", w, 0.16, d, "#434b49", 0, 1.004, 0, rack);
-    box("rack-status-strip", w - 0.055, 0.063, 0.015, "#1f2827", 0, 1.015, -d / 2 + 0.008, rack);
-    box("rack-signal-light", 0.057, 0.018, 0.009, "#a5c879", -0.09, 1.017, -d / 2 + 0.004, rack);
+    roundedAvPart(rack, "av-rack-head", [w - 0.018, 0.12, d - 0.024], [0, 1.012, 0], "#323536", 0.016);
   }
-  box("av-cabinet", w, 0.93, d - 0.04, "#363e3d", 0, 0.48, 0.015, rack);
+  const slots = [];
   for (let i = 0; i < 4; i++) {
-    const y = 0.21 + i * 0.18;
-    box("rack-unit", w - 0.09, 0.135, 0.03, "#222b2d", 0, y, -d / 2 + 0.015, rack);
-    box("rack-vent", w * 0.49, 0.024, 0.006, "#111818", 0.025, y, -d / 2 + 0.003, rack);
-    box("rack-indicator", 0.028, 0.014, 0.008, i === 2 ? "#83ad64" : "#819294",
-      -w * 0.34, y + 0.02, -d / 2 + 0.004, rack);
+    const y = 0.20 + i * 0.18;
+    const panelWidth = w - 0.18;
+    box("rack-unit", panelWidth, 0.142, 0.025, i % 2 ? "#2f3335" : "#1c1f21", 0.025, y, face + 0.013, rack);
+    for (const side of [-1, 1]) {
+      box("rack-pull", 0.015, 0.083, 0.016, "#4b4f50", 0.025 + side * (panelWidth / 2 - 0.03), y, face + 0.008, rack);
+    }
+    for (let column = 0; column < 12; column++) {
+      slots.push([0.024 + (column - 5.5) * panelWidth * 0.042, y - 0.019, face + 0.001]);
+    }
+    box("rack-indicator", 0.011, 0.008, 0.008, i === 2 ? "#a0cf78" : "#65716b",
+      0.025 - panelWidth * 0.27, y + 0.035, face + 0.004, rack);
+    if (i === 2) {
+      box("rack-indicator", 0.011, 0.008, 0.008, "#d7a66d", 0.042 - panelWidth * 0.27, y + 0.035, face + 0.004, rack);
+    }
   }
+  fixedInstances(rack, "rack-vent-slots", new THREE.BoxGeometry(0.008, 0.033, 0.003),
+    new THREE.MeshStandardMaterial({ color: "#0e1112", roughness: 0.84 }), slots);
 }
 
 function fixedInstances(parent, name, geometry, material, positions) {
@@ -952,20 +1072,27 @@ export function addStartrackInterior(root, roof, layout, box) {
     const posts = new Set();
     for (const rail of handrails) addGuardRail(root, rail, steel, posts, box);
   }
+  const facilities = layout.facilityWalk ?? [];
+  const equipmentRack = facilities.find(area => area.id === "bleacher-av-rack");
+  const stairRail = handrails.find(rail => rail.id === "right-stair-rail");
   let screenClearanceZ;
-  for (const area of layout.facilityWalk || []) {
+  for (const area of facilities) {
     switch (area.id) {
     case "screen-plinth": screenClearanceZ = addScreen(root, area, box); break;
     case "bleacher-back-rail": addBleacherRail(root, area, box, raised); break;
     case "left-stair-rail":
     case "right-stair-rail": addStairRail(root, area, box, raised); break;
     case "upper-deck-side-rail": addLandingRail(root, area, box); break;
-    case "presenter-counter": addMonitorStation(root, area, box, raised); break;
+    case "presenter-counter":
+      addMonitorStation(root, area.renderBounds ?? area, box, raised, equipmentRack, stairRail);
+      break;
     case "rear-planter":
       addWindowPlanter(root, area, layout.building.height, box, raised);
       addBleacherWindows(root, area, layout.building, box);
       break;
-    case "bleacher-av-rack": addEquipmentRack(root, area, box, raised); break;
+    case "bleacher-av-rack":
+      addEquipmentRack(root, area, box, raised);
+      break;
     }
   }
   addWindowDetails(root, layout, box);
