@@ -1343,7 +1343,7 @@ export function SpaceStudioPage({ initialRoom, initialBlueprint, sharedRoom, lay
 
       {walking ? <footer className="space-studio__walk-dock" hidden={hudHidden || webPreview || walkInputBlocked || Boolean(clubhouse?.cameraFlight)}>
         {!playMode && <div className="space-studio__walk-help"><strong>우리 공간을 걸어 보세요</strong>
-          <p>WASD 이동 · Shift + WASD 달리기 · Space 점프 · 화면 클릭으로 시선 조작 · Esc로 포인터 풀기 · 터치는 드래그</p>
+          <p>WASD 이동 · Shift + WASD 달리기 · Space 점프 · Q로 마우스 선택 · 빈 곳 클릭으로 다시 둘러보기 · 터치는 드래그</p>
           <small>가구를 바라보고 E · 숫자키로 자세나 행동 선택 · R로 소품 내려놓기</small>
         </div>}
         <div className="space-studio__walk-pad" role="toolbar" aria-label="걷기 조작">
