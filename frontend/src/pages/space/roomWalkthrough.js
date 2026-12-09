@@ -25,6 +25,8 @@ const POINTER_RELOCK_DELAY_MS = 1300;
 const JUMP_SPEED = 4.5;
 const STARTRACK_JUMP_SPEED = 6.4;
 const GRAVITY = 18;
+const WALK_FOOTSTEP_DISTANCE = 1.85;
+const SPRINT_FOOTSTEP_DISTANCE = 2.5;
 const WALK_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]);
 const MOVEMENT_KEYS = new Set([...WALK_KEYS, "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 
@@ -753,7 +755,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       footsteps.stop();
       return;
     }
-    const stepLength = sprintKeys.size ? 1.15 : 0.75;
+    const stepLength = sprintKeys.size ? SPRINT_FOOTSTEP_DISTANCE : WALK_FOOTSTEP_DISTANCE;
     distanceSinceFootstep += distance;
     if (distanceSinceFootstep < stepLength) return;
     distanceSinceFootstep %= stepLength;

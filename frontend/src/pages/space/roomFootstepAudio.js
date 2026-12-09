@@ -1,5 +1,7 @@
 import { contains, getRoomLayout } from "./roomLayout";
-import { createRoomPlaySoundBuffer } from "./roomPlaySoundBuffers.js";
+// omgaudio's Footstep snow preset, exported as WAV under CC0 1.0.
+// https://omgaudio.vercel.app/
+const SNOW_FOOTSTEP_URL = "/game-assets/sounds/omgaudio-footstep-snow.wav";
 
 export function isSnowFootstepAt(position, room) {
   const layout = getRoomLayout(room);
@@ -13,13 +15,23 @@ export function createRoomFootstepAudio() {
   const Context = window.AudioContext || window.webkitAudioContext;
   let context;
   let buffer;
+  let loading;
   let resuming;
   let voice;
   let muted = false;
 
   function unlock() {
-    if (!Context || muted || document.hidden || resuming || context?.state === "running") return;
+    if (!Context || muted || document.hidden) return;
     try { context ??= new Context({ latencyHint: "interactive" }); } catch { return; }
+    loading ??= fetch(SNOW_FOOTSTEP_URL)
+      .then(response => {
+        if (!response.ok) throw new Error("Could not load snow footstep audio");
+        return response.arrayBuffer();
+      })
+      .then(bytes => context.decodeAudioData(bytes))
+      .then(decoded => { buffer = decoded; })
+      .catch(() => { loading = null; });
+    if (resuming || context.state === "running") return;
     resuming = context.resume().catch(() => {}).finally(() => { resuming = null; });
   }
 
@@ -39,7 +51,7 @@ export function createRoomFootstepAudio() {
     play() {
       if (muted || document.hidden) return;
       if (context?.state !== "running") { unlock(); return; }
-      buffer ??= createRoomPlaySoundBuffer(context, "snowStep");
+      if (!buffer) { unlock(); return; }
       stop();
       const gain = context.createGain();
       const source = context.createBufferSource();
