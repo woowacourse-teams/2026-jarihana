@@ -102,8 +102,98 @@
   .christmas-progress__arrow { width: .75rem; height: .75rem; margin-inline-start: 0; }
 }
 
+
+@media (max-width: 360px) {
+  .christmas-progress__arrow { display: none; }
+}
+
 .christmas-event-notice {
   bottom: max(6rem, calc(env(safe-area-inset-bottom) + 5rem));
   padding: .6rem 1rem;
   pointer-events: none;
 }
+
+.christmas-progress__tile[data-complete="true"] {
+  position: relative;
+  isolation: isolate;
+}
+
+.christmas-progress__tile[data-complete="true"]::before {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+  background: rgb(0 0 0 / 72%);
+  pointer-events: none;
+  content: "";
+}
+
+.christmas-progress__tile[data-complete="true"] .christmas-progress__detail,
+.christmas-progress__tile[data-complete="true"] .christmas-progress__arrow {
+  position: relative;
+  z-index: 2;
+}
+
+.christmas-progress__tile[data-complete="true"] .christmas-progress__meter { opacity: .6; }
+.christmas-progress__tile[data-complete="true"]:focus-visible::before {
+  box-shadow: inset 0 0 0 1px #f9d892;
+}
+
+.christmas-progress__complete {
+  display: flex;
+  align-items: center;
+  gap: .2rem;
+  color: #ffe0a0;
+  font-size: .78rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.christmas-progress__complete small { color: #efdfb6; font-size: .67rem; }
+
+.ui-overlay:has(> .christmas-completion) { background: rgb(0 0 0 / 78%); }
+
+.ui-dialog.christmas-completion {
+  max-width: 25rem;
+  padding: clamp(1rem, 4vw, 1.8rem);
+  border: 1px solid #cb9f59;
+  border-radius: 1rem;
+  color: #fff5da;
+  background: radial-gradient(ellipse at 50% 0, #315447 0, #17352e 65%);
+  box-shadow: 0 20px 65px #0009;
+  text-align: center;
+}
+
+.christmas-completion .ui-dialog__title {
+  padding-inline: 1.8rem;
+  color: #ffe0a0;
+  font-size: clamp(1.45rem, 5vw, 2rem);
+}
+
+.christmas-completion .ui-dialog__close { color: #fff5da; }
+.christmas-completion .ui-dialog__description {
+  color: #fff5da;
+  text-wrap: balance;
+  word-break: keep-all;
+}
+
+.christmas-completion .ui-dialog__content { display: grid; justify-items: center; gap: .75rem; }
+
+.christmas-completion__art {
+  display: block;
+  width: min(100%, 12rem, 41dvh);
+  height: auto;
+  border: 1px solid #cb9f59;
+  border-radius: .8rem;
+}
+
+.christmas-completion__count {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  color: #ffe0a0;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.christmas-completion__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }

@@ -224,10 +224,28 @@ test("event targets record gifts and snowman guesses and close back into the sam
   fireEvent.click(within(dialog).getByRole("button", { name: "지목하기" }));
   expect(await screen.findByText("수배 눈사람을 가장 먼저 찾았어요!")).toBeVisible();
   expect(submit).toHaveBeenLastCalledWith({ type: "CHECK_SNOWMAN", targetId: "snowman-wanted" });
+  const completedWanted = { ...updated, snowmanWinner: player };
+  rerender(<SpaceStudioPage {...eventProps} christmasEvent={{ state: completedWanted, submit }} />);
+  const wantedCompletion = await screen.findByRole("dialog", { name: "눈사람 수배 완료!" });
+  expect(sceneProps.walkInputBlocked).toBe(true);
+  fireEvent.click(within(wantedCompletion).getByRole("button", { name: "현황판 보기" }));
+  expect(screen.getByRole("tab", { name: "눈사람 수배" })).toHaveAttribute("aria-selected", "true");
+  fireEvent.keyDown(document, { key: "Escape" });
   expect(sceneProps.walkInputBlocked).toBe(false);
   expect(sceneProps.room).toBe(room);
-  rerender(<SpaceStudioPage {...eventProps} christmasEvent={{ state: { ...updated, snowmanWinner: player }, submit }} />);
-  expect(screen.getByRole("button", { name: "눈사람 수배 현황 · 1/1 발견" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "눈사람 수배 현황 · 1/1 발견 · 수배 완료" })).toBeVisible();
+
+  const completedByAnotherCrewMember = { ...completedWanted, giftRanking: [
+    { ...updated.giftRanking[0], count: 20, giftIds: configuration.gifts.map(({ id }) => id) },
+    updated.giftRanking[1]
+  ] };
+  const completedEvent = { state: completedByAnotherCrewMember, submit };
+  rerender(<SpaceStudioPage {...eventProps} christmasEvent={completedEvent} />);
+  const giftCompletion = await screen.findByRole("dialog", { name: "선물 찾기 완료!" });
+  expect(within(giftCompletion).getByText("우리 모임이 숨겨진 선물 상자를 모두 찾았어요.")).toBeVisible();
+  fireEvent.click(within(giftCompletion).getByRole("button", { name: "계속 탐험" }));
+  expect(screen.getByRole("button", { name: "선물 상자 현황 · 모임 전체 20/20 발견 · 선물 찾기 완료" })).toBeVisible();
+  expect(screen.queryByRole("dialog", { name: "선물 찾기 완료!" })).not.toBeInTheDocument();
 });
 
 test("members can open the projector, keep its information panel, and leave other displays unchanged", () => {
