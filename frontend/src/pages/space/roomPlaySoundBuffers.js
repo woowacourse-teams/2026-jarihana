@@ -1,4 +1,7 @@
-const DURATION = { swing: 0.14, punchHit: 0.16, snowHit: 0.24 };
+import { CHRISTMAS_FIREWORK_ASCENT_MS } from "./roomPlayTiming.js";
+
+const FIREWORK_ASCENT_SECONDS = CHRISTMAS_FIREWORK_ASCENT_MS / 1000;
+const DURATION = { swing: 0.14, punchHit: 0.16, snowHit: 0.24, christmasFirework: FIREWORK_ASCENT_SECONDS + 1.35 };
 const SAMPLE_RATE = 24000;
 const TURN = 2 * Math.PI;
 
@@ -24,6 +27,26 @@ export function createRoomPlaySoundBuffer(context, kind) {
 
     if (kind === "swing") {
       samples[i] = (air - body) * 0.54 * arc ** 2;
+      continue;
+    }
+
+    if (kind === "christmasFirework") {
+      if (t < FIREWORK_ASCENT_SECONDS) {
+        const rise = t / FIREWORK_ASCENT_SECONDS;
+        const pitch = 320 + 1620 * rise ** 1.5 + Math.sin(t * TURN * 19) * 25;
+        phase += TURN * pitch / SAMPLE_RATE;
+        const whistle = Math.sin(phase) + .13 * Math.sin(phase * 2);
+        const envelope = Math.min(1, t * 35) * Math.min(1, (1 - rise) * 30);
+        samples[i] = envelope * (.31 * whistle + (air - body) * (.32 - .16 * rise));
+      } else {
+        const age = t - FIREWORK_ASCENT_SECONDS;
+        phase += TURN * (37 + 110 * Math.exp(-age * 17)) / SAMPLE_RATE;
+        if (noise > .995) grain = 1;
+        grain *= .987;
+        const boom = (.46 * Math.sin(phase) + .28 * body) * Math.exp(-age * 7);
+        const crackle = (air - body) * (.76 * Math.exp(-age * 35) + grain * Math.exp(-age * 3));
+        samples[i] = Math.min(1, age * 450) * Math.min(1, (1 - progress) * 20) * (boom + crackle);
+      }
       continue;
     }
 

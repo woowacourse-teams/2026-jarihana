@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createChristmasWorld } from "./christmasWorld";
 import { createTreeDecorations } from "./tree/tree-ornaments";
+import { CHRISTMAS_FIREWORK_ASCENT_MS, CHRISTMAS_GIFT_IGNITION_MS } from "../roomPlayTiming.js";
 
 jest.mock("three/addons/loaders/GLTFLoader.js", () => ({
   GLTFLoader: jest.fn(() => ({ loadAsync: () => new Promise(() => {}) }))
@@ -27,7 +28,7 @@ beforeEach(() => {
 });
 afterEach(() => { runtime?.dispose(); runtime = undefined; jest.restoreAllMocks(); });
 
-test("only the viewer's discoveries open their boxes and remove their interaction targets", () => {
+test("the room's discoveries open boxes while only the viewer's discoveries remove their interaction targets", () => {
   const scene = new THREE.Scene();
   runtime = createChristmasWorld(scene, configuration, jest.fn());
   expect(scene.getObjectByName("christmas-tree").rotation.y).toBe(1.2);
@@ -35,14 +36,14 @@ test("only the viewer's discoveries open their boxes and remove their interactio
   runtime.setState({ myGiftIds: [], ornaments: [], giftRanking: [{ count: 1, giftIds: ["gift-1"] }] });
   expect(runtime.targets().map(target => target.christmasKind)).toEqual(["tree", "gift", "gift", "snowman"]);
   const firstGift = scene.getObjectByName("gift-1");
-  expect(firstGift.getObjectByName("gift-lid").rotation.x).toBe(0);
+  expect(firstGift.getObjectByName("gift-lid").rotation.x).toBeLessThan(-Math.PI / 2);
   runtime.setState({ myGiftIds: ["gift-1"], ornaments: [] });
   expect(firstGift.visible).toBe(true);
   expect(firstGift.getObjectByName("gift-lid").rotation.x).toBeLessThan(-Math.PI / 2);
   expect(scene.getObjectByName("gift-2").getObjectByName("gift-lid").rotation.x).toBe(0);
   expect(runtime.targets().filter(target => target.christmasKind === "gift").map(target => target.christmasId)).toEqual(["gift-2"]);
   runtime.setState({ myGiftIds: [], ornaments: [] });
-  expect(firstGift.getObjectByName("gift-lid").rotation.x).toBe(0);
+  expect(firstGift.getObjectByName("gift-lid").rotation.x).toBeLessThan(-Math.PI / 2);
   expect(runtime.targets().filter(target => target.christmasKind === "gift")).toHaveLength(2);
 });
 
@@ -85,6 +86,16 @@ test("only reachable hunt objects get an outline and the aimed object takes prio
   expect(outline.visible).toBe(false);
 });
 
+test("a late read-only visitor sees previously opened gifts without replaying fireworks", () => {
+  const scene = new THREE.Scene();
+  runtime = createChristmasWorld(scene, configuration, jest.fn());
+  runtime.setState(undefined, true, ["gift-1"]);
+  expect(scene.getObjectByName("gift-1").getObjectByName("gift-lid").rotation.x).toBeLessThan(-Math.PI / 2);
+  expect(scene.getObjectByName("gift-2").getObjectByName("gift-lid").rotation.x).toBe(0);
+  expect(runtime.targets()).toHaveLength(0);
+  expect(runtime.effectsActive()).toBe(false);
+});
+
 test("gift glow plays at the newly opened box and does not replay on state refresh", () => {
   const scene = new THREE.Scene();
   runtime = createChristmasWorld(scene, configuration, jest.fn());
@@ -105,6 +116,51 @@ test("gift glow plays at the newly opened box and does not replay on state refre
   runtime.setState({ ...state });
   expect(runtime.giftGlowActive()).toBe(false);
   expect(glow.parent.getObjectByName("gift-lid").rotation.x).toBeLessThan(-Math.PI / 2);
+});
+
+test("visitors see fireworks rise from the gift and wanted snowman and expire", () => {
+  const scene = new THREE.Scene();
+  runtime = createChristmasWorld(scene, configuration, jest.fn());
+  runtime.setState(undefined, true);
+  runtime.playFirework("missing");
+  expect(runtime.effectsActive()).toBe(false);
+  runtime.playFirework("gift-1");
+  runtime.playFirework("snowman-wanted");
+  const [gift, snowman] = scene.getObjectsByProperty("name", "christmas-firework");
+  expect(gift.position.toArray()).toEqual([1, .6, 2]);
+  expect(snowman.position.toArray()).toEqual([2, .6, 0]);
+  const camera = new THREE.PerspectiveCamera();
+  const building = { minX: -1, maxX: 1, minZ: -1, maxZ: 1, height: 4 };
+  const lid = scene.getObjectByName("gift-1").getObjectByName("gift-lid");
+  const rocket = gift.getObjectByName("christmas-firework-rocket");
+  runtime.animate(1000, camera, building);
+  expect(lid.rotation.x).toBe(0);
+  expect(gift.geometry.drawRange.count).toBe(0);
+  expect(rocket.visible).toBe(false);
+  expect(snowman.geometry.drawRange.count).toBe(1);
+  runtime.animate(1000 + CHRISTMAS_GIFT_IGNITION_MS - 1, camera, building);
+  expect(lid.rotation.x).toBeLessThan(-Math.PI / 2);
+  expect(gift.geometry.drawRange.count).toBe(0);
+  runtime.animate(1000 + CHRISTMAS_GIFT_IGNITION_MS, camera, building);
+  expect(gift.geometry.drawRange.count).toBe(1);
+  expect(rocket.visible).toBe(true);
+  expect(lid.rotation.x).toBeLessThan(-Math.PI / 2);
+  runtime.animate(1000 + CHRISTMAS_GIFT_IGNITION_MS + 750, camera, building);
+  expect(rocket.position.y).toBeGreaterThan(20);
+  expect(gift.geometry.attributes.position.getX(0)).toBeGreaterThan(0);
+  expect(runtime.fireworkTarget("gift-1").toArray()).toEqual(rocket.position.clone().add(gift.position).toArray());
+  expect(gift.geometry.attributes.position.getY(22)).toBeLessThan(gift.geometry.attributes.position.getY(0));
+  runtime.setState(undefined, true);
+  expect(lid.rotation.x).toBeLessThan(-Math.PI / 2);
+  runtime.animate(1000 + CHRISTMAS_GIFT_IGNITION_MS + CHRISTMAS_FIREWORK_ASCENT_MS + 250, camera, building);
+  expect(gift.geometry.drawRange.count).toBeGreaterThan(300);
+  expect(rocket.visible).toBe(false);
+  expect(runtime.fireworkTarget("gift-1").toArray()).toEqual([4.5, 65.6, -4]);
+  runtime.animate(1000 + CHRISTMAS_GIFT_IGNITION_MS + CHRISTMAS_FIREWORK_ASCENT_MS + 1100, camera, building);
+  expect(runtime.fireworkTarget("gift-1")).toBeUndefined();
+  runtime.animate(8000, camera, building);
+  expect(runtime.effectsActive()).toBe(false);
+  expect(scene.getObjectByName("christmas-firework")).toBeUndefined();
 });
 
 test("scoreboard attaches to the real screen, updates data, and restores its original material", () => {
@@ -150,7 +206,7 @@ test("notice board highlights on focus and shows live hunt progress", () => {
   expect(runtime.targets()).toEqual([]);
   expect(glow.visible).toBe(false);
   expect(scene.getObjectByName("christmas-tree")).toBeDefined();
-  expect(scene.getObjectByName("gift-1").getObjectByName("gift-lid").rotation.x).toBe(0);
+  expect(scene.getObjectByName("gift-1").getObjectByName("gift-lid").rotation.x).toBeLessThan(-Math.PI / 2);
   expect(context.fillText).toHaveBeenCalledWith("모임원만 이벤트에 참여할 수 있어요.", 500, 465, 850);
   runtime.setState({ myGiftIds: [] });
   expect(runtime.targets().map(({ christmasKind }) => christmasKind)).toContain("gift");

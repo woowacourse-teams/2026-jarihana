@@ -1,5 +1,7 @@
 package com.project.jarihana.groupspace.query.service;
 
+import com.project.jarihana.christmasevent.domain.ChristmasAction;
+import com.project.jarihana.christmasevent.query.repository.ChristmasEventQueryRepository;
 import com.project.jarihana.common.auth.LoginMemberReader;
 import com.project.jarihana.common.exception.BusinessException;
 import com.project.jarihana.common.exception.ErrorCode;
@@ -26,6 +28,7 @@ public class GroupSpaceQueryService {
     private final GroupSpaceQueryRepository spaces;
     private final SpaceBlueprintRepository blueprints;
     private final FurnitureCatalogRepository furniture;
+    private final ChristmasEventQueryRepository christmas;
     private final ObjectMapper mapper;
     private final LoginMemberReader loginMemberReader;
 
@@ -67,6 +70,8 @@ public class GroupSpaceQueryService {
                 space.revision() == null ? 0 : space.revision(),
                 space.role() == GroupMemberRole.LEADER && space.status() == GroupStatus.ACTIVE, space.updatedAt(),
                 blueprint.ref(), blueprint.geometry(), blueprint.spawn(), room == null ? blueprint.defaultRoom() : null,
-                blueprint.defaultAtmosphere());
+                blueprint.defaultAtmosphere(),
+                blueprint.geometry().hasNonNull("christmasEvent")
+                        ? christmas.findOpenedGiftIds(groupId, ChristmasAction.EVENT_KEY) : List.of());
     }
 }

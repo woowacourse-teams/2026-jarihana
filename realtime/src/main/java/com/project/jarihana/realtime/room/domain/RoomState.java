@@ -190,6 +190,10 @@ public final class RoomState {
         return true;
     }
 
+    public void advanceControlSequence() {
+        controlSeq++;
+    }
+
     public Map<String, Object> snapshot(String type, String memberId, String generation, long now, boolean seatRefs) {
         Map<String, Object> result = context(type, memberId, generation, now);
         List<Map<String, Object>> shares = screenShares.values().stream().map(ScreenShare::snapshot).toList();

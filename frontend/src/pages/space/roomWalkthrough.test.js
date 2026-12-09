@@ -31,6 +31,50 @@ function advance(time) {
   const callbacks = [...frames.values()]; frames.clear(); callbacks.forEach((callback) => callback(time));
 }
 
+test("the first-person view eases toward a rising firework and stops following on manual look", () => {
+  const { walk } = setup();
+  walk.update("firstPerson", "#536bd6");
+  const target = walk.camera.position.clone().add(new THREE.Vector3(0, 10, -12));
+  const direction = new THREE.Vector3();
+  walk.followFirework(() => target);
+  walk.updateFireworkLook(0);
+  const initialTilt = walk.camera.getWorldDirection(direction).y;
+  expect(initialTilt).toBeGreaterThan(0);
+  expect(initialTilt).toBeLessThan(.35);
+  walk.updateFireworkLook(80);
+  expect(walk.camera.getWorldDirection(direction).y).toBeGreaterThan(.55);
+  walk.command("lookDown");
+  const manualTilt = walk.camera.getWorldDirection(direction).y;
+  walk.updateFireworkLook(160);
+  expect(walk.camera.getWorldDirection(direction).y).toBe(manualTilt);
+  walk.dispose();
+});
+
+test("the first-person view returns smoothly to its original angle after the burst", () => {
+  const { walk } = setup();
+  walk.update("firstPerson", "#536bd6");
+  walk.command("lookDown");
+  const originalDirection = walk.camera.getWorldDirection(new THREE.Vector3());
+  let target = walk.camera.position.clone().add(new THREE.Vector3(4, 15, -8));
+  walk.followFirework(() => target);
+  walk.updateFireworkLook(0);
+  walk.updateFireworkLook(80);
+  const direction = new THREE.Vector3();
+  const burstTilt = walk.camera.getWorldDirection(direction).y;
+  expect(burstTilt).toBeGreaterThan(.65);
+
+  target = undefined;
+  walk.updateFireworkLook(1200);
+  expect(walk.camera.getWorldDirection(direction).y).toBeCloseTo(burstTilt);
+  walk.updateFireworkLook(1675);
+  const returningTilt = walk.camera.getWorldDirection(direction).y;
+  expect(returningTilt).toBeLessThan(burstTilt);
+  expect(returningTilt).toBeGreaterThan(originalDirection.y);
+  walk.updateFireworkLook(2150);
+  expect(walk.camera.getWorldDirection(direction).distanceTo(originalDirection)).toBeLessThan(.0001);
+  walk.dispose();
+});
+
 test("first and third person share position; first person hides the avatar; exit preserves furniture", () => {
   const { scene, walk, onPosition } = setup();
   walk.update("firstPerson", "#536bd6");
@@ -1656,7 +1700,7 @@ test.each(["relock", "escape", "blocked"])("a click during the browser unlock co
 });
 
 
-test.each(["gift", "tree", "snowman"])("Christmas %s interaction preserves mouse lock only for gifts", (kind) => {
+test.each(["gift", "tree", "snowman"])("Christmas %s interaction releases mouse lock only when it opens a dialog", (kind) => {
   const room = { ...createInitialRoom("lounge"), items: [] };
   const target = { ...lightInteraction({ x: PLAYER.spawn.x, y: 1.35, z: PLAYER.spawn.z - 1.05 }), feature: "christmas", christmasKind: kind };
   const container = document.createElement("div");
@@ -1670,7 +1714,7 @@ test.each(["gift", "tree", "snowman"])("Christmas %s interaction preserves mouse
     document.exitPointerLock = jest.fn();
     container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyE" }));
     expect(onInteract).toHaveBeenCalledWith(target);
-    expect(document.exitPointerLock).toHaveBeenCalledTimes(kind === "gift" ? 0 : 1);
+    expect(document.exitPointerLock).toHaveBeenCalledTimes(kind === "tree" ? 1 : 0);
   } finally {
     walk.dispose();
     delete document.pointerLockElement;

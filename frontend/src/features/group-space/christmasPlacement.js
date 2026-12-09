@@ -78,6 +78,10 @@ export function findSnowmanWinner(state, id) {
   return state?.snowmanWinners?.[id] ?? (id === WANTED_SNOWMAN ? state?.snowmanWinner : undefined);
 }
 
+export function findChristmasDiscoveryPlacement({ gifts, wantedSnowmen }, id) {
+  return gifts.find(gift => gift.id === id) ?? wantedSnowmen.find(snowman => snowman.id === id);
+}
+
 export function christmasPlacement(blueprint) {
   if (blueprint?.blueprintRef?.templateKey !== CHRISTMAS_TEMPLATE) return null;
   const parsed = placementSchema.safeParse(blueprint.geometry?.christmasEvent);

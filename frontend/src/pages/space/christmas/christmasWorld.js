@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { findSnowmanWinner } from "../../../features/group-space/christmasPlacement.js";
+import { findChristmasDiscoveryPlacement, findSnowmanWinner } from "../../../features/group-space/christmasPlacement.js";
 import { disposeObject } from "../roomModels";
 import { models } from "./tree/tree-assets";
 import { makeSlots, createTreeDecorations } from "./tree/tree-ornaments";
@@ -9,12 +9,16 @@ import { createChristmasNoticeBoard, NOTICE_BOARD_SIZE } from "./christmasNotice
 import { createChristmasGiftGlow } from "./christmasGiftGlow";
 import { createChristmasHuntOutline } from "./christmasHuntOutline";
 import { drawSnowmanDetails } from "./christmasSnowmanDetails";
+import { createChristmasFireworks } from "./christmasFireworks";
+import { CHRISTMAS_GIFT_IGNITION_MS } from "../roomPlayTiming.js";
 
 const COLORS = { red: "#b73847", blue: "#287ac5", green: "#408661", yellow: "#eabd51", purple: "#8970b8" };
 const LABELS = { tree: "트리 꾸미기", gift: "선물 상자 찾기", snowman: "눈사람 확인하기", screen: "이벤트 현황 보기" };
 const ACTIONS = { tree: "christmas_tree_open", gift: "christmas_gift_find", snowman: "christmas_snowman_check", screen: "christmas_progress_open" };
 const LETTER_REACH = 24;
 const HUNT_OUTLINE_REACH = 2.1;
+const GIFT_LID_OPEN_ANGLE = -Math.PI * .62;
+const GIFT_LID_MOTION_MS = 260;
 
 function addMesh(parent, geometry, material, x, y, z, scale) {
   const mesh = new THREE.Mesh(geometry, material);
@@ -232,6 +236,8 @@ export function createChristmasWorld(scene, configuration, onReady) {
   const snowmen = createSnowmen(configuration.snowmen, huntModels);
   group.add(snowmen);
   const giftLids = new Map();
+  const openingGifts = new Map();
+  const openedGiftIds = new Set();
   let foundGiftIds = new Set();
   let readOnly = false;
   const baseGeometry = new THREE.BoxGeometry(.52, .07, .52);
@@ -361,6 +367,7 @@ export function createChristmasWorld(scene, configuration, onReady) {
 
   const halo = glowTexture();
   let giftGlow;
+  const fireworks = createChristmasFireworks(group);
   const snowHeight = 16;
   const snowHeights = new Float32Array(560);
   const flakes = new Float32Array(snowHeights.length * 3);
@@ -414,16 +421,23 @@ export function createChristmasWorld(scene, configuration, onReady) {
     screenTarget.floor = 0;
     drawScoreboard(screenCanvas.getContext("2d"), state, giftCount, wanted, snowmanWinners(), readOnly); screenTexture.needsUpdate = true;
   }
-  function setState(next, guest = false) {
+  function setState(next, guest = false, sharedGiftIds = []) {
     readOnly = guest;
     state = readOnly ? undefined : next;
     if (readOnly && giftGlow) giftGlow.group.visible = false;
     foundGiftIds = new Set(state?.myGiftIds ?? []);
+    for (const id of sharedGiftIds) openedGiftIds.add(id);
+    for (const id of foundGiftIds) openedGiftIds.add(id);
+    for (const entry of state?.giftRanking ?? []) {
+      for (const id of entry.giftIds ?? []) openedGiftIds.add(id);
+    }
     const winners = snowmanWinners();
     noticeBoard?.update({ found: foundGiftIds.size, total: giftCount,
       winner: wanted.length === 1 ? winners[0]?.nickname : undefined,
       wantedCount: wanted.length, wantedFound: winners.length, loading: !state, readOnly });
-    for (const [id, lid] of giftLids) lid.rotation.x = foundGiftIds.has(id) ? -Math.PI * .62 : 0;
+    for (const [id, lid] of giftLids) {
+      if (!openingGifts.has(id)) lid.rotation.x = openedGiftIds.has(id) ? GIFT_LID_OPEN_ANGLE : 0;
+    }
     if (decorations && lastOrnaments !== state?.ornaments) updateDecorations();
     if (screenCanvas) { drawScoreboard(screenCanvas.getContext("2d"), state, giftCount, wanted, winners, readOnly); screenTexture.needsUpdate = true; }
   }
@@ -464,6 +478,18 @@ export function createChristmasWorld(scene, configuration, onReady) {
       giftGlow.play(gift);
     },
     giftGlowActive: () => Boolean(giftGlow?.group.visible),
+    effectsActive: () => Boolean(giftGlow?.group.visible) || openingGifts.size > 0 || fireworks.active(),
+    fireworkTarget: fireworks.target,
+    playFirework(id) {
+      const placement = findChristmasDiscoveryPlacement(configuration, id);
+      if (!placement) return;
+      const lid = giftLids.get(id);
+      if (lid && !openedGiftIds.has(id)) {
+        openedGiftIds.add(id);
+        openingGifts.set(id, { fromAngle: lid.rotation.x });
+      }
+      fireworks.launch(placement, reducedMotion, lid ? CHRISTMAS_GIFT_IGNITION_MS : 0);
+    },
     setTarget(target) {
       aimedHuntTarget = target?.id;
       noticeBoard?.setHighlighted(Boolean(!readOnly && noticeTarget && target?.id === noticeTarget.id));
@@ -477,6 +503,15 @@ export function createChristmasWorld(scene, configuration, onReady) {
       const huntTarget = nearestHuntTarget(walkPosition);
       huntOutline.show(huntModels.get(huntTarget?.id), huntTarget?.id === aimedHuntTarget);
       giftGlow?.animate(time, reducedMotion);
+      for (const [id, opening] of openingGifts) {
+        opening.start ??= time;
+        const age = time - opening.start;
+        const lid = giftLids.get(id);
+        const open = reducedMotion ? 1 : Math.min(1, age / GIFT_LID_MOTION_MS);
+        lid.rotation.x = THREE.MathUtils.lerp(opening.fromAngle, GIFT_LID_OPEN_ANGLE, 1 - (1 - open) ** 2);
+        if (open === 1) openingGifts.delete(id);
+      }
+      fireworks.animate(time);
       const { x: cameraX, z: cameraZ } = camera.position;
       snow.position.set(cameraX, 0, cameraZ);
       const delta = reducedMotion ? 0 : Math.min(.08, Math.max(0, (time - (previousTime ?? time)) / 1000));
@@ -503,6 +538,7 @@ export function createChristmasWorld(scene, configuration, onReady) {
       detachScreen();
       decorations?.dispose();
       huntOutline.dispose();
+      fireworks.dispose();
       disposeObject(group); disposeObject(loadedAssets);
     }
   };

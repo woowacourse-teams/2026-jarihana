@@ -13,14 +13,20 @@ const TreeEditor = lazy(() => import("./ChristmasTreeEditor.jsx").then(({ Christ
 
 export function useChristmasActivities(event, { active, giftCount, guideReady }) {
   const [selection, setSelection] = useState(null);
-  const [feedback, setFeedback] = useState("");
-  const [openedGiftId, setOpenedGiftId] = useState(null);
+  const [feedback, setFeedback] = useState(null);
+  const [localDiscoveryId, setLocalDiscoveryId] = useState(null);
   const inFlight = useRef(false);
   const guideShown = useRef(false);
   const state = event?.state;
   const dialog = active ? selection : null;
 
   if (!active && selection) setSelection(null);
+
+  useEffect(() => {
+    if (!feedback?.temporary) return;
+    const timer = window.setTimeout(() => setFeedback(null), 3000);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
 
   useEffect(() => {
     if (!active) {
@@ -44,12 +50,16 @@ export function useChristmasActivities(event, { active, giftCount, guideReady })
     inFlight.current = true;
     try {
       const result = await event.submit({ type: "FIND_GIFT", targetId: id });
-      if (result.outcome === "GIFT_FOUND") setOpenedGiftId(id);
-      setFeedback(result.outcome === "GIFT_ALREADY_FOUND"
-        ? "이미 찾은 선물이에요."
-        : `선물을 찾았어요! ${result.state.myGiftIds.length}/${giftCount}`);
+      if (result.outcome === "GIFT_ALREADY_FOUND") {
+        setFeedback({ message: "이미 열린 선물 상자예요.", temporary: true });
+        return;
+      }
+      if (result.outcome === "GIFT_FOUND") {
+        setLocalDiscoveryId(id);
+        setFeedback({ message: `선물을 찾았어요! ${result.state.myGiftIds.length}/${giftCount}` });
+      }
     } catch {
-      setFeedback("선물을 기록하지 못했어요. 다시 상호작용해 주세요.");
+      setFeedback({ message: "선물을 기록하지 못했어요. 다시 상호작용해 주세요." });
     } finally {
       inFlight.current = false;
     }
@@ -63,29 +73,38 @@ export function useChristmasActivities(event, { active, giftCount, guideReady })
       return;
     }
     if (inFlight.current || event.saving) return;
-    setFeedback("");
+    setFeedback(null);
     if (kind === "tree") setSelection({ kind });
     else if (kind === "screen") setSelection({ kind, initialTab: id === "wanted" ? "wanted" : "gifts" });
+    else if (kind === "snowman") void checkSnowman(id);
     else if (!state) setSelection({ kind: "screen" });
     else if (kind === "gift") void findGift(id);
-    else if (kind === "snowman") setSelection({ kind, id });
     else if (kind === "letter") {
       const record = state.ornaments.find((entry) => entry.slot === id && entry.message?.trim());
       if (record) setSelection({ kind, record });
     }
   }
 
-  async function confirmSnowman() {
-    if (dialog?.kind !== "snowman" || inFlight.current) return;
+  function showSnowmanFeedback(message) {
+    setFeedback({ message, temporary: true });
+  }
+
+  async function checkSnowman(id) {
+    const winner = findSnowmanWinner(state, id);
+    if (winner) {
+      showSnowmanFeedback(`${winner.nickname} 님이 이미 이 눈사람을 찾았어요.`);
+      return;
+    }
     inFlight.current = true;
     try {
-      const { outcome, state: updated } = await event.submit({ type: "CHECK_SNOWMAN", targetId: dialog.id });
-      if (outcome === "SNOWMAN_WON") setFeedback("수배 눈사람을 가장 먼저 찾았어요!");
-      else if (outcome === "SNOWMAN_ALREADY_FOUND") setFeedback(`${findSnowmanWinner(updated, dialog.id)?.nickname ?? "다른 크루"} 님이 이미 이 눈사람을 찾았어요.`);
-      else setFeedback("수배서 속 눈사람이 아니에요. 단서를 다시 확인해 보세요.");
-      dismiss();
+      const { outcome, state: updated } = await event.submit({ type: "CHECK_SNOWMAN", targetId: id });
+      if (outcome === "SNOWMAN_WON") {
+        setLocalDiscoveryId(id);
+        showSnowmanFeedback("수배 눈사람을 가장 먼저 찾았어요!");
+      } else if (outcome === "SNOWMAN_ALREADY_FOUND") showSnowmanFeedback(`${findSnowmanWinner(updated, id)?.nickname ?? "다른 크루"} 님이 이미 이 눈사람을 찾았어요.`);
+      else showSnowmanFeedback("수배서 속 눈사람이 아니에요. 단서를 다시 확인해 보세요.");
     } catch {
-      setFeedback("지목을 기록하지 못했어요. 다시 시도해 주세요.");
+      showSnowmanFeedback("지목을 기록하지 못했어요. 다시 시도해 주세요.");
     } finally {
       inFlight.current = false;
     }
@@ -103,7 +122,7 @@ export function useChristmasActivities(event, { active, giftCount, guideReady })
     }
   }
 
-  return { dialog, feedback, openedGiftId, interact, dismiss, confirmSnowman, saveOrnament };
+  return { dialog, feedback: feedback?.message, localDiscoveryId, interact, dismiss, saveOrnament };
 }
 
 function YardLetter({ record, canEdit, onSave, onClose }) {
@@ -175,15 +194,14 @@ function ChristmasProgress({ state, gifts, targets, onOpen }) {
 }
 
 export function ChristmasActivities({ event, activities, configuration, memberId, showProgress }) {
-  const { dialog, feedback, interact, dismiss, confirmSnowman, saveOrnament } = activities;
-  const { state, saving, queryFailed, reload } = event;
-  const snowmanWinner = dialog?.kind === "snowman" ? findSnowmanWinner(state, dialog.id) : undefined;
+  const { dialog, feedback, interact, dismiss, saveOrnament } = activities;
+  const { state, queryFailed, reload } = event;
   return <>
     {(showProgress || dialog?.kind === "guide") && <ChristmasProgress state={state} gifts={configuration.gifts} targets={configuration.wantedSnowmen}
       onOpen={interact} />}
     {dialog?.kind === "guide" && <ChristmasGuide giftCount={configuration.gifts.length} wantedCount={configuration.wantedSnowmen.length}
       closeButtonText={dialog.openStatusOnClose ? "현황판 보기" : "탐험 시작"} onClose={dismiss} />}
-    {feedback && dialog?.kind !== "snowman" && <p className="christmas-event-notice" role="status" data-ph-private>{feedback}</p>}
+    {feedback && <p className="christmas-event-notice" role="status" data-ph-private>{feedback}</p>}
     {dialog?.kind === "tree" && !state && <Modal open title="트리 꾸미기" onClose={dismiss} closeAction="christmas_tree_close">
       {queryFailed ? <>
         <p role="alert">트리의 장식과 편지를 불러오지 못했어요.</p>
@@ -205,15 +223,6 @@ export function ChristmasActivities({ event, activities, configuration, memberId
         }
         return saveOrnament(record);
       }} />}
-    {dialog?.kind === "snowman" && <Modal open title="이 눈사람을 지목할까요?"
-      description="현황판의 수배서와 생김새를 비교해 보세요."
-      closeAction="christmas_snowman_cancel" onClose={dismiss} dismissible={!saving}>
-      {feedback && <p role="alert">{feedback}</p>}
-      {snowmanWinner ? <p data-ph-private>{snowmanWinner.nickname} 님이 이 눈사람을 먼저 찾았어요.</p> :
-        <div className="ui-dialog__actions">
-          <Button data-ph-capture-attribute-action="christmas_snowman_submit" pending={saving} onClick={confirmSnowman}>지목하기</Button>
-        </div>}
-    </Modal>}
     {dialog?.kind === "screen" && <ChristmasStatusBoard configuration={configuration} event={event}
       initialTab={dialog.initialTab} memberId={memberId} onClose={dismiss} />}
   </>;

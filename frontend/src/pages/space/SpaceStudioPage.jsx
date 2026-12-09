@@ -196,7 +196,7 @@ export function StandaloneSpaceStudioPage() {
   return <SpaceStudioPage initialBlueprint={blueprint.data} onLoadBlueprint={fetchDefaultSpaceBlueprint} catalogData={catalog.data} />;
 }
 
-export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initialBlueprint, sharedRoom, layoutRevision = 0, memberId, onLayoutChange, catalogData, onCatalogChange, layoutError, onSave, onLoadBlueprint, canEdit: editPermission = true, groupContext, savedAt, clubhouse, christmasConfiguration, christmasEvent }) {
+export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initialBlueprint, sharedRoom, layoutRevision = 0, memberId, onLayoutChange, catalogData, onCatalogChange, layoutError, onSave, onLoadBlueprint, canEdit: editPermission = true, groupContext, savedAt, clubhouse, christmasConfiguration, christmasEvent, sharedGiftIds }) {
   const webPreview = clubhouse?.presentation === "web";
   const canEdit = !webPreview && editPermission && (!clubhouse || clubhouse.mode === "decorate");
   const playMode = Boolean(clubhouse && !webPreview && !canEdit);
@@ -245,8 +245,8 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const playSoundsEnabled = sceneReady && mediaRuntime && realtimeStatus.roomPlay &&
     realtimeStatus.status === "connected" && !effectsMuted;
   useEffect(() => {
-    if (playSoundsEnabled) return listenToRoomPlaySounds(mediaRuntime);
-  }, [playSoundsEnabled, mediaRuntime]);
+    if (playSoundsEnabled) return listenToRoomPlaySounds(mediaRuntime, christmasConfiguration);
+  }, [playSoundsEnabled, mediaRuntime, christmasConfiguration]);
   const onSceneStatus = clubhouse?.onSceneStatus;
   const updateSceneStatus = useCallback((status) => {
     setSceneReady(status === "ready");
@@ -349,12 +349,12 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
     active: christmasActive, giftCount: christmasConfiguration?.gifts.length, guideReady: christmasReady
   });
   const christmasState = christmasEvent?.state;
-  const { openedGiftId } = christmas;
+  const { localDiscoveryId } = christmas;
   const christmasScene = useMemo(() => {
     if (!christmasConfiguration || (!webPreview && !christmasVisit)) return null;
-    if (!christmasActive) return { configuration: christmasConfiguration, readOnly: true };
-    return { configuration: christmasConfiguration, state: christmasState, openedGiftId };
-  }, [webPreview, christmasVisit, christmasActive, christmasConfiguration, christmasState, openedGiftId]);
+    if (!christmasActive) return { configuration: christmasConfiguration, readOnly: true, sharedGiftIds };
+    return { configuration: christmasConfiguration, state: christmasState, localDiscoveryId, sharedGiftIds };
+  }, [webPreview, christmasVisit, christmasActive, christmasConfiguration, christmasState, localDiscoveryId, sharedGiftIds]);
   const walkInputBlocked = playInputBlocked || Boolean(christmas.dialog);
   const onActivityLinksChange = clubhouse?.onActivityLinksChange;
   useEffect(() => {

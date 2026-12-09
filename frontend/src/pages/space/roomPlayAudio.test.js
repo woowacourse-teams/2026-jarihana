@@ -1,7 +1,8 @@
 import { listenToRoomPlaySounds } from "./roomPlayAudio.js";
-import { PUNCH_CONTACT_MS } from "./roomPlayTiming.js";
+import { CHRISTMAS_FIREWORK_ASCENT_MS, CHRISTMAS_GIFT_IGNITION_MS, PUNCH_CONTACT_MS } from "./roomPlayTiming.js";
 
-let context, sources, emit, ready, disconnect;
+let context, sources, emit, discover, ready, disconnect, disconnectDiscovery;
+const originalFetch = globalThis.fetch;
 const self = { memberId: "1", position: { x: 0, y: 0, z: 0 } };
 const event = { kind: "PUNCH", actorId: "1", position: self.position };
 beforeEach(() => {
@@ -24,15 +25,22 @@ beforeEach(() => {
     close: jest.fn().mockResolvedValue(), resume: jest.fn().mockResolvedValue(),
   };
   window.AudioContext = jest.fn(() => context);
+  globalThis.fetch = jest.fn().mockResolvedValue({ ok: false });
   disconnect = jest.fn();
+  disconnectDiscovery = jest.fn();
 });
-afterEach(() => { delete window.AudioContext; jest.restoreAllMocks(); });
+afterEach(() => {
+  delete window.AudioContext;
+  globalThis.fetch = originalFetch;
+  jest.restoreAllMocks();
+});
 
-function listen() {
+function listen(christmasConfiguration) {
   return listenToRoomPlaySounds({ connection: { ready }, store: {
     subscribePlay: listener => { emit = listener; return disconnect; },
+    subscribeChristmasDiscovery: listener => { discover = listener; return disconnectDiscovery; },
     getState: () => ({ selfId: "1", participants: [self] }),
-  } });
+  } }, christmasConfiguration);
 }
 
 test("misses swish once, a connected punch adds a thump at contact, and only snow hits burst", () => {
@@ -80,4 +88,52 @@ test.each([false, true])("a first swing can wait for gesture activation unless m
   await new Promise(resolve => setTimeout(resolve, 0));
   expect(sources).toHaveLength(muted ? 0 : 1);
   if (!muted) stop();
+});
+
+
+test("Christmas discoveries use a synthesized fallback while the recording loads", () => {
+  const stop = listen({
+    gifts: [{ id: "gift-1", ...self.position }],
+    wantedSnowmen: [{ id: "snowman-wanted", x: 180, y: 0, z: 0 }]
+  });
+  try {
+    discover("missing");
+    discover("gift-1");
+    discover("snowman-wanted");
+    ready.mockReturnValue(false);
+    discover("gift-1");
+    expect(sources).toHaveLength(2);
+    expect(sources[0].start).toHaveBeenCalledWith(3 + CHRISTMAS_GIFT_IGNITION_MS / 1000);
+    expect(sources[1].start).toHaveBeenCalledWith(3);
+    const { buffer } = sources[0];
+    const ascent = CHRISTMAS_FIREWORK_ASCENT_MS / 1000;
+    expect(buffer.duration).toBeCloseTo(ascent + 1.35);
+    expect(sources[1].gain.value).toBeGreaterThan(0);
+    expect(sources[1].gain.value).toBeLessThan(sources[0].gain.value);
+    expect(sources[1].buffer).toBe(buffer);
+    const samples = buffer.getChannelData(0);
+    const peak = (start, end) => Math.max(...samples.slice(start * 24000, end * 24000).map(Math.abs));
+    expect(peak(.3, .65)).toBeGreaterThan(.2);
+    expect(peak(ascent, ascent + .1)).toBeGreaterThan(peak(.3, .65));
+    expect(peak(ascent + .15, ascent + .8)).toBeGreaterThan(.05);
+  } finally { stop(); }
+  expect(disconnectDiscovery).toHaveBeenCalledTimes(1);
+  expect(sources.every(source => source.stop.mock.calls.length === 1)).toBe(true);
+});
+
+test("uses the recorded firework once it has decoded", async () => {
+  const bytes = new ArrayBuffer(8);
+  const recording = { duration: 2.39 };
+  globalThis.fetch.mockResolvedValue({
+    ok: true, arrayBuffer: async () => bytes
+  });
+  context.decodeAudioData = jest.fn().mockResolvedValue(recording);
+  const stop = listen({ gifts: [{ id: "gift-1", ...self.position }] });
+  try {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    discover("gift-1");
+    expect(globalThis.fetch).toHaveBeenCalledWith("/game-assets/christmas/firework.mp3", { signal: expect.any(AbortSignal) });
+    expect(context.decodeAudioData).toHaveBeenCalledWith(bytes);
+    expect(sources[0].buffer).toBe(recording);
+  } finally { stop(); }
 });
