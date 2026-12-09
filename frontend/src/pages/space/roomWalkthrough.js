@@ -16,7 +16,7 @@ import { portableDefinition } from "../../features/group-space/furnitureCatalog.
 import { screenSharesOf } from "../../features/group-space/realtime/protocol.js";
 import { availableSeat, sharedInteractionTarget } from "./roomCapabilities.js";
 import { PLAY_ACTION_DURATION_MS } from "./roomPlayTiming.js";
-import { createRoomFootstepAudio, footstepSoundAt } from "./roomFootstepAudio.js";
+import { createRoomFootstepAudio, isSnowFootstepAt } from "./roomFootstepAudio.js";
 
 const WALK_VIEWS = new Set(["firstPerson", "thirdPerson"]);
 const SPRINT_KEYS = new Set(["ShiftLeft", "ShiftRight"]);
@@ -748,11 +748,16 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       distanceSinceFootstep = 0;
       return;
     }
+    if (!isSnowFootstepAt(position, getRoom())) {
+      distanceSinceFootstep = 0;
+      footsteps.stop();
+      return;
+    }
     const stepLength = sprintKeys.size ? 1.15 : 0.75;
     distanceSinceFootstep += distance;
     if (distanceSinceFootstep < stepLength) return;
     distanceSinceFootstep %= stepLength;
-    footsteps.play(footstepSoundAt(position, getRoom()));
+    footsteps.play();
   }
 
   function tick(time) {

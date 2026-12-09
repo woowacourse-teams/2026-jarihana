@@ -48,7 +48,7 @@ async function installChristmasSpace(page, overrides = {}, { auth, isMember = tr
   return { endpoint, fulfill, savedRoom: () => saved?.room };
 }
 
-test("walking across the entrance switches from snow to indoor footsteps", async ({ page }) => {
+test("footsteps play on snow and stay silent inside the building", async ({ page }) => {
   test.setTimeout(150_000);
   await page.setViewportSize({ width: 900, height: 560 });
   const { building, walls } = seeds.blueprint("startrack").geometry;
@@ -61,7 +61,7 @@ test("walking across the entrance switches from snow to indoor footsteps", async
     };
   });
   const { endpoint, fulfill } = await installChristmasSpace(page, {}, {
-    spawn: { x: 3.9, y: 0, z: building.maxZ + 2.6 },
+    spawn: { x: 3.9, y: 0, z: building.maxZ + 1.8 },
     geometry: {
       walls: walls.filter(wall => wall.z !== building.maxZ),
       facilityWalk: [],
@@ -85,21 +85,39 @@ test("walking across the entrance switches from snow to indoor footsteps", async
   const canvas = page.locator(".room-canvas[tabindex]");
   await canvas.focus();
   const durations = () => page.evaluate(() => window.footstepDurations);
-  expect(await durations()).toEqual([]);
-  await page.keyboard.down("w");
-  try {
-    await expect.poll(durations, { timeout: 35_000 }).toContain(0.15);
-  } finally {
-    await page.keyboard.up("w");
+  async function walkFor(key, milliseconds) {
+    await page.keyboard.down(key);
+    try {
+      await page.evaluate((target) => new Promise(resolve => {
+        let elapsed = 0;
+        let previous = performance.now();
+        function advance(now) {
+          // The movement loop caps its elapsed time on slow frames.
+          elapsed += Math.max(0, Math.min(now - previous, 50));
+          previous = now;
+          if (elapsed >= target) resolve();
+          else requestAnimationFrame(advance);
+        }
+        requestAnimationFrame(advance);
+      }), milliseconds);
+    } finally {
+      await page.keyboard.up(key);
+    }
   }
-  expect((await durations())[0]).toBe(0.20);
+  expect(await durations()).toEqual([]);
+  await walkFor("w", 1050);
+  expect(await durations()).toEqual([0.16, 0.16]);
+  await page.keyboard.down("s");
+  try {
+    await expect.poll(async () => (await durations()).length, { timeout: 35_000 }).toBeGreaterThan(2);
+  } finally {
+    await page.keyboard.up("s");
+  }
   await effects.press("Enter");
   await expect(effects).toHaveAttribute("aria-pressed", "true");
   await canvas.focus();
   const before = await durations();
-  await page.keyboard.down("s");
-  await page.waitForTimeout(800);
-  await page.keyboard.up("s");
+  await walkFor("s", 380);
   expect(await durations()).toEqual(before);
 });
 

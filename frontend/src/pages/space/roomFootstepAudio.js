@@ -1,18 +1,18 @@
 import { contains, getRoomLayout } from "./roomLayout";
 import { createRoomPlaySoundBuffer } from "./roomPlaySoundBuffers.js";
 
-export function footstepSoundAt(position, room) {
+export function isSnowFootstepAt(position, room) {
   const layout = getRoomLayout(room);
+  if (!layout.christmasScenery) return false;
   const { x, z } = position;
   const point = { minX: x, maxX: x, minZ: z, maxZ: z };
-  if (contains(layout.building, point) || (layout.stairs && contains(layout.stairs, point))) return "floorStep";
-  return layout.christmasScenery ? "snowStep" : null;
+  return !contains(layout.building, point) && !(layout.stairs && contains(layout.stairs, point));
 }
 
 export function createRoomFootstepAudio() {
   const Context = window.AudioContext || window.webkitAudioContext;
-  const buffers = new Map();
   let context;
+  let buffer;
   let resuming;
   let voice;
   let muted = false;
@@ -36,14 +36,14 @@ export function createRoomFootstepAudio() {
       muted = value;
       if (muted) stop();
     },
-    play(kind) {
-      if (!kind || muted || document.hidden) return;
+    play() {
+      if (muted || document.hidden) return;
       if (context?.state !== "running") { unlock(); return; }
-      if (!buffers.has(kind)) buffers.set(kind, createRoomPlaySoundBuffer(context, kind));
+      buffer ??= createRoomPlaySoundBuffer(context, "snowStep");
       stop();
       const gain = context.createGain();
       const source = context.createBufferSource();
-      source.buffer = buffers.get(kind);
+      source.buffer = buffer;
       source.playbackRate.value = 0.94 + Math.random() * 0.12;
       gain.gain.value = 0.25 + Math.random() * 0.05;
       source.connect(gain);
