@@ -68,6 +68,11 @@ function LoadedGroupSpace({ groupId, memberId, isMember, canChooseCrewBench, gro
   const mutation = useSaveGroupSpace(groupId, layout.revision > 0 ? layout.room : undefined);
   const blueprint = layout.sharedRoom[ROOM_BLUEPRINT];
   const christmasConfiguration = useMemo(() => christmasPlacement(blueprint), [blueprint]);
+  const previewTemplate = layout.sharedRoom.template;
+  const onPreviewTemplateChange = clubhouse?.onPreviewTemplateChange;
+  useEffect(() => {
+    onPreviewTemplateChange?.(previewTemplate);
+  }, [onPreviewTemplateChange, previewTemplate]);
   const canPlayChristmas = Boolean(isMember && memberId);
   const christmasEvent = useChristmasEvent(groupId, memberId,
     Boolean(canPlayChristmas && christmasConfiguration && clubhouse && clubhouse.presentation !== "web" && clubhouse.mode !== "decorate"));

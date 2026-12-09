@@ -4,6 +4,7 @@ import { getDioramaBounds } from "./islandLayout";
 import { frameChristmasEditorCamera, frameGrandstandCamera, frameRoomCamera, frameRoomCameraFlight, frameRoomFrontCamera, setRoomFrontLens } from "./roomCamera";
 import { DEFAULT_ROOM_ZOOM } from "./roomCameraZoom";
 import { assetType, createInitialRoom } from "./roomState";
+import { startrackCrewPositions } from "./startrackCrewExhibit";
 
 function framed(template, options = {}) {
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
@@ -34,6 +35,27 @@ function expectFits(bounds) {
   expect(bounds.min.y).toBeGreaterThanOrEqual(-1);
   expect(bounds.max.y).toBeLessThanOrEqual(1);
 }
+
+test.each([[1490 / 520, 5.1], [390 / 360, 9.7]])("Christmas frontage frames the crew bench at -10 percent wide angle and aspect %s", (aspect, maxDistance) => {
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.08, 160);
+  const christmasSubject = { x: 10.25, y: 0, z: 26.25, rotation: 0 };
+  const lens = frameRoomFrontCamera(camera, { aspect, christmasSubject });
+  setRoomFrontLens(camera, lens, aspect, -10);
+
+  const direction = camera.getWorldDirection(new THREE.Vector3());
+  expect(camera.position.z).toBeGreaterThan(christmasSubject.z);
+  expect(camera.position.y - christmasSubject.y).toBeLessThan(0.95);
+  expect(direction.y).toBeGreaterThan(0.15);
+  expect(direction.z).toBeLessThan(0);
+  const plank = assetType({ kind: "startrackPlank" });
+  for (const avatar of startrackCrewPositions(plank)) {
+    const x = christmasSubject.x + avatar.x;
+    const z = christmasSubject.z + avatar.z;
+    expectFits(projected(camera, { minX: x - 0.15, maxX: x + 0.15, minZ: z - 0.1, maxZ: z + 0.1 },
+      avatar.y, avatar.y + 0.75));
+  }
+  expect(camera.position.z - christmasSubject.z).toBeLessThan(maxDistance);
+});
 
 test.each([1280 / 820, 390 / 844])("Christmas top view fits the entire yard and dollies at aspect %s", aspect => {
   const layout = {

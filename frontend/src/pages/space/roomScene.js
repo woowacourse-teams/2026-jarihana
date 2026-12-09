@@ -28,6 +28,7 @@ import { createIslandHorizon } from "./islandHorizon";
 import { createRoomSkyBackdrop, frameRoomBackdrop } from "./roomSkyBackdrop";
 import { createRoomSkyOrb } from "./roomSkyOrb";
 import { frameChristmasEditorCamera, frameGrandstandCamera, frameRoomCamera, frameRoomCameraFlight, frameRoomFrontCamera, setRoomFrontLens } from "./roomCamera";
+import { STARTRACK_CREW_BENCH } from "./startrackCrewExhibit";
 import { createRoomCameraControls } from "./roomCameraControls";
 import { DEFAULT_ROOM_ZOOM } from "./roomCameraZoom";
 import { isWalkablePosition } from "./roomNavigation";
@@ -550,7 +551,14 @@ export function createRoomScene(container, callbacks) {
     if (view === "grandstand") frameGrandstandCamera(grandstandCamera, layout, aspect, zoom);
     if (view === "front") {
       if (!previewNavigating) {
-        previewLens = frameRoomFrontCamera(previewCamera, { layout, template: roomArchitectureStyle(room), aspect });
+        let christmasSubject;
+        if (room.template === CHRISTMAS_TEMPLATE) {
+          const bench = room.items.find(item => item.kind === STARTRACK_CREW_BENCH);
+          const tree = layout.christmasEvent?.tree;
+          if (bench) christmasSubject = { ...bench, y: placedItemElevation(bench, room) };
+          else if (tree) christmasSubject = { ...tree, y: tree.y ?? 0, treeOnly: true };
+        }
+        previewLens = frameRoomFrontCamera(previewCamera, { layout, template: roomArchitectureStyle(room), aspect, christmasSubject });
         previewLook.setFromQuaternion(previewCamera.quaternion);
       }
       setRoomFrontLens(previewCamera, previewLens, aspect, previewWideAngle);
@@ -1076,6 +1084,7 @@ export function createRoomScene(container, callbacks) {
     const roomChanged = room !== nextRoom;
     const planChanged = room?.template !== nextRoom.template || geometryVersion(room) !== geometryVersion(nextRoom);
     const greetingLayoutChanged = planChanged || room?.items !== nextRoom.items;
+    const christmasPreviewChanged = nextView === "front" && nextRoom.template === CHRISTMAS_TEMPLATE && greetingLayoutChanged;
     if (greetingLayoutChanged || room?.version !== nextRoom.version) itemElevations.clear();
     room = nextRoom;
     if (roomChanged) sky.setChristmas(Boolean(getRoomLayout(room).christmasScenery));
@@ -1178,7 +1187,7 @@ export function createRoomScene(container, callbacks) {
     });
     displays.forEach(positionScreen);
     showSelection(room.items.find((item) => item.id === selectedId));
-    if (resetCamera || zoom !== nextZoom || shellChanged || flightChanged) {
+    if (resetCamera || zoom !== nextZoom || shellChanged || flightChanged || christmasPreviewChanged) {
       if (resetCamera) cameraControls.reset();
       view = nextView; zoom = nextZoom; floorView = nextFloorView; cameraReset = nextCameraReset; resize();
     }
