@@ -346,7 +346,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
     openProjector || shareListOpen || media.local?.phase === "selecting");
   const christmasReady = christmasVisit && sceneReady && !clubhouse.cameraFlight && !clubhouse.orientationBlocked && !playInputBlocked;
   const christmas = useChristmasActivities(christmasEvent, {
-    active: christmasActive, giftCount: christmasConfiguration?.gifts.length, guideMemberId: christmasActive && christmasReady ? memberId : null
+    active: christmasActive, giftCount: christmasConfiguration?.gifts.length, guideReady: christmasReady
   });
   const christmasState = christmasEvent?.state;
   const { openedGiftId } = christmas;

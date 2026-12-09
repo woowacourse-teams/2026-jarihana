@@ -73,6 +73,8 @@ payload는 action에 필요한 `assetId`, `shareId`, `seatSlot`, `slot`, `itemId
 
 동작 결과를 반영하는 `ROOM_STATE`의 선택 필드 `playEvents`에는 이번 변경에서 발생한 효과만 담는다. 효과의 공통 필드는 `id`, `kind`, `actorId`, `at`(서버 시각, 밀리초), `position`이다. `PUNCH`는 손이 뻗은 지점, `SNOWBALL_THROW`는 발사 지점과 초속도 `velocity`, `SNOWBALL_END`는 접촉 지점을 보낸다. 눈덩이의 발사와 종료는 같은 ID를 쓴다. 명중 시 `PUNCH`와 `SNOWBALL_END`에 `targetId`가 붙는다. 한 번에 종료되는 눈덩이가 200개를 넘으면 각각의 `controlSeq`를 가진 `ROOM_STATE`로 나누어 전송한다. 이전 명령의 중복 응답, 입장·복구 스냅샷, 이동 프레임은 효과를 재생하지 않는다.
 
+크리스마스 도면에서 눈덩이에 맞은 아바타는 도면의 입장 위치로 돌아간다. 서버는 이동 결과를 담은 `ROOM_STATE`를 방송한 뒤, 맞은 아바타의 클라이언트에만 `snowballReturn: true`가 담긴 `ROOM_SNAPSHOT`을 보낸다. 클라이언트는 이동 예측을 보정하고 복귀 안내를 표시한다.
+
 ### 아지트 대화
 
 클라이언트는 `AUTH_JOIN`에 `roomChat: true`를 보내고 `ROOM_SNAPSHOT`에서 같은 값을 받으면 채팅을 사용할 수 있다.

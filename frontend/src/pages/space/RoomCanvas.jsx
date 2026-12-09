@@ -271,6 +271,9 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
       {walkingReady && playMode && view === "firstPerson" && !menu && (
         <span className="room-canvas__reticle" data-aimed={Boolean(interaction?.target)} aria-hidden="true" />
       )}
+      {walkingReady && playMode && interaction?.feedback && interaction.feedbackKind === "snowball-return" && (
+        <div className="room-canvas__snowball-return" aria-hidden="true" />
+      )}
       {walkingReady && !menu && !christmasEvent && (
         <div className="space-studio__look-mode">
           {hasMouseLook ? <span role="status"><kbd>Q</kbd> 마우스 선택</span> : lookMode === "drag" && !playMode ? (

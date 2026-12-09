@@ -120,3 +120,20 @@
   transform: translateX(-50%);
 }
 .room-canvas__seat-pin[data-raised]::after { top: calc(100% + var(--seat-pin-lift)); }
+.room-canvas__snowball-return {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  box-shadow: inset 0 0 5rem 1.5rem #d9f4ffcf;
+  animation: room-snowball-return 650ms ease-out both;
+}
+
+@keyframes room-snowball-return {
+  from { opacity: .8; }
+  to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .room-canvas__snowball-return { display: none; }
+}

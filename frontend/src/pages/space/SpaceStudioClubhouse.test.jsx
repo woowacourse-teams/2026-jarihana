@@ -156,7 +156,22 @@ test("event targets record gifts and snowman guesses and close back into the sam
   rerender(<SpaceStudioPage {...eventProps} christmasEvent={{ state, submit }} />);
   act(() => sceneProps.onStatusChange("ready"));
   const guide = await screen.findByRole("dialog", { name: "스타트랙 크리스마스" });
+  fireEvent.click(within(guide).getByRole("button", { name: "눈덩이 놀이" }));
+  expect(within(guide).getByRole("heading", { name: "맞으면 입구로 돌아가요" })).toBeVisible();
+  expect(within(guide).getByRole("list").querySelectorAll("img")).toHaveLength(3);
+  fireEvent.click(within(guide).getByRole("button", { name: "이전" }));
+  expect(within(guide).getByRole("heading", { name: "크리스마스 트리 꾸미기" })).toBeVisible();
+  fireEvent.click(within(guide).getByRole("button", { name: "선물 찾기" }));
+  expect(within(guide).getByRole("heading", { name: "선물 상자 찾기" })).toBeVisible();
   fireEvent.click(within(guide).getByRole("button", { name: "탐험 시작" }));
+  const savedEvent = { state, submit };
+  rerender(<SpaceStudioPage {...eventProps} christmasEvent={savedEvent}
+    clubhouse={{ ...props.clubhouse, presentation: "web" }} />);
+  expect(guide).not.toBeInTheDocument();
+  rerender(<SpaceStudioPage {...eventProps} christmasEvent={savedEvent} />);
+  const reentryGuide = await screen.findByRole("dialog", { name: "스타트랙 크리스마스" });
+  expect(within(reentryGuide).getByRole("heading", { name: "선물 상자 찾기" })).toBeVisible();
+  fireEvent.click(within(reentryGuide).getByRole("button", { name: "탐험 시작" }));
   expect(sceneProps.christmasEvent).toEqual({ configuration, state, openedGiftId: null });
   expect(screen.getByRole("button", { name: "선물 상자 현황 · 모임 전체 0/20 발견" })).toBeVisible();
   const room = sceneProps.room;
