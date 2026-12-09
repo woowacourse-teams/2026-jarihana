@@ -135,7 +135,8 @@ test("event targets record gifts and snowman guesses and close back into the sam
   expect(screen.getByRole("button", { name: "꾸미기", exact: true })).toBeInTheDocument();
   const eventProps = { ...props, memberId: "1", christmasConfiguration: configuration };
   rerender(<SpaceStudioPage {...eventProps} christmasEvent={{ submit }} />);
-  expect(screen.queryByRole("button", { name: "꾸미기", exact: true })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "꾸미기", exact: true }));
+  expect(props.clubhouse.onModeChange).toHaveBeenCalledWith("decorate");
   act(() => sceneProps.onChristmasInteraction("tree"));
   expect(within(screen.getByRole("dialog", { name: "트리 꾸미기" })).getByRole("status"))
     .toHaveTextContent("트리의 장식과 편지를 불러오는 중이에요.");
@@ -405,7 +406,10 @@ test("displaying and removing an activity frame changes room state only and can 
 
 test("a member cannot activate decorate mode even when parent requests it", () => {
   const props = options();
-  render(<SpaceStudioPage {...props} canEdit={false} clubhouse={{ ...props.clubhouse, mode: "decorate" }} />);
+  const readOnly = { ...props, canEdit: false, christmasConfiguration: { gifts: [] } };
+  const { rerender } = render(<SpaceStudioPage {...readOnly} />);
+  expect(screen.queryByRole("button", { name: "꾸미기", exact: true })).not.toBeInTheDocument();
+  rerender(<SpaceStudioPage {...readOnly} clubhouse={{ ...props.clubhouse, mode: "decorate" }} />);
   expect(sceneProps.editable).toBe(false);
   expect(screen.queryByRole("button", { name: "꾸미기", exact: true })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "저장", exact: true })).not.toBeInTheDocument();

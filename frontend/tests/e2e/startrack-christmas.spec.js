@@ -4,8 +4,9 @@ import seeds from "../fixtures/clubhouse-seeds.cjs";
 
 test.use({ reducedMotion: "reduce", video: "off" });
 
-async function installChristmasSpace(page, overrides = {}, { guideSeen = true, auth, isMember = true } = {}) {
-  await installApiFixture(page, { auth });
+async function installChristmasSpace(page, overrides = {}, { guideSeen = true, auth, isMember = true, organizer = false, geometry = {} } = {}) {
+  const api = await installApiFixture(page, { auth });
+  if (organizer) api.activeMember = { ...leader, avatarUrl: "https://avatars.githubusercontent.com/u/33351653" };
   if (guideSeen) {
     await page.addInitScript((memberId) => {
       localStorage.setItem(`jarihana:startrack-christmas:guide:${memberId}`, "seen");
@@ -19,6 +20,7 @@ async function installChristmasSpace(page, overrides = {}, { guideSeen = true, a
     geometry: {
       ...startrack.geometry,
       architectureStyle: "startrack",
+      ...geometry,
       christmasEvent: {
         tree: { x: startrack.spawn.x, z: startrack.geometry.building.maxZ + 9 },
         gifts: Array.from({ length: 20 }, (_, index) => ({ id: `gift-${index + 1}`, x: index, z: 21 })),
@@ -35,11 +37,19 @@ async function installChristmasSpace(page, overrides = {}, { guideSeen = true, a
   if (!isMember) {
     await page.route(endpoint, (route) => fulfill(route, { ...group, currentMemberRole: null, leader: { ...group.leader, memberId: 99 } }));
   }
-  await page.route(`${endpoint}/space`, (route) => fulfill(route, snapshot));
+  let saved;
+  await page.route(`${endpoint}/space`, (route) => {
+    if (route.request().method() === "PUT") {
+      saved = route.request().postDataJSON();
+      snapshot.room = saved.room;
+      snapshot.revision += 1;
+    }
+    return fulfill(route, snapshot);
+  });
   await page.route(`${endpoint}/space/join-token`, (route) => route.fulfill({
     status: 503, json: { success: false, data: null, error: { code: "REALTIME_DISABLED", message: "로컬 테스트" } }
   }));
-  return { endpoint, fulfill };
+  return { endpoint, fulfill, savedRoom: () => saved?.room };
 }
 
 test.describe("mobile Christmas visit", () => {
@@ -434,4 +444,43 @@ test("opens yard letters directly and through the crosshair", async ({ page }, t
   await expect(paper.getByText(other.message, { exact: true })).toBeVisible();
   await expect(paper.getByRole("button", { name: "편지 수정" })).toBeHidden();
   await expect(paper.getByRole("heading", { name: other.author })).toBeFocused();
+});
+
+test("the organizer can open the Christmas editor, use top view, and save a yard bench", async ({ page }, testInfo) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 1280, height: 820 });
+  const { endpoint, fulfill, savedRoom } = await installChristmasSpace(page, {}, {
+    organizer: true,
+    geometry: {
+      yard: { minX: -190, maxX: 190, minZ: -150, maxZ: 160 },
+      christmasScenery: {
+        pond: { x: 48, z: 36, radiusX: 8.5, radiusZ: 5.5 },
+        lake: { x: 120, z: 46, radiusX: 41, radiusZ: 28 },
+        pines: [{ x: 28, z: 48, height: 8 }, { x: -48, z: 30, height: 10 }], lanterns: []
+      }
+    }
+  });
+  await page.route(`${endpoint}/christmas-event`, (route) => fulfill(route, {
+    myGiftIds: [], giftRanking: [], snowmanWinner: null, ornaments: []
+  }));
+  await page.goto(`/groups/${group.id}/space`);
+  await expect(page.getByRole("button", { name: "이벤트 가이드", exact: true })).toBeVisible({ timeout: 90_000 });
+  await page.keyboard.press("q");
+  await page.getByRole("button", { name: "꾸미기", exact: true }).click();
+  await page.getByRole("button", { name: "시점 도구 펼치기" }).click();
+  const topView = page.getByRole("button", { name: "위에서 보기", exact: true });
+  await topView.click();
+  await expect(topView).toHaveAttribute("aria-pressed", "true");
+  await page.screenshot({ path: testInfo.outputPath("christmas-editor-top.png") });
+  await page.getByRole("button", { name: "확대", exact: true }).click();
+  await expect(topView).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("button", { name: "메뉴 펼치기" }).click();
+  await page.getByRole("navigation", { name: "꾸미기 도구" }).getByRole("button", { name: "가구", exact: true }).click();
+  await page.getByRole("button", { name: "마당에 놓기" }).click();
+  await page.getByRole("textbox", { name: "가구와 시설 검색" }).fill("스타트렉 크루 벤치");
+  await page.getByRole("button", { name: "스타트렉 크루 벤치 추가" }).click();
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  await expect.poll(() => savedRoom()?.items.find(item => item.kind === "startrackCrewBench")?.z)
+    .toBeGreaterThan(seeds.blueprint("startrack").geometry.building.maxZ);
 });

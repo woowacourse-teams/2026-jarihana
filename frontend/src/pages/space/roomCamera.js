@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { moundSurfaces } from "../../features/group-space/moundSurface";
 import { getDioramaBounds } from "./islandLayout";
 import { DEFAULT_ROOM_ZOOM } from "./roomCameraZoom";
 
@@ -136,6 +137,37 @@ function fitFlightProjection(camera, rect, canvasRect, distance) {
   // Give both projections the same homogeneous weight at the reference depth.
   return new THREE.Matrix4().set(scaleX, 0, 0, x, 0, scaleY, 0, y, 0, 0, 1, 0, 0, 0, 0, 1)
     .multiply(camera.projectionMatrix).multiplyScalar(1 / (matrix[15] - distance * matrix[11])).elements;
+}
+
+export function frameChristmasEditorCamera(camera, { layout, view, floorView, aspect, zoom, wideAngle = 0 }) {
+  const { building, yard } = layout;
+  const showYard = view === "top" && floorView === "all";
+  const bounds = showYard ? yard : view === "site" ? { ...building, maxZ: Math.min(yard.maxZ, building.maxZ + 16) } : building;
+  const minY = floorView === "mezzanine" ? layout.mezzanine?.height ?? 0 : 0;
+  const maxY = showYard
+    ? Math.max(building.height, ...moundSurfaces(layout).map(({ height }) => height))
+    : building.height;
+  const center = new THREE.Vector3((bounds.minX + bounds.maxX) / 2, (minY + maxY) / 2, (bounds.minZ + bounds.maxZ) / 2);
+  const direction = view === "top" ? new THREE.Vector3(0, 1, 0.0001) : new THREE.Vector3(7.5, 22, 32).normalize();
+  camera.position.copy(center).add(direction);
+  camera.lookAt(center);
+  const inverseOrientation = camera.quaternion.clone().invert();
+  const halfSlope = Math.tan(THREE.MathUtils.degToRad(45 / 2));
+  const corner = new THREE.Vector3();
+  let fitDistance = 0;
+  for (const x of [bounds.minX, bounds.maxX]) for (const y of [minY, maxY]) for (const z of [bounds.minZ, bounds.maxZ]) {
+    corner.set(x, y, z).sub(center).applyQuaternion(inverseOrientation);
+    fitDistance = Math.max(fitDistance, corner.z + Math.max(Math.abs(corner.x) / (halfSlope * aspect * 0.9),
+      Math.abs(corner.y) / (halfSlope * 0.85)));
+  }
+  const distance = THREE.MathUtils.clamp(fitDistance * (DEFAULT_ROOM_ZOOM / zoom), 1, fitDistance * 8);
+  camera.position.copy(center).addScaledVector(direction, distance);
+  camera.aspect = aspect;
+  camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(halfSlope * (1 + wideAngle * 0.0035)));
+  camera.far = distance + Math.max(480, Math.hypot(yard.maxX - yard.minX, yard.maxZ - yard.minZ));
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+  return center;
 }
 
 export function frameRoomCamera(camera, { layout, template, view = "perspective", floorView = "all", aspect = 1, zoom = 1, focusBuilding = false }) {

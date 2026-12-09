@@ -1,4 +1,5 @@
 import { createStartrackFloor } from "./startrackFloor/scene";
+import { CHRISTMAS_TEMPLATE } from "../../features/group-space/christmasPlacement";
 import { createChristmasYard } from "./christmas/christmasYard";
 import { createRoomRendering } from "./roomRendering";
 import { createRoomFrameQuality } from "./roomFrameQuality";
@@ -26,7 +27,7 @@ import { getDioramaBounds } from "./islandLayout";
 import { createIslandHorizon } from "./islandHorizon";
 import { createRoomSkyBackdrop, frameRoomBackdrop } from "./roomSkyBackdrop";
 import { createRoomSkyOrb } from "./roomSkyOrb";
-import { frameGrandstandCamera, frameRoomCamera, frameRoomCameraFlight, frameRoomFrontCamera, setRoomFrontLens } from "./roomCamera";
+import { frameChristmasEditorCamera, frameGrandstandCamera, frameRoomCamera, frameRoomCameraFlight, frameRoomFrontCamera, setRoomFrontLens } from "./roomCamera";
 import { createRoomCameraControls } from "./roomCameraControls";
 import { DEFAULT_ROOM_ZOOM } from "./roomCameraZoom";
 import { isWalkablePosition } from "./roomNavigation";
@@ -121,6 +122,7 @@ export function createRoomScene(container, callbacks) {
   const scene = new THREE.Scene();
   let startrackReflections;
   const camera = new THREE.OrthographicCamera(-10, 10, 7, -7, 0.1, 100);
+  const christmasEditorCamera = new THREE.PerspectiveCamera(45, 1, 0.1);
   const flightCamera = camera.clone();
   const previewCamera = new THREE.PerspectiveCamera(40, 1, 0.08, 160);
   const previewBlendCamera = previewCamera.clone();
@@ -537,9 +539,14 @@ export function createRoomScene(container, callbacks) {
     if (!width || !height) return;
     const layout = getRoomLayout(room);
     const aspect = width / height;
-    const framingZoom = canUseStudioCamera() ? zoom / (1 + studioWideAngle * 0.0035) : zoom;
-    const center = frameRoomCamera(camera, { layout, template: roomArchitectureStyle(room), view, floorView, aspect, zoom: framingZoom, focusBuilding });
-    cameraControls.frame(center);
+    if (activePreviewCamera() === christmasEditorCamera) {
+      const center = frameChristmasEditorCamera(christmasEditorCamera, { layout, view, floorView, aspect, zoom, wideAngle: studioWideAngle });
+      cameraControls.frame(center, christmasEditorCamera);
+    } else {
+      const framingZoom = canUseStudioCamera() ? zoom / (1 + studioWideAngle * 0.0035) : zoom;
+      const center = frameRoomCamera(camera, { layout, template: roomArchitectureStyle(room), view, floorView, aspect, zoom: framingZoom, focusBuilding });
+      cameraControls.frame(center);
+    }
     if (view === "grandstand") frameGrandstandCamera(grandstandCamera, layout, aspect, zoom);
     if (view === "front") {
       if (!previewNavigating) {
@@ -1255,7 +1262,7 @@ export function createRoomScene(container, callbacks) {
   function floorPoint(event, elevation = 0) {
     const bounds = renderer.domElement.getBoundingClientRect();
     pointer.set((event.clientX - bounds.left) / bounds.width * 2 - 1, -(event.clientY - bounds.top) / bounds.height * 2 + 1);
-    raycaster.setFromCamera(pointer, walkthrough.active() ? walkthrough.camera : camera);
+    raycaster.setFromCamera(pointer, walkthrough.active() ? walkthrough.camera : activePreviewCamera());
     plane.constant = -elevation;
     return raycaster.ray.intersectPlane(plane, new THREE.Vector3());
   }
@@ -1349,7 +1356,9 @@ export function createRoomScene(container, callbacks) {
 
   function activePreviewCamera() {
     if (view === "grandstand") return grandstandCamera;
-    return view === "front" ? previewCamera : camera;
+    if (view === "front") return previewCamera;
+    if (focusBuilding && room?.template === CHRISTMAS_TEMPLATE && ["perspective", "top", "site"].includes(view)) return christmasEditorCamera;
+    return camera;
   }
 
   function movePreview(time) {
