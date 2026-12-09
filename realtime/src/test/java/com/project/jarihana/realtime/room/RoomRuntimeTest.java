@@ -84,6 +84,27 @@ class RoomRuntimeTest {
     }
 
     @Test
+    void broadcastsDiscoveriesToEveryConnectedPeerWithoutReplayingOnResync() throws Exception {
+        List<JsonNode> own = new ArrayList<>(), observed = new ArrayList<>();
+        Peer player = peer("a", own), guest = peer("b", "2", observed);
+        RoomRuntime room = runtime(Runnable::run, () -> {});
+        room.join(player, TestRooms.admission("1"), TestRooms.layout(1, 0));
+        room.join(guest, TestRooms.admission("2"), TestRooms.layout(1, 0));
+        room.updateRole(guest, "GUEST");
+
+        long initialSequence = observed.getLast().path("controlSeq").asLong();
+        room.christmasDiscovery("gift-1");
+        assertThat(own.getLast().path("christmasDiscovery").asString()).isEqualTo("gift-1");
+        assertThat(observed.getLast().path("christmasDiscovery").asString()).isEqualTo("gift-1");
+        assertThat(observed.getLast().path("controlSeq").asLong()).isGreaterThan(initialSequence);
+        room.christmasDiscovery("snowman-wanted");
+        assertThat(observed.getLast().path("christmasDiscovery").asString()).isEqualTo("snowman-wanted");
+
+        room.message(guest, context(observed.getFirst(), "RESYNC"));
+        assertThat(observed.getLast().has("christmasDiscovery")).isFalse();
+    }
+
+    @Test
     void intentionalLeaveImmediatelyReleasesSeatDropsHeldItemAndCancelsProduction() throws Exception {
         List<JsonNode> own = new ArrayList<>(), observed = new ArrayList<>();
         Peer leaving = peer("a", own), observer = peer("b", "2", observed);

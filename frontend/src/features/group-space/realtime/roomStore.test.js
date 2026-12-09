@@ -61,6 +61,24 @@ test("play actions appear once on a new room state and are never replayed from s
   expect(play).toHaveBeenCalledTimes(3);
 });
 
+test("Christmas discoveries reach subscribers once without entering the room snapshot", () => {
+  const store = createRoomStore();
+  const discover = jest.fn();
+  const unsubscribe = store.subscribeChristmasDiscovery(discover);
+  const apply = fields => store.apply(parseRoomMessage(JSON.stringify(snapshot(fields))));
+  apply({ christmasDiscovery: "gift-1" });
+  const update = { type: "ROOM_STATE", controlSeq: 2, christmasDiscovery: "gift-1" };
+  apply({ ...update, connectionGeneration: "old" });
+  apply(update);
+  apply(update);
+  apply({ ...update, controlSeq: 3, christmasDiscovery: "snowman-wanted" });
+  expect(discover.mock.calls).toEqual([["gift-1"], ["snowman-wanted"]]);
+  expect(store.getState()).not.toHaveProperty("christmasDiscovery");
+  unsubscribe();
+  apply({ ...update, controlSeq: 4 });
+  expect(discover).toHaveBeenCalledTimes(2);
+});
+
 test("seats from both wire shapes are read as furniture and slot references", () => {
   const seat = { assetId: "sofa", slot: 2 };
   const position = { x: 1, y: 0, z: 2 };

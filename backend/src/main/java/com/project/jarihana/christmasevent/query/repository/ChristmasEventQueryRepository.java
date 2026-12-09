@@ -22,4 +22,12 @@ public interface ChristmasEventQueryRepository extends Repository<ChristmasActio
             order by a.createdAt, a.id
             """)
     List<ChristmasActionProjection> findActions(@Param("groupId") long groupId, @Param("eventKey") String eventKey);
+
+    @Query("""
+            select distinct a.targetId from ChristmasAction a
+            where a.group.id = :groupId and a.eventKey = :eventKey and a.deletedAt is null
+                and a.actionType = com.project.jarihana.christmasevent.domain.ChristmasActionType.FIND_GIFT
+            order by a.targetId
+            """)
+    List<String> findOpenedGiftIds(@Param("groupId") long groupId, @Param("eventKey") String eventKey);
 }

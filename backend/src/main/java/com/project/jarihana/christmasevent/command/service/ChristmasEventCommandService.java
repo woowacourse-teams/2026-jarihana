@@ -66,7 +66,8 @@ public class ChristmasEventCommandService {
     }
 
     private String findGift(Group group, Member member, String giftId) {
-        if (findOwnAction(group.getId(), member.getId(), ChristmasActionType.FIND_GIFT, giftId).isPresent()) {
+        if (actions.existsByGroupIdAndEventKeyAndActionTypeAndTargetId(
+                group.getId(), ChristmasAction.EVENT_KEY, ChristmasActionType.FIND_GIFT, giftId)) {
             return "GIFT_ALREADY_FOUND";
         }
         actions.saveAndFlush(ChristmasAction.found(group, member, ChristmasActionType.FIND_GIFT, giftId, LocalDateTime.now(clock)));

@@ -279,6 +279,20 @@ public final class RoomRuntime {
         });
     }
 
+    public void christmasDiscovery(String targetId) {
+        // A transient visual effect can be dropped if the room queue is full.
+        mailbox.submit(() -> {
+            if (closed) return;
+            state.advanceControlSequence();
+            long now = clock.millis();
+            for (Peer peer : peers.values()) {
+                Map<String, Object> update = state.snapshot("ROOM_STATE", peer.identity().memberId(), peer.generation(), now, peer.seatRefs());
+                update.put("christmasDiscovery", targetId);
+                peer.send(update, false, now);
+            }
+        }, true);
+    }
+
     public void tick() {
         if (!ticking.compareAndSet(false, true)) return;
         if (!mailbox.submit(() -> {

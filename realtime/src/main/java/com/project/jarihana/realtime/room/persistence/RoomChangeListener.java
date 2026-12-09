@@ -115,6 +115,9 @@ final class RoomChangeListener {
                 }
             } else if (parts.length == 3 && parts[0].equals("membership") && isId(parts[1]) && isId(parts[2])) {
                 rooms.permissionsChanged(environment, parts[1], parts[2]);
+            } else if (parts.length == 3 && parts[0].equals("christmas-discovery") && isId(parts[1])
+                    && parts[2].matches("(gift|snowman)-[a-z0-9-]{1,40}")) {
+                rooms.christmasDiscovery(environment, parts[1], parts[2]);
             }
         }
     }

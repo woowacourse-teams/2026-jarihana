@@ -387,11 +387,12 @@ export function createRoomScene(container, callbacks) {
       pixelRatio = nextPixelRatio;
       renderer.setDrawingBufferSize(renderWidth, renderHeight, pixelRatio);
     }
+    christmasWorld?.animate(time, activeCamera, getRoomLayout(room).building, walkthrough.interactionPosition());
+    if (activeCamera === walkthrough.camera) walkthrough.updateFireworkLook(time);
     frameRoomBackdrop(horizonCamera, activeCamera);
     sky.frame(horizonCamera, presentedFrontage, pixelRatio, reduceMotion?.matches || document.hidden ? undefined : time);
     skyOrb.frame(horizonCamera);
     updateSignScroll(activeCamera, time);
-    christmasWorld?.animate(time, activeCamera, getRoomLayout(room).building, walkthrough.interactionPosition());
     rendering.render(activeCamera, room?.atmosphere || DEFAULT_ATMOSPHERE, options);
   }
 
@@ -474,20 +475,22 @@ export function createRoomScene(container, callbacks) {
       }, time);
       if (previewKeys.size || (motionRequested && !continuousMotion && settleTimer === undefined)) render();
     }
-    if (christmasWorld?.giftGlowActive() && !document.hidden) render();
+    if (christmasWorld?.effectsActive() && !document.hidden) render();
     else if (christmasWorld && !document.hidden && !reduceMotion?.matches) {
       christmasTimer = window.setTimeout(render, 50);
     }
   }
 
   function setChristmasEvent(next) {
-    const previousOpenedGift = christmasEvent?.openedGiftId;
+    const previousDiscoveryId = christmasEvent?.localDiscoveryId;
     christmasEvent = next;
     const key = next?.configuration ? JSON.stringify(next.configuration) : null;
     if (key === christmasConfigurationKey) {
-      christmasWorld?.setState(next?.state, next?.readOnly);
-      if (next?.openedGiftId && next.openedGiftId !== previousOpenedGift) {
-        christmasWorld?.playGiftGlow(next.openedGiftId);
+      christmasWorld?.setState(next?.state, next?.readOnly, next?.sharedGiftIds);
+      if (next?.localDiscoveryId && next.localDiscoveryId !== previousDiscoveryId) {
+        const targetId = next.localDiscoveryId;
+        christmasWorld?.playGiftGlow(targetId);
+        walkthrough.followFirework(() => christmasWorld?.fireworkTarget(targetId));
       }
       if (room) rebuildInteractionTargets();
       walkthrough.refreshInteractions();
@@ -509,7 +512,7 @@ export function createRoomScene(container, callbacks) {
         renderer.shadowMap.needsUpdate = true;
         render();
       });
-      christmasWorld.setState(christmasEvent.state, christmasEvent.readOnly);
+      christmasWorld.setState(christmasEvent.state, christmasEvent.readOnly, christmasEvent.sharedGiftIds);
       christmasWorld.attachScreen(shell);
       rebuildInteractionTargets();
       walkthrough.refreshInteractions();
@@ -678,7 +681,13 @@ export function createRoomScene(container, callbacks) {
     if (mascotLayer) mascotLayer.visible = !next;
     rebuildSpeech(); rebuildGreetings();
     if (room) rebuildInteractionTargets();
-    unsubscribeRealtime = next?.store.subscribe(applyRealtimeState);
+    const unsubscribeState = next?.store.subscribe(applyRealtimeState);
+    const unsubscribeDiscovery = next?.store.subscribeChristmasDiscovery?.(id => {
+      if (!next.connection.layoutMatches() || !christmasWorld) return;
+      christmasWorld.playFirework(id);
+      render();
+    });
+    unsubscribeRealtime = () => { unsubscribeState?.(); unsubscribeDiscovery?.(); };
     applyRealtimeState(); render();
   }
 
