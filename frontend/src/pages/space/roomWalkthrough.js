@@ -949,6 +949,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
 
   return {
     camera, active,
+    interactionPosition: () => playMode && acceptsInput() && !seated ? position : undefined,
     setSnowPose(value) {
       if (value === snowPose || disposed) return;
       snowPose = value;
