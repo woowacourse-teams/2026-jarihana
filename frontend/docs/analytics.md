@@ -80,7 +80,7 @@ DB 테이블·스키마는 추가하지 않는다.
 | 동작 | action |
 | --- | --- |
 | 닉네임 입력 | `signup_name_input` |
-| 가입 양식 제출, 가입하고 입장하기 버튼 | `signup_submit`, `signup_confirm` |
+| 가입 양식 제출, 가입완료 버튼 | `signup_submit`, `signup_confirm` |
 | 가입 화면 나가기 | `signup_exit` |
 
 가입 성공은 기존처럼 회원 생성 응답 뒤 `signup_completed`로 따로 기록한다. 확인 창의 `signup_confirmation_dismiss`와 이전 단계형 가입 화면의 `signup_member_type_select`, `signup_step_back`, `signup_step_next`, `signup_bootcamp_*`, `signup_crew_verification_start`, `signup_field_select`, `signup_job_select`, `signup_career_select`, `signup_course_select`, `signup_generation_select`, `signup_company_*`는 더 이상 수집되지 않는다. 이전 기간 데이터를 볼 때만 쓴다.

@@ -8,7 +8,11 @@ function turnAngle(degrees) {
   return ((Math.round(degrees) % 360) + 360) % 360;
 }
 
-export function GameAvatarStage({ appearance, entering, onReady, onRenderer, children }) {
+export function loadAvatarPreview() {
+  return import("../../../../public/sparring-arena/src/avatar-preview.js");
+}
+
+export function GameAvatarStage({ appearance, entering, onReady, onRenderer, view: framing, pose, showRotationControl, children }) {
   const mount = useRef(null);
   const renderer = useRef(null);
   const drag = useRef(null);
@@ -86,15 +90,14 @@ export function GameAvatarStage({ appearance, entering, onReady, onRenderer, chi
       latest.current.onReady?.();
     }
     element.addEventListener("avatarerror", fail);
-    import("../../../../public/sparring-arena/src/avatar-preview.js")
+    loadAvatarPreview()
       .then(({ createAvatarPreview }) => {
         if (!active) return;
         const platformColor = getComputedStyle(element)
           .getPropertyValue("--color-brand-soft")
           .trim();
-        const view = createAvatarPreview(element, { platformColor });
+        const view = createAvatarPreview(element, { platformColor, initialAppearance: latest.current.appearance });
         renderer.current = view;
-        view.setAppearance(latest.current.appearance);
         setStatus("ready");
         latest.current.onRenderer?.(view);
         latest.current.onReady?.();
@@ -130,8 +133,16 @@ export function GameAvatarStage({ appearance, entering, onReady, onRenderer, chi
     return () => motion?.cancel();
   }, [appearance]);
   useEffect(() => {
+    if (framing && status === "ready") renderer.current?.setView(framing);
+  }, [framing, status]);
+
+  useEffect(() => {
     const view = renderer.current;
     if (!view || status !== "ready") return;
+    if (pose) {
+      view.setPose(pose);
+      return;
+    }
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       view.setPose("idle");
       return;
@@ -142,7 +153,10 @@ export function GameAvatarStage({ appearance, entering, onReady, onRenderer, chi
       entering ? 430 : 720
     );
     return () => window.clearTimeout(timer);
-  }, [status, entering]);
+  }, [status, entering, pose]);
+
+  const sliderAngle = turnAngle(angle);
+  const rotation = angle > 180 ? angle - 360 : angle;
 
   return (
     <section className="game-avatar-stage" data-state={status} data-entering={Boolean(entering)}>
@@ -155,8 +169,8 @@ export function GameAvatarStage({ appearance, entering, onReady, onRenderer, chi
           aria-label="캐릭터 회전"
           aria-valuemin={0}
           aria-valuemax={359}
-          aria-valuenow={angle}
-          aria-valuetext={`${angle}도`}
+          aria-valuenow={sliderAngle}
+          aria-valuetext={`${sliderAngle}도`}
           aria-disabled={!canTurn}
           tabIndex={canTurn ? 0 : -1}
           data-ph-capture-attribute-action="avatar_lab_rotate"
@@ -191,7 +205,23 @@ export function GameAvatarStage({ appearance, entering, onReady, onRenderer, chi
           </div>
         )}
       </div>
-      <div className="game-avatar-stage__dialogue">{children}</div>
+      {showRotationControl && (
+        <label className="avatar-stage-rotation">
+          <span>돌려 보기</span>
+          <input
+            id="rotation"
+            type="range"
+            min="-180"
+            max="180"
+            value={rotation}
+            disabled={!canTurn}
+            data-ph-capture-attribute-action="avatar_lab_rotate"
+            onChange={event => setAngle(Number(event.target.value))}
+          />
+          <span aria-hidden="true">{rotation === 0 ? "정면" : `${rotation}°`}</span>
+        </label>
+      )}
+      {children && <div className="game-avatar-stage__dialogue">{children}</div>}
     </section>
   );
 }

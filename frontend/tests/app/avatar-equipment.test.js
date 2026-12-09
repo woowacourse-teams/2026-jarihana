@@ -4,9 +4,62 @@ import { createAvatarBagShapes } from '../../public/sparring-arena/src/avatar-ba
 import { createAvatarHandheldShapes } from '../../public/sparring-arena/src/avatar-handheld.js';
 import { releasedCharacterPose } from '../../public/sparring-arena/src/character-landing.js';
 import { heldReactionPose } from '../../public/sparring-arena/src/held-reactions.js';
+import { createStudioItems } from '../../public/sparring-arena/src/studio-items.js';
 import { createWalkingCharacters } from '../../public/sparring-arena/src/walking-characters.js';
 
 jest.mock('three', () => jest.requireActual('../../public/sparring-arena/vendor/three.module.js'), { virtual: true });
+
+it.each(['cap', 'beanie', 'bucket', 'beret'])('기본 아바타와 재질을 변경한 아바타에서 %s 착용 위치가 같다', hat => {
+  const models = createWalkingCharacters(new THREE.Scene(), 1);
+  const noop = () => {};
+  const canvasContext = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function () {
+    return { canvas: this, fillRect: noop, beginPath: noop, moveTo: noop, lineTo: noop, stroke: noop, clearRect: noop };
+  });
+  const position = new THREE.Vector3();
+  const appearance = { ...AVATAR_BASIC_APPEARANCE, hat };
+  const placement = value => {
+    const headTop = new THREE.Vector3();
+    models.draw(0, { appearance: value }, position, 1, {}, 0, null, headTop);
+    const crown = models.pickMeshes.find(mesh => mesh.count && mesh.userData.avatarMaterial === 'hat');
+    const matrix = new THREE.Matrix4();
+    crown.getMatrixAt(0, matrix);
+    return { crown: matrix.toArray(), headTop: headTop.toArray() };
+  };
+
+  try {
+    const stock = placement(appearance);
+    const detailed = placement({ ...appearance, details: { bodyFinish: { variation: .25 } } });
+    expect(models.pickMeshes.some(mesh => mesh.count && mesh.userData.avatarMaterial === 'studioTop')).toBe(true);
+    expect(detailed).toEqual(stock);
+  } finally {
+    canvasContext.mockRestore();
+    models.dispose();
+  }
+});
+
+it('머리핀은 머리카락에 가려지지 않도록 깊이를 맞추고 머리에서의 위치는 유지한다', () => {
+  const scene = new THREE.Scene();
+  const head = new THREE.Group();
+  const studioItems = createStudioItems(scene, null, () => {});
+  const pin = { id: 'bow', kind: 'bow-pin', anchor: 'hairCenter', color: '#cc5588', size: 1, length: 1 };
+  const items = [pin];
+  const hair = new THREE.BoxGeometry(.3, .2, .16);
+  hair.translate(0, .282, .26);
+  try {
+    studioItems.update(items, { head });
+    const pinGroup = scene.children[0].children[0].children[0];
+    const bald = pinGroup.position.clone();
+    studioItems.update(items, { head }, hair);
+    expect(pinGroup.position.x).toBe(bald.x);
+    expect(pinGroup.position.y).toBe(bald.y);
+    expect(pinGroup.position.z).toBeCloseTo(.334);
+    studioItems.update(items, { head });
+    expect(pinGroup.position).toEqual(bald);
+  } finally {
+    studioItems.dispose();
+    hair.dispose();
+  }
+});
 
 it('가방 끈과 소지품은 유효한 입체 형상이고 아이스컵은 종이컵보다 길고 빨대가 위로 나온다', () => {
   const bags = createAvatarBagShapes(), items = createAvatarHandheldShapes();

@@ -4,10 +4,15 @@ import { AVATAR_OPTIONS, readAvatarParts } from './avatar-appearance.js';
 import { supportsHemCurl } from './avatar-part-definitions.js';
 
 export const FACE_PRESETS = ['fizz', 'simple', 'wink', 'closed', 'round', 'stern', 'browed', 'arched-brows', 'soft-brows', 'swept-brows', 'block-brows', 'one-eye', 'rings', 'blank', 'flag', 'muzzle', 'bear-muzzle'];
-export function hasDrawnBrows(face) {
-  if (!face || ['none','p-mark'].includes(face.eyeShape)) return false;
-  return ['soft-brows','arched-brows','swept-brows','block-brows','browed','stern'].includes(face.preset)
-    || (face.preset === 'one-eye' && ['bold','glint'].includes(face.eyeShape));
+const PRESET_BROWS = ['arched-brows','soft-brows','swept-brows','block-brows','browed','stern'];
+export const BROW_SHAPES = ['auto','none',...PRESET_BROWS];
+
+export function resolvedBrowShape(face) {
+  if (!face) return 'none';
+  if (face.browShape && face.browShape !== 'auto') return face.browShape;
+  if (['none','p-mark'].includes(face.eyeShape)) return 'none';
+  if (face.preset === 'one-eye' && ['bold','glint'].includes(face.eyeShape)) return 'single-arc';
+  return PRESET_BROWS.includes(face.preset) ? face.preset : 'none';
 }
 export const EYE_SHAPES = ['auto','none','dots','round-dots','close-set','vertical','narrow','arched','chevron','bar','loop','bold','glint','uneven','shaded','shaded-solid','vertical-rings','open-rings','pupil-rings','p-mark','lash-arc','slant-wink','double-lash-arc','lash-open','double-lash-open','level-lidded','soft-lidded','fine-liner','sharp-pupils','horizontal-dots','inward-squint','oval-lidded'];
 export const MOUTH_SHAPES = ['auto','none','smile','tilted-smile','w','v','grin','open','outlined','slant','straight','frown','dot','crescent','notch','thick-slant','broad-smile','upturned-smile','filled-v','cup-smile','filled-crescent','notched-smile','loop-smile','bold-frown','corner-grin','tongue-corner'];
@@ -158,11 +163,12 @@ export function normalizeAppearance(value) {
   if (outfit.letter != null && (typeof outfit.letter !== 'string' || !/^[A-Z0-9]$/.test(outfit.letter))) invalid('문양의 글자는 영문 대문자나 숫자 한 자로 지정해 주세요.');
   const legPattern = outfit.legPattern == null ? null : object(outfit.legPattern, null, Object.keys(DEFAULT_LEG_PATTERN), '하의 무늬');
   if (outfit.sleevePattern !== undefined && typeof outfit.sleevePattern !== 'boolean') invalid('소매 무늬 여부를 확인해 주세요.');
-  const face = value.face === null ? null : object(value.face, null, [...Object.keys(DEFAULT_FACE),'eyeShape','underEyeShadow','browColor','browThickness','browWidth','pupilColor','eyeRimColor','mouthShape','mouthColor','mouthFill','mouthWidth','mouthHeight','noseShape','cheeks','cheekColor','cheekSize','muzzleColor'], '얼굴');
+  const face = value.face === null ? null : object(value.face, null, [...Object.keys(DEFAULT_FACE),'eyeShape','underEyeShadow','browShape','browColor','browThickness','browWidth','pupilColor','eyeRimColor','mouthShape','mouthColor','mouthFill','mouthWidth','mouthHeight','noseShape','cheeks','cheekColor','cheekSize','muzzleColor'], '얼굴');
   const strokes = list(face?.strokes, MAX_STROKES).map(normalizeStroke);
   if (strokes.reduce((total, stroke) => total + stroke.points.length, 0) > MAX_BRUSH_POINTS) {
     invalid('얼굴 그림의 점은 2,048개까지 그릴 수 있습니다.');
   }
+  const browShape = choice(face?.browShape,BROW_SHAPES,'auto','눈썹 모양');
   const browThickness = range(face?.browThickness,1,1.8,1);
   const browWidth = range(face?.browWidth,.65,1.5,1);
   const eyeShape = choice(face?.eyeShape,EYE_SHAPES,'auto','눈 모양');
@@ -194,6 +200,7 @@ export function normalizeAppearance(value) {
       mouth:range(face.mouth, 0, 1, DEFAULT_FACE.mouth),
       eyeSize:range(face.eyeSize, .6, 1.5, DEFAULT_FACE.eyeSize),
       ink:hex(face.ink, DEFAULT_FACE.ink),
+      ...(browShape !== 'auto' && {browShape}),
       ...(face.browColor != null && {browColor:hex(face.browColor)}),
       ...(browThickness !== 1 && {browThickness}),
       ...(browWidth !== 1 && {browWidth}),

@@ -1,3 +1,5 @@
+import { resolvedBrowShape } from './avatar-details.js';
+
 export const FLAG_PAINT_COLORS = ['#267d52', '#fdf9ed', '#c8414a'];
 
 export function oval(ctx, x, y, rx, ry, color, rotation = 0) {
@@ -71,7 +73,7 @@ function drawFizz(ctx, {ink, eyeSize, eyelid, mouth, mouthColor}, showEyes, show
   });
 }
 
-function drawEyes(ctx, {preset, eyeShape, ink, browColor = ink, browThickness = 1, browWidth = 1, eyelid, eyeSize, eyeRimColor, pupilColor, underEyeShadow}) {
+function drawEyes(ctx, {preset, eyeShape, ink, eyelid, eyeSize, eyeRimColor, pupilColor, underEyeShadow}) {
   if (eyeShape === 'none' || (eyeShape === 'auto' && ['blank','fizz'].includes(preset))) return;
   const bearDots = eyeShape === 'auto' && preset === 'bear-muzzle';
   const eyes = preset === 'one-eye' ? [.5] : bearDots || eyeShape === 'close-set' ? [.442,.558] : [.34,.66];
@@ -187,12 +189,6 @@ function drawEyes(ctx, {preset, eyeShape, ink, browColor = ink, browThickness = 
         oval(ctx,x-(single ? .039 : .012)*eyeSize,h-(single ? .006 : .039)*eyeSize,(single ? .020 : .042)*eyeSize,.023*eyeSize,'#fff5e7',-.21);
         oval(ctx,x+(single ? .039 : .017)*eyeSize,h+(single ? .003 : .046)*eyeSize,.016*eyeSize,(single ? .021 : .010)*eyeSize,'#fff5e7');
       }
-      if (single) {
-        line(ctx,browColor,.034*browThickness,p => {
-          const halfWidth = .109 * eyeSize * browWidth;
-          p.moveTo(x-halfWidth,.340);p.quadraticCurveTo(x,.273,x+halfWidth,.340);
-        });
-      }
     } else if (eyeShape === 'uneven') {
       const size = eyeSize * (index ? .77 : 1.06);
       oval(ctx,x,index ? .401 : .447,.049*size,.061*size,ink,index ? .10 : -.12);
@@ -243,7 +239,22 @@ function drawEyes(ctx, {preset, eyeShape, ink, browColor = ink, browThickness = 
       const ry = eyeShape === 'vertical' ? .10 : .076;
       oval(ctx, x, .425, rx * eyeSize, (ry - eyelid * .035) * eyeSize, ink);
     }
-    if (preset === 'arched-brows') {
+  }
+}
+
+function drawBrows(ctx, face) {
+  const shape = resolvedBrowShape(face);
+  if (shape === 'none') return;
+  const {preset, eyeShape, ink = '#28212b', browColor = ink, browThickness = 1, browWidth = 1, eyeSize = 1} = face;
+  const centers = preset === 'one-eye' ? [.5] : eyeShape === 'close-set' ? [.442,.558] : [.34,.66];
+  for (const [index, x] of centers.entries()) {
+    if (shape === 'single-arc') {
+      line(ctx,browColor,.034*browThickness,p => {
+        const halfWidth = .109 * eyeSize * browWidth;
+        p.moveTo(x-halfWidth,.340);p.quadraticCurveTo(x,.273,x+halfWidth,.340);
+      });
+    }
+    if (shape === 'arched-brows') {
       const side = index ? browWidth : -browWidth;
       const spread = .022 * (browThickness - 1);
       fillPath(ctx,browColor,p => {
@@ -253,7 +264,7 @@ function drawEyes(ctx, {preset, eyeShape, ink, browColor = ink, browThickness = 
         p.bezierCurveTo(x+side*.042,.309+spread,x-side*.015,.295+spread,x-side*.083,.333);
       });
     }
-    if (preset === 'soft-brows') {
+    if (shape === 'soft-brows') {
       const side = index ? browWidth : -browWidth;
       // Opposite offsets keep the center curve and both tapered ends in place.
       const spread = .0245 * (browThickness - 1);
@@ -265,21 +276,21 @@ function drawEyes(ctx, {preset, eyeShape, ink, browColor = ink, browThickness = 
         p.quadraticCurveTo(x-side*.087,.375,x-side*.083,.359);
       });
     }
-    if (preset === 'swept-brows') {
+    if (shape === 'swept-brows') {
       const side = index ? browWidth : -browWidth;
       line(ctx,browColor,.017*browThickness,p => {
         p.moveTo(x-side*.087,.353);
         p.bezierCurveTo(x-side*.017,.319,x+side*.041,.324,x+side*.097,.371);
       });
     }
-    if (preset === 'block-brows') {
+    if (shape === 'block-brows') {
       line(ctx,browColor,.051*browThickness,p => {p.moveTo(x-.085*browWidth,.331);p.lineTo(x+.081*browWidth,.336);});
     }
-    if (preset === 'stern' || preset === 'browed') {
+    if (shape === 'stern' || shape === 'browed') {
       const side = index === 0 ? browWidth : -browWidth;
-      line(ctx, browColor, (preset === 'stern' ? .034 : .024) * browThickness, p => {
+      line(ctx, browColor, (shape === 'stern' ? .034 : .024) * browThickness, p => {
         p.moveTo(x - .080 * side, .310);
-        p.quadraticCurveTo(x, preset === 'stern' ? .34 : .288, x + .063 * side, preset === 'stern' ? .375 : .30);
+        p.quadraticCurveTo(x, shape === 'stern' ? .34 : .288, x + .063 * side, shape === 'stern' ? .375 : .30);
       });
     }
   }
@@ -547,7 +558,8 @@ export function drawFace(ctx, face, {includePaint = true, scar = null} = {}) {
     ctx.quadraticCurveTo(33,98.5,33,96.3); ctx.closePath();
     ctx.moveTo(76.4,60.4); ctx.arc(64,60.4,12.4,0,Math.PI*2); ctx.fill('evenodd');
     ctx.restore();
-  } else drawEyes(ctx,{preset,eyeShape,ink,browColor:face?.browColor,browThickness:face?.browThickness,browWidth:face?.browWidth,eyelid,eyeSize,eyeRimColor,pupilColor,underEyeShadow:face?.underEyeShadow});
+  } else drawEyes(ctx,{preset,eyeShape,ink,eyelid,eyeSize,eyeRimColor,pupilColor,underEyeShadow:face?.underEyeShadow});
+  drawBrows(ctx,face);
   ctx.save();
   if (preset === 'one-eye' && eyeShape !== 'auto') ctx.translate(0,.089);
   if (noseShape === 'wedge') fillPath(ctx,ink,p => {
