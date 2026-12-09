@@ -49,16 +49,24 @@ function GiftProgress({ gifts, state, memberId }) {
         const foundByMe = mine.has(id);
         const finders = findersByGift.get(id) ?? [];
         const discovery = foundByMe ? "mine" : finders.length ? "crew" : "unseen";
-        const { label, Icon } = giftDiscovery[discovery];
+        const { label } = giftDiscovery[discovery];
+        const boxNumber = <span className="christmas-status-gift-number">
+          {number}<span className="ui-sr-only">번 {label}</span>
+        </span>;
         return <li key={id} data-discovery={discovery} title={`${number}번 · ${label}`}>
-          <Icon className="christmas-status-gift-mark" size={14} aria-hidden="true" />
-          <img src={thumbs.gift} alt="" width="48" height="48" />
-          <span className="christmas-status-gift-number">{number}<span className="ui-sr-only">번 {label}</span></span>
-          {discovery !== "unseen" && <span className="christmas-status-gift-finders">
-            <span className="ui-sr-only">발견한 크루 닉네임</span>
-            {foundByMe && <span data-own="true">{myNickname}{myNickname !== "나" && " (나)"}</span>}
-            {finders.map((finder) => <span key={finder.memberId}>{finder.nickname}</span>)}
-          </span>}
+          <div className="christmas-status-gift-art">
+            <img src={thumbs.gift} alt="" width="48" height="48" />
+            {discovery !== "unseen" && <div className="christmas-status-gift-found">
+              {boxNumber}
+              <span aria-hidden="true">발견!</span>
+              <span className="christmas-status-gift-finders">
+                <span className="ui-sr-only">발견한 크루 닉네임</span>
+                {foundByMe && <span>{myNickname}{myNickname !== "나" && " (나)"}</span>}
+                {finders.map((finder) => <span key={finder.memberId}>{finder.nickname}</span>)}
+              </span>
+            </div>}
+          </div>
+          {discovery === "unseen" && boxNumber}
         </li>;
       })}
     </ol>
