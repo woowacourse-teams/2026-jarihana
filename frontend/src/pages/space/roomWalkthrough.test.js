@@ -7,6 +7,7 @@ import { bindRoomBlueprint, getRoomLayout, PLAYER } from "./roomLayout";
 import { isWalkablePosition } from "./roomNavigation";
 import { itemInteraction, lightInteraction } from "./walkInteractions";
 import { installSpaceCatalog } from "../../features/group-space/furnitureCatalog.js";
+import { renderedHatTopY } from "./speechTestGeometry.js";
 
 let frames;
 let frameId;
@@ -104,7 +105,7 @@ test("my speech follows the current avatar, stays out of first person and disapp
     const baldHeight = anchor.position.y;
     expect(baldHeight).toBeCloseTo(0.82 * (0.78 + 0.91 + 1.13 * 0.32) + 0.045);
     walk.setPlayerAppearance({ ...AVATAR_BASIC_APPEARANCE, face: "round", hair: "bald", hat: "beanie" });
-    expect(anchor.position.y - baldHeight).toBeCloseTo(0.82 * 1.13 * (0.59 - 0.32));
+    expect(anchor.getWorldPosition(new THREE.Vector3()).y - renderedHatTopY(scene)).toBeCloseTo(0.045);
     walk.update("firstPerson", "#536bd6");
     expect(anchor.parent.visible).toBe(false);
     walk.setSpeech({ memberName: "나", content: "반가워요" }, makeSprite);

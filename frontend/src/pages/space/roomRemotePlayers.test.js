@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { renderedHatTopY } from "./speechTestGeometry.js";
 import { AVATAR_PRESETS } from "../../../public/sparring-arena/src/avatar-appearance.js";
 import { createRemotePlayers, thrownItemPosition } from "./roomRemotePlayers.js";
 import { walkPropBaseOffset } from "./roomModels.js";
@@ -53,7 +54,8 @@ test("new speech updates only the speaking avatar's bubble and follows its posit
 
 test("a remote player's bubble follows their hat and seated pose", () => {
   const store = createRoomStore({ now: () => 1000 });
-  const players = createRemotePlayers(new THREE.Scene(), jest.fn(), () => seatedRoom);
+  const scene = new THREE.Scene();
+  const players = createRemotePlayers(scene, jest.fn(), () => seatedRoom);
   const makeSprite = jest.fn(() => new THREE.Sprite());
   const member = { ...actor("2", 3), locomotion: "idle",
     avatarAppearance: { ...AVATAR_PRESETS[0].appearance, face: "round", hat: "beanie" } };
@@ -62,13 +64,14 @@ test("a remote player's bubble follows their hat and seated pose", () => {
     players.setStore(store);
     players.setSpeech([{ memberId: "2", content: "여기야" }], makeSprite);
     frame(1000);
-    const standing = makeSprite.mock.results[0].value.position.y;
-    expect(standing).toBeCloseTo(0.82 * (0.78 + 0.91 + 1.13 * 0.59) + 0.045);
+    const standingBubble = makeSprite.mock.results[0].value;
+    expect(standingBubble.getWorldPosition(new THREE.Vector3()).y - renderedHatTopY(scene)).toBeCloseTo(0.045);
     store.apply(state({ participants: [{ ...member, seat }] }));
     players.refresh();
     frame(1001);
-    const sitting = makeSprite.mock.results.at(-1).value.position.y;
-    expect(standing - sitting).toBeCloseTo(0.2 * 0.82);
+    const sittingBubble = makeSprite.mock.results.at(-1).value;
+    expect(sittingBubble.getWorldPosition(new THREE.Vector3()).y - renderedHatTopY(scene)).toBeCloseTo(0.045);
+    expect(standingBubble.position.y - sittingBubble.position.y).toBeCloseTo(0.2 * 0.82);
   } finally {
     players.dispose();
   }
