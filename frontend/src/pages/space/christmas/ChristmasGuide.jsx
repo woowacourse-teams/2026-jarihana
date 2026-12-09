@@ -57,7 +57,7 @@ function guideActivities(giftCount, wantedCount) {
   ];
 }
 
-export function ChristmasGuide({ giftCount, wantedCount, onClose }) {
+export function ChristmasGuide({ giftCount, wantedCount, closeButtonText, onClose }) {
   const [page, setPage] = useState(0);
   const article = useRef(null);
   const activities = guideActivities(giftCount, wantedCount);
@@ -100,7 +100,7 @@ export function ChristmasGuide({ giftCount, wantedCount, onClose }) {
         {page < activities.length - 1 && <Button variant="secondary" onClick={() => showPage(page + 1)}
           data-ph-capture-attribute-action="christmas_guide_next">다음</Button>}
       </div>
-      <Button onClick={onClose} data-ph-capture-attribute-action="christmas_guide_start">탐험 시작</Button>
+      <Button onClick={onClose} data-ph-capture-attribute-action="christmas_guide_start">{closeButtonText}</Button>
     </footer>
   </Modal>;
 }

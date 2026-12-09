@@ -14,9 +14,9 @@
 
 .christmas-progress {
   display: flex;
-  gap: 1px;
+  gap: .3rem;
   top: var(--clubhouse-hud-top, max(.75rem, env(safe-area-inset-top)));
-  padding: 2px;
+  padding: .25rem;
   border-radius: .8rem;
   background: #17332f;
   box-shadow: 0 3px 12px #091c196b;
@@ -36,20 +36,35 @@
   gap: .35rem;
   min-height: 44px;
   padding: .28rem .55rem;
-  border: 0;
+  border: 1px solid #a28a57;
   border-radius: .6rem;
   color: inherit;
-  background: transparent;
+  background: linear-gradient(#2e5047, #203f37);
+  box-shadow: inset 0 1px #fff2c821, 0 2px #081e1a;
   font: inherit;
   text-align: start;
   cursor: pointer;
 }
 
-.christmas-progress__tile:hover,
-.christmas-progress__tile:focus-visible { background: #2d5046; }
-.christmas-progress__tile:focus-visible { outline: 2px solid #f9d892; outline-offset: -2px; }
-.christmas-progress__tile--wanted { background: #26453c; }
-.christmas-progress__tile--guide { color: #ffe0a0; font-size: .75rem; font-weight: 700; }
+.christmas-progress__tile:focus-visible {
+  background: #365a4e;
+  outline: 2px solid #f9d892;
+  outline-offset: -2px;
+}
+.christmas-progress__tile--guide {
+  color: #263022;
+  background: linear-gradient(#f9e2ae, #e8c68c);
+  font-size: .75rem;
+  font-weight: 700;
+}
+.christmas-progress__tile--guide:focus-visible { outline-color: #263022; background: #ffe9bd; }
+.christmas-progress__tile:active { box-shadow: inset 0 2px 6px #081e1a55; }
+.christmas-progress__arrow { width: .9rem; height: .9rem; flex: none; margin-inline-start: .1rem; color: #ffe0a0; }
+.christmas-progress__tile--guide .christmas-progress__arrow { color: currentColor; }
+@media (hover: hover) {
+  .christmas-progress__tile:hover { border-color: #f9d892; background: #365a4e; }
+  .christmas-progress__tile--guide:hover { background: #ffe9bd; }
+}
 .christmas-progress__tile img { display: block; flex: none; object-fit: contain; }
 .christmas-progress__detail { display: grid; gap: 2px; white-space: nowrap; }
 .christmas-progress__label { color: #f3e9d2; font-size: .68rem; font-weight: 700; line-height: 1.15; }
@@ -79,11 +94,12 @@
   }
 }
 
-@media (max-width: 380px) {
-  .christmas-progress__tile { padding-inline: .35rem; }
+@media (max-width: 420px) {
+  .christmas-progress { gap: .2rem; }
+  .christmas-progress__tile { padding-inline: .3rem; gap: .25rem; }
   .christmas-progress__tile--gifts > img { width: 24px; height: 24px; }
-  .christmas-progress__tile--guide { flex-direction: column; justify-content: center; gap: .12rem; }
-  .christmas-progress__tile--guide svg { width: 16px; height: 16px; }
+  .christmas-progress__tile--guide > svg:first-child { display: none; }
+  .christmas-progress__arrow { width: .75rem; height: .75rem; margin-inline-start: 0; }
 }
 
 .christmas-event-notice {

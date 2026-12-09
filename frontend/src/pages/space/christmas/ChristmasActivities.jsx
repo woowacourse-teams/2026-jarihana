@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { BookOpen } from "lucide-react";
+import { BookOpen, ChevronRight } from "lucide-react";
 import { Button, Modal } from "../../../shared/ui/index.js";
 import { findSnowmanWinner } from "../../../features/group-space/christmasPlacement.js";
 import { ChristmasStatusBoard } from "./ChristmasStatusBoard.jsx";
@@ -30,13 +30,13 @@ export function useChristmasActivities(event, { active, giftCount, guideReady })
     if (!guideReady || selection || guideShown.current) return;
     const frame = requestAnimationFrame(() => {
       guideShown.current = true;
-      setSelection((current) => current ?? { kind: "guide" });
+      setSelection((current) => current ?? { kind: "guide", openStatusOnClose: true });
     });
     return () => cancelAnimationFrame(frame);
   }, [active, guideReady, selection]);
 
   function dismiss() {
-    setSelection(null);
+    setSelection((current) => current?.openStatusOnClose ? { kind: "screen", initialTab: "gifts" } : null);
   }
 
   async function findGift(id) {
@@ -144,12 +144,13 @@ function ChristmasProgress({ state, gifts, targets, onOpen }) {
       onClick={() => onOpen("screen", "gifts")}>
       <img src={thumbs.gift} alt="" width="30" height="30" />
       <span className="christmas-progress__detail">
-        <span className="christmas-progress__label">선물 상자</span>
+        <span className="christmas-progress__label">선물 현황</span>
         <strong className="christmas-progress__count">{giftTotal}<small>/{giftCount} 총 발견</small></strong>
         <span className="christmas-progress__meter" aria-hidden="true">
           {Array.from({ length: giftCount }, (_, index) => <span key={index} data-found={index < discoveredCount} />)}
         </span>
       </span>
+      <ChevronRight className="christmas-progress__arrow" aria-hidden="true" />
     </button>
     {next && <button className="christmas-progress__tile christmas-progress__tile--wanted" type="button" aria-haspopup="dialog"
       aria-label={`눈사람 수배 현황 · ${wantedTotal}/${wanted.length} 발견`}
@@ -161,12 +162,14 @@ function ChristmasProgress({ state, gifts, targets, onOpen }) {
         <span className="christmas-progress__label">눈사람 수배</span>
         <strong className="christmas-progress__count">{wantedTotal}<small>/{wanted.length} 발견</small></strong>
       </span>
+      <ChevronRight className="christmas-progress__arrow" aria-hidden="true" />
     </button>}
     <button className="christmas-progress__tile christmas-progress__tile--guide" type="button" aria-haspopup="dialog"
       aria-label="이벤트 가이드" data-ph-capture-attribute-action="christmas_guide_open"
       onClick={() => onOpen("guide")}>
       <BookOpen size={19} aria-hidden="true" />
       <span>가이드</span>
+      <ChevronRight className="christmas-progress__arrow" aria-hidden="true" />
     </button>
   </div>;
 }
@@ -178,7 +181,8 @@ export function ChristmasActivities({ event, activities, configuration, memberId
   return <>
     {(showProgress || dialog?.kind === "guide") && <ChristmasProgress state={state} gifts={configuration.gifts} targets={configuration.wantedSnowmen}
       onOpen={interact} />}
-    {dialog?.kind === "guide" && <ChristmasGuide giftCount={configuration.gifts.length} wantedCount={configuration.wantedSnowmen.length} onClose={dismiss} />}
+    {dialog?.kind === "guide" && <ChristmasGuide giftCount={configuration.gifts.length} wantedCount={configuration.wantedSnowmen.length}
+      closeButtonText={dialog.openStatusOnClose ? "현황판 보기" : "탐험 시작"} onClose={dismiss} />}
     {feedback && dialog?.kind !== "snowman" && <p className="christmas-event-notice" role="status" data-ph-private>{feedback}</p>}
     {dialog?.kind === "tree" && !state && <Modal open title="트리 꾸미기" onClose={dismiss} closeAction="christmas_tree_close">
       {queryFailed ? <>
