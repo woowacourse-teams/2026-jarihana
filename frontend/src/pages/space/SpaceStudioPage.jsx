@@ -351,10 +351,10 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const christmasState = christmasEvent?.state;
   const { openedGiftId } = christmas;
   const christmasScene = useMemo(() => {
-    if (!christmasVisit) return null;
+    if (!christmasConfiguration || (!webPreview && !christmasVisit)) return null;
     if (!christmasActive) return { configuration: christmasConfiguration, readOnly: true };
     return { configuration: christmasConfiguration, state: christmasState, openedGiftId };
-  }, [christmasVisit, christmasActive, christmasConfiguration, christmasState, openedGiftId]);
+  }, [webPreview, christmasVisit, christmasActive, christmasConfiguration, christmasState, openedGiftId]);
   const walkInputBlocked = playInputBlocked || Boolean(christmas.dialog);
   const onActivityLinksChange = clubhouse?.onActivityLinksChange;
   useEffect(() => {

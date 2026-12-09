@@ -109,6 +109,18 @@ test("common objects open their matching feature without entering decoration", (
   expect(sceneProps.editable).toBe(false);
 });
 
+test("the web preview shows the Christmas scene without an interactive event", () => {
+  const props = options();
+  const configuration = { tree: { x: 14, z: 21 }, gifts: [] };
+  const state = { myGiftIds: ["gift-1"] };
+  render(<SpaceStudioPage {...props} memberId="1" christmasConfiguration={configuration}
+    christmasEvent={{ state }} clubhouse={{ ...props.clubhouse, presentation: "web" }} />);
+
+  expect(sceneProps.view).toBe("front");
+  expect(sceneProps.christmasEvent).toEqual({ configuration, readOnly: true });
+  expect(sceneProps.onChristmasInteraction).toBeUndefined();
+});
+
 test("event targets record gifts and snowman guesses and close back into the same room", async () => {
   const props = options();
   const configuration = {

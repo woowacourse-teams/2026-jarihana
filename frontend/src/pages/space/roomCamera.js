@@ -16,7 +16,20 @@ function projectVolumes(camera, volumes) {
   return bounds;
 }
 
-export function frameRoomFrontCamera(camera, { layout, template, aspect }) {
+export function frameRoomFrontCamera(camera, { layout, template, aspect, christmasSubject }) {
+  if (christmasSubject) {
+    const { x, y, z, rotation = 0, treeOnly = false } = christmasSubject;
+    // Move back on narrow previews so the end seats stay in frame without a fisheye lens.
+    const distance = (treeOnly ? 15 : 8) + Math.max(0, 9 / aspect - 5);
+    const yaw = rotation * Math.PI / 2;
+    camera.position.set(x + Math.sin(yaw) * distance, y + 1.15, z + Math.cos(yaw) * distance);
+    const target = new THREE.Vector3(x, y + (treeOnly ? 5.5 : 3.5), z);
+    camera.lookAt(target);
+    camera.focus = camera.position.distanceTo(target);
+    camera.updateMatrixWorld();
+    return { halfHeight: 0.56, centerY: THREE.MathUtils.clamp((aspect - 1.6) * 0.16, -0.07, 0) };
+  }
+
   const { building, terrace } = layout;
   const apron = getDioramaBounds(layout);
   const centerX = (building.minX + building.maxX) / 2;
