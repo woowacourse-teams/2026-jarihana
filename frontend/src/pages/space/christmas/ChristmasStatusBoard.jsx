@@ -70,7 +70,7 @@ function GiftProgress({ gifts, state, memberId }) {
       aria-controls={hintId} data-ph-capture-attribute-action="christmas_status_gift_hint_toggle"
       onClick={() => setShowHint(!showHint)}>선물 힌트 {showHint ? "닫기" : "보기"}</button>
     <p className="christmas-status-hint" id={hintId} hidden={!showHint}>
-      {mine.size === gifts.length ? "숨겨진 선물 상자를 모두 찾았어요." : giftHint ?? "아직 등록된 선물 힌트가 없어요."}
+      {mine.size === gifts.length ? "숨겨진 선물 상자를 모두 찾았어요." : giftHint ?? "남은 선물 상자에는 공개된 힌트가 없어요."}
     </p>
   </section>;
 }
