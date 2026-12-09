@@ -18,6 +18,7 @@ import { OUTDOOR_PHASES, OUTDOOR_WEATHER } from "../space/roomOutdoors.js";
 import { meetingTypeLabel, typeBadgeTone, typeLabel } from "./pageUtils.js";
 import "../space/studio-hud-theme.css";
 import "./group-clubhouse.css";
+import "../space/christmas/christmas-visit-hud.css";
 
 const GroupSpaceLoader = lazy(() => import("../space/GroupSpacePage.jsx").then(({ GroupSpaceLoader }) => ({ default: GroupSpaceLoader })));
 const CAMERA_FLIGHT_MS = 720;
@@ -228,6 +229,7 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
   };
 
   return <div className={`group-clubhouse${expanded ? " group-clubhouse--expanded" : " group-clubhouse--web"}`}
+    data-theme={previewTemplate === CHRISTMAS_TEMPLATE ? "christmas" : undefined}
     data-mode={mode} data-camera-flight={cameraFlight ? expanded ? "opening" : "closing" : undefined}
     data-background-style={backdrop?.style}
     style={{ "--clubhouse-background": backgroundColor, "--clubhouse-flight-duration": `${CAMERA_FLIGHT_MS}ms`,

@@ -1,0 +1,80 @@
+.group-clubhouse[data-theme="christmas"] {
+  --christmas-hud-surface: #102125f2;
+  --christmas-hud-raised: #284b46;
+  --christmas-hud-text: #fdf2d6;
+  --christmas-hud-gold: #f3d89e;
+  --christmas-hud-gold-hover: #ffe9bd;
+  --christmas-hud-line: #9b8150;
+  --christmas-hud-shadow: 0 3px 13px #07121460;
+}
+
+.group-clubhouse[data-theme="christmas"] .group-clubhouse__visit,
+.group-clubhouse[data-theme="christmas"][data-mode="use"] .group-clubhouse__collapse,
+[data-theme="christmas"] .space-studio--clubhouse-play :is(
+  .clubhouse-play-hud__decorate,
+  .space-studio__look-mode > *,
+  .space-studio__editor-menu-toggle,
+  .space-studio__rail > button,
+  .space-studio__view-toggle,
+  .space-studio__edge-button,
+  .space-studio__interaction-prompt,
+  .space-studio__interaction-choices > button,
+  .space-studio__interaction-feedback,
+  .room-canvas__shared-tools,
+  .room-canvas__shared-tools button,
+  .clubhouse-play-hud__intro-card,
+  .space-studio__walk-dock .clubhouse-walk-jump,
+  .clubhouse-walk-joystick
+) {
+  color: var(--christmas-hud-text);
+  background: var(--christmas-hud-surface);
+  border: 1px solid var(--christmas-hud-line);
+  box-shadow: var(--christmas-hud-shadow);
+}
+
+[data-theme="christmas"] .space-studio--clubhouse-play :is(
+  .clubhouse-play-hud__decorate, .space-studio__editor-menu-toggle, .space-studio__rail > button, .space-studio__view-toggle, .space-studio__edge-button
+) svg { color: var(--christmas-hud-gold); }
+
+.group-clubhouse[data-theme="christmas"][data-mode="use"] .group-clubhouse__collapse:hover:not(:disabled),
+[data-theme="christmas"] .space-studio--clubhouse-play :is(
+  .clubhouse-play-hud__decorate, .space-studio__editor-menu-toggle, .space-studio__rail > button, .space-studio__view-toggle, .space-studio__edge-button,
+  .space-studio__look-mode > button, .space-studio__interaction-prompt,
+  .space-studio__interaction-choices > button, .room-canvas__shared-tools button
+):hover:not(:disabled) {
+  background: var(--christmas-hud-raised);
+  border-color: var(--christmas-hud-gold);
+}
+
+.group-clubhouse[data-theme="christmas"] .group-clubhouse__visit,
+[data-theme="christmas"] .space-studio--clubhouse-play :is(
+  .space-studio__editor-menu-toggle, .space-studio__view-toggle, .space-studio__edge-button, .room-canvas__play-slots button
+):is([aria-pressed="true"], [aria-expanded="true"]),
+[data-theme="christmas"] .space-studio--clubhouse-play :is(.space-studio__interaction, .space-studio__look-mode) kbd {
+  color: #192b26;
+  background: var(--christmas-hud-gold);
+  border-color: var(--christmas-hud-gold);
+}
+
+.group-clubhouse[data-theme="christmas"] .group-clubhouse__visit:hover:not(:disabled),
+[data-theme="christmas"] .space-studio--clubhouse-play :is(
+  .space-studio__editor-menu-toggle, .space-studio__view-toggle, .space-studio__edge-button, .room-canvas__play-slots button
+):is([aria-pressed="true"], [aria-expanded="true"]):hover:not(:disabled) {
+  background: var(--christmas-hud-gold-hover);
+  border-color: var(--christmas-hud-gold-hover);
+}
+
+[data-theme="christmas"] .space-studio--clubhouse-play :is(
+  .space-studio__editor-menu-toggle, .space-studio__view-toggle, .space-studio__edge-button
+):is([aria-pressed="true"], [aria-expanded="true"]) svg { color: currentColor; }
+
+.group-clubhouse[data-theme="christmas"] .group-clubhouse__visit:focus-visible,
+.group-clubhouse[data-theme="christmas"][data-mode="use"] .group-clubhouse__collapse:focus-visible,
+[data-theme="christmas"] .space-studio--clubhouse-play :is(
+  .clubhouse-play-hud button, .space-studio__interaction button, .space-studio__look-mode > button, .room-canvas__shared-tools button,
+  .space-studio__walk-dock button
+):focus-visible { outline: 2px solid var(--christmas-hud-gold-hover); outline-offset: 2px; }
+
+[data-theme="christmas"] .space-studio--clubhouse-play .clubhouse-play-hud__intro-card span { color: var(--christmas-hud-text); }
+[data-theme="christmas"] .space-studio--clubhouse-play .clubhouse-walk-joystick__thumb { background: var(--christmas-hud-gold); }
+[data-theme="christmas"] .space-studio--clubhouse-play .room-canvas__shared-tools button:disabled { opacity: .55; }
