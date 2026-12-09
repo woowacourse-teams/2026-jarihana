@@ -163,7 +163,16 @@ test("event targets record gifts and snowman guesses and close back into the sam
   expect(within(guide).getByRole("heading", { name: "크리스마스 트리 꾸미기" })).toBeVisible();
   fireEvent.click(within(guide).getByRole("button", { name: "선물 찾기" }));
   expect(within(guide).getByRole("heading", { name: "선물 상자 찾기" })).toBeVisible();
-  fireEvent.click(within(guide).getByRole("button", { name: "탐험 시작" }));
+  fireEvent.click(within(guide).getByRole("button", { name: "현황판 보기" }));
+  expect(guide).not.toBeInTheDocument();
+  const initialBoard = screen.getByRole("dialog", { name: "크리스마스 현황판" });
+  expect(within(initialBoard).getByRole("tab", { name: "선물 상자", selected: true })).toBeVisible();
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(initialBoard).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "이벤트 가이드" }));
+  const reopenedGuide = screen.getByRole("dialog", { name: "스타트랙 크리스마스" });
+  fireEvent.click(within(reopenedGuide).getByRole("button", { name: "탐험 시작" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   const savedEvent = { state, submit };
   rerender(<SpaceStudioPage {...eventProps} christmasEvent={savedEvent}
     clubhouse={{ ...props.clubhouse, presentation: "web" }} />);
@@ -171,7 +180,9 @@ test("event targets record gifts and snowman guesses and close back into the sam
   rerender(<SpaceStudioPage {...eventProps} christmasEvent={savedEvent} />);
   const reentryGuide = await screen.findByRole("dialog", { name: "스타트랙 크리스마스" });
   expect(within(reentryGuide).getByRole("heading", { name: "선물 상자 찾기" })).toBeVisible();
-  fireEvent.click(within(reentryGuide).getByRole("button", { name: "탐험 시작" }));
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.getByRole("dialog", { name: "크리스마스 현황판" })).toBeVisible();
+  fireEvent.keyDown(document, { key: "Escape" });
   expect(sceneProps.christmasEvent).toEqual({ configuration, state, openedGiftId: null });
   expect(screen.getByRole("button", { name: "선물 상자 현황 · 모임 전체 0/20 발견" })).toBeVisible();
   const room = sceneProps.room;

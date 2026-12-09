@@ -65,7 +65,9 @@ test.describe("mobile Christmas visit", () => {
     await page.getByRole("button", { name: "놀러가기" }).tap({ timeout: 50_000 });
     const guide = page.getByRole("dialog", { name: "스타트랙 크리스마스" });
     await expect(guide.getByText("왼쪽 조이스틱으로")).toBeInViewport({ timeout: 55_000 });
-    await guide.getByRole("button", { name: "탐험 시작" }).tap();
+    await guide.getByRole("button", { name: "현황판 보기" }).tap();
+    const board = page.getByRole("dialog", { name: "크리스마스 현황판" });
+    await board.getByRole("button", { name: "닫기", exact: true }).tap();
     const back = page.getByRole("button", { name: "웹 상세로 돌아가기" });
     const stick = page.getByRole("button", { name: "이동 조이스틱" });
     await expect(stick).toBeVisible({ timeout: 50_000 });
@@ -102,7 +104,9 @@ test.describe("mobile Christmas visit", () => {
 
 async function enterChristmasSpace(page) {
   await page.getByRole("button", { name: "놀러가기" }).click({ timeout: 50_000 });
-  await page.getByRole("button", { name: "탐험 시작" }).click({ timeout: 55_000 });
+  await page.getByRole("button", { name: "현황판 보기", exact: true }).click({ timeout: 55_000 });
+  const board = page.getByRole("dialog", { name: "크리스마스 현황판" });
+  await board.getByRole("button", { name: "닫기", exact: true }).click();
 }
 
 for (const auth of ["anonymous", "authenticated"]) {
@@ -128,8 +132,8 @@ for (const auth of ["anonymous", "authenticated"]) {
   });
 }
 
-test("shows the illustrated guide on every entry and allows reopening it", async ({ page }, testInfo) => {
-  test.setTimeout(150_000);
+test("opens the board after the welcome guide and lets crew use the progress buttons", async ({ page }, testInfo) => {
+  test.setTimeout(180_000);
   await page.setViewportSize({ width: 1280, height: 820 });
   const { endpoint, fulfill } = await installChristmasSpace(page);
   await page.addInitScript((memberId) => {
@@ -139,6 +143,8 @@ test("shows the illustrated guide on every entry and allows reopening it", async
     myGiftIds: [], giftRanking: [], snowmanWinner: null, ornaments: []
   }));
   const guide = page.getByRole("dialog", { name: "스타트랙 크리스마스" });
+  const board = page.getByRole("dialog", { name: "크리스마스 현황판" });
+  const progress = page.getByRole("group", { name: "크리스마스 이벤트 현황" });
   const enter = page.getByRole("button", { name: "놀러가기" });
   const chapters = [
     ["선물 상자 찾기", "gifts"],
@@ -163,9 +169,19 @@ test("shows the illustrated guide on every entry and allows reopening it", async
     if (images !== "snowball") await guide.getByRole("button", { name: "다음" }).click();
   }
   await expect(guide.getByRole("heading", { name: "맞으면 입구로 돌아가요" })).toBeVisible();
-  await guide.getByRole("button", { name: "탐험 시작" }).click();
+  await guide.getByRole("button", { name: "현황판 보기" }).click();
   await expect(guide).toBeHidden();
+  await expect(board.getByRole("tab", { name: "선물 상자", selected: true })).toBeVisible();
+  await expect(board.getByRole("button", { name: "닫기", exact: true })).toBeFocused();
+  await board.getByRole("button", { name: "닫기", exact: true }).click();
   await page.keyboard.press("q");
+  await progress.screenshot({ path: testInfo.outputPath("christmas-quick-actions.png") });
+  await progress.getByRole("button", { name: /선물 상자 현황/ }).click();
+  await expect(board.getByRole("tab", { name: "선물 상자", selected: true })).toBeVisible();
+  await board.getByRole("button", { name: "닫기", exact: true }).click();
+  await progress.getByRole("button", { name: /눈사람 수배 현황/ }).click();
+  await expect(board.getByRole("tab", { name: "눈사람 수배", selected: true })).toBeVisible();
+  await board.getByRole("button", { name: "닫기", exact: true }).click();
   await page.getByRole("button", { name: "웹 상세로 돌아가기" }).click();
   await expect(enter).toBeVisible();
   await expect(guide).toBeHidden();
@@ -174,6 +190,8 @@ test("shows the illustrated guide on every entry and allows reopening it", async
   await expect(guide.getByRole("heading", { name: "선물 상자 찾기" })).toBeVisible({ timeout: 55_000 });
   await page.keyboard.press("Escape");
   await expect(guide).toBeHidden();
+  await expect(board).toBeVisible();
+  await board.getByRole("button", { name: "닫기", exact: true }).click();
 
   await page.keyboard.press("q");
   await page.getByRole("button", { name: "이벤트 가이드", exact: true }).click();
@@ -183,6 +201,7 @@ test("shows the illustrated guide on every entry and allows reopening it", async
   await guide.screenshot({ path: testInfo.outputPath("christmas-guide-narrow.png") });
   await page.keyboard.press("Escape");
   await expect(guide).toBeHidden();
+  await expect(board).toBeHidden();
 });
 
 test("the notice board shows personal progress and each crew member's discoveries", async ({ page }, testInfo) => {
