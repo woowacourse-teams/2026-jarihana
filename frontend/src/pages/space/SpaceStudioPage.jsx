@@ -43,6 +43,7 @@ import { geometryVersion, getRoomLayout, roomArchitectureStyle, ROOM_BLUEPRINT }
 import { featureForRoomItem, ROOM_LIGHT_SWITCH_ID, ROOM_LIGHT_TOGGLE_ACTION, SPEECH_DURATION_MS } from "./clubhouseInteractions";
 import { COMMON_FUNCTION_ASSETS, commonAssetStatus, commonFunctionForItem } from "./commonFunctionAssets";
 import { prepareRoomPhoto } from "./roomPhoto";
+import { CHRISTMAS_TEMPLATE } from "../../features/group-space/christmasPlacement";
 import { ChristmasActivities, useChristmasActivities } from "./christmas/ChristmasActivities.jsx";
 import "./studio-hud-theme.css";
 import "./space-studio.css";
@@ -372,7 +373,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const activeTemplate = templates.find(({ id }) => id === room.template);
   const templateName = activeTemplate?.name || layout.displayName || room.template;
   const canChooseCatalogItem = kind => canAddFurniture(kind, room.version) &&
-    (kind !== STARTRACK_CREW_BENCH || (canChooseCrewBench && room.template === "startrack"));
+    (kind !== STARTRACK_CREW_BENCH || (canChooseCrewBench && ["startrack", CHRISTMAS_TEMPLATE].includes(room.template)));
   const collections = new Map(COMMON_COLLECTIONS);
   if (category === "furniture") {
     const available = new Set(CATALOG.filter(item => item.category === "furniture" && canChooseCatalogItem(item.kind))
@@ -493,6 +494,11 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
     if (playMode) setPlayView(nextView);
     else setView(nextView);
     setWalkCommand(null);
+  }
+
+  function toggleTopView() {
+    if (view !== "top" && room.template === CHRISTMAS_TEMPLATE) setZoom(DEFAULT_ROOM_ZOOM);
+    setView(view === "top" ? "perspective" : "top");
   }
 
   function toggleExterior() {
@@ -970,7 +976,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
           {!clubhouse && !walking && layout.terrace && <button type="button" aria-pressed={exterior}
             data-ph-capture-attribute-action="space_view_exterior" onClick={() => changeView("exterior")}>외관</button>}
           {clubhouse && !walking && <button type="button" aria-pressed={view === "top"} data-ph-capture-attribute-action="space_view_toggle"
-            onClick={() => setView(view === "top" ? "perspective" : "top")}>위에서 보기</button>}
+            onClick={toggleTopView}>위에서 보기</button>}
           {!clubhouse && generalLightButton}
         </nav>;
   const floorControls = interior && hasMezzanine && (!clubhouse || canEdit || cameraOpen) && <section className="space-studio__floors" aria-label={`${templateName} 공간 정보와 층 선택`}>
@@ -998,7 +1004,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
             <IconButton label="확대" action="space_zoom_in" onClick={() => setZoom((value) => scaleRoomZoom(value, 1.1))}><Plus size={24} /></IconButton>
             <IconButton label="축소" action="space_zoom_out" onClick={() => setZoom((value) => scaleRoomZoom(value, 1 / 1.1))}><Minus size={24} /></IconButton>
           </div>}
-          {!walking && <IconButton label="공간 전체 보기" action="space_fit_view" onClick={() => { setFloorView("all"); setView("site"); setZoom(DEFAULT_ROOM_ZOOM); setCameraReset((value) => value + 1); }}><Maximize size={21} /></IconButton>}
+          {!walking && <IconButton label="공간 전체 보기" action="space_fit_view" onClick={() => { setFloorView("all"); setView(room.template === CHRISTMAS_TEMPLATE ? "top" : "site"); setZoom(DEFAULT_ROOM_ZOOM); setCameraReset((value) => value + 1); }}><Maximize size={21} /></IconButton>}
           {clubhouse && canEdit && <label className="space-studio__studio-lens">
             <span>광각 시야 <output>{studioWideAngle ? `+${studioWideAngle}%` : "기본"}</output></span>
             <input type="range" min={0} max={100} step={1} value={studioWideAngle} aria-label="광각 시야"
@@ -1137,7 +1143,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
           canChat={clubhouse.canChat} unreadCount={clubhouse.unreadCount}
           roomMessages={roomChatEnabled ? roomMessages : undefined} sendRoomChat={roomRealtime.connection.sendChat}
           roomConnected={realtimeStatus.status === "connected"} roomPlay={shared && realtimeStatus.roomPlay}
-          onDecorate={!christmasVisit && editPermission && clubhouse.canDecorate !== false ? toggleClubhouseMode : undefined}
+          onDecorate={editPermission && clubhouse.canDecorate !== false ? toggleClubhouseMode : undefined}
           musicMuted={clubhouse.muted} onToggleMusicMuted={clubhouse.toggleMuted}
           effectsMuted={effectsMuted} onToggleEffectsMuted={() => setEffectsMuted(muted => !muted)}
           generalLighting={generalLighting} onToggleLighting={canToggleLighting ? toggleGeneralLighting : undefined}
@@ -1174,7 +1180,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
         {!clubhouse && !walking && <div className="space-studio__top-left">
           <button className="space-button space-button--glass" aria-pressed={view === "top"}
             data-ph-capture-attribute-action="space_view_toggle" type="button"
-            onClick={() => setView(view === "top" ? "perspective" : "top")}>
+            onClick={toggleTopView}>
             <Box aria-hidden="true" size={22} />{view === "top" ? "입체로 보기" : "위에서 보기"}
           </button>
           <span className="space-studio__local-note">{groupContext ? canEdit ? "모임장 · 공간 편집" : groupContext.preview ? "기본 공간 미리보기" : "모임원과 함께 보는 공간" : "체험 공간 · 이 브라우저에 저장"}{dirty ? " · 편집 중" : ""}</span>

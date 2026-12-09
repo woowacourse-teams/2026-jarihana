@@ -358,9 +358,11 @@ test("the grandstand photo view keeps the Star Track draft intact when returning
   expect(sceneProps.room).toBe(draft);
 });
 
-test("the crew bench uses standard yard placement while its catalog entry is opt-in", async () => {
-  const blueprint = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack");
-  const initialRoom = createInitialRoom("startrack", { blueprint });
+test.each(["startrack", "startrack-christmas"])("the crew bench uses opt-in yard placement in %s", async template => {
+  const startrack = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack");
+  const blueprint = { ...startrack, blueprintRef: { ...startrack.blueprintRef, templateKey: template },
+    defaultRoom: { ...startrack.defaultRoom, template } };
+  const initialRoom = createInitialRoom(template, { blueprint });
   const onSave = jest.fn(async room => room);
   const { unmount } = render(<SpaceStudioPage initialRoom={initialRoom} canChooseCrewBench onSave={onSave} />);
   openFurniture();
