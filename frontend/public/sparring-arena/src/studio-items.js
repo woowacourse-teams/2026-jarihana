@@ -15,6 +15,7 @@ const SLOTS = {
   ground: { offset: [0.55, 0.14, 0.20], joint: rig => rig.root },
   groundSide: { offset: [1.30, 0.14, .04], joint: rig => rig.root },
 };
+const PIN_CONTACT_POINTS = [[0, 0], [-.045, 0], [.045, 0], [0, .035], [0, -.035]];
 
 function mesh(parent, material, geometry, position = [0, 0, 0], rotation = 0) {
   const part = new THREE.Mesh(geometry, material);
@@ -610,27 +611,52 @@ const SHAPES = {
 export function createStudioItems(scene, bodyFinish, prepareMaterial) {
   const active = new Map();
   const grip = new THREE.Vector3();
+  const pinRay = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, 0, -1));
   const itemMount = new THREE.Group();
   scene.add(itemMount);
-  let current;
+  let current, currentHair, currentEditedHair, hairSurface;
   function remove(entry) {
     entry.mount.removeFromParent();
     entry.mount.traverse(object => { object.geometry?.dispose(); });
     for (const material of Object.values(entry.materials)) material.dispose();
   }
+  function seatPin(group, item, hair, editedHair, material) {
+    let depth = SLOTS[item.anchor].offset[2];
+    for (const geometry of [hair, ...(editedHair ?? []).map(mesh => mesh.geometry)]) {
+      if (!geometry) continue;
+      hairSurface ??= new THREE.Mesh(geometry, material);
+      hairSurface.geometry = geometry;
+      hairSurface.material = material;
+      for (const [x, y] of PIN_CONTACT_POINTS) {
+        pinRay.ray.origin.set(group.position.x + x * group.scale.x, group.position.y + y * group.scale.y, .8);
+        const [hit] = pinRay.intersectObject(hairSurface, false);
+        if (hit) depth = Math.max(depth, hit.point.z - .006);
+      }
+    }
+    // Keep the pin's fixed spot on the head and seat it on the front of the hair.
+    group.position.z = depth;
+  }
   return {
-    update(items, rig) {
-      if (items !== current) {
+    update(items, rig, hair, editedHair) {
+      const hairChanged = hair !== currentHair || editedHair !== currentEditedHair;
+      if (items !== current || hairChanged) {
         const previous = active;
         const visible = new Set();
         current = items;
+        currentHair = hair;
+        currentEditedHair = editedHair;
         for (const item of items ?? []) {
           if (!Object.hasOwn(SLOTS, item.anchor) || !Object.hasOwn(SHAPES, item.kind)) continue;
           const oppositeHand = {leftHand:'rightHand',rightHand:'leftHand'}[item.anchor];
           const pairedWithInstrument = item.kind === 'rod' && oppositeHand && items.some(other => other.kind === 'instrument' && other.anchor === oppositeHand);
           const key = JSON.stringify([item,Boolean(pairedWithInstrument)]);
           visible.add(key);
-          if (previous.has(key)) continue;
+          const pin = PIN_KINDS.includes(item.kind) && item.anchor.startsWith('hair');
+          const existing = previous.get(key);
+          if (existing) {
+            if (pin && hairChanged) seatPin(existing.group, item, hair, editedHair, existing.materials.main);
+            continue;
+          }
           const mount = new THREE.Group(), group = new THREE.Group();
           const { offset,tilt } = SLOTS[item.anchor];
           const torsoAlignedGrip = (item.kind === 'instrument' || item.kind === 'hammer') && Boolean(oppositeHand);
@@ -658,7 +684,8 @@ export function createStudioItems(scene, bodyFinish, prepareMaterial) {
           mount.add(group);
           SHAPES[item.kind](group, materials, item, pairedWithInstrument);
           seatHeadwear(group,item);
-          active.set(key, { mount, materials, slot: SLOTS[item.anchor], torsoAlignedGrip });
+          if (pin) seatPin(group, item, hair, editedHair, materials.main);
+          active.set(key, { mount, group, materials, slot: SLOTS[item.anchor], torsoAlignedGrip });
           itemMount.add(mount);
         }
         for (const [key, entry] of previous) {

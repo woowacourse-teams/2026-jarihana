@@ -68,6 +68,11 @@ function LoadedGroupSpace({ groupId, memberId, isMember, canChooseCrewBench, gro
   const mutation = useSaveGroupSpace(groupId, layout.revision > 0 ? layout.room : undefined);
   const blueprint = layout.sharedRoom[ROOM_BLUEPRINT];
   const christmasConfiguration = useMemo(() => christmasPlacement(blueprint), [blueprint]);
+  const previewTemplate = layout.sharedRoom.template;
+  const onPreviewTemplateChange = clubhouse?.onPreviewTemplateChange;
+  useEffect(() => {
+    onPreviewTemplateChange?.(previewTemplate);
+  }, [onPreviewTemplateChange, previewTemplate]);
   const canPlayChristmas = Boolean(isMember && memberId);
   const christmasEvent = useChristmasEvent(groupId, memberId,
     Boolean(canPlayChristmas && christmasConfiguration && clubhouse && clubhouse.presentation !== "web" && clubhouse.mode !== "decorate"));
@@ -177,7 +182,7 @@ function LoadedGroupSpace({ groupId, memberId, isMember, canChooseCrewBench, gro
   const scene = clubhouse && needsSetup ? { ...clubhouse, inputBlocked: true } : clubhouse;
   return <>
     <SpaceStudioPage clubhouse={scene} initialRoom={unconfigured && firstDraft ? firstDraft : layout.room} sharedRoom={layout.sharedRoom} layoutRevision={layout.revision} memberId={memberId}
-      christmasConfiguration={christmasConfiguration} christmasEvent={canPlayChristmas ? christmasEvent : undefined}
+      christmasConfiguration={christmasConfiguration} christmasEvent={canPlayChristmas ? christmasEvent : undefined} sharedGiftIds={snapshot.openedGiftIds}
       onLoadBlueprint={loadBlueprint} onLayoutChange={reloadLayout} catalogData={catalogData} onCatalogChange={onCatalogChange}
       layoutError={layoutError} onSave={save} canEdit={canEdit} savedAt={savedAt}
       canChooseCrewBench={canChooseCrewBench}
@@ -209,6 +214,11 @@ export function GroupSpaceLoader({ groupId, memberId, isMember, clubhouse, onSav
     if (unavailableStatus) onSceneStatus?.(unavailableStatus);
   }, [onSceneStatus, unavailableStatus]);
   const savedLayoutLoaded = Boolean(!unavailableStatus && snapshot?.room && snapshot.revision > 0);
+  const refetchSpace = space.refetch;
+  const isVisitingChristmas = clubhouse?.presentation !== "web" && clubhouse?.mode === "use" && Boolean(snapshot?.geometry?.christmasEvent);
+  useEffect(() => {
+    if (isVisitingChristmas && !isMember) void refetchSpace();
+  }, [isVisitingChristmas, isMember, refetchSpace]);
   useEffect(() => {
     if (savedLayoutLoaded) onSavedLayout?.(true);
   }, [onSavedLayout, savedLayoutLoaded]);

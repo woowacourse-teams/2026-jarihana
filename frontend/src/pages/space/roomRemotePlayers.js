@@ -92,10 +92,12 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
     const visiblePlayers = state.participants.filter((actor) => actor.memberId !== state.selfId);
     const ids = new Set(visiblePlayers.map((actor) => actor.memberId));
     for (const id of players.keys()) if (!ids.has(id)) remove(players, id);
-    const layoutReset = state.type === "ROOM_SNAPSHOT" || previousState?.roomEpoch !== state.roomEpoch ||
-      previousState?.layoutRevision !== state.layoutRevision;
-    if (layoutReset) consumptions.clear();
-    if (layoutReset || previousState?.catalogGeneration !== state.catalogGeneration) clearPlay();
+    const sameRoom = previousState?.roomEpoch === state.roomEpoch &&
+      previousState?.connectionGeneration === state.connectionGeneration && previousState?.layoutRevision === state.layoutRevision;
+    const snapshot = state.type === "ROOM_SNAPSHOT";
+    if (!sameRoom || snapshot) consumptions.clear();
+    // The return snapshot follows the impact event. Keep the snow already drawn on the player's camera.
+    if (!sameRoom || previousState?.catalogGeneration !== state.catalogGeneration || (snapshot && !state.snowballReturn)) clearPlay();
     for (const id of gestures.keys()) if (!ids.has(id) && id !== state.selfId) gestures.delete(id);
     for (const id of consumptions.keys()) if (!ids.has(id)) consumptions.delete(id);
     const itemMap = new Map(state.items.map((item) => [item.id, item]));

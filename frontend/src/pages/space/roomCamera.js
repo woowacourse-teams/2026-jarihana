@@ -1,5 +1,7 @@
 import * as THREE from "three";
+import { moundSurfaces } from "../../features/group-space/moundSurface";
 import { getDioramaBounds } from "./islandLayout";
+import { christmasFrontYard } from "./roomLayout";
 import { DEFAULT_ROOM_ZOOM } from "./roomCameraZoom";
 
 function projectVolumes(camera, volumes) {
@@ -14,7 +16,23 @@ function projectVolumes(camera, volumes) {
   return bounds;
 }
 
-export function frameRoomFrontCamera(camera, { layout, template, aspect }) {
+export function frameRoomFrontCamera(camera, { layout, template, aspect, christmasSubject }) {
+  if (christmasSubject) {
+    const { x, y, z, rotation = 0, treeOnly = false } = christmasSubject;
+    // Move back on narrow previews so the end seats stay in frame without a fisheye lens.
+    const distance = treeOnly ? 15 + Math.max(0, 9 / aspect - 5) : Math.max(5, 9.35 / aspect + 0.95);
+    const yaw = rotation * Math.PI / 2;
+    const cameraHeight = treeOnly ? 1.15 : 0.88;
+    camera.position.set(x + Math.sin(yaw) * distance, y + cameraHeight, z + Math.cos(yaw) * distance);
+    const target = new THREE.Vector3(x, y + (treeOnly ? 5.5 : Math.min(2.43, 1.68 + (distance - 5) * 0.25)), z);
+    camera.lookAt(target);
+    camera.focus = camera.position.distanceTo(target);
+    camera.updateMatrixWorld();
+    // Keep the closest avatars' feet in the frame when the field of view narrows.
+    const centerY = THREE.MathUtils.clamp((aspect - 1.6) * 0.16, -0.07, treeOnly ? 0 : -0.05);
+    return { halfHeight: 0.56, centerY };
+  }
+
   const { building, terrace } = layout;
   const apron = getDioramaBounds(layout);
   const centerX = (building.minX + building.maxX) / 2;
@@ -136,6 +154,37 @@ function fitFlightProjection(camera, rect, canvasRect, distance) {
   // Give both projections the same homogeneous weight at the reference depth.
   return new THREE.Matrix4().set(scaleX, 0, 0, x, 0, scaleY, 0, y, 0, 0, 1, 0, 0, 0, 0, 1)
     .multiply(camera.projectionMatrix).multiplyScalar(1 / (matrix[15] - distance * matrix[11])).elements;
+}
+
+export function frameChristmasEditorCamera(camera, { layout, view, floorView, aspect, zoom, wideAngle = 0 }) {
+  const { building, yard } = layout;
+  const showYard = view === "top" && floorView === "all";
+  const bounds = showYard ? yard : view === "site" ? { ...building, maxZ: christmasFrontYard(layout).maxZ } : building;
+  const minY = floorView === "mezzanine" ? layout.mezzanine?.height ?? 0 : 0;
+  const maxY = showYard
+    ? Math.max(building.height, ...moundSurfaces(layout).map(({ height }) => height))
+    : building.height;
+  const center = new THREE.Vector3((bounds.minX + bounds.maxX) / 2, (minY + maxY) / 2, (bounds.minZ + bounds.maxZ) / 2);
+  const direction = view === "top" ? new THREE.Vector3(0, 1, 0.0001) : new THREE.Vector3(7.5, 22, 32).normalize();
+  camera.position.copy(center).add(direction);
+  camera.lookAt(center);
+  const inverseOrientation = camera.quaternion.clone().invert();
+  const halfSlope = Math.tan(THREE.MathUtils.degToRad(45 / 2));
+  const corner = new THREE.Vector3();
+  let fitDistance = 0;
+  for (const x of [bounds.minX, bounds.maxX]) for (const y of [minY, maxY]) for (const z of [bounds.minZ, bounds.maxZ]) {
+    corner.set(x, y, z).sub(center).applyQuaternion(inverseOrientation);
+    fitDistance = Math.max(fitDistance, corner.z + Math.max(Math.abs(corner.x) / (halfSlope * aspect * 0.9),
+      Math.abs(corner.y) / (halfSlope * 0.85)));
+  }
+  const distance = THREE.MathUtils.clamp(fitDistance * (DEFAULT_ROOM_ZOOM / zoom), 1, fitDistance * 8);
+  camera.position.copy(center).addScaledVector(direction, distance);
+  camera.aspect = aspect;
+  camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(halfSlope * (1 + wideAngle * 0.0035)));
+  camera.far = distance + Math.max(480, Math.hypot(yard.maxX - yard.minX, yard.maxZ - yard.minZ));
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+  return center;
 }
 
 export function frameRoomCamera(camera, { layout, template, view = "perspective", floorView = "all", aspect = 1, zoom = 1, focusBuilding = false }) {

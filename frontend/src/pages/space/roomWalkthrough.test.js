@@ -7,6 +7,7 @@ import { bindRoomBlueprint, getRoomLayout, PLAYER } from "./roomLayout";
 import { isWalkablePosition } from "./roomNavigation";
 import { itemInteraction, lightInteraction } from "./walkInteractions";
 import { installSpaceCatalog } from "../../features/group-space/furnitureCatalog.js";
+import { renderedHatTopY } from "./speechTestGeometry.js";
 
 let frames;
 let frameId;
@@ -29,6 +30,50 @@ function advance(time) {
   performance.now.mockReturnValue(time);
   const callbacks = [...frames.values()]; frames.clear(); callbacks.forEach((callback) => callback(time));
 }
+
+test("the first-person view eases toward a rising firework and stops following on manual look", () => {
+  const { walk } = setup();
+  walk.update("firstPerson", "#536bd6");
+  const target = walk.camera.position.clone().add(new THREE.Vector3(0, 10, -12));
+  const direction = new THREE.Vector3();
+  walk.followFirework(() => target);
+  walk.updateFireworkLook(0);
+  const initialTilt = walk.camera.getWorldDirection(direction).y;
+  expect(initialTilt).toBeGreaterThan(0);
+  expect(initialTilt).toBeLessThan(.35);
+  walk.updateFireworkLook(80);
+  expect(walk.camera.getWorldDirection(direction).y).toBeGreaterThan(.55);
+  walk.command("lookDown");
+  const manualTilt = walk.camera.getWorldDirection(direction).y;
+  walk.updateFireworkLook(160);
+  expect(walk.camera.getWorldDirection(direction).y).toBe(manualTilt);
+  walk.dispose();
+});
+
+test("the first-person view returns smoothly to its original angle after the burst", () => {
+  const { walk } = setup();
+  walk.update("firstPerson", "#536bd6");
+  walk.command("lookDown");
+  const originalDirection = walk.camera.getWorldDirection(new THREE.Vector3());
+  let target = walk.camera.position.clone().add(new THREE.Vector3(4, 15, -8));
+  walk.followFirework(() => target);
+  walk.updateFireworkLook(0);
+  walk.updateFireworkLook(80);
+  const direction = new THREE.Vector3();
+  const burstTilt = walk.camera.getWorldDirection(direction).y;
+  expect(burstTilt).toBeGreaterThan(.65);
+
+  target = undefined;
+  walk.updateFireworkLook(1200);
+  expect(walk.camera.getWorldDirection(direction).y).toBeCloseTo(burstTilt);
+  walk.updateFireworkLook(1675);
+  const returningTilt = walk.camera.getWorldDirection(direction).y;
+  expect(returningTilt).toBeLessThan(burstTilt);
+  expect(returningTilt).toBeGreaterThan(originalDirection.y);
+  walk.updateFireworkLook(2150);
+  expect(walk.camera.getWorldDirection(direction).distanceTo(originalDirection)).toBeLessThan(.0001);
+  walk.dispose();
+});
 
 test("first and third person share position; first person hides the avatar; exit preserves furniture", () => {
   const { scene, walk, onPosition } = setup();
@@ -104,7 +149,7 @@ test("my speech follows the current avatar, stays out of first person and disapp
     const baldHeight = anchor.position.y;
     expect(baldHeight).toBeCloseTo(0.82 * (0.78 + 0.91 + 1.13 * 0.32) + 0.045);
     walk.setPlayerAppearance({ ...AVATAR_BASIC_APPEARANCE, face: "round", hair: "bald", hat: "beanie" });
-    expect(anchor.position.y - baldHeight).toBeCloseTo(0.82 * 1.13 * (0.59 - 0.32));
+    expect(anchor.getWorldPosition(new THREE.Vector3()).y - renderedHatTopY(scene)).toBeCloseTo(0.045);
     walk.update("firstPerson", "#536bd6");
     expect(anchor.parent.visible).toBe(false);
     walk.setSpeech({ memberName: "나", content: "반가워요" }, makeSprite);
@@ -557,6 +602,31 @@ test("returning to the tab resumes mouse look without restarting held keys or ov
     delete document.pointerLockElement;
     delete document.exitPointerLock;
   }
+});
+
+test("a held joystick moves continuously at the selected speed and releases on input blocking", () => {
+  const { walk } = setup();
+  try {
+    walk.update("firstPerson", "#536bd6");
+    const before = walk.camera.position.clone();
+    walk.setStick(0.3, 0.4);
+    advance(100);
+    const first = walk.camera.position.clone();
+    advance(150);
+    expect(before.z).toBeGreaterThan(first.z);
+    expect(walk.camera.position.z).toBeCloseTo(first.z - PLAYER.speed * 0.05 * 0.3);
+    expect(walk.camera.position.x).toBeCloseTo(first.x + PLAYER.speed * 0.05 * 0.4);
+    walk.setStick(0, 0);
+    const released = walk.camera.position.clone();
+    advance(200);
+    expect(walk.camera.position.toArray()).toEqual(released.toArray());
+    walk.setStick(1, 0);
+    walk.setInputBlocked(true);
+    walk.setStick(1, 0);
+    walk.setInputBlocked(false);
+    advance(250);
+    expect(walk.camera.position.toArray()).toEqual(released.toArray());
+  } finally { walk.dispose(); }
 });
 
 test("touch can drag to look without locking the pointer", () => {
@@ -1630,7 +1700,7 @@ test.each(["relock", "escape", "blocked"])("a click during the browser unlock co
 });
 
 
-test.each(["gift", "tree", "snowman"])("Christmas %s interaction preserves mouse lock only for gifts", (kind) => {
+test.each(["gift", "tree", "snowman"])("Christmas %s interaction releases mouse lock only when it opens a dialog", (kind) => {
   const room = { ...createInitialRoom("lounge"), items: [] };
   const target = { ...lightInteraction({ x: PLAYER.spawn.x, y: 1.35, z: PLAYER.spawn.z - 1.05 }), feature: "christmas", christmasKind: kind };
   const container = document.createElement("div");
@@ -1644,7 +1714,7 @@ test.each(["gift", "tree", "snowman"])("Christmas %s interaction preserves mouse
     document.exitPointerLock = jest.fn();
     container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyE" }));
     expect(onInteract).toHaveBeenCalledWith(target);
-    expect(document.exitPointerLock).toHaveBeenCalledTimes(kind === "gift" ? 0 : 1);
+    expect(document.exitPointerLock).toHaveBeenCalledTimes(kind === "tree" ? 1 : 0);
   } finally {
     walk.dispose();
     delete document.pointerLockElement;

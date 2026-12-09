@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { renderedHatTopY } from "./speechTestGeometry.js";
 import { AVATAR_PRESETS } from "../../../public/sparring-arena/src/avatar-appearance.js";
 import { createRemotePlayers, thrownItemPosition } from "./roomRemotePlayers.js";
 import { walkPropBaseOffset } from "./roomModels.js";
@@ -53,7 +54,8 @@ test("new speech updates only the speaking avatar's bubble and follows its posit
 
 test("a remote player's bubble follows their hat and seated pose", () => {
   const store = createRoomStore({ now: () => 1000 });
-  const players = createRemotePlayers(new THREE.Scene(), jest.fn(), () => seatedRoom);
+  const scene = new THREE.Scene();
+  const players = createRemotePlayers(scene, jest.fn(), () => seatedRoom);
   const makeSprite = jest.fn(() => new THREE.Sprite());
   const member = { ...actor("2", 3), locomotion: "idle",
     avatarAppearance: { ...AVATAR_PRESETS[0].appearance, face: "round", hat: "beanie" } };
@@ -62,13 +64,14 @@ test("a remote player's bubble follows their hat and seated pose", () => {
     players.setStore(store);
     players.setSpeech([{ memberId: "2", content: "여기야" }], makeSprite);
     frame(1000);
-    const standing = makeSprite.mock.results[0].value.position.y;
-    expect(standing).toBeCloseTo(0.82 * (0.78 + 0.91 + 1.13 * 0.59) + 0.045);
+    const standingBubble = makeSprite.mock.results[0].value;
+    expect(standingBubble.getWorldPosition(new THREE.Vector3()).y - renderedHatTopY(scene)).toBeCloseTo(0.045);
     store.apply(state({ participants: [{ ...member, seat }] }));
     players.refresh();
     frame(1001);
-    const sitting = makeSprite.mock.results.at(-1).value.position.y;
-    expect(standing - sitting).toBeCloseTo(0.2 * 0.82);
+    const sittingBubble = makeSprite.mock.results.at(-1).value;
+    expect(sittingBubble.getWorldPosition(new THREE.Vector3()).y - renderedHatTopY(scene)).toBeCloseTo(0.045);
+    expect(standingBubble.position.y - sittingBubble.position.y).toBeCloseTo(0.2 * 0.82);
   } finally {
     players.dispose();
   }
@@ -257,7 +260,7 @@ test("thrown item uses shared timestamps and ballistic gravity", () => {
   expect(thrownItemPosition(item, 3000).y).toBe(.08);
 });
 
-test("play events move a snowball on server time and replace it with a short first-person hit", () => {
+test.each([false, true])("a snowball plays its first-person hit with return snapshot: %s", (snowballReturn) => {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera();
   camera.position.set(4, 1.6, 3);
@@ -280,9 +283,16 @@ test("play events move a snowball on server time and replace it with a short fir
     store.apply(state({ type: "ROOM_STATE", controlSeq: 3, serverTime: now, playEvents: [
       { ...event, kind: "SNOWBALL_END", at: now, targetId: "1", position: { x: 2, y: 1, z: 3 } },
     ] }));
+    if (snowballReturn) {
+      // Both messages can arrive before the next rendered frame.
+      camera.position.set(7, 1.6, 34);
+      store.apply(state({ roomPlay: true, snowballReturn, controlSeq: 3, serverTime: now,
+        participants: [{ ...actor("1", 7), position: { x: 7, y: 0, z: 34 } }, actor("2", 3)] }));
+    }
     frame(now);
     expect(flying.parent).toBeNull();
-    const burst = scene.getObjectByName("room-play-snow").children[0];
+    const burst = scene.getObjectByName("snow-on-lens");
+    expect(burst.visible).toBe(true);
     expect(burst.position.x).toBe(camera.position.x);
     expect(burst.position.z).toBeLessThan(camera.position.z);
     now = 2000;

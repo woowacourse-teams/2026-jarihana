@@ -359,9 +359,44 @@ body:has(.group-clubhouse--expanded, .group-clubhouse[data-camera-flight]) { ove
 }
 .group-clubhouse .space-studio--clubhouse-play .space-studio__walk-dock { display: none; }
 @media (pointer: coarse) {
-  .group-clubhouse .space-studio--clubhouse-play .space-studio__walk-dock:not([hidden]) {
-    display: flex; left: var(--clubhouse-hud-left);
-    bottom: calc(var(--studio-bottom) + var(--clubhouse-action-size) + var(--clubhouse-tool-gap));
+  .app-shell:has(.group-clubhouse--expanded[data-mode="use"]) {
+    --header-height: 0px;
+  }
+  .app-shell:has(.group-clubhouse--expanded[data-mode="use"]) > .app-header {
+    height: 0;
+    visibility: hidden;
+  }
+  /* Keep the mounted player and the in-room music panel usable. */
+  .app-shell:has(.group-clubhouse--expanded[data-mode="use"]) > .app-header .group-music--expanded {
+    position: fixed;
+    inset: max(12px, env(safe-area-inset-top)) 0 auto;
+    margin-inline: auto;
+    visibility: visible;
+  }
+  .app-shell:has(.group-clubhouse--expanded[data-mode="use"]) > .app-header .group-music--compact {
+    right: calc(max(12px, env(safe-area-inset-right)) + 49px);
+    visibility: visible;
+  }
+  .group-clubhouse--expanded[data-mode="use"] {
+    --clubhouse-action-size: 44px;
+    --clubhouse-tool-gap: 5px;
+    --clubhouse-menu-top: calc(var(--clubhouse-hud-top) + var(--clubhouse-action-size) + var(--clubhouse-tool-gap));
+  }
+  .group-clubhouse .space-studio--clubhouse-play.space-studio--overlay .space-studio__walk-dock:not([hidden]) {
+    display: block;
+    inset: auto var(--clubhouse-hud-right) var(--clubhouse-hud-bottom) var(--clubhouse-hud-left);
+    width: auto;
+    max-width: none;
+  }
+  .group-clubhouse .space-studio--clubhouse-play .space-studio__walk-dock > .clubhouse-walk-controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: end;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    pointer-events: none;
   }
 }
 

@@ -279,6 +279,20 @@ public final class RoomRuntime {
         });
     }
 
+    public void christmasDiscovery(String targetId) {
+        // A transient visual effect can be dropped if the room queue is full.
+        mailbox.submit(() -> {
+            if (closed) return;
+            state.advanceControlSequence();
+            long now = clock.millis();
+            for (Peer peer : peers.values()) {
+                Map<String, Object> update = state.snapshot("ROOM_STATE", peer.identity().memberId(), peer.generation(), now, peer.seatRefs());
+                update.put("christmasDiscovery", targetId);
+                peer.send(update, false, now);
+            }
+        }, true);
+    }
+
     public void tick() {
         if (!ticking.compareAndSet(false, true)) return;
         if (!mailbox.submit(() -> {
@@ -318,15 +332,24 @@ public final class RoomRuntime {
     private void broadcast(List<RoomPlay.Event> events) {
         long now = clock.millis();
         for (Peer peer : peers.values()) snapshot(peer, "ROOM_STATE", now, events);
+        // Correct the hit player's predicted movement using the same snapshot as a movement resync.
+        for (String memberId : state.snowballReturnTargets(events)) {
+            snapshot(peers.get(memberId), "ROOM_SNAPSHOT", now, List.of(), true);
+        }
     }
 
     private void snapshot(Peer peer, String type, long now, List<RoomPlay.Event> events) {
+        snapshot(peer, type, now, events, false);
+    }
+
+    private void snapshot(Peer peer, String type, long now, List<RoomPlay.Event> events, boolean snowballReturn) {
         Map<String, Object> snapshot = state.snapshot(type, peer.identity().memberId(), peer.generation(), now, peer.seatRefs());
         if (type.equals("ROOM_SNAPSHOT")) {
             snapshot.put("roomPlay", true);
             if (peer.supportsRoomChat()) snapshot.put("roomChat", true);
         }
         if (!events.isEmpty()) snapshot.put("playEvents", events);
+        if (snowballReturn) snapshot.put("snowballReturn", true);
         peer.send(snapshot, false, now);
     }
 

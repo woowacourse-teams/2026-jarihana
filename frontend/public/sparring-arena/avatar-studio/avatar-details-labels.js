@@ -9,5 +9,16 @@ export const legPatternNames = {loops:'고리 무늬',none:'단색',diagonal:'�
 export const patternNames = {lettering:'가슴 글씨',loops:'겹친 고리', 'center-marks':'중앙 세로 얼룩', 'double-breasted':'두 줄 단추와 세로 띠',none:'단색',diagonal:legPatternNames.reverse,'rising-diagonal':legPatternNames.diagonal,vertical:'세로 줄',horizontal:'가로 줄',plaid:'두 색 체크',dots:'점무늬',bib:'멜빵',cardigan:'카디건',snow:'눈송이',jersey7:'등번호 7',emblem:'엠블럼',collar:'깃',oval:'가운데 타원',band:'넓은 가슴 띠',lanyard:'목걸이 줄과 사각 표식','focus-ring':'원과 네 모서리','focus-spots':'점과 네 모서리',patches:'불규칙한 얼룩','zip-collar':'배색 깃과 지퍼','letter-badge':'한 글자 가슴 문양','crew-neck':'둥근 목둘레'};
 export const kindNames = {'sliding-player':'슬라이딩 태클 선수','wing-pair':'깃털 날개 한 쌍','swept-arcs':'양옆 곡선 장식','animal-staff':'작은 동물 얼굴 지팡이',crest:'리본과 세 갈래 장식',tuft:'솟은 머리카락','pointed-hat':'뾰족 모자','fan-rim':'부채꼴 머리 테',bun:'묶은 머리',cape:'망토',flower:'꽃',sprout:'새싹','single-leaf':'한 잎 새싹','ear-pair':'긴 둥근 귀 장식','button-ears':'작은 동그라미 귀','bear-ears':'둥근 곰 귀','pointed-ears':'삼각 귀 장식','wide-hat':'넓은 모자','ribbed-brim-hat':'갈빗대 챙모자',ball:'공',instrument:'악기',rod:'막대',charm:'참 장식','lanyard-badge':'목걸이 명찰',lightning:'번개',book:'책','toy-blaster':'만화 총 소품','straw-hat':'엮은 밀짚모자','rounded-cat-ears':'끝이 둥근 고양이 귀',hammer:'망치','lightning-pin':'번개 머리핀','spade-pin':'스페이드 머리핀','flower-pin':'꽃 머리핀','bow-pin':'리본 머리핀','round-pin':'원형 배지'};
 export const anchorNames = {head:'정수리',hairLeft:'앞머리 왼쪽 (정면)',hairCenter:'앞머리 가운데',hairRight:'앞머리 오른쪽 (정면)',back:'등',chest:'가슴',leftHand:'왼손',rightHand:'오른손',ground:'바닥',groundSide:'바닥 바깥쪽'};
+export const pinColorNames = {
+  'spade-pin': ['스페이드 색', '테두리 색'],
+  'lightning-pin': ['번개 색', '테두리 색'],
+  'flower-pin': ['꽃잎 색', '꽃 가운데 색'],
+  'bow-pin': ['리본 색', '테두리·매듭 색'],
+  'round-pin': ['배지 색', '테두리 색'],
+};
 export const hairDesignNames = {arc:'앞머리 곡선',sideBlend:'옆머리 연결',tipRoundness:'앞머리 끝 둥글기',length:'앞머리 길이',hemCurl:'단발 끝 안쪽 말림',bobLength:'단발 길이',lowerVolume:'중하단 볼륨',jawWrap:'턱 아래 뒷머리 연결'};
 export const hairPercent = value => Math.round((value ?? 0) * 100) + '%';
+export const browNames = {
+  auto: '표정 기본 눈썹', none: '없음', 'arched-brows': '둥근 활눈썹', 'soft-brows': '완만한 곡선 눈썹',
+  'swept-brows': '바깥으로 내려가는 눈썹', 'block-brows': '굵은 일자 눈썹', browed: '짧은 곡선 눈썹', stern: '각진 눈썹',
+};

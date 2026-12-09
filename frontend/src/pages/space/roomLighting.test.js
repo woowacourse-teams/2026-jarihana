@@ -4,6 +4,7 @@ import { createRoomCeilingLighting } from "./roomCeilingLighting";
 import { createInitialRoom, DEFAULT_ATMOSPHERE, TEMPLATE_ATMOSPHERES } from "./roomState";
 import { blueprint } from "../../../tests/fixtures/clubhouse-seeds.cjs";
 import { createRoomShell, disposeObject } from "./roomModels";
+import { addStartrackCrewLights } from "./startrackCrewExhibit";
 import { createBuildingContext } from "./roomBuilding";
 import { getRoomLayout } from "./roomLayout";
 import { getIslandLayout } from "./islandLayout";
@@ -25,6 +26,35 @@ function setup() {
     }
   };
 }
+
+test("the Startrack crew exhibit lights follow night and the lamp brightness setting", () => {
+  const rig = setup();
+  const bench = new THREE.Group();
+  addStartrackCrewLights(bench);
+  rig.shell.add(bench);
+  const { children: lights } = bench;
+  expect(lights.map(light => light.position.x)).toEqual([-3.15, 0, 3.15]);
+  expect(lights.every(light => !light.castShadow && light.distance === 8)).toBe(true);
+
+  const update = (phase, lamps = 100) => rig.update(
+    { ...DEFAULT_ATMOSPHERE, lamps, outdoorLight: { phase, weather: "snow" } }, rig.shell
+  );
+  update("day");
+  expect(lights.every(light => light.intensity === 0)).toBe(true);
+  expect(rig.lamp.intensity).toBeGreaterThan(0);
+  update("night");
+  expect(lights.every(light => light.intensity > 0 && light.color.getHexString() === "ffe5c9")).toBe(true);
+  const nightIntensity = lights[0].intensity;
+  update("night", 50);
+  expect(lights.every(light => light.intensity === nightIntensity / 2)).toBe(true);
+  update("night", 0);
+  expect(lights.every(light => light.intensity === 0)).toBe(true);
+  update("night");
+  update("dawn");
+  expect(lights.every(light => light.intensity === 0)).toBe(true);
+  disposeObject(bench);
+  rig.dispose();
+});
 
 test("lighting controls extinguish actual lights and bulb emission, then restore without rebuilding", () => {
   const rig = setup();

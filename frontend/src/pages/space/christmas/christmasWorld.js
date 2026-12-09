@@ -1,17 +1,24 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { findSnowmanWinner } from "../../../features/group-space/christmasPlacement.js";
+import { findChristmasDiscoveryPlacement, findSnowmanWinner } from "../../../features/group-space/christmasPlacement.js";
 import { disposeObject } from "../roomModels";
 import { models } from "./tree/tree-assets";
 import { makeSlots, createTreeDecorations } from "./tree/tree-ornaments";
 import { createTreeSnowGlow } from "./tree/tree-snow-glow";
 import { createChristmasNoticeBoard, NOTICE_BOARD_SIZE } from "./christmasNoticeBoard";
 import { createChristmasGiftGlow } from "./christmasGiftGlow";
+import { createChristmasHuntOutline } from "./christmasHuntOutline";
+import { drawSnowmanDetails } from "./christmasSnowmanDetails";
+import { createChristmasFireworks } from "./christmasFireworks";
+import { CHRISTMAS_GIFT_IGNITION_MS } from "../roomPlayTiming.js";
 
 const COLORS = { red: "#b73847", blue: "#287ac5", green: "#408661", yellow: "#eabd51", purple: "#8970b8" };
 const LABELS = { tree: "트리 꾸미기", gift: "선물 상자 찾기", snowman: "눈사람 확인하기", screen: "이벤트 현황 보기" };
 const ACTIONS = { tree: "christmas_tree_open", gift: "christmas_gift_find", snowman: "christmas_snowman_check", screen: "christmas_progress_open" };
 const LETTER_REACH = 24;
+const HUNT_OUTLINE_REACH = 2.1;
+const GIFT_LID_OPEN_ANGLE = -Math.PI * .62;
+const GIFT_LID_MOTION_MS = 260;
 
 function addMesh(parent, geometry, material, x, y, z, scale) {
   const mesh = new THREE.Mesh(geometry, material);
@@ -21,11 +28,13 @@ function addMesh(parent, geometry, material, x, y, z, scale) {
   return mesh;
 }
 
-function createSnowmen(placements) {
+function createSnowmen(placements, huntModels) {
   const group = new THREE.Group();
   const sphere = new THREE.SphereGeometry(1, 10, 8);
   const cylinder = new THREE.CylinderGeometry(1, 1, 1, 12);
   const cone = new THREE.ConeGeometry(1, 1, 10);
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const shapes = { sphere, cylinder, cone, box };
   const star = new THREE.Shape();
   for (let point = 0; point < 10; point += 1) {
     const angle = Math.PI / 2 + point * Math.PI / 5;
@@ -49,12 +58,22 @@ function createSnowmen(placements) {
     const scarf = COLORS[placement.scarf] ?? placement.scarf ?? COLORS.blue;
     const hatColor = placement.hatColor ?? COLORS.red;
     const white = material("#edf6fa"), dark = material("#25363e");
-    addMesh(snowman, sphere, white, 0, .47, 0, [.45, tall ? .55 : .45, .42]);
+    if (placement.body === "compact") snowman.scale.set(1.05, .76, 1.05);
+    if (placement.body === "wide") snowman.scale.set(1.22, .92, 1.16);
+    if (placement.body === "stacked") {
+      addMesh(snowman, sphere, white, 0, .22, 0, [.50, .25, .44]);
+      addMesh(snowman, sphere, white, 0, .59, 0, [.36, .35, .34]);
+    } else {
+      addMesh(snowman, sphere, white, 0, .47, 0, [.45, tall ? .55 : .45, .42]);
+    }
     addMesh(snowman, sphere, white, 0, 1.04, 0, [.30, .29, .29]);
-    for (const x of [-.10, .10]) addMesh(snowman, sphere, dark, x, 1.10, .266, [.026, .03, .025]);
+    if (!placement.expression) {
+      for (const x of [-.10, .10]) addMesh(snowman, sphere, dark, x, 1.10, .266, [.026, .03, .025]);
+    }
     const nose = addMesh(snowman, cone, material("#e78d42"), 0, 1.03, .33, [.045, .20, .045]);
     nose.rotation.x = Math.PI / 2;
-    for (const y of [.40, .59, .73]) addMesh(snowman, sphere, dark, 0, y, .4, [.034, .034, .025]);
+    const buttonDepth = placement.body === "stacked" ? .32 : .40;
+    for (const y of [.40, .59, .73]) addMesh(snowman, sphere, dark, 0, y, buttonDepth, [.034, .034, .025]);
     addMesh(snowman, cylinder, material(scarf), 0, .83, 0, [.30, .10, .30]);
     addMesh(snowman, cylinder, material(scarf), .16, .63, .34, [.075, .36, .045]);
     if (placement.hat === "earmuffs") {
@@ -66,6 +85,30 @@ function createSnowmen(placements) {
     } else if (placement.hat === "beanie") {
       addMesh(snowman, sphere, material(hatColor), 0, 1.28, 0, [.31, .19, .29]);
       addMesh(snowman, sphere, white, 0, 1.47, 0, [.08, .08, .08]);
+    } else if (placement.hat === "pointed") {
+      addMesh(snowman, cone, material(hatColor), 0, 1.46, 0, [.29, .44, .28]).rotation.z = -.23;
+      addMesh(snowman, cylinder, white, 0, 1.26, 0, [.30, .075, .29]);
+      addMesh(snowman, sphere, white, .052, 1.69, 0, [.065, .065, .065]);
+    } else if (placement.hat === "beret") {
+      addMesh(snowman, sphere, material(hatColor), 0, 1.32, 0, [.35, .105, .30]).rotation.z = .22;
+      addMesh(snowman, cylinder, material(hatColor), -.06, 1.42, 0, [.035, .07, .035]).rotation.z = .25;
+    } else if (placement.hat === "bucket") {
+      addMesh(snowman, cylinder, material(hatColor), 0, 1.39, 0, [.25, .27, .25]).rotation.z = -.22;
+      addMesh(snowman, cylinder, material("#4d5259"), -.025, 1.27, 0, [.27, .042, .27]).rotation.z = -.22;
+    } else if (placement.hat === "helmet") {
+      addMesh(snowman, sphere, material(hatColor), 0, 1.31, 0, [.32, .17, .31]);
+      addMesh(snowman, cylinder, material(hatColor), 0, 1.29, .075, [.32, .065, .33]);
+      addMesh(snowman, box, dark, 0, 1.35, .297, [.115, .075, .038]);
+    } else if (placement.hat === "chef") {
+      addMesh(snowman, cylinder, white, 0, 1.34, 0, [.25, .20, .24]);
+      for (const x of [-.17, 0, .17]) addMesh(snowman, sphere, white, x, 1.49, .015, [.135, .125, .23]);
+    } else if (placement.hat === "visor") {
+      addMesh(snowman, sphere, material(hatColor), 0, 1.29, 0, [.31, .13, .29]);
+      addMesh(snowman, sphere, material(hatColor), 0, 1.27, .24, [.28, .038, .20]);
+    } else if (placement.hat === "goggles") {
+      addMesh(snowman, sphere, material(hatColor), 0, 1.31, 0, [.31, .16, .29]);
+      addMesh(snowman, box, dark, 0, 1.327, .278, [.43, .13, .065]);
+      for (const x of [-.102, .102]) addMesh(snowman, sphere, material("#66bdc8"), x, 1.327, .321, [.087, .050, .027]);
     }
     for (const side of [-1, 1]) {
       const arm = addMesh(snowman, cylinder, material("#755544"), side * .50, .73, 0, [.035, .42, .035]);
@@ -76,8 +119,25 @@ function createSnowmen(placements) {
     } else if (placement.prop === "cane") {
       addMesh(snowman, cylinder, material(COLORS.red), .66, .72, .06, [.045, .62, .045]);
       addMesh(snowman, sphere, white, .66, 1.05, .06, [.10, .09, .06]);
+    } else if (placement.prop === "lantern") {
+      addMesh(snowman, box, material("#f6bd60"), .66, .66, .08, [.16, .20, .16]);
+      addMesh(snowman, box, dark, .66, .55, .08, [.21, .045, .21]);
+      addMesh(snowman, box, dark, .66, .77, .08, [.21, .045, .21]);
+      addMesh(snowman, cylinder, dark, .66, .81, .08, [.026, .08, .026]);
+    } else if (placement.prop === "broom") {
+      addMesh(snowman, cylinder, material("#755544"), .70, .72, .07, [.027, .73, .027]).rotation.z = -.17;
+      addMesh(snowman, cone, material("#c3934d"), .63, .30, .07, [.14, .28, .09]).rotation.z = -.17;
+    } else if (placement.prop === "present") {
+      addMesh(snowman, box, material(scarf), .62, .77, .12, [.29, .24, .27]);
+      addMesh(snowman, box, material(hatColor), .62, .77, .12, [.06, .25, .28]);
+      addMesh(snowman, box, material(hatColor), .62, .77, .12, [.30, .25, .055]);
     }
+    drawSnowmanDetails(placement, (shape, color, x, y, z, width, height, depth, tilt = 0, pitch = 0) => {
+      const mesh = addMesh(snowman, shapes[shape], material(color), x, y, z, [width, height, depth]);
+      mesh.rotation.set(pitch, 0, tilt);
+    });
     group.add(snowman);
+    huntModels.set(`christmas:snowman:${placement.id}`, snowman);
   }
   group.updateMatrixWorld(true);
   const batches = new Map();
@@ -166,9 +226,18 @@ export function createChristmasWorld(scene, configuration, onReady) {
     customHighlight: true
   };
   if (noticeBoard) group.add(noticeBoard.group);
-  const snowmen = createSnowmen(configuration.snowmen);
+  const huntModels = new Map();
+  const huntOutline = createChristmasHuntOutline();
+  group.add(huntOutline.group);
+  const giftTargets = configuration.gifts.map(placement => ({ ...interaction("gift", placement, .65, .75), customHighlight: true }));
+  const snowmanTargets = configuration.snowmen.map(placement => ({ ...interaction("snowman", placement, 1.15, 1.65), customHighlight: true }));
+  const huntTargets = [...giftTargets, ...snowmanTargets];
+  let aimedHuntTarget;
+  const snowmen = createSnowmen(configuration.snowmen, huntModels);
   group.add(snowmen);
   const giftLids = new Map();
+  const openingGifts = new Map();
+  const openedGiftIds = new Set();
   let foundGiftIds = new Set();
   let readOnly = false;
   const baseGeometry = new THREE.BoxGeometry(.52, .07, .52);
@@ -200,6 +269,7 @@ export function createChristmasWorld(scene, configuration, onReady) {
     gift.add(lid);
     group.add(gift);
     giftLids.set(placement.id, lid);
+    huntModels.set(`christmas:gift:${placement.id}`, gift);
   }
   const tree = new THREE.Group();
   tree.name = "christmas-tree";
@@ -297,6 +367,7 @@ export function createChristmasWorld(scene, configuration, onReady) {
 
   const halo = glowTexture();
   let giftGlow;
+  const fireworks = createChristmasFireworks(group);
   const snowHeight = 16;
   const snowHeights = new Float32Array(560);
   const flakes = new Float32Array(snowHeights.length * 3);
@@ -350,24 +421,50 @@ export function createChristmasWorld(scene, configuration, onReady) {
     screenTarget.floor = 0;
     drawScoreboard(screenCanvas.getContext("2d"), state, giftCount, wanted, snowmanWinners(), readOnly); screenTexture.needsUpdate = true;
   }
-  function setState(next, guest = false) {
+  function setState(next, guest = false, sharedGiftIds = []) {
     readOnly = guest;
     state = readOnly ? undefined : next;
     if (readOnly && giftGlow) giftGlow.group.visible = false;
     foundGiftIds = new Set(state?.myGiftIds ?? []);
+    for (const id of sharedGiftIds) openedGiftIds.add(id);
+    for (const id of foundGiftIds) openedGiftIds.add(id);
+    for (const entry of state?.giftRanking ?? []) {
+      for (const id of entry.giftIds ?? []) openedGiftIds.add(id);
+    }
     const winners = snowmanWinners();
     noticeBoard?.update({ found: foundGiftIds.size, total: giftCount,
       winner: wanted.length === 1 ? winners[0]?.nickname : undefined,
       wantedCount: wanted.length, wantedFound: winners.length, loading: !state, readOnly });
-    for (const [id, lid] of giftLids) lid.rotation.x = foundGiftIds.has(id) ? -Math.PI * .62 : 0;
+    for (const [id, lid] of giftLids) {
+      if (!openingGifts.has(id)) lid.rotation.x = openedGiftIds.has(id) ? GIFT_LID_OPEN_ANGLE : 0;
+    }
     if (decorations && lastOrnaments !== state?.ornaments) updateDecorations();
     if (screenCanvas) { drawScoreboard(screenCanvas.getContext("2d"), state, giftCount, wanted, winners, readOnly); screenTexture.needsUpdate = true; }
+  }
+  function unopenedGift(target) {
+    return state && !foundGiftIds.has(target.christmasId);
+  }
+  function nearestHuntTarget(position) {
+    if (readOnly || !position) return undefined;
+    let nearest, distance = HUNT_OUTLINE_REACH;
+    for (const target of huntTargets) {
+      if (target.christmasKind === "gift" && !unopenedGift(target)) continue;
+      if (Math.abs(target.floor - position.y) > 1.2) continue;
+      const offset = Math.hypot(target.x - position.x, target.z - position.z);
+      if (offset > HUNT_OUTLINE_REACH) continue;
+      if (target.id === aimedHuntTarget) return target;
+      if (offset < distance) {
+        nearest = target;
+        distance = offset;
+      }
+    }
+    return nearest;
   }
   function targets() {
     if (readOnly) return [];
     return [interaction("tree", configuration.tree, 3.8, configuration.tree.height ?? 10),
-      ...configuration.gifts.filter(({ id }) => state && !foundGiftIds.has(id)).map(placement => interaction("gift", placement, .65, .75)),
-      ...configuration.snowmen.map(placement => interaction("snowman", placement, 1.15, 1.65)),
+      ...giftTargets.filter(unopenedGift),
+      ...snowmanTargets,
       ...(noticeTarget ? [noticeTarget] : []),
       ...(screenTarget ? [screenTarget] : [])];
   }
@@ -381,7 +478,20 @@ export function createChristmasWorld(scene, configuration, onReady) {
       giftGlow.play(gift);
     },
     giftGlowActive: () => Boolean(giftGlow?.group.visible),
+    effectsActive: () => Boolean(giftGlow?.group.visible) || openingGifts.size > 0 || fireworks.active(),
+    fireworkTarget: fireworks.target,
+    playFirework(id) {
+      const placement = findChristmasDiscoveryPlacement(configuration, id);
+      if (!placement) return;
+      const lid = giftLids.get(id);
+      if (lid && !openedGiftIds.has(id)) {
+        openedGiftIds.add(id);
+        openingGifts.set(id, { fromAngle: lid.rotation.x });
+      }
+      fireworks.launch(placement, reducedMotion, lid ? CHRISTMAS_GIFT_IGNITION_MS : 0);
+    },
     setTarget(target) {
+      aimedHuntTarget = target?.id;
       noticeBoard?.setHighlighted(Boolean(!readOnly && noticeTarget && target?.id === noticeTarget.id));
       const next = !readOnly && target?.christmasKind === "letter" ? letters.get(target.christmasId)?.ornament : undefined;
       if (next === highlightedLetter) return;
@@ -389,8 +499,19 @@ export function createChristmasWorld(scene, configuration, onReady) {
       if (next) decorations.setLetterRim(next, true, true);
       highlightedLetter = next;
     },
-    animate(time, camera, building) {
+    animate(time, camera, building, walkPosition) {
+      const huntTarget = nearestHuntTarget(walkPosition);
+      huntOutline.show(huntModels.get(huntTarget?.id), huntTarget?.id === aimedHuntTarget);
       giftGlow?.animate(time, reducedMotion);
+      for (const [id, opening] of openingGifts) {
+        opening.start ??= time;
+        const age = time - opening.start;
+        const lid = giftLids.get(id);
+        const open = reducedMotion ? 1 : Math.min(1, age / GIFT_LID_MOTION_MS);
+        lid.rotation.x = THREE.MathUtils.lerp(opening.fromAngle, GIFT_LID_OPEN_ANGLE, 1 - (1 - open) ** 2);
+        if (open === 1) openingGifts.delete(id);
+      }
+      fireworks.animate(time);
       const { x: cameraX, z: cameraZ } = camera.position;
       snow.position.set(cameraX, 0, cameraZ);
       const delta = reducedMotion ? 0 : Math.min(.08, Math.max(0, (time - (previousTime ?? time)) / 1000));
@@ -416,6 +537,8 @@ export function createChristmasWorld(scene, configuration, onReady) {
       disposed = true;
       detachScreen();
       decorations?.dispose();
+      huntOutline.dispose();
+      fireworks.dispose();
       disposeObject(group); disposeObject(loadedAssets);
     }
   };

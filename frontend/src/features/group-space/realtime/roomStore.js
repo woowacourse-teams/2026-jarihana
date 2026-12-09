@@ -10,6 +10,7 @@ export function createRoomStore({ now = () => performance.now() } = {}) {
   let chat = [];
   const chatListeners = new Set();
   const playListeners = new Set();
+  const christmasDiscoveryListeners = new Set();
   let clockOffset = 0;
   let clockTime = null;
   let clockLocalTime = 0;
@@ -46,6 +47,7 @@ export function createRoomStore({ now = () => performance.now() } = {}) {
   function apply(message) {
     const snapshot = message.type === "ROOM_SNAPSHOT";
     let newPlayEvents;
+    let newChristmasDiscovery;
     const resetClock = clockTime === null || (snapshot && message.roomEpoch !== state.roomEpoch);
     if (!snapshot && (message.roomEpoch !== state.roomEpoch || message.connectionGeneration !== state.connectionGeneration)) return "stale";
     if (!snapshot && message.layoutRevision < state.layoutRevision) return "stale";
@@ -61,8 +63,11 @@ export function createRoomStore({ now = () => performance.now() } = {}) {
       if (snapshot || message.layoutRevision !== state.layoutRevision) samples.clear();
       const members = new Set(message.participants.map((actor) => actor.memberId));
       for (const memberId of samples.keys()) if (!members.has(memberId)) samples.delete(memberId);
-      const { playEvents, ...roomState } = message;
-      if (!snapshot && status.roomPlay && message.controlSeq > state.controlSeq) newPlayEvents = playEvents;
+      const { playEvents, christmasDiscovery, ...roomState } = message;
+      if (!snapshot && message.controlSeq > state.controlSeq) {
+        if (status.roomPlay) newPlayEvents = playEvents;
+        newChristmasDiscovery = christmasDiscovery;
+      }
       state = { ...roomState, screenShares: screenSharesOf(message) };
       state.participants.forEach((actor) => sample(actor, message.serverTime));
     }
@@ -78,6 +83,7 @@ export function createRoomStore({ now = () => performance.now() } = {}) {
     setStatus("connected", null, snapshot ? message : status);
     notify();
     newPlayEvents?.forEach(event => playListeners.forEach(listener => listener(event)));
+    if (newChristmasDiscovery) christmasDiscoveryListeners.forEach(listener => listener(newChristmasDiscovery));
     return "applied";
   }
   function interpolate(memberId, time = now()) {
@@ -96,6 +102,10 @@ export function createRoomStore({ now = () => performance.now() } = {}) {
     getState: () => state, getStatus: () => status, getChat: () => chat, serverNow,
     subscribeChat(listener) { chatListeners.add(listener); return () => chatListeners.delete(listener); },
     subscribePlay(listener) { playListeners.add(listener); return () => playListeners.delete(listener); },
+    subscribeChristmasDiscovery(listener) {
+      christmasDiscoveryListeners.add(listener);
+      return () => christmasDiscoveryListeners.delete(listener);
+    },
     receiveChat(message, receivedAt) {
       if (!status.roomChat || (status.status !== "connected" && status.status !== "syncing") ||
         message.roomId !== state.roomId || message.roomEpoch !== state.roomEpoch ||

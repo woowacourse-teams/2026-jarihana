@@ -1,9 +1,10 @@
 import * as THREE from "three";
 import { getRoomLayout } from "./roomLayout";
 import { getDioramaBounds } from "./islandLayout";
-import { frameGrandstandCamera, frameRoomCamera, frameRoomCameraFlight, frameRoomFrontCamera, setRoomFrontLens } from "./roomCamera";
+import { frameChristmasEditorCamera, frameGrandstandCamera, frameRoomCamera, frameRoomCameraFlight, frameRoomFrontCamera, setRoomFrontLens } from "./roomCamera";
 import { DEFAULT_ROOM_ZOOM } from "./roomCameraZoom";
 import { assetType, createInitialRoom } from "./roomState";
+import { startrackCrewPositions } from "./startrackCrewExhibit";
 
 function framed(template, options = {}) {
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
@@ -34,6 +35,51 @@ function expectFits(bounds) {
   expect(bounds.min.y).toBeGreaterThanOrEqual(-1);
   expect(bounds.max.y).toBeLessThanOrEqual(1);
 }
+
+test.each([[1490 / 520, 5.1], [390 / 360, 9.7]])("Christmas frontage frames the crew bench at -10 percent wide angle and aspect %s", (aspect, maxDistance) => {
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.08, 160);
+  const christmasSubject = { x: 10.25, y: 0, z: 26.25, rotation: 0 };
+  const lens = frameRoomFrontCamera(camera, { aspect, christmasSubject });
+  setRoomFrontLens(camera, lens, aspect, -10);
+
+  const direction = camera.getWorldDirection(new THREE.Vector3());
+  expect(camera.position.z).toBeGreaterThan(christmasSubject.z);
+  expect(camera.position.y - christmasSubject.y).toBeLessThan(0.95);
+  expect(direction.y).toBeGreaterThan(0.15);
+  expect(direction.z).toBeLessThan(0);
+  const plank = assetType({ kind: "startrackPlank" });
+  for (const avatar of startrackCrewPositions(plank)) {
+    const x = christmasSubject.x + avatar.x;
+    const z = christmasSubject.z + avatar.z;
+    expectFits(projected(camera, { minX: x - 0.15, maxX: x + 0.15, minZ: z - 0.1, maxZ: z + 0.1 },
+      avatar.y, avatar.y + 0.75));
+  }
+  expect(camera.position.z - christmasSubject.z).toBeLessThan(maxDistance);
+});
+
+test.each([1280 / 820, 390 / 844])("Christmas top view fits the entire yard and dollies at aspect %s", aspect => {
+  const layout = {
+    building: { minX: -13, maxX: 13, minZ: -10, maxZ: 15, height: 6 },
+    yard: { minX: -190, maxX: 190, minZ: -150, maxZ: 160 },
+    facilityWalk: [{ walkSurface: { shape: "mound", height: 30 } }]
+  };
+  const camera = new THREE.PerspectiveCamera();
+  const options = { layout, view: "top", floorView: "all", aspect, zoom: DEFAULT_ROOM_ZOOM };
+  const center = frameChristmasEditorCamera(camera, options);
+  expectFits(projected(camera, layout.yard, 0, 30));
+  const distance = camera.position.distanceTo(center);
+  const projection = camera.projectionMatrix.clone();
+  const corner = new THREE.Vector3(layout.yard.maxX, 0, layout.yard.maxZ);
+  const before = corner.clone().project(camera);
+  expect(Math.abs(before.z)).toBeLessThan(1);
+
+  frameChristmasEditorCamera(camera, { ...options, zoom: DEFAULT_ROOM_ZOOM * 1.1 });
+  const after = corner.clone().project(camera);
+  expect(Math.abs(after.y)).toBeGreaterThan(Math.abs(before.y));
+  expect(camera.position.distanceTo(center)).toBeCloseTo(distance / 1.1);
+  expect(camera.fov).toBeCloseTo(45);
+  expect(camera.projectionMatrix.elements[5]).toBe(projection.elements[5]);
+});
 
 const TEMPLATES = ["lounge", "climbing", "boardgame", "dining", "band", "study", "photo"];
 

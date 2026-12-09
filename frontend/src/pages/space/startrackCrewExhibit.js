@@ -52,3 +52,16 @@ export function addStartrackCrewPlanks(group, definition, createPlank) {
     group.add(support);
   }
 }
+
+export function addStartrackCrewLights(group) {
+  // Light the faces from above and in front across the width of the exhibit.
+  for (const x of [-3.15, 0, 3.15]) {
+    const light = new THREE.PointLight("#ffe5c9", 0, 8, 2);
+    light.position.set(x, 3.5, 3.25);
+    light.userData.roomLamp = true;
+    light.userData.roomLampColor = "#ffe5c9";
+    light.userData.roomLampStrength = 22;
+    light.userData.roomLampNightOnly = true;
+    group.add(light);
+  }
+}

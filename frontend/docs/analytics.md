@@ -33,6 +33,7 @@ DB 테이블·스키마는 추가하지 않는다.
 
 ## 아지트 놀러가기 HUD
 
+터치 이동 조이스틱에는 `space_walk_joystick`을 지정하고 점프는 기존 `space_walk_jump`을 유지한다.
 시점 전환은 기존 `space_mode_first_person`, `space_mode_third_person`을 유지한다.
 왼쪽 메뉴는 `group_playbar_toggle`, 시점 설정은 `space_play_settings_toggle`, 조작 도움말 열기·닫기는 `space_play_help_open`, `space_play_help_close`를 사용한다.
 공지·활동·음악 바로가기와 채팅, 꾸미기는 기존 동작 식별자를 유지한다.
@@ -79,7 +80,7 @@ DB 테이블·스키마는 추가하지 않는다.
 | 동작 | action |
 | --- | --- |
 | 닉네임 입력 | `signup_name_input` |
-| 가입 양식 제출, 가입하고 입장하기 버튼 | `signup_submit`, `signup_confirm` |
+| 가입 양식 제출, 가입완료 버튼 | `signup_submit`, `signup_confirm` |
 | 가입 화면 나가기 | `signup_exit` |
 
 가입 성공은 기존처럼 회원 생성 응답 뒤 `signup_completed`로 따로 기록한다. 확인 창의 `signup_confirmation_dismiss`와 이전 단계형 가입 화면의 `signup_member_type_select`, `signup_step_back`, `signup_step_next`, `signup_bootcamp_*`, `signup_crew_verification_start`, `signup_field_select`, `signup_job_select`, `signup_career_select`, `signup_course_select`, `signup_generation_select`, `signup_company_*`는 더 이상 수집되지 않는다. 이전 기간 데이터를 볼 때만 쓴다.

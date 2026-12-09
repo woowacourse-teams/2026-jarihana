@@ -1,4 +1,5 @@
 import { createStartrackFloor } from "./startrackFloor/scene";
+import { CHRISTMAS_TEMPLATE } from "../../features/group-space/christmasPlacement";
 import { createChristmasYard } from "./christmas/christmasYard";
 import { createRoomRendering } from "./roomRendering";
 import { createRoomFrameQuality } from "./roomFrameQuality";
@@ -26,7 +27,8 @@ import { getDioramaBounds } from "./islandLayout";
 import { createIslandHorizon } from "./islandHorizon";
 import { createRoomSkyBackdrop, frameRoomBackdrop } from "./roomSkyBackdrop";
 import { createRoomSkyOrb } from "./roomSkyOrb";
-import { frameGrandstandCamera, frameRoomCamera, frameRoomCameraFlight, frameRoomFrontCamera, setRoomFrontLens } from "./roomCamera";
+import { frameChristmasEditorCamera, frameGrandstandCamera, frameRoomCamera, frameRoomCameraFlight, frameRoomFrontCamera, setRoomFrontLens } from "./roomCamera";
+import { STARTRACK_CREW_BENCH } from "./startrackCrewExhibit";
 import { createRoomCameraControls } from "./roomCameraControls";
 import { DEFAULT_ROOM_ZOOM } from "./roomCameraZoom";
 import { isWalkablePosition } from "./roomNavigation";
@@ -121,6 +123,7 @@ export function createRoomScene(container, callbacks) {
   const scene = new THREE.Scene();
   let startrackReflections;
   const camera = new THREE.OrthographicCamera(-10, 10, 7, -7, 0.1, 100);
+  const christmasEditorCamera = new THREE.PerspectiveCamera(45, 1, 0.1);
   const flightCamera = camera.clone();
   const previewCamera = new THREE.PerspectiveCamera(40, 1, 0.08, 160);
   const previewBlendCamera = previewCamera.clone();
@@ -384,11 +387,12 @@ export function createRoomScene(container, callbacks) {
       pixelRatio = nextPixelRatio;
       renderer.setDrawingBufferSize(renderWidth, renderHeight, pixelRatio);
     }
+    christmasWorld?.animate(time, activeCamera, getRoomLayout(room).building, walkthrough.interactionPosition());
+    if (activeCamera === walkthrough.camera) walkthrough.updateFireworkLook(time);
     frameRoomBackdrop(horizonCamera, activeCamera);
     sky.frame(horizonCamera, presentedFrontage, pixelRatio, reduceMotion?.matches || document.hidden ? undefined : time);
     skyOrb.frame(horizonCamera);
     updateSignScroll(activeCamera, time);
-    christmasWorld?.animate(time, activeCamera, getRoomLayout(room).building);
     rendering.render(activeCamera, room?.atmosphere || DEFAULT_ATMOSPHERE, options);
   }
 
@@ -471,20 +475,22 @@ export function createRoomScene(container, callbacks) {
       }, time);
       if (previewKeys.size || (motionRequested && !continuousMotion && settleTimer === undefined)) render();
     }
-    if (christmasWorld?.giftGlowActive() && !document.hidden) render();
+    if (christmasWorld?.effectsActive() && !document.hidden) render();
     else if (christmasWorld && !document.hidden && !reduceMotion?.matches) {
       christmasTimer = window.setTimeout(render, 50);
     }
   }
 
   function setChristmasEvent(next) {
-    const previousOpenedGift = christmasEvent?.openedGiftId;
+    const previousDiscoveryId = christmasEvent?.localDiscoveryId;
     christmasEvent = next;
     const key = next?.configuration ? JSON.stringify(next.configuration) : null;
     if (key === christmasConfigurationKey) {
-      christmasWorld?.setState(next?.state, next?.readOnly);
-      if (next?.openedGiftId && next.openedGiftId !== previousOpenedGift) {
-        christmasWorld?.playGiftGlow(next.openedGiftId);
+      christmasWorld?.setState(next?.state, next?.readOnly, next?.sharedGiftIds);
+      if (next?.localDiscoveryId && next.localDiscoveryId !== previousDiscoveryId) {
+        const targetId = next.localDiscoveryId;
+        christmasWorld?.playGiftGlow(targetId);
+        walkthrough.followFirework(() => christmasWorld?.fireworkTarget(targetId));
       }
       if (room) rebuildInteractionTargets();
       walkthrough.refreshInteractions();
@@ -506,7 +512,7 @@ export function createRoomScene(container, callbacks) {
         renderer.shadowMap.needsUpdate = true;
         render();
       });
-      christmasWorld.setState(christmasEvent.state, christmasEvent.readOnly);
+      christmasWorld.setState(christmasEvent.state, christmasEvent.readOnly, christmasEvent.sharedGiftIds);
       christmasWorld.attachScreen(shell);
       rebuildInteractionTargets();
       walkthrough.refreshInteractions();
@@ -537,13 +543,25 @@ export function createRoomScene(container, callbacks) {
     if (!width || !height) return;
     const layout = getRoomLayout(room);
     const aspect = width / height;
-    const framingZoom = canUseStudioCamera() ? zoom / (1 + studioWideAngle * 0.0035) : zoom;
-    const center = frameRoomCamera(camera, { layout, template: roomArchitectureStyle(room), view, floorView, aspect, zoom: framingZoom, focusBuilding });
-    cameraControls.frame(center);
+    if (activePreviewCamera() === christmasEditorCamera) {
+      const center = frameChristmasEditorCamera(christmasEditorCamera, { layout, view, floorView, aspect, zoom, wideAngle: studioWideAngle });
+      cameraControls.frame(center, christmasEditorCamera);
+    } else {
+      const framingZoom = canUseStudioCamera() ? zoom / (1 + studioWideAngle * 0.0035) : zoom;
+      const center = frameRoomCamera(camera, { layout, template: roomArchitectureStyle(room), view, floorView, aspect, zoom: framingZoom, focusBuilding });
+      cameraControls.frame(center);
+    }
     if (view === "grandstand") frameGrandstandCamera(grandstandCamera, layout, aspect, zoom);
     if (view === "front") {
       if (!previewNavigating) {
-        previewLens = frameRoomFrontCamera(previewCamera, { layout, template: roomArchitectureStyle(room), aspect });
+        let christmasSubject;
+        if (room.template === CHRISTMAS_TEMPLATE) {
+          const bench = room.items.find(item => item.kind === STARTRACK_CREW_BENCH);
+          const tree = layout.christmasEvent?.tree;
+          if (bench) christmasSubject = { ...bench, y: placedItemElevation(bench, room) };
+          else if (tree) christmasSubject = { ...tree, y: tree.y ?? 0, treeOnly: true };
+        }
+        previewLens = frameRoomFrontCamera(previewCamera, { layout, template: roomArchitectureStyle(room), aspect, christmasSubject });
         previewLook.setFromQuaternion(previewCamera.quaternion);
       }
       setRoomFrontLens(previewCamera, previewLens, aspect, previewWideAngle);
@@ -593,7 +611,7 @@ export function createRoomScene(container, callbacks) {
     return Boolean(room && !flight && !["front", "firstPerson", "thirdPerson"].includes(view) && callbacks.canEdit?.() !== false);
   }
 
-  function showSelection(item, valid = true) {
+  function showSelection(item, valid = !item?.placementPreview) {
     indicator.visible = Boolean(item);
     if (!item) return;
     const size = footprint(item);
@@ -601,6 +619,9 @@ export function createRoomScene(container, callbacks) {
     indicator.position.set(item.x, placedItemElevation(item, room) + (item.kind === "rug" ? 0.11 : 0.075), item.z);
     indicator.material.color.set(valid ? 0x8fe681 : 0xef6b65);
     outline.material.color.set(valid ? 0xb5ff95 : 0xff9b91);
+    // Keep the preview outline readable when another asset occupies its spot.
+    outline.material.depthTest = valid || !item.placementPreview;
+    outline.renderOrder = outline.material.depthTest ? 0 : 1;
   }
 
 
@@ -660,7 +681,13 @@ export function createRoomScene(container, callbacks) {
     if (mascotLayer) mascotLayer.visible = !next;
     rebuildSpeech(); rebuildGreetings();
     if (room) rebuildInteractionTargets();
-    unsubscribeRealtime = next?.store.subscribe(applyRealtimeState);
+    const unsubscribeState = next?.store.subscribe(applyRealtimeState);
+    const unsubscribeDiscovery = next?.store.subscribeChristmasDiscovery?.(id => {
+      if (!next.connection.layoutMatches() || !christmasWorld) return;
+      christmasWorld.playFirework(id);
+      render();
+    });
+    unsubscribeRealtime = () => { unsubscribeState?.(); unsubscribeDiscovery?.(); };
     applyRealtimeState(); render();
   }
 
@@ -1066,6 +1093,7 @@ export function createRoomScene(container, callbacks) {
     const roomChanged = room !== nextRoom;
     const planChanged = room?.template !== nextRoom.template || geometryVersion(room) !== geometryVersion(nextRoom);
     const greetingLayoutChanged = planChanged || room?.items !== nextRoom.items;
+    const christmasPreviewChanged = nextView === "front" && nextRoom.template === CHRISTMAS_TEMPLATE && greetingLayoutChanged;
     if (greetingLayoutChanged || room?.version !== nextRoom.version) itemElevations.clear();
     room = nextRoom;
     if (roomChanged) sky.setChristmas(Boolean(getRoomLayout(room).christmasScenery));
@@ -1168,7 +1196,7 @@ export function createRoomScene(container, callbacks) {
     });
     displays.forEach(positionScreen);
     showSelection(room.items.find((item) => item.id === selectedId));
-    if (resetCamera || zoom !== nextZoom || shellChanged || flightChanged) {
+    if (resetCamera || zoom !== nextZoom || shellChanged || flightChanged || christmasPreviewChanged) {
       if (resetCamera) cameraControls.reset();
       view = nextView; zoom = nextZoom; floorView = nextFloorView; cameraReset = nextCameraReset; resize();
     }
@@ -1255,13 +1283,14 @@ export function createRoomScene(container, callbacks) {
   function floorPoint(event, elevation = 0) {
     const bounds = renderer.domElement.getBoundingClientRect();
     pointer.set((event.clientX - bounds.left) / bounds.width * 2 - 1, -(event.clientY - bounds.top) / bounds.height * 2 + 1);
-    raycaster.setFromCamera(pointer, walkthrough.active() ? walkthrough.camera : camera);
+    raycaster.setFromCamera(pointer, walkthrough.active() ? walkthrough.camera : activePreviewCamera());
     plane.constant = -elevation;
     return raycaster.ray.intersectPlane(plane, new THREE.Vector3());
   }
 
   function onDown(event) {
-    if (callbacks.canInteract?.() === false || !room || drag || event.isPrimary === false || ![0, 1, 2].includes(event.button)) return;
+    if (callbacks.canInteract?.() === false || !room || drag || ![0, 1, 2].includes(event.button)) return;
+    if (event.isPrimary === false && !(event.pointerType === "touch" && walkthrough.active())) return;
     if (view === "front") {
       if (event.button === 0 && !event.shiftKey && event.pointerType === "mouse" && cameraControls.onDown(event)) {
         container.focus({ preventScroll: true });
@@ -1348,7 +1377,9 @@ export function createRoomScene(container, callbacks) {
 
   function activePreviewCamera() {
     if (view === "grandstand") return grandstandCamera;
-    return view === "front" ? previewCamera : camera;
+    if (view === "front") return previewCamera;
+    if (focusBuilding && room?.template === CHRISTMAS_TEMPLATE && ["perspective", "top", "site"].includes(view)) return christmasEditorCamera;
+    return camera;
   }
 
   function movePreview(time) {
@@ -1521,6 +1552,8 @@ export function createRoomScene(container, callbacks) {
     setRealtime, capturePhoto, setScreenProjection, setChristmasEvent,
     requestVisitPointerLock: walkthrough.requestVisitPointerLock,
     setWalkInputBlocked: walkthrough.setInputBlocked,
+    setEffectsMuted: walkthrough.setEffectsMuted,
+    setWalkStick: walkthrough.setStick,
     chooseWalkInteraction: walkthrough.chooseInteraction,
     command: (action) => { if (callbacks.canInteract?.() !== false) walkthrough.command(action); },
     dispose() {

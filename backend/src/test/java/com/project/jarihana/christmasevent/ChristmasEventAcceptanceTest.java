@@ -31,6 +31,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.postgresql.PGConnection;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -59,36 +60,78 @@ class ChristmasEventAcceptanceTest extends IntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("선물 발견은 모임과 회원별로 한 번씩 저장하고 개수별 순위를 제공한다")
-    void recordsEachGiftOncePerMemberAndGroup() {
+    @DisplayName("다른 방문자도 아지트 조회에서 모임이 연 선물 상자 ID를 받는다")
+    void exposesOpenedGiftIdsToVisitors() {
+        jdbc.update("""
+                INSERT INTO group_space (group_id, room_json, blueprint_template_key, blueprint_version, revision, created_at, updated_at)
+                VALUES (?, '{"template":"startrack-christmas","version":8}', 'startrack-christmas', 20, 1, now(), now())
+                """, group.getId());
+        action(leader, "FIND_GIFT", "gift-1").then().statusCode(200).body("data.outcome", equalTo("GIFT_FOUND"));
+        action(crew, "FIND_GIFT", "gift-1").then().statusCode(200)
+                .body("data.outcome", equalTo("GIFT_ALREADY_FOUND"))
+                .body("data.state.myGiftIds", equalTo(List.of()));
+
+        given().get("/groups/" + group.getId() + "/space").then().statusCode(200)
+                .body("data.openedGiftIds", equalTo(List.of("gift-1")));
+        request(outsider).get(path()).then().statusCode(403);
+    }
+
+    @Test
+    @DisplayName("선물은 모임별 최초 발견만 기록하고 발견 개수로 순위를 계산한다")
+    void recordsEachGiftOncePerGroup() {
         // Given / When
         action(leader, "FIND_GIFT", "gift-1").then().statusCode(200)
                 .body("data.outcome", equalTo("GIFT_FOUND"));
         action(leader, "FIND_GIFT", "gift-1").then().statusCode(200)
                 .body("data.outcome", equalTo("GIFT_ALREADY_FOUND"));
         action(crew, "FIND_GIFT", "gift-20").then().statusCode(200);
+        action(crew, "FIND_GIFT", "gift-19").then().statusCode(200);
         action(crew, "FIND_GIFT", "gift-1").then().statusCode(200)
-                .body("data.state.giftRanking[0].giftIds", equalTo(List.of("gift-20", "gift-1")));
+                .body("data.outcome", equalTo("GIFT_ALREADY_FOUND"))
+                .body("data.state.myGiftIds", equalTo(List.of("gift-20", "gift-19")));
         // Then
         request(leader).get(path()).then().statusCode(200)
                 .body("data.myGiftIds", equalTo(List.of("gift-1")))
                 .body("data.giftRanking[0].nickname", equalTo("루돌프"))
                 .body("data.giftRanking[0].count", equalTo(2))
-                .body("data.giftRanking[0].giftIds", equalTo(List.of("gift-20", "gift-1")))
+                .body("data.giftRanking[0].giftIds", equalTo(List.of("gift-20", "gift-19")))
                 .body("data.giftRanking[1].giftIds", equalTo(List.of("gift-1")))
                 .body("data.giftRanking[1].rank", equalTo(2));
         Group another = createGroup("다른 모임");
         memberships.save(GroupMember.createLeader(another, leader, FIXED_NOW));
         request(leader).get("/groups/" + another.getId() + "/christmas-event").then().statusCode(200)
                 .body("data.myGiftIds", equalTo(List.of())).body("data.giftRanking", equalTo(List.of()));
-        request(leader).body(Map.of("type", "FIND_GIFT", "targetId", "gift-3"))
+        request(leader).body(Map.of("type", "FIND_GIFT", "targetId", "gift-1"))
                 .post("/groups/" + another.getId() + "/christmas-event/actions").then().statusCode(200)
+                .body("data.outcome", equalTo("GIFT_FOUND"))
                 .body("data.state.giftRanking.size()", equalTo(1))
-                .body("data.state.giftRanking[0].giftIds", equalTo(List.of("gift-3")));
+                .body("data.state.giftRanking[0].giftIds", equalTo(List.of("gift-1")));
         request(leader).get(path()).then().statusCode(200)
-                .body("data.giftRanking[0].giftIds", equalTo(List.of("gift-20", "gift-1")))
+                .body("data.giftRanking[0].giftIds", equalTo(List.of("gift-20", "gift-19")))
                 .body("data.giftRanking[1].giftIds", equalTo(List.of("gift-1")));
         assertThat(jdbc.queryForObject("select count(*) from group_christmas_action", Long.class)).isEqualTo(4);
+    }
+
+    @Test
+    @DisplayName("새 선물과 수배 눈사람의 발견만 아지트에 알린다")
+    void notifiesOnlyNewDiscoveries() throws Exception {
+        try (var connection = jdbc.getDataSource().getConnection(); var statement = connection.createStatement()) {
+            statement.execute("LISTEN jarihana_space_change");
+            var listener = connection.unwrap(PGConnection.class);
+
+            action(leader, "FIND_GIFT", "gift-1").then().statusCode(200);
+            action(crew, "FIND_GIFT", "gift-1").then().statusCode(200)
+                    .body("data.outcome", equalTo("GIFT_ALREADY_FOUND"));
+            action(leader, "CHECK_SNOWMAN", "snowman-1").then().statusCode(200);
+            action(leader, "CHECK_SNOWMAN", "snowman-wanted").then().statusCode(200);
+            action(crew, "CHECK_SNOWMAN", "snowman-wanted").then().statusCode(200);
+
+            assertThat(listener.getNotifications(1000))
+                    .extracting(notification -> notification.getParameter())
+                    .containsExactly("christmas-discovery:" + group.getId() + ":gift-1",
+                            "christmas-discovery:" + group.getId() + ":snowman-wanted");
+            statement.execute("UNLISTEN jarihana_space_change");
+        }
     }
 
     @Test
@@ -216,7 +259,7 @@ class ChristmasEventAcceptanceTest extends IntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("같은 선물의 동시 재시도와 같은 가지 선점은 한 기록만 남긴다")
+    @DisplayName("서로 다른 회원이 같은 선물이나 같은 가지에 동시에 요청해도 한 기록만 남긴다")
     void serializesRepeatedGiftAndCompetingOrnamentRequests() throws Exception {
         // Given
         CountDownLatch giftStart = new CountDownLatch(1);
@@ -224,7 +267,7 @@ class ChristmasEventAcceptanceTest extends IntegrationTestSupport {
             // When
             var firstGift = executor.submit(() -> { giftStart.await(); return action(leader, "FIND_GIFT", "gift-1")
                     .then().statusCode(200).extract().path("data.outcome"); });
-            var secondGift = executor.submit(() -> { giftStart.await(); return action(leader, "FIND_GIFT", "gift-1")
+            var secondGift = executor.submit(() -> { giftStart.await(); return action(crew, "FIND_GIFT", "gift-1")
                     .then().statusCode(200).extract().path("data.outcome"); });
             giftStart.countDown();
             // Then

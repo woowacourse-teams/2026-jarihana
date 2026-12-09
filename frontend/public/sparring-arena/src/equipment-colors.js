@@ -6,8 +6,12 @@ export const EQUIPMENT_COLORS = {
   glassesFrame: '안경테', glassesLens: '선글라스 렌즈',
 };
 
-export function activeEquipmentColors(base) {
-  const fields = ['shoeSole', 'shoeLaces'];
+export function isBarefoot(colors = {}) {
+  return Boolean(colors.feet && !colors.shoes);
+}
+
+export function activeEquipmentColors(base, colors = base.details?.colors ?? {}) {
+  const fields = isBarefoot(colors) ? [] : ['shoeSole', 'shoeLaces'];
   if (base.glasses !== 'none') fields.push('glassesFrame');
   if (base.glasses === 'sunglasses') fields.push('glassesLens');
   if (base.hat !== 'none') fields.push('hatBrim');

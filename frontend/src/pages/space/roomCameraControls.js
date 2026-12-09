@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { scaleRoomZoom } from "./roomCameraZoom";
 
-export function createRoomCameraControls(camera, element, { onChange, onZoom, onClick }) {
+export function createRoomCameraControls(defaultCamera, element, { onChange, onZoom, onClick }) {
+  let camera = defaultCamera;
   const pan = new THREE.Vector3();
   const target = new THREE.Vector3();
   let azimuth;
@@ -13,8 +14,12 @@ export function createRoomCameraControls(camera, element, { onChange, onZoom, on
     if (!bounds.width || !bounds.height) return;
     const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
     const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
-    const offset = right.multiplyScalar(-dx * (camera.right - camera.left) / (bounds.width * camera.zoom))
-      .addScaledVector(up, dy * (camera.top - camera.bottom) / (bounds.height * camera.zoom));
+    const verticalSpan = camera.isPerspectiveCamera
+      ? 2 * camera.position.distanceTo(target) * Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV() / 2))
+      : (camera.top - camera.bottom) / camera.zoom;
+    const horizontalSpan = camera.isPerspectiveCamera ? verticalSpan * camera.aspect : (camera.right - camera.left) / camera.zoom;
+    const offset = right.multiplyScalar(-dx * horizontalSpan / bounds.width)
+      .addScaledVector(up, dy * verticalSpan / bounds.height);
     pan.add(offset);
     camera.position.add(offset);
     camera.updateMatrixWorld();
@@ -23,21 +28,23 @@ export function createRoomCameraControls(camera, element, { onChange, onZoom, on
   return {
     hasGesture() { return gesture !== undefined; },
     isDragging() { return gesture?.moved === true; },
-    frame(center) {
-      // Center an off-axis fitted frustum without changing its projected image.
-      const shift = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0)
-        .multiplyScalar((camera.left + camera.right) / 2)
-        .addScaledVector(new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1), (camera.top + camera.bottom) / 2);
-      const halfWidth = (camera.right - camera.left) / 2;
-      const halfHeight = (camera.top - camera.bottom) / 2;
-      camera.left = -halfWidth; camera.right = halfWidth;
-      camera.top = halfHeight; camera.bottom = -halfHeight;
+    frame(center, nextCamera = defaultCamera) {
+      camera = nextCamera;
+      target.copy(center).add(pan);
+      if (camera.isOrthographicCamera) {
+        // Center an off-axis fitted frustum without changing its projected image.
+        target.addScaledVector(new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), (camera.left + camera.right) / 2)
+          .addScaledVector(new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1), (camera.top + camera.bottom) / 2);
+        const halfWidth = (camera.right - camera.left) / 2;
+        const halfHeight = (camera.top - camera.bottom) / 2;
+        camera.left = -halfWidth; camera.right = halfWidth;
+        camera.top = halfHeight; camera.bottom = -halfHeight;
+      }
       const orbit = new THREE.Spherical().setFromVector3(camera.position.clone().sub(center));
       azimuth ??= orbit.theta;
       polar ??= orbit.phi;
       orbit.theta = azimuth;
       orbit.phi = polar;
-      target.copy(center).add(shift).add(pan);
       camera.position.copy(target).add(new THREE.Vector3().setFromSpherical(orbit));
       camera.lookAt(target);
       camera.updateProjectionMatrix();

@@ -11,8 +11,31 @@ const groundOffset = appearance => {
   return item ? .36 + item.size * .12 : 0;
 };
 
+function frameAttachment(camera, scene, anchor) {
+  // The platform and avatar meshes are hidden here, leaving the equipped item to measure.
+  scene.updateMatrixWorld(true);
+  const bounds = new THREE.Box3();
+  scene.traverseVisible(object => {
+    if (object.isMesh) bounds.expandByObject(object);
+  });
+  if (bounds.isEmpty()) return false;
+
+  const center = bounds.getCenter(new THREE.Vector3());
+  const dimensions = bounds.getSize(new THREE.Vector3());
+  const span = Math.max(dimensions.x, dimensions.y, dimensions.z) * 0.64;
+  camera.left = camera.bottom = -span;
+  camera.right = camera.top = span;
+  const back = anchor === 'back';
+  camera.position.copy(center).add(new THREE.Vector3(back ? 0.35 : 0.9, 0.5, back ? -5 : 5));
+  camera.lookAt(center);
+  camera.updateProjectionMatrix();
+  return true;
+}
+
 // One model factory for live full-body previews and fixed, transparent face images.
-export function createAvatarPreview(container, { platformColor = 0xf7f8ed, lightweight = false } = {}) {
+export function createAvatarPreview(container, {
+  platformColor = 0xf7f8ed, lightweight = false, initialAppearance = null
+} = {}) {
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, lightweight ? 1.25 : 1.7));
   renderer.toneMapping = THREE.NeutralToneMapping;
@@ -44,11 +67,13 @@ export function createAvatarPreview(container, { platformColor = 0xf7f8ed, light
   const feetCamera = new THREE.OrthographicCamera(-0.5, 0.5, 0.25, -0.25, 0.1, 15);
   feetCamera.position.set(0.7, 1.8, 2.5); feetCamera.lookAt(0, 0.1, 0.07);
   const bodyCamera = new THREE.OrthographicCamera(-1.52, 1.52, 1.52, -1.52, 0.1, 30);
+  const outfitCamera = new THREE.OrthographicCamera(-.90, .90, .90, -.90, 0.1, 15);
+  outfitCamera.position.set(0, .95, 6); outfitCamera.lookAt(0, .95, 0);
   const detailCamera = new THREE.OrthographicCamera(-0.60, 0.60, 0.60, -0.60, 0.1, 15);
   // The small, idle MyPage card uses the same geometry with inexpensive lighting.
   const models = createWalkingCharacters(scene, 1, { lightweight }), origin = new THREE.Vector3();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  let appearance = null, pose = 'idle', yaw = 0, frame = 0, disposed = false, visible = true;
+  let appearance = readAvatarAppearance(initialAppearance), pose = 'idle', yaw = 0, frame = 0, disposed = false, visible = true;
   let width = 1, height = 1, view = 'body';
   function draw(time = 0) {
     if (disposed) return;
@@ -96,16 +121,19 @@ export function createAvatarPreview(container, { platformColor = 0xf7f8ed, light
   resize();
   return {
     setAppearance(value) { appearance = readAvatarAppearance(value); refresh(true); },
-    setPose(value) { if (['idle', 'walk', 'talk', 'packed'].includes(value)) { pose = value; refresh(true); } },
+    setPose(value) { if (pose !== value && ['idle', 'walk', 'talk', 'packed'].includes(value)) { pose = value; refresh(true); } },
     setRotation(degrees) { yaw = THREE.MathUtils.degToRad(degrees); refresh(true); },
-    setView(value) { if (['body', 'face'].includes(value)) { view = value; resize(); refresh(true); } },
+    setView(value) { if (view !== value && ['body', 'face'].includes(value)) { view = value; resize(); refresh(true); } },
     portrait(value, size = 256, framing = 'face') {
       const normalized = readAvatarAppearance(value);
       if (!normalized) throw new Error('캐릭터 외형을 확인해 주세요.');
       const ratio = renderer.getPixelRatio();
       let visibility;
       try {
-        const feet = framing === 'feet', body = framing === 'body';
+        const feet = framing === 'feet';
+        const attachment = framing === 'attachment' ? normalized.details?.items?.[0] : null;
+        let body = framing === 'body' || (framing === 'attachment' && !attachment);
+        let useDetailCamera = componentFramings.has(framing);
         renderer.setPixelRatio(1); renderer.setSize(feet ? size * 2 : size, size, false); platform.visible = false;
         models.draw(0, { appearance: normalized }, origin, 1, {}, 0);
         visibility = models.pickMeshes.map(mesh => [mesh, mesh.visible]);
@@ -123,13 +151,21 @@ export function createAvatarPreview(container, { platformColor = 0xf7f8ed, light
           detailCamera.position.set(laptop ? 0.9 : 0.85, 1.65, 3.4);
           detailCamera.lookAt(laptop ? 0.41 : 0.24, laptop ? 1.24 : 1.06, 0.4); detailCamera.updateProjectionMatrix();
         }
+        if (attachment) {
+          for (const [mesh] of visibility) mesh.visible = false;
+          useDetailCamera = frameAttachment(detailCamera, scene, attachment.anchor);
+          body = !useDetailCamera;
+          if (body) for (const [mesh, visible] of visibility) mesh.visible = visible;
+        }
         if (body) {
           const center = groundOffset(normalized);
           bodyCamera.position.set(center, 1.58, 8);
           bodyCamera.lookAt(center, 1.07, 0);
         }
         models.showStudioItems(!componentFramings.has(framing));
-        renderer.render(scene, body ? bodyCamera : feet ? feetCamera : componentFramings.has(framing) ? detailCamera : portraitCamera);
+        const camera = body ? bodyCamera : feet ? feetCamera : useDetailCamera ? detailCamera
+          : framing === 'outfit' ? outfitCamera : portraitCamera;
+        renderer.render(scene, camera);
         return renderer.domElement.toDataURL('image/png');
       } finally {
         if (visibility) for (const [mesh, visible] of visibility) mesh.visible = visible;

@@ -73,6 +73,8 @@ payload는 action에 필요한 `assetId`, `shareId`, `seatSlot`, `slot`, `itemId
 
 동작 결과를 반영하는 `ROOM_STATE`의 선택 필드 `playEvents`에는 이번 변경에서 발생한 효과만 담는다. 효과의 공통 필드는 `id`, `kind`, `actorId`, `at`(서버 시각, 밀리초), `position`이다. `PUNCH`는 손이 뻗은 지점, `SNOWBALL_THROW`는 발사 지점과 초속도 `velocity`, `SNOWBALL_END`는 접촉 지점을 보낸다. 눈덩이의 발사와 종료는 같은 ID를 쓴다. 명중 시 `PUNCH`와 `SNOWBALL_END`에 `targetId`가 붙는다. 한 번에 종료되는 눈덩이가 200개를 넘으면 각각의 `controlSeq`를 가진 `ROOM_STATE`로 나누어 전송한다. 이전 명령의 중복 응답, 입장·복구 스냅샷, 이동 프레임은 효과를 재생하지 않는다.
 
+크리스마스 도면에서 눈덩이에 맞은 아바타는 도면의 입장 위치로 돌아간다. 서버는 이동 결과를 담은 `ROOM_STATE`를 방송한 뒤, 맞은 아바타의 클라이언트에만 `snowballReturn: true`가 담긴 `ROOM_SNAPSHOT`을 보낸다. 클라이언트는 이동 예측을 보정하고 복귀 안내를 표시한다.
+
 ### 아지트 대화
 
 클라이언트는 `AUTH_JOIN`에 `roomChat: true`를 보내고 `ROOM_SNAPSHOT`에서 같은 값을 받으면 채팅을 사용할 수 있다.
@@ -169,6 +171,7 @@ realtime은 LiveKit이 `POST /internal/livekit/webhooks`에 보낸 서명과 본
 - 저장 전 꾸미기 초안은 개인 상태다. 같은 모임의 새 배치를 적용하면 기존 참여자와 새 규칙에서 휴대할 수 있는 손 소품을 유지하고, 배치 변경으로 유효하지 않은 참여자 위치와 바닥 소품 위치를 안전한 곳으로 보정한다.
 - DB 커밋 뒤 새 layoutRevision을 적용한다. 이전 revision 명령은 LAYOUT_MISMATCH로 거절한다. 프론트는 최신 저장 배치를 읽은 뒤 조작을 재개한다.
 - 환경별 카탈로그 변경은 기존 연결의 `ROOM_SNAPSHOT`·`ROOM_STATE`에 `catalogGeneration`으로 알린다. 브라우저는 해당 HTTP 카탈로그를 다시 읽는다. 서버는 저장 배치 revision이 같아도 새 규칙으로 검증하고 범위를 벗어난 좌석과 소품을 정리한다.
+- 선물이나 수배 눈사람의 새 발견을 저장하면 해당 아지트의 접속자에게 `ROOM_STATE.christmasDiscovery`로 대상 ID를 보낸다. 클라이언트는 도면의 대상 좌표에서 불꽃놀이를 재생한다. 스냅샷과 재접속에서는 지난 발견을 다시 보내지 않는다.
 - 배치·카탈로그·권한의 변경은 PostgreSQL 커밋 후 알림으로 전달된다. 구독 연결을 복구하면 열린 방의 배치·접속 권한과 환경별 카탈로그를 다시 읽어 누락을 복구한다. 다른 groupId로 이동하면 기존 연결을 정리하고 새 방의 스냅샷을 받는다.
 
 ## 검증 범위

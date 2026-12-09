@@ -79,7 +79,32 @@ class RoomPlayTest {
             assertThat(end.at()).isBetween(1100L, 1300L);
         });
         assertThat(tickPlay(2100, id -> true)).isEmpty();
+        assertThat(room.actor("near", "near").position()).isEqualTo(new Vec3(10, 0, 8.1));
         assertThat(room.items()).isEmpty();
+    }
+
+    @Test
+    void christmasSnowballReturnsOnlyTheHitAvatarBeforePublishing() {
+        var standard = TestRooms.layout(1, 0);
+        var geometry = JsonMapper.builder().build().createObjectNode();
+        standard.geometry().properties().forEach(field -> geometry.set(field.getKey(), field.getValue()));
+        geometry.putObject("christmasScenery");
+        var layout = new RoomLayout(2, standard.catalogGeneration(), standard.assets(), geometry,
+                standard.arrival(), standard.itemRules());
+        room.replaceLayout(layout, 1000);
+        var thrower = room.actor("thrower", "thrower");
+        var near = room.actor("near", "near");
+        var far = room.actor("far", "far");
+
+        assertThat(room.play("PUNCH", 0, thrower, id -> true, 1000).targetId()).isEqualTo("near");
+        assertThat(room.actor("near", "near")).isEqualTo(near);
+        room.play("THROW_SNOWBALL", 0, thrower, id -> true, 1500);
+        assertThat(room.tickPlay(2200, id -> true, events -> {
+            assertThat(room.snowballReturnTargets(events)).containsExactly("near");
+            assertThat(room.actor("near", "near").position()).isEqualTo(layout.spawn());
+            assertThat(room.actor("thrower", "thrower")).isEqualTo(thrower);
+            assertThat(room.actor("far", "far")).isEqualTo(far);
+        })).isTrue();
     }
 
     @Test

@@ -63,6 +63,25 @@ test("extra wanted snowmen keep their authored outfit and poster", () => {
   expect(christmasPlacement(blueprint({ snowmen: [...snowmen, { ...other, wantedPoster: undefined }] }))).toBeNull();
 });
 
+test("the 219 forest snowmen use 30 outfits and 10 expressions without repeating an appearance", () => {
+  const forest = Array.from({ length: 219 }, (_, index) => ({
+    id: `snowman-forest-${index}`, x: index, z: 24, rotation: 1
+  }));
+  const placement = christmasPlacement(blueprint({ snowmen: [snowmen[0], ...forest] }));
+  const woodland = placement.snowmen.slice(1);
+  const outfits = woodland.map(({ body, hat, prop }) => [body, hat, prop].join("/"));
+  const expressions = woodland.map(({ expression }) => expression);
+  const wanted = placement.wantedSnowmen[0];
+
+  expect(new Set(outfits).size).toBe(30);
+  expect(new Set(expressions).size).toBe(10);
+  expect(new Set(outfits.map((outfit, index) => `${outfit}/${expressions[index]}`)).size).toBe(forest.length);
+  expect(outfits).not.toContain([wanted.body, wanted.hat, wanted.prop].join("/"));
+  expect(woodland.map(({ id, x, z, rotation }) => ({ id, x, z, rotation }))).toEqual(forest);
+  expect(wanted).toMatchObject(wantedOutfit);
+  expect(wanted.expression).toBeUndefined();
+});
+
 test("the event card is only shown to the Startrack organizer, after the regular cards", () => {
   const event = { id: CHRISTMAS_TEMPLATE };
   const regular = [{ id: "lounge" }, { id: "startrack" }];

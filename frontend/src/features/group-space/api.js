@@ -113,6 +113,7 @@ export function fetchFurnitureCatalog(signal) {
 }
 
 export const groupSpaceSchema = z.object({
+  openedGiftIds: z.array(z.string()).optional(),
   blueprintRef: blueprintRefSchema.nullish(), geometry: geometrySchema.nullish(),
   spawn: spawnSchema.nullish(), defaultRoom: initialRoomSchema.nullish(), defaultAtmosphere,
   room: z.record(z.string(), z.unknown()).nullable(),

@@ -1,5 +1,6 @@
 // Stable ids, labels, traits and geometry recipes share one registry.
 const define = (label, traits = {}, build = null) => ({ label, traits: Object.freeze(traits), build });
+const HAT_SEAT_OFFSET = -.078;
 const definitions = {
   hair: {
     levelFringe: define('반듯한 일자 앞머리', {shape:'avatarLevelFringe'}),
@@ -137,12 +138,12 @@ const definitions = {
   },
   hat: {
     none: define("모자 없음", {}, null),
-    cap: define("캡", {"coversUpperHair": true, "crown": "avatarCapCrown", "trim": "avatarCapBrim", "trimMaterial": "hat", "decoration": {"position": [0, 0.515, -0.025], "scale": [0.035, 0.018, 0.035]}}, buildHat),
-    sideCap: define("옆챙 캡", { coversUpperHair: true, crown: 'avatarCapCrown', trim: 'avatarCapBrim', trimMaterial: 'hat', brimTurn: 1.22 }, buildHat),
-    bucket: define("버킷햇", {"coversUpperHair": true, "crown": "avatarBucketCrown", "trim": "avatarBucketBrim", "trimMaterial": "hat"}, buildHat),
-    beanie: define("비니", {"coversUpperHair": true, "crown": "avatarBeanieCrown", "trim": "avatarBeanieCuff", "trimMaterial": "hatTrim"}, buildHat),
-    lowBeanie: define("낮게 눌러쓴 비니", {coversUpperHair:true, crown:'avatarLowBeanieCrown', trim:'avatarLowBeanieCuff', trimMaterial:'hatTrim'}, buildHat),
-    beret: define("베레모", {"coversUpperHair": true, "crown": "avatarBeretCrown", "trim": "avatarBeretBand", "trimMaterial": "hatTrim", "decoration": {"position": [0.035, 0.535, -0.025], "scale": [0.022, 0.045, 0.022]}}, buildHat),
+    cap: define("캡", { coversUpperHair: true, crown: 'avatarCapCrown', trim: 'avatarCapBrim', trimMaterial: 'hat', seatOffset: HAT_SEAT_OFFSET, decoration: { position: [0, .49, -.025], scale: [.035, .018, .035] } }, buildHat),
+    sideCap: define("옆챙 캡", { coversUpperHair: true, crown: 'avatarCapCrown', trim: 'avatarCapBrim', trimMaterial: 'hat', seatOffset: HAT_SEAT_OFFSET, brimTurn: 1.22 }, buildHat),
+    bucket: define("버킷햇", { coversUpperHair: true, crown: 'avatarBucketCrown', trim: 'avatarBucketBrim', trimMaterial: 'hat', seatOffset: -.024, heightScale: .845 }, buildHat),
+    beanie: define("비니", { coversUpperHair: true, crown: 'avatarBeanieCrown', trim: 'avatarBeanieCuff', trimMaterial: 'hatTrim', seatOffset: HAT_SEAT_OFFSET }, buildHat),
+    lowBeanie: define("낮게 눌러쓴 비니", { coversUpperHair: true, crown: 'avatarLowBeanieCrown', trim: 'avatarLowBeanieCuff', trimMaterial: 'hatTrim', seatOffset: -.018 }, buildHat),
+    beret: define("베레모", { coversUpperHair: true, crown: 'avatarBeretCrown', trim: 'avatarBeretBand', trimMaterial: 'hatTrim', seatOffset: -.039, heightScale: .89, sideTilt: -.085, decoration: { position: [.035, .535, -.025], scale: [.022, .045, .022] } }, buildHat),
   },
   hatColor: {
     ink: define("검정", {}, null),
@@ -325,18 +326,14 @@ function buildShoe({ parent, variant, part, joint, traits, shoeTrim = 'sole', sh
   return shoe;
 }
 
-function buildHat({ parent, variant, part, joint, traits, fitted, tailored }) {
-  const group = joint(parent, [0, 0, 0]);
-  // The stock shells are wider than the studio's 0.33 × 0.292 scalp.
-  // Seat crown, brim and top trim together; the low cuff is already dropped.
-  const mount = fitted ? joint(group, [0, traits.crown === 'avatarLowBeanieCrown' ? -.018 : -.078, .017]) : group;
-  if (fitted) {
-    mount.scale.set(.832,.975,.856);
-    mount.rotation.x = -.065;
-  }
-  part(mount, variant, 'hat', [0, 0, 0], [1, 1, 1], [0, 0, 0], traits.crown);
-  part(mount, variant, tailored ? 'studioHatBrim' : traits.trimMaterial, [0, 0, 0], [1, 1, 1], [0, traits.brimTurn ?? 0, 0], traits.trim);
-  if (traits.decoration) part(mount, variant, 'hatTrim', traits.decoration.position, traits.decoration.scale);
+function buildHat({ parent, variant, part, joint, traits, tailored }) {
+  // Seat crown, brim and top trim together in both render paths.
+  const group = joint(parent, [0, traits.seatOffset, .017]);
+  group.scale.set(.832, traits.heightScale ?? .975, .856);
+  group.rotation.set(-.065, 0, traits.sideTilt ?? 0);
+  part(group, variant, 'hat', [0, 0, 0], [1, 1, 1], [0, 0, 0], traits.crown);
+  part(group, variant, tailored ? 'studioHatBrim' : traits.trimMaterial, [0, 0, 0], [1, 1, 1], [0, traits.brimTurn ?? 0, 0], traits.trim);
+  if (traits.decoration) part(group, variant, 'hatTrim', traits.decoration.position, traits.decoration.scale);
   return group;
 }
 

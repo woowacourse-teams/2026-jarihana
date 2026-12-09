@@ -6,9 +6,12 @@ import { getSignupAvatar } from "../../features/avatar/api.js";
 import { memberSignupFormSchema, useSignupMember } from "../../features/member/index.js";
 import { Button, ErrorState, Skeleton } from "../../shared/ui/index.js";
 import { AccountLayout } from "./AccountLayout.jsx";
-import { GameAvatarStage } from "./signup/GameAvatarStage.jsx";
+import { AvatarWorkbenchPreview } from "./AvatarWorkbenchPreview.jsx";
+import { resolveSignupAvatarPreset } from "./crewAvatarPresets.js";
+import { loadAvatarPreview } from "./signup/GameAvatarStage.jsx";
 import { GameWardrobe } from "./signup/GameWardrobe.jsx";
 import "./signup/game-signup.css";
+import "./avatar.css";
 
 const RETURN_PREFIXES = ["/invitations/", "/notifications/open/", "/games/", "/sparring/", "/events/"];
 const starter = AVATAR_PRESETS.find((preset) => preset.id === "mint").appearance;
@@ -54,8 +57,7 @@ export function SignupPage() {
   const [name, setName] = useState("");
   const [composing, setComposing] = useState(false);
   const [greetingName, setGreetingName] = useState("");
-  const [appearance, setAppearance] = useState(starter);
-  const [recommendation, setRecommendation] = useState(null);
+  const [avatarDraft, setAvatarDraft] = useState(null);
   const [renderer, setRenderer] = useState(null);
   const [ready, setReady] = useState(false);
   const [entering, setEntering] = useState(null);
@@ -65,8 +67,16 @@ export function SignupPage() {
   const submitting = useRef(false);
   const notifyReady = useCallback(() => setReady(true), []);
   const busy = signup.isPending || Boolean(entering);
-  const recommendedAppearance = status === "signup-required" && recommendation?.sessionVersion === sessionVersion
-    ? recommendation?.appearance : null;
+  const currentAvatar = avatarDraft?.sessionVersion === sessionVersion ? avatarDraft : null;
+  const appearance = currentAvatar?.appearance ?? starter;
+  const personalPreset = currentAvatar?.personalPreset ?? null;
+
+  const updateAppearance = useCallback((look) => {
+    setAvatarDraft((current) => {
+      if (!current || current.sessionVersion !== sessionVersion) return current;
+      return { ...current, appearance: look };
+    });
+  }, [sessionVersion]);
 
   const parsedName = memberSignupFormSchema.safeParse({ crewName: name });
   const validName = parsedName.success && !composing ? parsedName.data.crewName : "";
@@ -85,9 +95,15 @@ export function SignupPage() {
   useEffect(() => {
     if (status !== "signup-required") return;
     const request = new AbortController();
-    void getSignupAvatar({ signal: request.signal }).then(({ appearance: look }) => {
-      if (!request.signal.aborted) setRecommendation({ appearance: look, sessionVersion });
-    }).catch(() => {});
+    void getSignupAvatar({ signal: request.signal })
+      .catch(() => ({ appearance: null }))
+      .then(({ appearance: look }) => {
+        if (request.signal.aborted) return;
+        const preset = resolveSignupAvatarPreset(look);
+        setAvatarDraft({ appearance: preset?.appearance ?? starter, personalPreset: preset, sessionVersion });
+      });
+    // Start the download during the lookup. The stage handles load failures and retry.
+    void loadAvatarPreview().catch(() => {});
     return () => request.abort();
   }, [status, sessionVersion]);
 
@@ -137,7 +153,7 @@ export function SignupPage() {
       </AccountLayout>
     );
   }
-  if (status === "loading") {
+  if (status === "loading" || (status === "signup-required" && !currentAvatar)) {
     return (
       <div className="signup-game-loading">
         <Skeleton aria-label="가입 정보 확인 중" />
@@ -152,10 +168,10 @@ export function SignupPage() {
       : "";
 
   return (
-    <article className="signup-game" data-ready={ready} data-entering={Boolean(entering)}>
-      <form className="sg-shell" data-ph-capture-attribute-action="signup_submit" onSubmit={join} noValidate>
+    <article className="game-avatar-workspace signup-game" data-ready={ready} data-entering={Boolean(entering)}>
+      <form className="sg-shell avatar-workbench" data-ph-capture-attribute-action="signup_submit" onSubmit={join} noValidate>
         <div className="sg-world">
-          <div className="sg-world-head">
+          <header className="sg-world-head">
             <a className="sg-exit" href="/groups" data-ph-capture-attribute-action="signup_exit">
               <ArrowLeft size={15} aria-hidden="true" />
               나가기
@@ -211,8 +227,8 @@ export function SignupPage() {
                 </p>
               )}
             </div>
-          </div>
-          <GameAvatarStage
+          </header>
+          <AvatarWorkbenchPreview
             appearance={appearance}
             entering={Boolean(entering)}
             onReady={notifyReady}
@@ -223,16 +239,17 @@ export function SignupPage() {
                 <GameDialogue key={line} line={line} ready={ready} />
               </div>
             )}
-          </GameAvatarStage>
+          </AvatarWorkbenchPreview>
         </div>
         <div className="sg-studio">
           <div className="sg-wardrobe">
             <GameWardrobe
               appearance={appearance}
-              recommendedAppearance={recommendedAppearance}
+              personalPreset={personalPreset}
               renderer={renderer}
               disabled={busy}
-              onChange={setAppearance}
+              onChange={updateAppearance}
+              keepHistoryVisible
             />
           </div>
           <div className="sg-command">
@@ -249,7 +266,7 @@ export function SignupPage() {
               disabled={busy}
               data-ph-capture-attribute-action="signup_confirm"
             >
-              <span>{entering ? "입장 중" : signup.isPending ? "저장 중" : "가입하고 입장하기"}</span>
+              <span>{entering ? "입장 중" : signup.isPending ? "저장 중" : "가입완료"}</span>
               {entering ? (
                 <Check size={19} aria-hidden="true" />
               ) : (

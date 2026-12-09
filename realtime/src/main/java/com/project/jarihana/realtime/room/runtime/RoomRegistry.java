@@ -268,6 +268,11 @@ public final class RoomRegistry {
         else if ("participant_joined".equals(event)) media.close(environment, roomId, shareId);
     }
 
+    public void christmasDiscovery(RealtimeEnvironment environment, String roomId, String targetId) {
+        RoomRuntime room = rooms.get(new RoomKey(environment, roomId));
+        if (room != null) room.christmasDiscovery(targetId);
+    }
+
     public void layoutChanged(RealtimeEnvironment environment, String roomId) {
         beginChange(environment);
         RoomKey key = new RoomKey(environment, roomId);

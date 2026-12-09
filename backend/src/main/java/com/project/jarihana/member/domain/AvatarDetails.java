@@ -44,6 +44,8 @@ final class AvatarDetails {
             field(choices("front", "head"), "coverage"),
             field(PERCENT, "eyelid", "mouth", "underEyeShadow"),
             field(number(.6, 1.5), "eyeSize"),
+            field(choices("auto", "none", "arched-brows", "soft-brows", "swept-brows", "block-brows", "browed", "stern"),
+                    "browShape"),
             field(number(1, 1.8), "browThickness"),
             field(number(.65, 1.5), "browWidth"),
             field(number(.45, 1.6), "mouthWidth"),

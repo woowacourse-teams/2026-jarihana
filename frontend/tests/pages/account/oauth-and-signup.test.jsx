@@ -1,13 +1,16 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useNavigate } from "react-router";
 
 import { AVATAR_PRESETS } from "../../../public/sparring-arena/src/avatar-appearance.js";
 import { consumeReturnTarget, useAuth } from "../../../src/features/auth/index.js";
+import { getSignupAvatar } from "../../../src/features/avatar/api.js";
 import { useSignupMember } from "../../../src/features/member/index.js";
 import { OAuthCallbackPage, SignupPage } from "../../../src/pages/account/index.js";
 import { signupReturnPath } from "../../../src/pages/account/SignupPage.jsx";
+import crewAvatars from "../../../src/pages/account/crew-avatar-appearances.json";
+import { GameAvatarStage, loadAvatarPreview } from "../../../src/pages/account/signup/GameAvatarStage.jsx";
 import {
   beginLoginAttempt,
   consumeLoginCompletion
@@ -34,10 +37,15 @@ jest.mock("../../../src/features/member/index.js", () => ({
   ...jest.requireActual("../../../src/features/member/index.js"),
   useSignupMember: jest.fn()
 }));
+jest.mock("../../../src/features/avatar/api.js", () => ({
+  ...jest.requireActual("../../../src/features/avatar/api.js"),
+  getSignupAvatar: jest.fn()
+}));
 
 // jsdom has no WebGL context. Keep the real wardrobe and submit handler in the page tests.
 jest.mock("../../../src/pages/account/signup/GameAvatarStage.jsx", () => ({
-  GameAvatarStage: ({ children }) => children
+  GameAvatarStage: jest.fn(({ children }) => children),
+  loadAvatarPreview: jest.fn().mockResolvedValue(undefined)
 }));
 
 function renderRoute(initialEntry, element) {
@@ -143,12 +151,16 @@ describe("OAuthCallbackPage", () => {
 });
 
 describe("SignupPage", () => {
+  const { name: crewName, appearance: crewAppearance } = crewAvatars[0];
+
   beforeEach(() => {
     consumeReturnTarget.mockReturnValue("/my");
+    getSignupAvatar.mockReset().mockResolvedValue({ appearance: null });
     useSignupMember.mockReturnValue({ mutateAsync: jest.fn(), isPending: false });
     useNavigate.mockReturnValue(jest.fn());
     useAuth.mockReturnValue({
       status: "signup-required",
+      sessionVersion: 1,
       member: null,
       login: jest.fn(),
       logout: jest.fn(),
@@ -157,28 +169,137 @@ describe("SignupPage", () => {
   });
 
   function join(user) {
-    return user.click(screen.getByRole("button", { name: "가입하고 입장하기" }));
+    return user.click(screen.getByRole("button", { name: "가입완료" }));
   }
 
-  it("shows the nickname rule and character wardrobe together", () => {
+  it("shows the nickname rule and default wardrobe when there is no personal recommendation", async () => {
     renderRoute("/signup", <SignupPage />);
 
-    const name = screen.getByRole("textbox", { name: "닉네임" });
+    const name = await screen.findByRole("textbox", { name: "닉네임" });
     expect(name).toHaveAttribute("data-ph-capture-attribute-action", "signup_name_input");
     expect(name).toHaveAccessibleDescription(expect.stringMatching(/한글 2~4자/));
     expect(screen.getByRole("heading", { name: "캐릭터 옷장" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "곱슬머리와 민트" })).toHaveAttribute("aria-pressed", "true");
+    const crewCards = screen.getAllByRole("button", { name: /^(크루|코치) / });
+    expect(crewCards.map(card => card.getAttribute("aria-label"))).toEqual(crewAvatars.map(({ name }) => name));
+    expect(screen.queryByText("나를 위해 만든 캐릭터")).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });
 
+  it("filters recommendation names locally and restores the list when cleared", async () => {
+    const user = userEvent.setup();
+    renderRoute("/signup", <SignupPage />);
+    const search = await screen.findByRole("searchbox", { name: "추천 아바타 이름 검색" });
+    const region = within(screen.getByRole("region", { name: "추천 조합" }));
+
+    await user.type(search, "코치 네오");
+    expect(region.getAllByRole("button")).toHaveLength(2);
+    expect(region.getByRole("button", { name: "코치 네오 · 민머리" })).toBeInTheDocument();
+    await user.clear(search);
+    await user.type(search, "모카");
+    expect(region.getAllByRole("button")).toHaveLength(2);
+    expect(region.getByRole("button", { name: "크루 모카 · 민머리" })).toBeInTheDocument();
+    await user.clear(search);
+    await user.type(search, "zzzzzz");
+    expect(region.getByRole("status")).toHaveTextContent("검색 결과가 없어요.");
+    await user.clear(search);
+    expect(region.getAllByRole("button")).toHaveLength(84);
+    expect(getSignupAvatar).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the selected crew card first, keeps the order of the other cards, and submits the recommendation", async () => {
+    let resolveAvatar;
+    getSignupAvatar.mockReturnValue(new Promise((resolve) => { resolveAvatar = resolve; }));
+    const mutateAsync = jest.fn().mockResolvedValue({});
+    useSignupMember.mockReturnValue({ mutateAsync, isPending: false });
+    const user = userEvent.setup();
+    renderRoute("/signup", <SignupPage />);
+
+    expect(loadAvatarPreview).toHaveBeenCalledTimes(1);
+    expect(GameAvatarStage).not.toHaveBeenCalled();
+    resolveAvatar({ appearance: crewAppearance });
+
+    const card = await screen.findByRole("button", { name: crewName, exact: true });
+    expect(card).toHaveAttribute("aria-pressed", "true");
+    expect(card).toHaveAccessibleDescription("나를 위해 만든 캐릭터");
+    const recommendations = screen.getByRole("region", { name: "추천 조합" });
+    const cards = within(recommendations).getAllByRole("button");
+    expect(cards.map(button => button.getAttribute("aria-label"))).toEqual([
+      crewName,
+      ...AVATAR_PRESETS.map(({ name }) => name),
+      ...crewAvatars.filter(({ name }) => name !== crewName).map(({ name }) => name)
+    ]);
+    expect(cards[0].querySelector("img")).toHaveAttribute("fetchpriority", "high");
+    expect(cards.at(-1).querySelector("img")).toHaveAttribute("loading", "lazy");
+    expect(cards.every(button => button.querySelector("img")?.src.endsWith(".webp"))).toBe(true);
+    expect(screen.queryByRole("button", { name: "나를 위해 만든 캐릭터", exact: true })).not.toBeInTheDocument();
+    expect(GameAvatarStage.mock.calls[0][0].appearance).toEqual(crewAppearance);
+    await user.type(screen.getByRole("textbox", { name: "닉네임" }), "도담");
+    await join(user);
+
+    expect(mutateAsync).toHaveBeenCalledWith({ crewName: "도담", appearance: crewAppearance });
+  });
+
+  it("selects the current named crew preset for the older version of its shirt text", async () => {
+    const { name, appearance } = crewAvatars.find(preset => preset.name === "크루 비비빙");
+    getSignupAvatar.mockResolvedValueOnce({ appearance: {
+      ...appearance,
+      details: { ...appearance.details, outfit: { ...appearance.details.outfit, shirtText: "Lee" } }
+    } });
+    renderRoute("/signup", <SignupPage />);
+
+    const card = await screen.findByRole("button", { name, exact: true });
+    expect(card).toHaveAttribute("aria-pressed", "true");
+    expect(card).toHaveAccessibleDescription("나를 위해 만든 캐릭터");
+    expect(GameAvatarStage.mock.calls[0][0].appearance).toEqual(appearance);
+  });
+
+  it("keeps the personal appearance selectable if it has no named card in the catalog", async () => {
+    const appearance = { ...crewAppearance, hair: "deepSweepPart" };
+    getSignupAvatar.mockResolvedValueOnce({ appearance });
+    renderRoute("/signup", <SignupPage />);
+
+    const card = await screen.findByRole("button", { name: "나를 위해 만든 캐릭터", exact: true });
+    expect(card).toHaveAttribute("aria-pressed", "true");
+    const recommendations = screen.getByRole("region", { name: "추천 조합" });
+    expect(within(recommendations).getAllByRole("button")[0]).toBe(card);
+    expect(GameAvatarStage.mock.calls[0][0].appearance).toEqual(appearance);
+  });
+
+  it("opens the basic wardrobe when the recommendation lookup fails", async () => {
+    getSignupAvatar.mockRejectedValueOnce(new Error("offline"));
+    renderRoute("/signup", <SignupPage />);
+
+    expect(await screen.findByRole("button", { name: "곱슬머리와 민트" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText("나를 위해 만든 캐릭터")).not.toBeInTheDocument();
+  });
+
+  it("ignores a late recommendation from a previous signup session", async () => {
+    let resolvePrevious;
+    getSignupAvatar.mockReturnValueOnce(new Promise((resolve) => { resolvePrevious = resolve; }));
+    const page = renderRoute("/signup", <SignupPage />);
+
+    useAuth.mockReturnValue({ ...useAuth(), sessionVersion: 2 });
+    page.rerender(<MemoryRouter><SignupPage /></MemoryRouter>);
+    const starter = await screen.findByRole("button", { name: "곱슬머리와 민트" });
+    await act(async () => { resolvePrevious({ appearance: crewAppearance }); });
+
+    expect(starter).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText("나를 위해 만든 캐릭터")).not.toBeInTheDocument();
+  });
+
   it("submits the selected appearance with the trimmed nickname and consumes the return target once", async () => {
+    getSignupAvatar.mockResolvedValue({ appearance: crewAppearance });
     const mutateAsync = jest.fn().mockResolvedValue({ id: 12, crewName: "도담", memberType: "MEMBER" });
     useSignupMember.mockReturnValue({ mutateAsync, isPending: false });
     const user = userEvent.setup();
     renderRoute("/signup", <SignupPage />);
 
     const preset = AVATAR_PRESETS.find(({ id }) => id === "coral");
-    await user.click(screen.getByRole("button", { name: preset.name }));
+    await user.click(await screen.findByRole("button", { name: preset.name }));
+    const personalCard = screen.getByRole("button", { name: crewName, exact: true });
+    expect(personalCard).toHaveAttribute("aria-pressed", "false");
+    expect(personalCard).toHaveAccessibleDescription("나를 위해 만든 캐릭터");
     await user.type(screen.getByRole("textbox", { name: "닉네임" }), " 도담 ");
     await join(user);
 
@@ -191,7 +312,7 @@ describe("SignupPage", () => {
   it("focuses an invalid nickname and explains the rule before signup", async () => {
     const user = userEvent.setup();
     renderRoute("/signup", <SignupPage />);
-    const name = screen.getByRole("textbox", { name: "닉네임" });
+    const name = await screen.findByRole("textbox", { name: "닉네임" });
     await user.type(name, "a자");
     await join(user);
 
@@ -206,7 +327,7 @@ describe("SignupPage", () => {
     const user = userEvent.setup();
     const preset = AVATAR_PRESETS.find(({ id }) => id === "navy");
     renderRoute("/signup", <SignupPage />);
-    const name = screen.getByRole("textbox", { name: "닉네임" });
+    const name = await screen.findByRole("textbox", { name: "닉네임" });
     const choice = screen.getByRole("button", { name: preset.name });
     await user.click(choice);
     await user.type(name, "도담");
@@ -233,7 +354,7 @@ describe("SignupPage", () => {
     renderRoute("/signup", <SignupPage />);
 
     // When
-    await user.type(screen.getByRole("textbox", { name: "닉네임" }), "자리");
+    await user.type(await screen.findByRole("textbox", { name: "닉네임" }), "자리");
     await join(user);
 
     // Then

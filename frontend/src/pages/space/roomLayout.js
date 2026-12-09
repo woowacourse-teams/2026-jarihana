@@ -346,6 +346,11 @@ export function getRoomLayout(template = "lounge", version = 11) {
     clearPaths: layout.clearPaths.map((path) => ({ ...path, maxZ: Math.min(path.maxZ, island?.entrance.maxZ || ENTRANCE.maxZ) }))
   };
 }
+export function christmasFrontYard({ building, yard }) {
+  return { minX: building.minX, maxX: building.maxX, minZ: building.maxZ,
+    maxZ: Math.min(yard.maxZ, building.maxZ + 16) };
+}
+
 export function itemElevation(item, template) {
   const layout = getRoomLayout(template);
   return item.level === 1 ? layout.mezzanine?.height ?? 0 : layout.groundElevation ?? 0;

@@ -40,9 +40,46 @@ const wanted = { hat: "earmuffs", hatColor: "#e33d50", scarf: "#3f92e7", prop: "
 const hats = ["earmuffs", "beanie", "top", "none"];
 const colors = ["#e33d50", "#3f92e7", "#e5aa38", "#38adaa", "#a885dc"];
 const props = ["star", "cane", "none"];
+const expressions = ["smile", "grin", "wink", "surprised", "sleepy", "grumpy", "worried", "laughing", "smirk", "shiver"];
+const forestOutfits = [
+  ["stacked", "pointed", "#ac314e", "#2b8169", "lantern"],
+  ["wide", "bucket", "#80716b", "#bd573f", "broom"],
+  ["compact", "beret", "#d59236", "#583879", "present"],
+  ["tall", "top", "#323b53", "#a54168", "bell"],
+  ["round", "beanie", "#614592", "#3aa8a0", "cocoa"],
+  ["wide", "helmet", "#d59236", "#426ca2", "shovel"],
+  ["stacked", "visor", "#4f7e83", "#853960", "camera"],
+  ["compact", "pointed", "#325d92", "#c57942", "star"],
+  ["wide", "beret", "#7f3c56", "#80a156", "palette"],
+  ["stacked", "none", "#245e78", "#245e78", "backpack"],
+  ["compact", "beanie", "#4e7749", "#ba4f59", "sled"],
+  ["tall", "chef", "#edf6fa", "#b73847", "whisk"],
+  ["round", "visor", "#ae5645", "#245e78", "letter"],
+  ["wide", "earmuffs", "#d59236", "#426ca2", "drum"],
+  ["round", "goggles", "#323b53", "#3aa8a0", "skis"],
+  ["compact", "top", "#323b53", "#c57942", "book"],
+  ["stacked", "helmet", "#a54168", "#4e7749", "flag"],
+  ["round", "bucket", "#426ca2", "#d59236", "fishing"],
+  ["wide", "goggles", "#459b91", "#7f3c56", "hockey"],
+  ["compact", "chef", "#edf6fa", "#4e7749", "cocoa"],
+  ["stacked", "beret", "#614592", "#d59236", "book"],
+  ["tall", "bucket", "#4e7749", "#ae5645", "wateringCan"],
+  ["compact", "visor", "#287ac5", "#853960", "binoculars"],
+  ["wide", "beanie", "#a54168", "#4f7e83", "fishing"],
+  ["tall", "none", "#853960", "#853960", "cane"],
+  ["round", "top", "#614592", "#3aa8a0", "star"],
+  ["compact", "goggles", "#323b53", "#ba4f59", "sled"],
+  ["stacked", "earmuffs", "#426ca2", "#d59236", "lantern"],
+  ["round", "helmet", "#d59236", "#245e78", "backpack"],
+  ["wide", "pointed", "#ac314e", "#2b8169", "bell"]
+].map(([body, hat, hatColor, scarf, prop]) => ({ body, hat, hatColor, scarf, prop }));
 
 export function findSnowmanWinner(state, id) {
   return state?.snowmanWinners?.[id] ?? (id === WANTED_SNOWMAN ? state?.snowmanWinner : undefined);
+}
+
+export function findChristmasDiscoveryPlacement({ gifts, wantedSnowmen }, id) {
+  return gifts.find(gift => gift.id === id) ?? wantedSnowmen.find(snowman => snowman.id === id);
 }
 
 export function christmasPlacement(blueprint) {
@@ -52,13 +89,25 @@ export function christmasPlacement(blueprint) {
   const placement = parsed.data;
   const mounds = moundSurfaces(blueprint.geometry);
   const onGround = (point) => ({ ...point, y: Math.max(point.y, ...mounds.map(mound => moundHeightAt(point, mound))) });
+  let forestIndex = 0;
   const snowmen = placement.snowmen.map((entry, index) => {
+    let forestOutfit;
+    if (entry.id.startsWith("snowman-forest-")) {
+      const outfitIndex = forestIndex % forestOutfits.length;
+      const round = Math.floor(forestIndex / forestOutfits.length);
+      forestOutfit = {
+        ...forestOutfits[outfitIndex],
+        expression: expressions[(outfitIndex + round) % expressions.length]
+      };
+      forestIndex += 1;
+    }
     const snow = {
       body: index % 3 === 0 ? "tall" : "round",
       hat: hats[index % hats.length],
       hatColor: colors[Math.floor(index / hats.length) % colors.length],
       scarf: colors[(index + 1) % colors.length],
       prop: props[index % props.length],
+      ...forestOutfit,
       ...onGround(entry)
     };
     if (snow.id !== WANTED_SNOWMAN) return snow;
