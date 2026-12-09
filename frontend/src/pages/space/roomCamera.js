@@ -28,7 +28,9 @@ export function frameRoomFrontCamera(camera, { layout, template, aspect, christm
     camera.lookAt(target);
     camera.focus = camera.position.distanceTo(target);
     camera.updateMatrixWorld();
-    return { halfHeight: 0.56, centerY: THREE.MathUtils.clamp((aspect - 1.6) * 0.16, -0.07, 0) };
+    // Keep the closest avatars' feet in the frame when the field of view narrows.
+    const centerY = THREE.MathUtils.clamp((aspect - 1.6) * 0.16, -0.07, treeOnly ? 0 : -0.05);
+    return { halfHeight: 0.56, centerY };
   }
 
   const { building, terrace } = layout;

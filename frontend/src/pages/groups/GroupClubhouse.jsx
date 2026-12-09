@@ -71,7 +71,7 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
   const [previewExterior, setPreviewExterior] = useState(true);
   const [previewTemplate, setPreviewTemplate] = useState(null);
   const [customPreviewWideAngle, setCustomPreviewWideAngle] = useState(null);
-  const previewWideAngle = customPreviewWideAngle ?? (previewTemplate === CHRISTMAS_TEMPLATE ? 14 : 0);
+  const previewWideAngle = customPreviewWideAngle ?? (previewTemplate === CHRISTMAS_TEMPLATE ? -10 : 0);
   const [lensOpen, setLensOpen] = useState(false);
   const [backdrop, setBackdrop] = useState(null);
   const [mode, setMode] = useState("use");

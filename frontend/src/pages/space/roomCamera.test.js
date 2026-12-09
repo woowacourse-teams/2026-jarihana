@@ -36,11 +36,11 @@ function expectFits(bounds) {
   expect(bounds.max.y).toBeLessThanOrEqual(1);
 }
 
-test.each([[1490 / 520, 5.1], [390 / 360, 9.7]])("Christmas frontage frames the crew bench at 14 percent wide angle and aspect %s", (aspect, maxDistance) => {
+test.each([[1490 / 520, 5.1], [390 / 360, 9.7]])("Christmas frontage frames the crew bench at -10 percent wide angle and aspect %s", (aspect, maxDistance) => {
   const camera = new THREE.PerspectiveCamera(40, 1, 0.08, 160);
   const christmasSubject = { x: 10.25, y: 0, z: 26.25, rotation: 0 };
   const lens = frameRoomFrontCamera(camera, { aspect, christmasSubject });
-  setRoomFrontLens(camera, lens, aspect, 14);
+  setRoomFrontLens(camera, lens, aspect, -10);
 
   const direction = camera.getWorldDirection(new THREE.Vector3());
   expect(camera.position.z).toBeGreaterThan(christmasSubject.z);
