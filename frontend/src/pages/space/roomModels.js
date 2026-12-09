@@ -1,4 +1,4 @@
-import { STARTRACK_CREW_BENCH, addStartrackCrewPlanks, startrackCrewPositions } from "./startrackCrewExhibit";
+import { STARTRACK_CREW_BENCH, addStartrackCrewLights, addStartrackCrewPlanks, startrackCrewPositions } from "./startrackCrewExhibit";
 import { sharedDoor } from "./sharedDoor.js";
 import { createSurfaceFurniture } from "./surfaceFurniture";
 import { createDetailAsset } from "./detailAssets";
@@ -387,6 +387,7 @@ export function createFurniture(kind, { color, food = "pizza", accentColor, matC
     const plank = furnitureType("startrackPlank");
     addStartrackCrewPlanks(group, plank, scaleY => createStartrackPlank(modelKit("startrackPlank"), plank, scaleY, color));
     if (render) {
+      addStartrackCrewLights(group);
       import("./startrackCrewAvatar/populate")
         .then(({ populateStartrackCrew }) => populateStartrackCrew(group, startrackCrewPositions(plank), render))
         .catch(error => console.error("Failed to load the Startrack crew exhibit", error));

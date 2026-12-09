@@ -256,7 +256,8 @@ uniform vec4 terraceBounds;\n${shader.fragmentShader}`
       }
       if (object.userData.roomLamp) {
         object.color.copy(object.userData.roomLampColor ? new THREE.Color(object.userData.roomLampColor) : lampColor);
-        object.intensity = (object.userData.roomLampStrength || 5) * lampStrength;
+        const enabled = !object.userData.roomLampNightOnly || outdoors?.phase === "night";
+        object.intensity = enabled ? (object.userData.roomLampStrength || 5) * lampStrength : 0;
       }
       if (object.userData.roomBulb) {
         object.material.emissive.copy(object.userData.roomBulbColor ? new THREE.Color(object.userData.roomBulbColor) : lampColor);
