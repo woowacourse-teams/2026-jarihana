@@ -1543,6 +1543,7 @@ export function createRoomScene(container, callbacks) {
     setRealtime, capturePhoto, setScreenProjection, setChristmasEvent,
     requestVisitPointerLock: walkthrough.requestVisitPointerLock,
     setWalkInputBlocked: walkthrough.setInputBlocked,
+    setEffectsMuted: walkthrough.setEffectsMuted,
     setWalkStick: walkthrough.setStick,
     chooseWalkInteraction: walkthrough.chooseInteraction,
     command: (action) => { if (callbacks.canInteract?.() !== false) walkthrough.command(action); },

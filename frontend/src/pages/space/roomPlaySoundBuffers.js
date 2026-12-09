@@ -1,4 +1,4 @@
-const DURATION = { swing: 0.14, punchHit: 0.16, snowHit: 0.24 };
+const DURATION = { swing: 0.14, punchHit: 0.16, snowHit: 0.24, floorStep: 0.15, snowStep: 0.20 };
 const SAMPLE_RATE = 24000;
 const TURN = 2 * Math.PI;
 
@@ -31,7 +31,19 @@ export function createRoomPlaySoundBuffer(context, kind) {
     // Packed snow has a much shorter body followed by little bursts of loose powder.
     const onset = Math.min(1, t / 0.002);
     const fade = Math.min(1, (1 - progress) * 12);
-    if (kind === "punchHit") {
+    if (kind === "floorStep") {
+      phase += TURN * (86 + 62 * Math.exp(-t * 48)) / SAMPLE_RATE;
+      const heel = (0.64 * Math.sin(phase) + 0.22 * Math.sin(phase * 2.6)) * Math.exp(-t * 37);
+      const sole = Math.max(0, t - 0.035);
+      const tap = 0.4 * air * (Math.exp(-t * 110) + (1 - Math.exp(-sole * 130)) * Math.exp(-sole * 65));
+      samples[i] = onset * fade * (heel + tap);
+    } else if (kind === "snowStep") {
+      if (noise > 0.955) grain = 1;
+      grain *= 0.98;
+      const compression = (1 - Math.exp(-t * 80)) * Math.exp(-t * 21);
+      const crunch = (air - body) * (0.6 + 1.25 * grain);
+      samples[i] = fade * compression * (crunch + 0.52 * body);
+    } else if (kind === "punchHit") {
       phase += TURN * (84 + 132 * Math.exp(-t * 63)) / SAMPLE_RATE;
       const thud = (Math.sin(phase) + 0.28 * Math.sin(phase * 2.38)) * Math.exp(-t * 35);
       samples[i] = onset * fade * (0.40 * thud + 0.46 * air * Math.exp(-t * 94));
