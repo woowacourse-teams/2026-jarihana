@@ -1,8 +1,8 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { SpaceStudioPage } from "./SpaceStudioPage";
-import { ATMOSPHERE_PRESETS, DEFAULT_ATMOSPHERE, STORAGE_KEY, TEMPLATE_ATMOSPHERES, THEMES, createInitialRoom } from "./roomState";
-import { bindRoomBlueprint, getRoomLayout, geometryVersion } from "./roomLayout";
+import { ATMOSPHERE_PRESETS, DEFAULT_ATMOSPHERE, STORAGE_KEY, TEMPLATE_ATMOSPHERES, THEMES, createInitialRoom, findOpenPosition, snapPosition } from "./roomState";
+import { bindRoomBlueprint, christmasFrontYard, getRoomLayout, geometryVersion, ROOM_BLUEPRINT } from "./roomLayout";
 import { prepareRoomPhoto } from "./roomPhoto";
 
 let sceneProps;
@@ -358,11 +358,20 @@ test("the grandstand photo view keeps the Star Track draft intact when returning
   expect(sceneProps.room).toBe(draft);
 });
 
-test.each(["startrack", "startrack-christmas"])("the crew bench uses opt-in yard placement in %s", async template => {
+function crewBenchRoom(template) {
   const startrack = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack");
+  const { geometry } = startrack;
   const blueprint = { ...startrack, blueprintRef: { ...startrack.blueprintRef, templateKey: template },
     defaultRoom: { ...startrack.defaultRoom, template } };
-  const initialRoom = createInitialRoom(template, { blueprint });
+  if (template === "startrack-christmas") {
+    const yard = { minX: -190, maxX: 190, minZ: -150, maxZ: 160 };
+    blueprint.geometry = { ...geometry, yard, mezzanine: { ...geometry.mezzanine, ...yard } };
+  }
+  return createInitialRoom(template, { blueprint });
+}
+
+test.each(["startrack", "startrack-christmas"])("the crew bench uses opt-in yard placement in %s", async template => {
+  const initialRoom = crewBenchRoom(template);
   const onSave = jest.fn(async room => room);
   const { unmount } = render(<SpaceStudioPage initialRoom={initialRoom} canChooseCrewBench onSave={onSave} />);
   openFurniture();
@@ -373,6 +382,12 @@ test.each(["startrack", "startrack-christmas"])("the crew bench uses opt-in yard
   expect(benches).toHaveLength(1);
   expect(benches[0].z).toBeGreaterThan(getRoomLayout(initialRoom).building.maxZ);
   expect(Math.abs(benches[0].x)).toBeLessThanOrEqual(64);
+  if (template === "startrack-christmas") {
+    const frontYard = christmasFrontYard(getRoomLayout(initialRoom));
+    expect(benches[0].z).toBeLessThan(frontYard.maxZ);
+    expect(Math.abs(benches[0].x - (frontYard.minX + frontYard.maxX) / 2)).toBeLessThan(10);
+    expect(sceneProps.view).toBe("site");
+  }
   await act(async () => click("저장"));
   const [saved] = onSave.mock.calls[0];
   expect(saved.items).toContainEqual(benches[0]);
@@ -382,6 +397,49 @@ test.each(["startrack", "startrack-christmas"])("the crew bench uses opt-in yard
   openFurniture();
   expect(screen.queryByRole("button", { name: "스타트렉 크루 벤치 추가" })).not.toBeInTheDocument();
   expect(sceneProps.room.items).toContainEqual(benches[0]);
+});
+
+test("a blocked Christmas front yard previews the crew bench until it is dropped in a free spot", async () => {
+  const room = crewBenchRoom("startrack-christmas");
+  const blueprint = room[ROOM_BLUEPRINT];
+  const layout = getRoomLayout(room);
+  const frontYard = christmasFrontYard(layout);
+  const initialRoom = bindRoomBlueprint(room, { ...blueprint, geometry: { ...layout,
+    facilityPlacement: [...layout.facilityPlacement, { ...frontYard, level: 1 }] } });
+  const onSave = jest.fn(async draft => draft);
+  render(<SpaceStudioPage initialRoom={initialRoom} canChooseCrewBench onSave={onSave} />);
+  openFurniture();
+  click("마당에 놓기");
+  click("스타트렉 크루 벤치 추가");
+  const preview = sceneProps.room.items.find(item => item.placementPreview);
+  expect(preview).toMatchObject({ kind: "startrackCrewBench", level: 1 });
+  expect(preview.z).toBeGreaterThan(frontYard.minZ);
+  expect(preview.z).toBeLessThan(frontYard.maxZ);
+  expect(sceneProps.selectedId).toBe(preview.id);
+  expect(screen.getByRole("button", { name: "실행 취소", exact: true })).toBeDisabled();
+  await act(async () => click("저장"));
+  expect(onSave.mock.calls[0][0].items).toEqual(initialRoom.items);
+  expect(sceneProps.room.items.some(item => item.placementPreview)).toBe(false);
+
+  openFurniture();
+  click("스타트렉 크루 벤치 추가");
+  click("벤치 배치 취소");
+  expect(sceneProps.room.items).toEqual(initialRoom.items);
+
+  openFurniture();
+  click("스타트렉 크루 벤치 추가");
+  const next = sceneProps.room.items.find(item => item.placementPreview);
+  act(() => sceneProps.onMove(next.id, next.x + 0.5, next.z));
+  expect(sceneProps.room.items.find(item => item.id === next.id)).toEqual(next);
+  const free = findOpenPosition(next.kind, initialRoom.items, initialRoom, {
+    ...frontYard, minZ: frontYard.maxZ, maxZ: frontYard.maxZ + 12
+  });
+  expect(free).not.toBeNull();
+  act(() => sceneProps.onMove(next.id, free.x, free.z));
+  await act(async () => click("저장"));
+  const [saved] = onSave.mock.calls.at(-1);
+  expect(saved.items.find(item => item.id === next.id)).toMatchObject({ kind: next.kind, x: snapPosition(free.x), z: snapPosition(free.z) });
+  expect(saved.items.some(item => item.placementPreview)).toBe(false);
 });
 
 test("the map grandstand cannot be selected or dragged and the garden bench stays editable", () => {

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { moundSurfaces } from "../../features/group-space/moundSurface";
 import { getDioramaBounds } from "./islandLayout";
+import { christmasFrontYard } from "./roomLayout";
 import { DEFAULT_ROOM_ZOOM } from "./roomCameraZoom";
 
 function projectVolumes(camera, volumes) {
@@ -142,7 +143,7 @@ function fitFlightProjection(camera, rect, canvasRect, distance) {
 export function frameChristmasEditorCamera(camera, { layout, view, floorView, aspect, zoom, wideAngle = 0 }) {
   const { building, yard } = layout;
   const showYard = view === "top" && floorView === "all";
-  const bounds = showYard ? yard : view === "site" ? { ...building, maxZ: Math.min(yard.maxZ, building.maxZ + 16) } : building;
+  const bounds = showYard ? yard : view === "site" ? { ...building, maxZ: christmasFrontYard(layout).maxZ } : building;
   const minY = floorView === "mezzanine" ? layout.mezzanine?.height ?? 0 : 0;
   const maxY = showYard
     ? Math.max(building.height, ...moundSurfaces(layout).map(({ height }) => height))

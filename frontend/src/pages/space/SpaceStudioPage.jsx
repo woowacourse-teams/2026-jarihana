@@ -39,7 +39,7 @@ import {
   applyRoomTemplate, canPlace, createInitialRoom, editableItemCount, findOpenPosition, historyReducer,
   isFixedMapItem, isSafeRecordLink, loadRoom, readSavedRoom, restoreCommonFunctionAssets, sameRoom, saveRoom, snapPosition, validateRoom
 } from "./roomState";
-import { geometryVersion, getRoomLayout, roomArchitectureStyle, ROOM_BLUEPRINT } from "./roomLayout";
+import { christmasFrontYard, geometryVersion, getRoomLayout, roomArchitectureStyle, ROOM_BLUEPRINT } from "./roomLayout";
 import { featureForRoomItem, ROOM_LIGHT_SWITCH_ID, ROOM_LIGHT_TOGGLE_ACTION, SPEECH_DURATION_MS } from "./clubhouseInteractions";
 import { COMMON_FUNCTION_ASSETS, commonAssetStatus, commonFunctionForItem } from "./commonFunctionAssets";
 import { prepareRoomPhoto } from "./roomPhoto";
@@ -234,6 +234,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const [savedRoom, setSavedRoom] = useState(initial.room);
   const [pendingLayout, setPendingLayout] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
+  const [benchPreview, setBenchPreview] = useState(null);
   const [category, setCategory] = useState(null);
   const [hudHidden, setHudHidden] = useState(false);
   const [menuOpen, setMenuOpen] = useState(!clubhouse);
@@ -278,6 +279,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const [previousCanEdit, setPreviousCanEdit] = useState(canEdit);
   if (previousCanEdit !== canEdit) {
     setPreviousCanEdit(canEdit);
+    setBenchPreview(null);
     if (canEdit) {
       setPlacementArea("building");
       setFloorView("all");
@@ -296,6 +298,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const [thumbnails, setThumbnails] = useState({});
   const [notice, setNotice] = useState(initial.warning);
   const [noticeError, setNoticeError] = useState(Boolean(initial.warning));
+  const showBenchPreview = Boolean(canEdit && benchPreview && !hudHidden);
   const saveToastTimer = useRef(null);
   const [templateSwitching, setTemplateSwitching] = useState(false);
   const [loadingBlueprint, setLoadingBlueprint] = useState(false);
@@ -323,8 +326,11 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const live = useLiveOutdoors(outdoorMode === "live");
   const outdoorLight = useMemo(() => outdoorMode === "fixed"
     ? fixedOutdoors({ phase: fixedPhase, weather: fixedWeather }) : live, [outdoorMode, fixedPhase, fixedWeather, live]);
-  const canvasRoom = useMemo(() => announcementText === undefined ? visibleRoom : { ...visibleRoom, notice: announcementText },
-    [visibleRoom, announcementText]);
+  const canvasRoom = useMemo(() => {
+    const displayRoom = announcementText === undefined ? visibleRoom : { ...visibleRoom, notice: announcementText };
+    if (!canEdit || !benchPreview) return displayRoom;
+    return { ...displayRoom, items: [...displayRoom.items, { ...benchPreview, placementPreview: true }] };
+  }, [visibleRoom, announcementText, canEdit, benchPreview]);
   const share = projector?.shareId ? shares.find(entry => entry.shareId === projector.shareId)
     : projectorReservation({ screenShares: shares, selfId: String(memberId) });
   const openProjector = mediaRuntime && projector?.controller === controller
@@ -394,6 +400,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
     setReceivedRoom(initialRoom);
     if (dirty) setPendingLayout(initialRoom);
     else {
+      setBenchPreview(null);
       setSavedRoom(initialRoom);
       dispatch({ type: "reset", room: initialRoom }); setPendingLayout(null);
     }
@@ -451,6 +458,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
 
   const changeRoom = useCallback((next) => {
     if (!canEdit || savingRef.current) return;
+    setBenchPreview(null);
     commitAtmosphereGesture();
     currentRoom.current = next;
     dispatch({ type: "change", room: next });
@@ -532,6 +540,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   }
 
   function changePlacementArea(nextArea) {
+    setBenchPreview(null);
     setPlacementArea(nextArea);
     setView(nextArea === "yard" ? "site" : "perspective");
     if (hasMezzanine && nextArea === "mezzanine") changeFloorView("mezzanine");
@@ -589,6 +598,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
     }
     const item = editableItems.find((entry) => entry.id === id);
     if (id && !item) return;
+    if (item) setBenchPreview(null);
     commitAtmosphereGesture();
     if (id !== selectedId) cancelPhotoRequest();
     setSelectedId(id);
@@ -687,6 +697,14 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   }
 
   function moveItem(id, x, z) {
+    if (benchPreview?.id === id) {
+      if (!canEdit || savingRef.current || !canChooseCatalogItem(benchPreview.kind) || editableItemCount(room) >= MAX_ITEMS) return;
+      const candidate = { ...benchPreview, x: snapPosition(x), z: snapPosition(z) };
+      if (!canPlace(candidate, room.items, room)) { invalidPlacement(); return; }
+      changeRoom({ ...room, items: [...room.items, candidate] });
+      setSelectedId(candidate.id);
+      return;
+    }
     const item = room.items.find((entry) => entry.id === id);
     if (!item) return;
     const nextX = snapPosition(x);
@@ -704,7 +722,29 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
     const area = kind === "memory" ? (activeFloorView === "mezzanine" || restrictedGround && activeFloorView !== "ground" ? "mezzanine" : restrictedGround ? "ground" : "building") : activePlacementArea;
     const selectedSurface = furnitureType(kind)?.prop && selected && furnitureType(selected.kind)?.surfaces.length ? selected : null;
     const attached = selectedSurface ? findSurfacePosition(kind, selectedSurface) : null;
-    const position = attached || findOpenPosition(kind, room.items, room, area);
+    const frontYard = room.template === CHRISTMAS_TEMPLATE && kind === STARTRACK_CREW_BENCH && area === "yard"
+      ? christmasFrontYard(layout) : null;
+    let position = attached;
+    if (frontYard) {
+      const centerX = (frontYard.minX + frontYard.maxX) / 2;
+      const centralYard = { ...frontYard, minX: Math.max(frontYard.minX, centerX - 10), maxX: Math.min(frontYard.maxX, centerX + 10) };
+      position = findOpenPosition(kind, room.items, room, centralYard) ?? findOpenPosition(kind, room.items, room, frontYard);
+      setCategory(null);
+      setView("site");
+      setFloorView("all");
+      setZoom(DEFAULT_ROOM_ZOOM);
+      setCameraReset(value => value + 1);
+      if (!position) {
+        setSelectedId(null);
+        setBenchPreview({ id: crypto.randomUUID(), kind, rotation: 0, level: restrictedGround ? 1 : 0,
+          x: snapPosition(centerX),
+          z: snapPosition((frontYard.minZ + frontYard.maxZ) / 2) });
+        setNotice("");
+        return;
+      }
+    } else {
+      position ??= findOpenPosition(kind, room.items, room, area);
+    }
     if (!position) { announce("빈자리가 부족해요. 가구를 옮기거나 정리해 주세요.", true); return; }
     const item = { kind, ...position, id: crypto.randomUUID(), rotation: position.rotation || 0 };
     if (kind === "memory") { item.title = "새로운 추억"; item.note = ""; item.photo = ""; item.link = ""; }
@@ -795,6 +835,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
         normalized = readSavedRoom(normalized, { preserveVersion: true });
         if (!normalized) throw new Error("저장 응답을 확인하지 못했어요. 편집 내용은 그대로 있어요.");
       } else normalized = saveRoom(window.localStorage, draft, savedRoom);
+      setBenchPreview(null);
       setSavedRoom(normalized); setPendingLayout(null);
       currentRoom.current = normalized;
       dispatch({ type: "reset", room: normalized });
@@ -813,6 +854,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
     atmosphereGesture.current = null;
     setGestureDirty(false);
     cancelPhotoRequest();
+    setBenchPreview(null);
     const restored = pendingLayout ?? savedRoom;
     setPendingLayout(null); setSavedRoom(restored);
     currentRoom.current = restored;
@@ -827,6 +869,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
     if (!canEdit || savingRef.current) return;
     cancelPhotoRequest();
     commitAtmosphereGesture();
+    setBenchPreview(null);
     dispatch({ type });
     setFloorView("all");
     setPlacementArea("building");
@@ -1121,7 +1164,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
         {christmasReady && !christmasActive && <p className="christmas-progress christmas-progress--guest" role="status">
           크리스마스 이벤트는 모임원만 참여할 수 있어요.
         </p>}
-        <RoomCanvas editable={canEdit && !saving && !hudHidden && !exterior} focusBuilding={canEdit} room={canvasRoom} catalogData={catalogData} signName={groupContext?.name} outdoorLight={outdoorLight} selectedId={canEdit && !hudHidden && !exterior ? selected?.id ?? null : null} onSelect={selectSceneItem} onMove={moveItem}
+        <RoomCanvas editable={canEdit && !saving && !hudHidden && !exterior} focusBuilding={canEdit} room={canvasRoom} catalogData={catalogData} signName={groupContext?.name} outdoorLight={outdoorLight} selectedId={canEdit && !hudHidden && !exterior ? benchPreview?.id ?? selected?.id ?? null : null} onSelect={selectSceneItem} onMove={moveItem}
           onInvalid={invalidPlacement} interactive={view !== "grandstand" && !clubhouse?.cameraFlight && !clubhouse?.orientationBlocked && !templateSwitching} view={webPreview ? "front" : view} previewExterior={clubhouse?.previewExterior} previewWideAngle={clubhouse?.previewWideAngle} zoom={webPreview ? 1 : zoom} cameraReset={cameraReset} onZoomChange={setZoom} floorView={webPreview || (clubhouse && exterior) ? "all" : activeFloorView} onThumbnails={canEdit && !templateSwitching && (category === "furniture" || category === "memories") ? setThumbnails : undefined}
           visitPointerLockRef={clubhouse?.visitPointerLockRef} walkMovementRef={walkMovementRef} walkCommand={walkCommand}
           onExitWalk={playMode ? undefined : () => changeView("perspective")} onWalkPosition={playMode ? undefined : updateWalkPosition}
@@ -1439,9 +1482,12 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
         </div>
         {clubhouse?.overlay}
 
-        {notice && !templateSwitching && <div className={`space-studio__notice${noticeError ? " space-studio__notice--error" : ""}`} role={noticeError ? "alert" : "status"}>
-          {!noticeError && <Check aria-hidden="true" size={17} />}<span>{notice}</span>
-          {noticeError && <IconButton label="알림 닫기" action="space_notice_dismiss" onClick={() => setNotice("")}><X size={16} /></IconButton>}
+        {(notice || showBenchPreview) && !templateSwitching && <div className={`space-studio__notice${noticeError || showBenchPreview ? " space-studio__notice--error" : ""}`} role={notice && noticeError ? "alert" : "status"}>
+          {!noticeError && !showBenchPreview && <Check aria-hidden="true" size={17} />}
+          <span>{notice || "앞마당이 막혀 있어요. 빨간 테두리의 벤치를 빈 곳으로 끌어다 놓아 주세요."}</span>
+          {showBenchPreview
+            ? <IconButton label="벤치 배치 취소" action="space_preview_cancel" onClick={() => { setBenchPreview(null); setNotice(""); }}><X size={16} /></IconButton>
+            : noticeError && <IconButton label="알림 닫기" action="space_notice_dismiss" onClick={() => setNotice("")}><X size={16} /></IconButton>}
         </div>}
       </section>
 

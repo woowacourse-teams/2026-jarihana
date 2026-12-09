@@ -446,41 +446,84 @@ test("opens yard letters directly and through the crosshair", async ({ page }, t
   await expect(paper.getByRole("heading", { name: other.author })).toBeFocused();
 });
 
-test("the organizer can open the Christmas editor, use top view, and save a yard bench", async ({ page }, testInfo) => {
-  test.setTimeout(150_000);
-  await page.setViewportSize({ width: 1280, height: 820 });
-  const { endpoint, fulfill, savedRoom } = await installChristmasSpace(page, {}, {
-    organizer: true,
-    geometry: {
-      yard: { minX: -190, maxX: 190, minZ: -150, maxZ: 160 },
-      christmasScenery: {
-        pond: { x: 48, z: 36, radiusX: 8.5, radiusZ: 5.5 },
-        lake: { x: 120, z: 46, radiusX: 41, radiusZ: 28 },
-        pines: [{ x: 28, z: 48, height: 8 }, { x: -48, z: 30, height: 10 }], lanterns: []
+for (const blocked of [false, true]) {
+  test(`the organizer sees ${blocked ? "a blocked bench preview" : "the placed bench"} in the Christmas front yard`, async ({ page }, testInfo) => {
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width: 1280, height: 820 });
+    const startrack = seeds.blueprint("startrack").geometry;
+    const yard = { minX: -190, maxX: 190, minZ: -150, maxZ: 160 };
+    const { endpoint, fulfill, savedRoom } = await installChristmasSpace(page, {}, {
+      organizer: true,
+      geometry: {
+        yard,
+        mezzanine: { ...startrack.mezzanine, ...yard },
+        facilityPlacement: blocked ? [...startrack.facilityPlacement, {
+          minX: startrack.building.minX, maxX: startrack.building.maxX, minZ: startrack.building.maxZ,
+          maxZ: startrack.building.maxZ + 16, level: 1
+        }] : startrack.facilityPlacement,
+        christmasScenery: {
+          pond: { x: 48, z: 36, radiusX: 8.5, radiusZ: 5.5 },
+          lake: { x: 120, z: 46, radiusX: 41, radiusZ: 28 },
+          pines: [{ x: 28, z: 48, height: 8 }, { x: -48, z: 30, height: 10 }], lanterns: []
+        }
       }
+    });
+    await page.route(`${endpoint}/christmas-event`, (route) => fulfill(route, {
+      myGiftIds: [], giftRanking: [], snowmanWinner: null, ornaments: []
+    }));
+    await page.goto(`/groups/${group.id}/space`);
+    await expect(page.getByRole("button", { name: "이벤트 가이드", exact: true })).toBeVisible({ timeout: 90_000 });
+    await page.keyboard.press("q");
+    await page.getByRole("button", { name: "꾸미기", exact: true }).click();
+    if (!blocked) {
+      await page.getByRole("button", { name: "시점 도구 펼치기" }).click();
+      const topView = page.getByRole("button", { name: "위에서 보기", exact: true });
+      await topView.click();
+      await expect(topView).toHaveAttribute("aria-pressed", "true");
+      await page.screenshot({ path: testInfo.outputPath("christmas-editor-top.png") });
+      await page.getByRole("button", { name: "확대", exact: true }).click();
+      await expect(topView).toHaveAttribute("aria-pressed", "true");
     }
-  });
-  await page.route(`${endpoint}/christmas-event`, (route) => fulfill(route, {
-    myGiftIds: [], giftRanking: [], snowmanWinner: null, ornaments: []
-  }));
-  await page.goto(`/groups/${group.id}/space`);
-  await expect(page.getByRole("button", { name: "이벤트 가이드", exact: true })).toBeVisible({ timeout: 90_000 });
-  await page.keyboard.press("q");
-  await page.getByRole("button", { name: "꾸미기", exact: true }).click();
-  await page.getByRole("button", { name: "시점 도구 펼치기" }).click();
-  const topView = page.getByRole("button", { name: "위에서 보기", exact: true });
-  await topView.click();
-  await expect(topView).toHaveAttribute("aria-pressed", "true");
-  await page.screenshot({ path: testInfo.outputPath("christmas-editor-top.png") });
-  await page.getByRole("button", { name: "확대", exact: true }).click();
-  await expect(topView).toHaveAttribute("aria-pressed", "true");
 
-  await page.getByRole("button", { name: "메뉴 펼치기" }).click();
-  await page.getByRole("navigation", { name: "꾸미기 도구" }).getByRole("button", { name: "가구", exact: true }).click();
-  await page.getByRole("button", { name: "마당에 놓기" }).click();
-  await page.getByRole("textbox", { name: "가구와 시설 검색" }).fill("스타트렉 크루 벤치");
-  await page.getByRole("button", { name: "스타트렉 크루 벤치 추가" }).click();
-  await page.getByRole("button", { name: "저장", exact: true }).click();
-  await expect.poll(() => savedRoom()?.items.find(item => item.kind === "startrackCrewBench")?.z)
-    .toBeGreaterThan(seeds.blueprint("startrack").geometry.building.maxZ);
-});
+    await page.getByRole("button", { name: "메뉴 펼치기" }).click();
+    await page.getByRole("navigation", { name: "꾸미기 도구" }).getByRole("button", { name: "가구", exact: true }).click();
+    await page.getByRole("button", { name: "마당에 놓기" }).click();
+    await page.getByRole("textbox", { name: "가구와 시설 검색" }).fill("스타트렉 크루 벤치");
+    await page.getByRole("button", { name: "스타트렉 크루 벤치 추가" }).click();
+    await expect(page.getByRole("textbox", { name: "가구와 시설 검색" })).toBeHidden();
+    if (blocked) {
+      const cancel = page.getByRole("button", { name: "벤치 배치 취소" });
+      await expect(cancel).toBeVisible();
+      const save = page.getByRole("button", { name: "저장", exact: true });
+      await expect(save).not.toHaveAttribute("data-unsaved", "true");
+      await page.screenshot({ path: testInfo.outputPath("christmas-bench-preview.png") });
+      await cancel.click();
+      await expect(cancel).toBeHidden();
+      expect(savedRoom()).toBeUndefined();
+
+      await page.getByRole("navigation", { name: "꾸미기 도구" }).getByRole("button", { name: "가구", exact: true }).click();
+      await page.getByRole("textbox", { name: "가구와 시설 검색" }).fill("스타트렉 크루 벤치");
+      await page.getByRole("button", { name: "스타트렉 크루 벤치 추가" }).click();
+      await expect(cancel).toBeVisible();
+      // The fitted 1280×820 yard view puts the preview in the center below the facade.
+      await page.mouse.move(590, 547);
+      await page.mouse.down();
+      await page.mouse.move(600, 675, { steps: 8 });
+      await page.mouse.up();
+      await expect(save).toHaveAttribute("data-unsaved", "true");
+      await expect(cancel).toBeHidden();
+      await save.click();
+      await expect.poll(() => savedRoom()?.items.find(item => item.kind === "startrackCrewBench")?.z)
+        .toBeGreaterThan(startrack.building.maxZ + 16);
+      expect(savedRoom().items.some(item => item.placementPreview)).toBe(false);
+      return;
+    }
+    await page.screenshot({ path: testInfo.outputPath("christmas-front-yard-bench.png") });
+    await page.getByRole("button", { name: "저장", exact: true }).click();
+    await expect.poll(() => savedRoom()?.items.find(item => item.kind === "startrackCrewBench")?.z)
+      .toBeGreaterThan(startrack.building.maxZ);
+    const bench = savedRoom().items.find(item => item.kind === "startrackCrewBench");
+    expect(bench.z).toBeLessThan(startrack.building.maxZ + 16);
+    expect(Math.abs(bench.x - (startrack.building.minX + startrack.building.maxX) / 2)).toBeLessThan(10);
+  });
+}
