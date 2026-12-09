@@ -199,10 +199,13 @@ test("event targets record gifts and snowman guesses and close back into the sam
   expect(board.getByLabelText("내가 찾은 선물 1개 / 20개")).toBeVisible();
   const [first, second, third] = within(board.getByRole("list", { name: "선물 상자별 발견 현황" })).getAllByRole("listitem");
   expect(first).toHaveTextContent("1번 내가 찾음");
+  expect(within(first).getByText("발견!")).toBeVisible();
   expect(within(first).getByText("눈송이 (나)")).toBeVisible();
   expect(within(first).getByText("산타")).toBeVisible();
   expect(second).toHaveTextContent("2번 아직 미발견");
+  expect(within(second).queryByText("발견!")).not.toBeInTheDocument();
   expect(third).toHaveTextContent("3번 다른 크루가 찾음");
+  expect(within(third).getByText("발견!")).toBeVisible();
   expect(within(third).getByText("산타")).toBeVisible();
   expect(board.getByText("가장 많이 찾은 크루에게 상품을 드려요.")).toBeVisible();
   fireEvent.click(board.getByRole("button", { name: "선물 힌트 보기" }));
