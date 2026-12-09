@@ -11,7 +11,7 @@ const PLAY_TOOLS = [
 ];
 
 export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, onMove, onInvalid, view, zoom, onThumbnails, onTemplateTransition, onZoomChange, cameraReset = 0,
-  visitPointerLockRef, walkCommand, onExitWalk, onWalkPosition, floorView = "all", editable = true, focusBuilding = false, interactive = true, speechMessages, greetingMembers, cameraFlight, activityExhibit, outdoorLight, generalLighting = true, previewExterior = true, previewWideAngle = 0,
+  visitPointerLockRef, walkMovementRef, walkCommand, onExitWalk, onWalkPosition, floorView = "all", editable = true, focusBuilding = false, interactive = true, speechMessages, greetingMembers, cameraFlight, activityExhibit, outdoorLight, generalLighting = true, previewExterior = true, previewWideAngle = 0,
   avatarAppearance, playMode = false, walkInputBlocked = false, roomChatEnabled = false, preserveWalkPose = false, studioWideAngle = 0, studioCameraTurn, onStatusChange, realtime, onCapture, onSharedLighting, projection, presentingScreen = false, onOpenPresentation, christmasEvent, onChristmasInteraction }) {
   const host = useRef(null);
   const scene = useRef(null);
@@ -53,6 +53,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
   useImperativeHandle(visitPointerLockRef, () => () => {
     if (status === "ready") scene.current?.requestVisitPointerLock();
   }, [status]);
+  useImperativeHandle(walkMovementRef, () => (forward, sideways) => scene.current?.setWalkStick(forward, sideways), []);
 
   useLayoutEffect(() => { callbacks.current = { onSelect, onMove, onInvalid, onExitWalk, onWalkPosition, onZoomChange, onTemplateTransition, editable, focusBuilding, interactive, previewExterior, signName, playMode, walkInputBlocked, preserveWalkPose, onCapture, onSharedLighting, onChristmasInteraction }; },
     [onSelect, onMove, onInvalid, onExitWalk, onWalkPosition, onZoomChange, onTemplateTransition, editable, focusBuilding, interactive, previewExterior, signName, playMode, walkInputBlocked, preserveWalkPose, onCapture, onSharedLighting, onChristmasInteraction]);

@@ -33,6 +33,7 @@ DB 테이블·스키마는 추가하지 않는다.
 
 ## 아지트 놀러가기 HUD
 
+터치 이동 조이스틱에는 `space_walk_joystick`을 지정하고 점프는 기존 `space_walk_jump`을 유지한다.
 시점 전환은 기존 `space_mode_first_person`, `space_mode_third_person`을 유지한다.
 왼쪽 메뉴는 `group_playbar_toggle`, 시점 설정은 `space_play_settings_toggle`, 조작 도움말 열기·닫기는 `space_play_help_open`, `space_play_help_close`를 사용한다.
 공지·활동·음악 바로가기와 채팅, 꾸미기는 기존 동작 식별자를 유지한다.

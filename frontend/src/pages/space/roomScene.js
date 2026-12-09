@@ -1261,7 +1261,8 @@ export function createRoomScene(container, callbacks) {
   }
 
   function onDown(event) {
-    if (callbacks.canInteract?.() === false || !room || drag || event.isPrimary === false || ![0, 1, 2].includes(event.button)) return;
+    if (callbacks.canInteract?.() === false || !room || drag || ![0, 1, 2].includes(event.button)) return;
+    if (event.isPrimary === false && !(event.pointerType === "touch" && walkthrough.active())) return;
     if (view === "front") {
       if (event.button === 0 && !event.shiftKey && event.pointerType === "mouse" && cameraControls.onDown(event)) {
         container.focus({ preventScroll: true });
@@ -1521,6 +1522,7 @@ export function createRoomScene(container, callbacks) {
     setRealtime, capturePhoto, setScreenProjection, setChristmasEvent,
     requestVisitPointerLock: walkthrough.requestVisitPointerLock,
     setWalkInputBlocked: walkthrough.setInputBlocked,
+    setWalkStick: walkthrough.setStick,
     chooseWalkInteraction: walkthrough.chooseInteraction,
     command: (action) => { if (callbacks.canInteract?.() !== false) walkthrough.command(action); },
     dispose() {

@@ -559,6 +559,31 @@ test("returning to the tab resumes mouse look without restarting held keys or ov
   }
 });
 
+test("a held joystick moves continuously at the selected speed and releases on input blocking", () => {
+  const { walk } = setup();
+  try {
+    walk.update("firstPerson", "#536bd6");
+    const before = walk.camera.position.clone();
+    walk.setStick(0.3, 0.4);
+    advance(100);
+    const first = walk.camera.position.clone();
+    advance(150);
+    expect(before.z).toBeGreaterThan(first.z);
+    expect(walk.camera.position.z).toBeCloseTo(first.z - PLAYER.speed * 0.05 * 0.3);
+    expect(walk.camera.position.x).toBeCloseTo(first.x + PLAYER.speed * 0.05 * 0.4);
+    walk.setStick(0, 0);
+    const released = walk.camera.position.clone();
+    advance(200);
+    expect(walk.camera.position.toArray()).toEqual(released.toArray());
+    walk.setStick(1, 0);
+    walk.setInputBlocked(true);
+    walk.setStick(1, 0);
+    walk.setInputBlocked(false);
+    advance(250);
+    expect(walk.camera.position.toArray()).toEqual(released.toArray());
+  } finally { walk.dispose(); }
+});
+
 test("touch can drag to look without locking the pointer", () => {
   const { walk, container } = setup();
   container.requestPointerLock = jest.fn();
