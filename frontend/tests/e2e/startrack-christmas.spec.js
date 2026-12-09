@@ -4,13 +4,14 @@ import seeds from "../fixtures/clubhouse-seeds.cjs";
 
 test.use({ reducedMotion: "reduce", video: "off" });
 
-async function installChristmasSpace(page, overrides = {}, { auth, isMember = true, organizer = false, geometry = {} } = {}) {
+async function installChristmasSpace(page, overrides = {}, { auth, isMember = true, organizer = false, geometry = {}, spawn } = {}) {
   const api = await installApiFixture(page, { auth });
   if (organizer) api.activeMember = { ...leader, avatarUrl: "https://avatars.githubusercontent.com/u/33351653" };
   const startrack = seeds.blueprint("startrack");
   const templateKey = "startrack-christmas";
   const snapshot = {
     ...startrack,
+    spawn: spawn ?? startrack.spawn,
     blueprintRef: { ...startrack.blueprintRef, templateKey },
     geometry: {
       ...startrack.geometry,
@@ -46,6 +47,88 @@ async function installChristmasSpace(page, overrides = {}, { auth, isMember = tr
   }));
   return { endpoint, fulfill, savedRoom: () => saved?.room };
 }
+
+test("footsteps play on snow and stay silent inside the building", async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 900, height: 560 });
+  const { building, walls } = seeds.blueprint("startrack").geometry;
+  await page.addInitScript(() => {
+    window.footstepDurations = [];
+    window.footstepAudioReady = false;
+    const decode = AudioContext.prototype.decodeAudioData;
+    AudioContext.prototype.decodeAudioData = async function (...args) {
+      const buffer = await decode.apply(this, args);
+      window.footstepAudioReady = true;
+      return buffer;
+    };
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.context.state === "running") window.footstepDurations.push(this.buffer.duration);
+      return start.apply(this, args);
+    };
+  });
+  const { endpoint, fulfill } = await installChristmasSpace(page, {}, {
+    spawn: { x: 3.9, y: 0, z: building.maxZ + 2.2 },
+    geometry: {
+      walls: walls.filter(wall => wall.z !== building.maxZ),
+      facilityWalk: [],
+      christmasScenery: {
+        pond: { x: 48, z: 36, radiusX: 8.5, radiusZ: 5.5 },
+        lake: { x: 120, z: 46, radiusX: 41, radiusZ: 28 },
+        pines: [], lanterns: []
+      }
+    }
+  });
+  await page.route(`${endpoint}/christmas-event`, (route) => fulfill(route, {
+    myGiftIds: [], giftRanking: [], snowmanWinner: null, ornaments: []
+  }));
+  await page.goto(`/groups/${group.id}/space`);
+  const guide = page.getByRole("dialog", { name: "스타트랙 크리스마스" });
+  await expect(guide).toBeVisible({ timeout: 75_000 });
+  await page.keyboard.press("Escape");
+  await expect(guide).toBeHidden();
+  const effects = page.getByRole("button", { name: "효과음 음소거" });
+  await expect(effects).toBeVisible({ timeout: 75_000 });
+  const canvas = page.locator(".room-canvas[tabindex]");
+  await canvas.focus();
+  await canvas.press("Shift");
+  await expect.poll(() => page.evaluate(() => window.footstepAudioReady)).toBe(true);
+  const durations = () => page.evaluate(() => window.footstepDurations);
+  async function walkFor(key, milliseconds) {
+    await page.keyboard.down(key);
+    try {
+      await page.evaluate((target) => new Promise(resolve => {
+        let elapsed = 0;
+        let previous = performance.now();
+        function advance(now) {
+          // The movement loop caps its elapsed time on slow frames.
+          elapsed += Math.max(0, Math.min(now - previous, 50));
+          previous = now;
+          if (elapsed >= target) resolve();
+          else requestAnimationFrame(advance);
+        }
+        requestAnimationFrame(advance);
+      }), milliseconds);
+    } finally {
+      await page.keyboard.up(key);
+    }
+  }
+  expect(await durations()).toEqual([]);
+  await walkFor("w", 1050);
+  expect(await durations()).toEqual([0.65]);
+  await page.keyboard.down("s");
+  try {
+    await expect.poll(async () => (await durations()).length, { timeout: 35_000 }).toBeGreaterThan(1);
+  } finally {
+    await page.keyboard.up("s");
+  }
+  await effects.press("Enter");
+  await expect(effects).toHaveAttribute("aria-pressed", "true");
+  await canvas.focus();
+  const before = await durations();
+  await walkFor("s", 650);
+  expect(await durations()).toEqual(before);
+});
 
 test.describe("mobile Christmas visit", () => {
   test.use({ isMobile: true, hasTouch: true, viewport: { width: 844, height: 390 } });
