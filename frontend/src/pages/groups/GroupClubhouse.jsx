@@ -5,6 +5,7 @@ import { useMyAvatar } from "../../features/avatar/hooks.js";
 import { useChatSession } from "../../features/chat/ChatSessionProvider";
 import { chatLocation } from "../../features/chat/ChatLink";
 import { useGroupMusic } from "../../features/group-music/index.js";
+import { CHRISTMAS_TEMPLATE } from "../../features/group-space/christmasPlacement.js";
 import { GroupImage, Skeleton, StatusBadge } from "../../shared/ui/index.js";
 import { ClubhouseLoading } from "./ClubhouseLoading.jsx";
 import { ClubhouseContentDialog } from "./ClubhouseContentDialog.jsx";
@@ -68,7 +69,9 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
   const [sceneStatus, setSceneStatus] = useState("loading");
   const [previewSeats, setPreviewSeats] = useState(0);
   const [previewExterior, setPreviewExterior] = useState(true);
-  const [previewWideAngle, setPreviewWideAngle] = useState(0);
+  const [previewTemplate, setPreviewTemplate] = useState(null);
+  const [customPreviewWideAngle, setCustomPreviewWideAngle] = useState(null);
+  const previewWideAngle = customPreviewWideAngle ?? (previewTemplate === CHRISTMAS_TEMPLATE ? 14 : 0);
   const [lensOpen, setLensOpen] = useState(false);
   const [backdrop, setBackdrop] = useState(null);
   const [mode, setMode] = useState("use");
@@ -219,7 +222,7 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
     onActivityLinksChange: updateActivityLinks, canChat: isMember, canShareScreen: isMember,
     presentation: expanded ? "immersive" : "web", previewExterior, previewWideAngle, cameraFlight, visitPointerLockRef, onBackdropChange: updateBackdrop,
     onDirtyChange: updateUnsavedSpace, onSceneStatus: setSceneStatus,
-    speechMessages, greetingMembers, onPreviewSeats: setPreviewSeats, avatarAppearance, displayRecord, onRecordDisplayed: ackDisplay,
+    speechMessages, greetingMembers, onPreviewSeats: setPreviewSeats, onPreviewTemplateChange: setPreviewTemplate, avatarAppearance, displayRecord, onRecordDisplayed: ackDisplay,
     announcementText: announcements.records[0]?.title ?? "",
     onOpenAnnouncements: () => openWebTab("announcements")
   };
@@ -261,7 +264,7 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
             <span aria-hidden="true">{previewWideAngle ? `${previewWideAngle > 0 ? "+" : ""}${previewWideAngle}%` : "기본"}</span>
             <input id="group-clubhouse-wide-angle" type="range" min={-25} max={25} step={1} value={previewWideAngle}
               aria-valuetext={previewWideAngle ? `기본보다 ${Math.abs(previewWideAngle)}% ${previewWideAngle > 0 ? "넓음" : "좁음"}` : "기본"}
-              data-ph-capture-attribute-action="group_space_lens_change" onChange={(event) => setPreviewWideAngle(event.currentTarget.valueAsNumber)} />
+              data-ph-capture-attribute-action="group_space_lens_change" onChange={(event) => setCustomPreviewWideAngle(event.currentTarget.valueAsNumber)} />
           </div>
         </div>
         <button ref={expandButton} type="button" aria-controls="group-clubhouse-scene" aria-expanded={expanded}
