@@ -1,5 +1,6 @@
 import seeds from "../../fixtures/clubhouse-seeds.cjs";
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { GroupDetailPage } from "../../../src/pages/groups/GroupDetailPage.jsx";
 import { ToastProvider } from "../../../src/shared/ui/Toast.jsx";
@@ -116,7 +117,8 @@ function renderDetail({ group = baseGroup, memberId = leaderMemberId, state = nu
     isLoading: false,
     refetch: jest.fn()
   });
-  return render(<GroupDetailPage />, { wrapper: ToastProvider });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={client}><GroupDetailPage /></QueryClientProvider>, { wrapper: ToastProvider });
 }
 
 const prompt = () => screen.queryByRole("dialog", { name: "모집을 시작할까요?" });
@@ -222,6 +224,7 @@ it.each([["클라이밍", "climbing"], ["스타트렉", "startrack"]])("%s 아�
   expect(saveSpace).toHaveBeenCalledWith({
     expectedRevision: 0,
     blueprintRef: seeds.blueprint(template).blueprintRef,
+    ...(template === "startrack" && { fixedItemIds: expect.any(Set) }),
     room: expect.objectContaining({ name: baseGroup.name, template })
   });
   expect(prompt()).not.toBeInTheDocument();

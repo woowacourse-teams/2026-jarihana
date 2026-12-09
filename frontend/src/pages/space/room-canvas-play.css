@@ -50,6 +50,22 @@
   color: inherit;
   cursor: pointer;
 }
+.room-canvas__shared-tools:has(.room-canvas__play-slots) { width: max-content; }
+.room-canvas__play-slots { display: inline-flex; gap: 2px; }
+.room-canvas__play-slots button { min-width: 5.2rem; }
+.room-canvas__play-slots button[aria-pressed="true"] {
+  border-color: var(--studio-accent);
+  background: var(--studio-accent-soft);
+  color: var(--studio-ink);
+  font-weight: 700;
+}
+@media (hover: none), (pointer: coarse) {
+  .room-canvas__shared-tools:has(.room-canvas__play-slots) { gap: 4px; padding: 2px 4px; }
+  .room-canvas__shared-tools:has(.room-canvas__play-slots) > span,
+  .room-canvas__play-slots kbd, .room-canvas__mouse-hint { display: none; }
+  .room-canvas__shared-tools:has(.room-canvas__play-slots) button { min-height: 44px; }
+  .room-canvas__play-slots button { min-width: 4rem; }
+}
 .room-canvas__connection-notice {
   position: absolute;
   z-index: 5;

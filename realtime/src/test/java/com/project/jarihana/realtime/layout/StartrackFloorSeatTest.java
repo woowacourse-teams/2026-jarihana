@@ -1,0 +1,79 @@
+package com.project.jarihana.realtime.layout;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.project.jarihana.realtime.room.domain.RuleViolation;
+import com.project.jarihana.realtime.room.domain.Vec3;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+
+class StartrackFloorSeatTest {
+    private final JsonMapper mapper = new JsonMapper();
+
+    @Test
+    void publishedStairsAndYardAreWalkableInBothDirections() {
+        var blueprint = TestBlueprints.runtime("19:startrack");
+        var layout = new LayoutCatalog().read(1, 1, blueprint.defaultRoom(), blueprint,
+                TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);
+        var geometry = blueprint.geometry();
+        var stairs = geometry.path("stairs");
+        double stairX = (stairs.path("minX").asDouble() + stairs.path("maxX").asDouble()) / 2;
+        double top = stairs.path("maxZ").asDouble();
+        var upper = new Vec3(stairX, 0, top + 0.7);
+        var lower = new Vec3(stairX, -3.8, stairs.path("minZ").asDouble() - 0.75);
+        assertThat(layout.spawn().y()).isEqualTo(0);
+        assertThat(layout.valid(layout.spawn(), false)).isTrue();
+        assertThat(layout.pathAllowed(upper, lower, false)).isTrue();
+        assertThat(layout.pathAllowed(lower, upper, false)).isTrue();
+        assertThat(layout.valid(new Vec3(stairX - 3.4, 0, top - 1), false)).isFalse();
+        assertThat(layout.valid(new Vec3(stairX - 3.4, -3.8, top - 1), false)).isTrue();
+
+        double facade = geometry.path("building").path("maxZ").asDouble();
+        var frontWalls = geometry.path("walls").valueStream()
+                .filter(wall -> wall.path("z").asDouble() == facade).toList();
+        var left = frontWalls.getFirst();
+        var right = frontWalls.getLast();
+        double doorX = (left.path("x").asDouble() + left.path("width").asDouble() / 2
+                + right.path("x").asDouble() - right.path("width").asDouble() / 2) / 2;
+        var indoor = new Vec3(doorX, 0, facade - 1);
+        var yard = new Vec3(doorX, 0, facade + 3);
+        assertThat(layout.pathAllowed(indoor, yard, false)).isTrue();
+        assertThat(layout.pathAllowed(yard, indoor, false)).isTrue();
+        assertThat(layout.valid(new Vec3(doorX, -3.8, facade + 3), false)).isFalse();
+    }
+
+    @Test
+    void lowerLibrarySeatIsReachableOnlyFromItsOwnFloor() {
+        var layout = layout("""
+                {"library-chair":{"floor":-3.2,"surfaceY":-2.75,"yaw":0.73}}
+                """);
+        var seat = layout.asset("library-chair", "seatable");
+        assertThat(seat.position()).isEqualTo(new Vec3(2, -3.2, 1));
+        assertThat(seat.seatReachable(new Vec3(2, -3.2, 2), 0)).isTrue();
+        assertThat(seat.seatReachable(new Vec3(2, 0, 2), 0)).isFalse();
+        assertThat(seat.seatReachable(new Vec3(2, -3.2, 5), 0)).isFalse();
+        assertThat(seat.blocks(new Vec3(2, -3.2, 1))).isFalse();
+    }
+
+    @Test
+    void proceduralSeatRequiresACompleteBlueprintAnchor() {
+        assertThatThrownBy(() -> layout("""
+                {"library-chair":{"floor":-3.2,"surfaceY":-2.75}}
+                """)).isInstanceOf(RuleViolation.class).hasMessage("INVALID_LAYOUT");
+    }
+
+    private RoomLayout layout(String anchors) {
+        var room = mapper.readTree("""
+                {"version":11,"items":[{"id":"library-chair","kind":"startrackFloorSeat","x":2,"z":1,"rotation":0}]}
+                """);
+        var geometry = mapper.createObjectNode();
+        geometry.set("seatAnchors", mapper.readTree(anchors));
+        var blueprint = new BlueprintRuntime(geometry, new Vec3(0, 0, 0), room);
+        var furniture = mapper.readTree("""
+                {"startrackFloorSeat":{"width":0.72,"depth":0.72,"height":0.50,"underlay":true,
+                    "interaction":{"capabilities":["seatable"],"seatCount":1,"seatPositions":[[0,0]]}}}
+                """);
+        return new LayoutCatalog().read(1, 1, room, blueprint, furniture, mapper.createObjectNode());
+    }
+}

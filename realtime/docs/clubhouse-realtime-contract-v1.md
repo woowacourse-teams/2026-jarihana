@@ -48,11 +48,30 @@ path가 없는 이전 클라이언트는 직선 경로 검증을 유지한다. �
 {"type":"COMMAND","roomEpoch":"...","connectionGeneration":"...","layoutRevision":1,"commandId":"unique-in-connection","payload":{"action":"SIT","assetId":"sofa","slot":0}}
 ```
 
-명령 action: `SIT`, `STAND`, `POSE`, `TAKE`, `PICKUP`, `PLACE`, `DROP`, `THROW`, `CONSUME`, `RETURN`, `OPEN`, `CLOSE`, `PRODUCE`, `CANCEL_PRODUCTION`, `TOGGLE`, `WATER`, `EMOTE`, `START_SCREEN_SHARE`, `WATCH_SCREEN_SHARE`, `STOP_SCREEN_SHARE`.
+명령 action: `SIT`, `STAND`, `POSE`, `TAKE`, `PICKUP`, `PLACE`, `DROP`, `THROW`, `CONSUME`, `RETURN`, `OPEN`, `CLOSE`, `PRODUCE`, `CANCEL_PRODUCTION`, `TOGGLE`, `WATER`, `EMOTE`, `PUNCH`, `THROW_SNOWBALL`, `START_SCREEN_SHARE`, `WATCH_SCREEN_SHARE`, `STOP_SCREEN_SHARE`.
 
-payload는 action에 필요한 `assetId`, `shareId`, `seatSlot`, `slot`, `itemId`, `kind`, `position`, `velocity`, `pose`만 받는다. 거리·대상 capability·점유·소유·현재 배치·역할은 서버가 검사한다. 서버가 좌석 위치와 생산 완료 시각을 정한다. 서버는 같은 연결에서 최근 명령 최대 128건의 결과를 60초간 보관하고 중복 `commandId`가 오면 보관된 결과를 돌려준다. 화면 공유 토큰을 다시 보낼 때는 아래의 권한 검사를 거친다.
+payload는 action에 필요한 `assetId`, `shareId`, `seatSlot`, `slot`, `itemId`, `kind`, `position`, `velocity`, `pose`, `aimPitch`를 받는다. 거리·대상 capability·점유·소유·현재 배치·역할은 서버가 검사한다. 서버가 좌석 위치와 생산 완료 시각을 정한다. 서버는 같은 연결에서 최근 명령 최대 128건의 결과를 60초간 보관하고 중복 `commandId`가 오면 보관된 결과를 돌려준다. 화면 공유 토큰을 다시 보낼 때는 아래의 권한 검사를 거친다.
 
 `RESYNC`는 전체 스냅샷을 요청한다. `PING`/`PONG`은 연결 확인용이다. 재접속 시 미확정 COMMAND를 자동 재전송하지 않는다.
+
+### 도면의 층별 보행 영역
+
+아래층은 `groundElevation`(생략 시 0), 위층은 `mezzanine.height`를 기준으로 한다.
+스타트렉은 12층을 −3.8m, 13층과 마당을 0m에 둔다. `stairs.height`는 두 층의 높이 차이며
+`ascendingToward: "maxZ"`이면 Z가 커지는 방향으로 올라간다. 생략하면 기존처럼 Z가 작아지는
+방향으로 올라간다. 계단 양 끝에서는 캐릭터 반경 0.3m를 고려해 인접 바닥과 연결한다.
+
+선택 필드 `groundWalkAreas`는 `minX/maxX/minZ/maxZ` 사각형 배열이며 아래층에서 걸을 수 있는
+영역을 제한한다. 생략하면 기존 건물·외부 영역을 사용한다. 같은 형식의 `groundObstacles`는
+아래층에서만 충돌한다. 위층 경계와 열린 바닥 구멍은 기존 `railings`로 막고 계단 통로를 남긴다.
+`facilityWalk`의 `level: 1`은 중층 시설물이며 `walkSurface.height`는 중층 바닥에서의 상대 높이다.
+`level`을 생략하면 기존 아래층 시설물이다. 서버와 프론트는 같은 도면 필드와 층 기준을 사용한다.
+
+### 맨손과 눈덩이
+
+입장·복구 응답 `ROOM_SNAPSHOT`의 `roomPlay: true`는 놀이 기능을 지원한다는 뜻이다. 접속자가 빈손으로 서 있을 때 `COMMAND`에 `{"action":"PUNCH"}` 또는 `{"action":"THROW_SNOWBALL","aimPitch":0.2}`를 보내면 서버가 마지막으로 수락한 위치와 좌우 방향으로 판정한다. 눈덩이의 선택 필드 `aimPitch`는 시선의 상하 각도다. 위가 양수인 유한한 라디안 값이며 생략하면 수평 조준(0)으로 처리한다. 맨손을 휘두른 뒤 450ms, 눈덩이를 던진 뒤 480ms가 지나면 다음 놀이 동작을 시작할 수 있다. 도중에 맨손과 눈덩이를 전환해도 직전 동작의 종료 시각을 따른다. 눈덩이가 날아가는 동안에도 던지기 동작이 끝나면 다시 던질 수 있다. 눈덩이는 발밑에서 1.05m 높이에서 14.5m/s로 출발한다. 수평 조준의 발사각은 22°이며 시선을 움직인 각도의 65%를 더해 −12°~42°로 제한한다. 지면이 평평하면 수평 조준에서 약 10.2m, 최대 상향 조준에서 약 12.7m를 날아간다. 서버와 화면은 중력 가속도 18m/s²를 적용한다. 눈덩이는 방 메모리에서 최대 1.6초간 유지되며 처음 닿은 아바타, 장애물 또는 바닥에서 사라진다. 가구와의 충돌에는 배치된 가구의 높이와 크기를 적용해 낮은 탁자 위로 던질 수 있다.
+
+동작 결과를 반영하는 `ROOM_STATE`의 선택 필드 `playEvents`에는 이번 변경에서 발생한 효과만 담는다. 효과의 공통 필드는 `id`, `kind`, `actorId`, `at`(서버 시각, 밀리초), `position`이다. `PUNCH`는 손이 뻗은 지점, `SNOWBALL_THROW`는 발사 지점과 초속도 `velocity`, `SNOWBALL_END`는 접촉 지점을 보낸다. 눈덩이의 발사와 종료는 같은 ID를 쓴다. 명중 시 `PUNCH`와 `SNOWBALL_END`에 `targetId`가 붙는다. 한 번에 종료되는 눈덩이가 200개를 넘으면 각각의 `controlSeq`를 가진 `ROOM_STATE`로 나누어 전송한다. 이전 명령의 중복 응답, 입장·복구 스냅샷, 이동 프레임은 효과를 재생하지 않는다.
 
 ### 아지트 대화
 

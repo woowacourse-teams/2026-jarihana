@@ -10,12 +10,27 @@ final class FacilityWalkSurface {
     static void validate(JsonNode area) {
         if (!area.has("walkSurface")) return;
         JsonNode surface = area.path("walkSurface");
-        if (!"roundFront".equals(surface.path("shape").asString(""))) throw new RuleViolation("INVALID_LAYOUT");
-        number(surface, "x");
-        double minZ = number(surface, "minZ");
-        if (number(surface, "arcStartZ") < minZ || number(surface, "halfWidth") <= 0
-                || number(surface, "radiusZ") <= 0 || number(surface, "height") <= 0) {
-            throw new RuleViolation("INVALID_LAYOUT");
+        if (number(surface, "height") <= 0) throw new RuleViolation("INVALID_LAYOUT");
+        switch (surface.path("shape").asString("")) {
+            case "rect" -> {
+                if (number(surface, "maxX") <= number(surface, "minX")
+                        || number(surface, "maxZ") <= number(surface, "minZ")) throw new RuleViolation("INVALID_LAYOUT");
+            }
+            case "roundFront" -> {
+                number(surface, "x");
+                if (number(surface, "arcStartZ") < number(surface, "minZ")
+                        || number(surface, "halfWidth") <= 0 || number(surface, "radiusZ") <= 0) {
+                    throw new RuleViolation("INVALID_LAYOUT");
+                }
+            }
+            case "mound" -> {
+                number(surface, "x");
+                number(surface, "z");
+                if (number(surface, "radiusX") <= 0 || number(surface, "radiusZ") <= 0) {
+                    throw new RuleViolation("INVALID_LAYOUT");
+                }
+            }
+            default -> throw new RuleViolation("INVALID_LAYOUT");
         }
         if (area.has("obstacle")) {
             JsonNode box = area.path("obstacle");
@@ -26,7 +41,19 @@ final class FacilityWalkSurface {
     }
 
     static double heightAt(JsonNode surface, Vec3 point) {
-        if (surface.isMissingNode() || point.z() < surface.path("minZ").asDouble()) return 0;
+        if (surface.isMissingNode()) return 0;
+        if ("mound".equals(surface.path("shape").asString())) {
+            double dx = (point.x() - surface.path("x").asDouble()) / surface.path("radiusX").asDouble();
+            double dz = (point.z() - surface.path("z").asDouble()) / surface.path("radiusZ").asDouble();
+            double rise = Math.max(0, 1 - dx * dx - dz * dz);
+            return surface.path("height").asDouble() * rise * rise;
+        }
+        if (point.z() < surface.path("minZ").asDouble()) return 0;
+        if ("rect".equals(surface.path("shape").asString())) {
+            return point.z() <= surface.path("maxZ").asDouble()
+                    && point.x() >= surface.path("minX").asDouble() && point.x() <= surface.path("maxX").asDouble()
+                    ? surface.path("height").asDouble() : 0;
+        }
         double dx = (point.x() - surface.path("x").asDouble()) / surface.path("halfWidth").asDouble();
         double dz = Math.max(0, point.z() - surface.path("arcStartZ").asDouble()) / surface.path("radiusZ").asDouble();
         return dx * dx + dz * dz <= 1 ? surface.path("height").asDouble() : 0;

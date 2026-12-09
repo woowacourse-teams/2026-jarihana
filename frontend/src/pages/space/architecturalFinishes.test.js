@@ -96,7 +96,7 @@ test("the curved grandstand keeps its satin finish when a member chooses another
 
 test("planting stretches below and above the top row while keeping the panoramic glass clear", () => {
   const { blueprint } = require("../../../tests/fixtures/clubhouse-seeds.cjs");
-  const room = createInitialRoom("startrack", { blueprint: blueprint("startrack") });
+  const room = createInitialRoom("startrack", { blueprint: blueprint("startrack", 18) });
   const shell = createRoomShell(room);
   try {
     const planter = shell.getObjectByName("bleacher-window-planter");

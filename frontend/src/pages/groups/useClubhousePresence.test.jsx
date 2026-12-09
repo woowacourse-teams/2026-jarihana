@@ -1,3 +1,4 @@
+import { AVATAR_BASIC_APPEARANCE } from "../../../public/sparring-arena/src/avatar-appearance.js";
 import { renderHook, waitFor } from "@testing-library/react";
 import { useChatSession } from "../../features/chat/ChatSessionProvider.jsx";
 import { useInfiniteGroupMembers } from "../../features/member/index.js";
@@ -28,7 +29,7 @@ test("only a clubhouse visit loads all member pages for unique greeters", async 
   });
   expect(fetchNextPage).not.toHaveBeenCalled();
   hook.rerender({ listen: true });
-  expect(hook.result.current.greetingMembers).toEqual([8, 2, 3]);
+  expect(hook.result.current.greetingMembers).toEqual([{ memberId: 8 }, { memberId: 2 }, { memberId: 3 }]);
   await waitFor(() => expect(fetchNextPage).toHaveBeenCalledTimes(1));
 });
 
@@ -59,7 +60,7 @@ test("visitors do not subscribe and immersive departure releases background room
 
 test("a detail preview loads the next roster page only while bench seats remain", () => {
   const fetchNextPage = jest.fn();
-  useInfiniteGroupMembers.mockReturnValue({ data: { pages: [{ items: [{ memberId: 2 }] }] }, fetchNextPage, hasNextPage: true });
+  useInfiniteGroupMembers.mockReturnValue({ data: { pages: [{ items: [{ memberId: 2 }, { memberId: 8 }] }] }, fetchNextPage, hasNextPage: true });
   const hook = renderHook(({ previewSeats }) => useClubhousePresence(group, auth, { listen: false, isMember: false, previewSeats }), {
     initialProps: { previewSeats: 3 }
   });
@@ -67,4 +68,17 @@ test("a detail preview loads the next roster page only while bench seats remain"
   hook.rerender({ previewSeats: 2 });
   expect(fetchNextPage).toHaveBeenCalledTimes(1);
   expect(session.selectBackgroundRoom).not.toHaveBeenCalled();
+});
+
+test("the detail preview picks up the leader’s saved appearance from a later page", () => {
+  const fetchNextPage = jest.fn();
+  const firstPage = { items: [{ memberId: 2 }] };
+  useInfiniteGroupMembers.mockReturnValue({ data: { pages: [firstPage] }, fetchNextPage, hasNextPage: true });
+  const hook = renderHook(() => useClubhousePresence(group, auth, { listen: false, isMember: false }));
+  expect(useInfiniteGroupMembers).toHaveBeenLastCalledWith(1, { forGreeters: true });
+  expect(fetchNextPage).toHaveBeenCalled();
+  const leader = { memberId: 8, avatarAppearance: AVATAR_BASIC_APPEARANCE };
+  useInfiniteGroupMembers.mockReturnValue({ data: { pages: [firstPage, { items: [leader] }] }, fetchNextPage, hasNextPage: false });
+  hook.rerender();
+  expect(hook.result.current.greetingMembers).toEqual([leader, { memberId: 2 }]);
 });

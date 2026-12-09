@@ -42,7 +42,13 @@ public final class ParticipantView {
 
     private static LegacySeat legacySeat(ParticipantState actor, RoomLayout layout, boolean seatRefs) {
         if (seatRefs || actor.seat() == null) return null;
-        return LegacySeat.project(actor, layout.assets().get(actor.seat().assetId()));
+        RoomAsset asset = layout.assets().get(actor.seat().assetId());
+        if (asset.kind().equals("startrackFloorSeat")) {
+            JsonNode anchor = layout.geometry().path("seatAnchors").path(asset.id());
+            Vec3 position = new Vec3(asset.position().x(), anchor.path("surfaceY").asDouble() - 0.335, asset.position().z());
+            return new LegacySeat(asset.id(), actor.seat().slot(), position, actor.position(), anchor.path("yaw").asDouble());
+        }
+        return LegacySeat.project(actor, asset);
     }
 
     /** Frozen presentation values required by v1 peers without seatRefs. */

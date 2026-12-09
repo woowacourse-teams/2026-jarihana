@@ -12,13 +12,15 @@ import { createCupLift, cupLiftAmount, isCup } from "./cupLift.js";
 import { fitSeatedAvatar } from "./seatedAvatar.js";
 import { consumptionFrame, detectHeldConsumption } from "./heldConsumption.js";
 import { usableSurfaceAnchor } from "./roomCapabilities.js";
+import { createRoomPlayEffects, projectilePosition } from "./roomPlayEffects.js";
+import { attackGesture, impactGesture, samplePlayerGestures } from "./snowAvatarPose.js";
 
 export function thrownItemPosition(item, now) {
   if (item.location !== "THROWN" || !item.velocity || item.startedAt === null) return item.position;
   const elapsed = Math.max(0, Math.min(3, (now - item.startedAt) / 1000));
-  return { x: item.position.x + item.velocity.x * elapsed,
-    y: Math.max(0.08, item.position.y + item.velocity.y * elapsed - 9 * elapsed * elapsed),
-    z: item.position.z + item.velocity.z * elapsed };
+  const point = projectilePosition(item.position, item.velocity, elapsed);
+  point.y = Math.max(0.08, point.y);
+  return point;
 }
 
 function sharedItemPlacement(item, room, now) {
@@ -43,13 +45,21 @@ function nameLabel(name) {
   return sprite;
 }
 
-export function createRemotePlayers(scene, render, getRoom = () => null, prepareAvatarMaterial = () => {}) {
+export function createRemotePlayers(scene, render, getRoom = () => null, prepareAvatarMaterial = () => {}, getFirstPersonCamera = () => null, setLocalSnowPose = () => {}) {
   const layer = new THREE.Group();
   layer.name = "room-realtime-participants";
   scene.add(layer);
   const players = new Map();
   const objects = new Map();
   const consumptions = new Map();
+  const playEffects = createRoomPlayEffects(layer, getFirstPersonCamera);
+  const gestures = new Map();
+  function clearPlay() {
+    playEffects.clear();
+    gestures.clear();
+    setLocalSnowPose(null);
+  }
+  let unsubscribePlay;
   const headTop = new THREE.Vector3();
   let previousState;
   let characters;
@@ -82,8 +92,11 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
     const visiblePlayers = state.participants.filter((actor) => actor.memberId !== state.selfId);
     const ids = new Set(visiblePlayers.map((actor) => actor.memberId));
     for (const id of players.keys()) if (!ids.has(id)) remove(players, id);
-    if (state.type === "ROOM_SNAPSHOT" || previousState?.roomEpoch !== state.roomEpoch ||
-      previousState?.layoutRevision !== state.layoutRevision) consumptions.clear();
+    const layoutReset = state.type === "ROOM_SNAPSHOT" || previousState?.roomEpoch !== state.roomEpoch ||
+      previousState?.layoutRevision !== state.layoutRevision;
+    if (layoutReset) consumptions.clear();
+    if (layoutReset || previousState?.catalogGeneration !== state.catalogGeneration) clearPlay();
+    for (const id of gestures.keys()) if (!ids.has(id) && id !== state.selfId) gestures.delete(id);
     for (const id of consumptions.keys()) if (!ids.has(id)) consumptions.delete(id);
     const itemMap = new Map(state.items.map((item) => [item.id, item]));
     for (const actor of visiblePlayers) {
@@ -164,9 +177,15 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
     if (expiredConsumption) refresh();
     const room = getRoom();
     const itemById = new Map(state.items.map((item) => [item.id, item]));
-    let active = time < animateUntil;
+    if (unsubscribePlay && store.getStatus().status !== "connected") clearPlay();
+    let active = playEffects.update(serverNow, reduceMotion?.matches) || time < animateUntil;
     let avatarIndex = 0;
     for (const actor of state.participants) {
+      const gesture = gestures.get(actor.memberId);
+      const pose = samplePlayerGestures(gesture, serverNow, reduceMotion?.matches);
+      if (gesture && !pose) gestures.delete(actor.memberId);
+      if (gesture && actor.memberId === state.selfId) setLocalSnowPose(pose);
+      active ||= Boolean(pose);
       const entry = players.get(actor.memberId);
       if (!entry) continue;
       const sampled = store.interpolate(actor.memberId) ?? actor;
@@ -192,11 +211,11 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
         const hands = drawClubhouseAvatar(characters, avatarIndex++, actor.avatarAppearance,
           entry.model.position, entry.model.scale.x, entry.model.rotation.y, {
             seated: Boolean(actor.seat), locomotion, stride: moving ? Math.sin(phase) : 0,
-            held: entry.held, lift: amount, consume: eating.lift, greeting, time: serverNow, motion,
+            held: entry.held, lift: amount, consume: eating.lift, greeting, time: serverNow, motion, snowPose: pose,
           }, entry.bubble ? headTop : null);
         if (entry.prop) placeAvatarProp(entry.prop, hands, entry.held, entry.model.scale.x);
       } else {
-        animateMascot(entry.model, locomotion, serverNow, motion);
+        animateMascot(entry.model, locomotion, serverNow, motion, pose);
         if (entry.prop) poseMascotGrip(entry.model, entry.held, Boolean(actor.seat), amount, eating.lift);
       }
       if (entry.bubble) {
@@ -245,9 +264,29 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
       makeSpeech = factory;
       for (const [memberId, player] of players) updateSpeech(memberId, player);
     },
-    setVisible(value) { layer.visible = value; },
+    setVisible(value) { layer.visible = value; if (!value) clearPlay(); },
     setStore(next) {
-      if (store !== next) { previousState = undefined; consumptions.clear(); }
+      if (store !== next) {
+        previousState = undefined;
+        consumptions.clear();
+        clearPlay();
+        unsubscribePlay?.();
+        unsubscribePlay = next?.subscribePlay?.((event) => {
+          if (!layer.visible) return;
+          const state = next.getState();
+          const now = next.serverNow();
+          playEffects.add(event, state, now);
+          const action = attackGesture(event, now);
+          if (action) gestures.set(event.actorId, { ...gestures.get(event.actorId), action });
+          if (event.targetId) {
+            const target = state.participants.find(actor => actor.memberId === event.targetId);
+            const attacker = state.participants.find(actor => actor.memberId === event.actorId);
+            const hit = impactGesture(event, target, attacker, now);
+            if (hit) gestures.set(event.targetId, { ...gestures.get(event.targetId), hit });
+          }
+          if (!frame) frame = requestAnimationFrame(animate);
+        });
+      }
       store = next;
       if (!store) {
         for (const id of players.keys()) remove(players, id);
@@ -261,14 +300,15 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
     targets() {
       if (!store) return [];
       const room = getRoom();
-      const mezzanine = room ? getRoomLayout(room).mezzanine?.height : undefined;
+      const layout = room && getRoomLayout(room);
+      const mezzanine = layout?.mezzanine?.height;
       return store.getState().items.filter((item) => ["WORLD", "SURFACE"].includes(item.location) && portableDefinition(item.kind)).flatMap((item) => {
         const placement = sharedItemPlacement(item, room);
         if (!placement) return [];
         const { furniture, position } = placement;
         return [{
           id: `shared-${item.id}`, itemId: item.id, x: position.x, z: position.z,
-          floor: (furniture ? furniture.level === 1 : position.y >= mezzanine - 0.2) ? mezzanine ?? 0 : 0,
+          floor: (furniture ? furniture.level === 1 : position.y >= mezzanine - 0.2) ? mezzanine ?? 0 : layout?.groundElevation ?? 0,
           minY: position.y - 0.1, maxY: position.y + 0.35,
           width: 0.45, depth: 0.45, label: "물건 집기", action: "space_item_pick_up", sharedItem: true
         }];
@@ -276,6 +316,8 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
     },
     dispose() {
       disposed = true;
+      unsubscribePlay?.();
+      clearPlay();
       cancelAnimationFrame(frame);
       characters?.dispose();
       disposeObject(layer);

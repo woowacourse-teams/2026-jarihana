@@ -14,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Component
 @RequiredArgsConstructor
@@ -32,10 +33,6 @@ public class RoomDocumentValidator {
     public String validateAndSerialize(JsonNode room, JsonNode previousRoom, List<FurnitureType> catalog,
                                        SpaceBlueprint blueprint) {
         require(room != null && room.isObject());
-        String document = mapper.writeValueAsString(room);
-        if (document.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) {
-            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "공간과 사진의 전체 용량은 2MB 이하여야 합니다.");
-        }
         fields(room, Set.of("version", "name", "template", "theme", "avatarColor", "accentColor", "matColor",
                 "food", "coverPhoto", "notice", "atmosphere", "items"));
         integer(room.get("version"), 8, 12);
@@ -57,7 +54,22 @@ public class RoomDocumentValidator {
         text(room.get("notice"), 100);
         atmosphere(room.get("atmosphere"));
         JsonNode items = room.get("items");
-        require(items != null && items.isArray() && items.size() <= (version >= 10 ? 400 : version == 9 ? 160 : 64));
+        Map<String, JsonNode> fixedItems = blueprint.fixedItemsById();
+        // Geometry-owned seat markers do not consume the user's furniture or photo budget.
+        boolean hasSeatAnchors = blueprint.geometry().has("seatAnchors");
+        int itemLimit = version >= 10 ? 400 : version == 9 ? 160 : 64;
+        require(items != null && items.isArray() && items.size() <= itemLimit + (hasSeatAnchors ? fixedItems.size() : 0));
+        if (hasSeatAnchors) {
+            ObjectNode editableRoom = mapper.createObjectNode().setAll((ObjectNode) room);
+            var editableItems = editableRoom.putArray("items");
+            for (JsonNode item : items) {
+                if (!fixedItems.containsKey(item.path("id").asString())) editableItems.add(item);
+            }
+            require(editableItems.size() <= itemLimit);
+            validateSize(mapper.writeValueAsString(editableRoom));
+        }
+        String document = mapper.writeValueAsString(room);
+        if (!hasSeatAnchors) validateSize(document);
         Map<String, JsonNode> byId = new HashMap<>();
         Map<String, FurnitureType> types = new HashMap<>();
         catalog.forEach(type -> types.put(type.kind(), type));
@@ -67,7 +79,6 @@ public class RoomDocumentValidator {
                 previousKinds.put(item.path("id").asString(), item.path("kind").asString());
             }
         }
-        Map<String, JsonNode> fixedItems = blueprint.fixedItemsById();
         boolean editingLegacyTemplate = fixedItems.isEmpty() && previousRoom != null
                 && template.equals(previousRoom.path("template").asString());
         boolean mezzanine = blueprint.geometry().hasNonNull("mezzanine");
@@ -115,6 +126,12 @@ public class RoomDocumentValidator {
             if (item.has("surfaceIndex")) integer(item.get("surfaceIndex"), 0, slots - 1);
         }
         return document;
+    }
+
+    private void validateSize(String document) {
+        if (document.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) {
+            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "공간과 사진의 전체 용량은 2MB 이하여야 합니다.");
+        }
     }
 
     private static int compareValues(JsonNode left, JsonNode right) {

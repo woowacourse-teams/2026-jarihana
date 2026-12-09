@@ -25,6 +25,18 @@ test("clubhouse advertises Q during mouse look and displays the resume button wh
   expect(runtime.command).toHaveBeenCalledWith("lockPointer");
 });
 
+test("the Christmas event hides the top mouse-look control when free and locked", async () => {
+  createRoomScene.mockReturnValue({ update: jest.fn(), dispose: jest.fn() });
+  render(<RoomCanvas {...props()} view="firstPerson" playMode christmasEvent={{ configuration: {} }} />);
+  const canvas = screen.getByRole("application");
+  await waitFor(() => expect(canvas).toHaveAttribute("data-canvas-status", "ready"));
+  expect(screen.queryByRole("button", { name: "마우스로 둘러보기" })).not.toBeInTheDocument();
+
+  act(() => createRoomScene.mock.calls[0][1].onWalkPointerLock("locked"));
+  expect(canvas).toHaveAttribute("data-mouse-look", "active");
+  expect(screen.queryByText("마우스 선택")).not.toBeInTheDocument();
+});
+
 test.each([["cookie", "쿠키 먹기"], ["tea", "마시기"], ["camera", "사진 찍기"]])(
   "held %s exposes a left-click action and blocks repeat consumption while pending", async (held, label) => {
     const runtime = { update: jest.fn(), command: jest.fn(), dispose: jest.fn() };
@@ -80,6 +92,33 @@ test("the seated F control starts and stops sharing independently of standing", 
   expect(runtime.command).toHaveBeenLastCalledWith(stop);
   fireEvent.click(standButton);
   expect(runtime.command).toHaveBeenLastCalledWith("interact");
+});
+
+test("play slots select without firing and expose the current touch action", async () => {
+  const scene = { update: jest.fn(), command: jest.fn(), dispose: jest.fn() };
+  createRoomScene.mockReturnValue(scene);
+  render(<RoomCanvas {...props()} view="firstPerson" playMode realtime={{ connection: { ready: () => true } }} />);
+  await waitFor(() => expect(createRoomScene).toHaveBeenCalledTimes(1));
+  const { onWalkInteraction } = createRoomScene.mock.calls[0][1];
+  expect(screen.queryByRole("group", { name: "놀이 도구" })).not.toBeInTheDocument();
+  act(() => onWalkInteraction({ playAction: "PUNCH" }));
+  expect(screen.getByRole("button", { name: "맨손", pressed: true })).toHaveAttribute("aria-keyshortcuts", "1");
+  const snow = screen.getByRole("button", { name: "눈덩이", pressed: false });
+  fireEvent.click(snow);
+  expect(scene.command.mock.calls).toEqual([[{ type: "selectPlayAction", value: "THROW_SNOWBALL" }]]);
+  act(() => onWalkInteraction({ playAction: "THROW_SNOWBALL" }));
+  expect(snow).toHaveAttribute("aria-pressed", "true");
+  const use = screen.getByRole("button", { name: /눈 던지기/ });
+  fireEvent.click(use);
+  expect(scene.command).toHaveBeenLastCalledWith("play");
+  act(() => onWalkInteraction({ playAction: "THROW_SNOWBALL", playRecovering: true }));
+  expect(use).toBeDisabled();
+  expect(screen.getByRole("button", { name: "맨손" })).toBeEnabled();
+  act(() => onWalkInteraction({ playAction: "THROW_SNOWBALL", playRecovering: false }));
+  expect(use).toBeEnabled();
+  act(() => onWalkInteraction({ held: "camera", camera: true, playAction: null }));
+  expect(screen.queryByRole("group", { name: "놀이 도구" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /사진 찍기/ })).toBeInTheDocument();
 });
 
 test("late avatar data and account clearing update the walker without resetting the room", async () => {

@@ -257,6 +257,105 @@ test("thrown item uses shared timestamps and ballistic gravity", () => {
   expect(thrownItemPosition(item, 3000).y).toBe(.08);
 });
 
+test("play events move a snowball on server time and replace it with a short first-person hit", () => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(4, 1.6, 3);
+  let now = 1000;
+  const store = createRoomStore({ now: () => now });
+  const players = createRemotePlayers(scene, jest.fn(), undefined, undefined, () => camera);
+  store.apply(state({ roomPlay: true }));
+  players.setStore(store);
+  const unsubscribe = store.subscribe(players.refresh);
+  try {
+    const event = { id: "snow", actorId: "2", at: now, position: { x: 1, y: 1, z: 3 } };
+    store.apply(state({ type: "ROOM_STATE", controlSeq: 2, playEvents: [
+      { ...event, kind: "SNOWBALL_THROW", velocity: { x: 4, y: 2, z: 0 } },
+    ] }));
+    now = 1250;
+    frame(now);
+    const flying = scene.getObjectByName("room-play-snow");
+    expect(flying.position.toArray()).toEqual([2, 0.9375, 3]);
+    expect(players.targets()).toEqual([]);
+    store.apply(state({ type: "ROOM_STATE", controlSeq: 3, serverTime: now, playEvents: [
+      { ...event, kind: "SNOWBALL_END", at: now, targetId: "1", position: { x: 2, y: 1, z: 3 } },
+    ] }));
+    frame(now);
+    expect(flying.parent).toBeNull();
+    const burst = scene.getObjectByName("room-play-snow").children[0];
+    expect(burst.position.x).toBe(camera.position.x);
+    expect(burst.position.z).toBeLessThan(camera.position.z);
+    now = 2000;
+    frame(now);
+    expect(scene.getObjectByName("room-play-snow")).toBeUndefined();
+  } finally {
+    unsubscribe();
+    players.dispose();
+  }
+});
+
+test.each([
+  ["resync", { roomPlay: true, controlSeq: 2 }],
+  ["catalog update", { type: "ROOM_STATE", controlSeq: 3, catalogGeneration: 2 }],
+])("the remote avatar swings on a miss and returns to idle after a %s", (_label, reset) => {
+  const scene = new THREE.Scene();
+  let now = 1000;
+  const store = createRoomStore({ now: () => now });
+  const players = createRemotePlayers(scene, jest.fn());
+  const participants = [actor("1", 0), actor("2", 3)].map(member => ({ ...member, locomotion: "idle" }));
+  store.apply(state({ roomPlay: true, participants }));
+  players.setStore(store);
+  const unsubscribe = store.subscribe(players.refresh);
+  try {
+    store.apply(state({ type: "ROOM_STATE", controlSeq: 2, participants, playEvents: [
+      { id: "jab", kind: "PUNCH", actorId: "2", at: now, position: { x: 3, y: 1, z: -1.5 } },
+    ] }));
+    const arm = scene.getObjectByName("remote-player-2").getObjectByName("walking-arm-right");
+    now += 120;
+    frame(now);
+    expect(arm.rotation.x).toBeLessThan(-1.4);
+    store.apply(state({ ...reset, participants, serverTime: now }));
+    frame(now);
+    expect(arm.rotation.x).toBeCloseTo(0);
+  } finally {
+    unsubscribe();
+    players.dispose();
+  }
+});
+
+test("both sides of a punch animate for local and remote players without moving their positions", () => {
+  const scene = new THREE.Scene(), localPose = jest.fn();
+  let now = 1000;
+  const store = createRoomStore({ now: () => now });
+  const players = createRemotePlayers(scene, jest.fn(), undefined, undefined, undefined, localPose);
+  const participants = [actor("1", 0), actor("2", 1)].map(member => ({ ...member, locomotion: "idle" }));
+  const punch = (actorId, targetId, controlSeq) => ({ type: "ROOM_STATE", controlSeq, participants, serverTime: now,
+    playEvents: [{ id: String(controlSeq), kind: "PUNCH", actorId, targetId, at: now,
+      position: { ...participants.find(member => member.memberId === targetId).position, y: 1 } }] });
+  try {
+    store.apply(state({ roomPlay: true, participants }));
+    players.setStore(store);
+    const peer = scene.getObjectByName("remote-player-2");
+    store.apply(state(punch("1", "2", 2)));
+    now += 165;
+    frame(now);
+    expect(localPose.mock.lastCall[0].rightArm).toBeLessThan(-1.4);
+    expect(peer.getObjectByName("mascot-motion").rotation.z).toBeGreaterThan(0.3);
+    expect(peer.position.x).toBe(1);
+    now += 450;
+    store.apply(state(punch("2", "1", 3)));
+    now += 165;
+    frame(now);
+    expect(peer.getObjectByName("walking-arm-right").rotation.x).toBeLessThan(-1.4);
+    expect(localPose.mock.lastCall[0].lean).toBeLessThan(-0.3);
+    now += 450;
+    frame(now);
+    expect(localPose).toHaveBeenLastCalledWith(null);
+    expect(peer.getObjectByName("walking-arm-right").rotation.x).toBeCloseTo(0);
+    expect(peer.position.x).toBe(1);
+  } finally { players.dispose(); }
+});
+
 test("personalized remote avatars share the rig and keep a raised cup attached", () => {
   const scene = new THREE.Scene();
   const store = createRoomStore({ now: () => 1000 });

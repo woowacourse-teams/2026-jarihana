@@ -22,7 +22,7 @@ public record ItemState(String id, String kind, String holderId, String sourceAs
     }
 
     Vec3 thrownPosition(double seconds) {
-        return position.add(velocity.scale(seconds)).add(new Vec3(0, -9 * seconds * seconds, 0));
+        return position.thrownAt(velocity, seconds);
     }
 
     public ItemState consume(String emptyKind) {

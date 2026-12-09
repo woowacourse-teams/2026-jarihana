@@ -38,7 +38,8 @@ tasks.named('processTestResources') {
                 'V*__space_blueprint_runtime.sql', 'V*__space_furniture_interactions.sql',
                 'V*__space_portable_item_catalog.sql', 'V*__startrack_clubhouse.sql', 'V*__curved_startrack_grandstand.sql',
                 'V*__extended_startrack_grandstand.sql', 'V*__fixed_startrack_grandstand.sql', 'V*__walkable_startrack_planks.sql',
-                'V*__connected_startrack_stairs.sql', 'V*__freestanding_startrack_screen.sql', 'V*__space_movement_geometry.sql'
+                'V*__connected_startrack_stairs.sql', 'V*__freestanding_startrack_screen.sql', 'V*__space_movement_geometry.sql',
+                'V*__replace_startrack_with_thirteenth_floor.sql'
         rename(/^V\d+__(.+)$/, '$1')
         duplicatesStrategy = DuplicatesStrategy.FAIL
     }

@@ -263,6 +263,109 @@ class RoomLayoutTest {
     }
 
     @Test
+    void lowerLibraryIsConnectedOnlyByItsStaircase() {
+        JsonNode geometry = mapper.readTree("""
+                {"building":{"minX":-10,"maxX":10,"minZ":-10,"maxZ":10},
+                 "mezzanine":{"minX":-10,"maxX":10,"minZ":-10,"maxZ":10,"height":3.8},
+                 "stairs":{"minX":2,"maxX":4,"minZ":-5,"maxZ":0,"height":3.8,"ascendingToward":"maxZ"},
+                 "groundWalkAreas":[{"minX":-5,"maxX":5,"minZ":-8,"maxZ":-5}],
+                 "stairRails":[{"x":2,"z":-2.5,"width":0.08,"depth":5},
+                               {"x":4,"z":-2.5,"width":0.08,"depth":5}],
+                 "groundObstacles":[{"minX":-3,"maxX":-1,"minZ":-7,"maxZ":-6}],
+                 "railings":[{"x":-1.5,"z":-4,"width":7,"depth":8},
+                             {"x":4.5,"z":-4,"width":1,"depth":8},
+                             {"x":3,"z":-6.5,"width":2,"depth":3}],
+                 "facilityWalk":[{"level":1,"minX":6,"maxX":7,"minZ":-6.5,"maxZ":-5.5}]}
+                """);
+        Vec3 landing = new Vec3(3, 3.8, 1), library = new Vec3(3, 0, -6);
+        RoomLayout layout = new RoomLayout(1, 1, Map.of(), geometry, landing, mapper.createObjectNode());
+
+        assertThat(layout.pathAllowed(landing, library, false)).isTrue();
+        assertThat(layout.pathAllowed(library, landing, false)).isTrue();
+        assertThat(layout.pathAllowed(new Vec3(0, 3.8, 1), new Vec3(0, 0, -6), true)).isFalse();
+        assertThat(layout.valid(new Vec3(0, 3.8, -6), false)).isFalse();
+        assertThat(layout.valid(new Vec3(0, 0, -6), false)).isTrue();
+        assertThat(layout.valid(new Vec3(-2, 0, -6.5), false)).isFalse();
+        assertThat(layout.valid(new Vec3(2.1, 1.9, -2.5), false)).isFalse();
+        assertThat(layout.valid(new Vec3(8, 0, -6), false)).as("no lower floor outside library").isFalse();
+        assertThat(layout.valid(new Vec3(8, 3.8, -6), false)).as("upper yard remains walkable").isTrue();
+        assertThat(layout.pathAllowed(new Vec3(8, 0, -6), new Vec3(8, 3.8, -6), false)).isFalse();
+    }
+
+    @Test
+    void facilitiesApplyTheirRelativePlatformAndObstaclesOnlyOnTheirOwnLevel() {
+        JsonNode geometry = mapper.readTree("""
+                {"building":{"minX":-10,"maxX":10,"minZ":-10,"maxZ":10},
+                 "mezzanine":{"minX":-10,"maxX":10,"minZ":-10,"maxZ":10,"height":3.8},
+                 "groundObstacles":[{"minX":-5,"maxX":-4,"minZ":0,"maxZ":2}],
+                 "facilityWalk":[
+                   {"level":1,"walkSurface":{"shape":"rect","minX":0,"maxX":3,"minZ":0,"maxZ":3,"height":0.25},
+                    "obstacle":{"x":1,"z":1,"width":0.4,"depth":0.4}},
+                   {"level":1,"minX":4,"maxX":5,"minZ":0,"maxZ":2},
+                   {"minX":6,"maxX":7,"minZ":0,"maxZ":2}]}
+                """);
+        RoomLayout layout = new RoomLayout(1, 1, Map.of(), geometry, new Vec3(-2, 3.8, 0), mapper.createObjectNode());
+
+        assertThat(layout.floorAt(new Vec3(2, 3.8, 2))).isEqualTo(4.05);
+        assertThat(layout.floorAt(new Vec3(2, 0, 2))).isZero();
+        assertThat(layout.pathAllowed(new Vec3(2, 3.8, 3.5), new Vec3(2, 4.05, 2), false)).isTrue();
+        assertThat(layout.valid(new Vec3(1, 4.05, 1), false)).isFalse();
+        assertThat(layout.valid(new Vec3(1, 0, 1), false)).isTrue();
+        assertThat(layout.valid(new Vec3(4.5, 3.8, 1), false)).isFalse();
+        assertThat(layout.valid(new Vec3(4.5, 0, 1), false)).isTrue();
+        assertThat(layout.valid(new Vec3(6.5, 3.8, 1), false)).isTrue();
+        assertThat(layout.valid(new Vec3(6.5, 0, 1), false)).isFalse();
+        assertThat(layout.valid(new Vec3(-4.5, 0, 1), false)).isFalse();
+        assertThat(layout.valid(new Vec3(-4.5, 3.8, 1), false)).isTrue();
+    }
+
+    @Test
+    void blockedUpperSpawnFallsBackToTheSameElevatedYard() {
+        JsonNode geometry = mapper.readTree("""
+                {"building":{"minX":-20,"maxX":20,"minZ":-10,"maxZ":5},
+                 "mezzanine":{"minX":-20,"maxX":20,"minZ":-10,"maxZ":10,"height":3.8},
+                 "groundWalkAreas":[],
+                 "facilityWalk":[{"level":1,"minX":-5,"maxX":5,"minZ":-5,"maxZ":5}]}
+                """);
+        RoomLayout layout = new RoomLayout(1, 1, Map.of(), geometry, new Vec3(0, 3.8, 0), mapper.createObjectNode());
+
+        assertThat(layout.spawn()).isEqualTo(new Vec3(-10, 3.8, 5));
+        assertThat(layout.valid(layout.spawn(), false)).isTrue();
+    }
+
+    @Test
+    void rectangularDeckSegmentsUseTheHighestOverlappingSurface() {
+        JsonNode geometry = mapper.readTree("""
+                {"building":{"minX":-10,"maxX":10,"minZ":-10,"maxZ":10},"facilityWalk":[
+                  {"walkSurface":{"shape":"rect","minX":-2,"maxX":2,"minZ":0,"maxZ":4,"height":0.25}},
+                  {"walkSurface":{"shape":"rect","minX":-2,"maxX":2,"minZ":2,"maxZ":3,"height":0.5}}]}
+                """);
+        RoomLayout layout = new RoomLayout(1, 1, Map.of(), geometry, new Vec3(0, 0, 0), mapper.createObjectNode());
+
+        assertThat(layout.floorAt(new Vec3(0, 0, 1))).isEqualTo(0.25);
+        assertThat(layout.floorAt(new Vec3(0, 0.25, 2))).isEqualTo(0.5);
+        assertThat(layout.floorAt(new Vec3(2.1, 0.5, 2))).isZero();
+    }
+
+    @Test
+    void aHillIsAWalkableSlopeWithTheSameHeightOnBothSides() {
+        JsonNode geometry = mapper.readTree("""
+                {"building":{"minX":-20,"maxX":20,"minZ":-20,"maxZ":20},
+                 "mezzanine":{"minX":-20,"maxX":20,"minZ":-20,"maxZ":20,"height":0},
+                 "facilityWalk":[{"level":1,"walkSurface":{"shape":"mound","x":0,"z":0,
+                     "radiusX":12,"radiusZ":12,"height":6}}]}
+                """);
+        Vec3 start = new Vec3(0, 0, -13), summit = new Vec3(0, 6, 0), end = new Vec3(0, 0, 13);
+        RoomLayout layout = new RoomLayout(1, 1, Map.of(), geometry, start, mapper.createObjectNode());
+
+        assertThat(layout.floorAt(new Vec3(0, 0, -6))).isEqualTo(3.375);
+        assertThat(layout.floorAt(new Vec3(0, 0, 6))).isEqualTo(3.375);
+        assertThat(layout.pathAllowed(start, summit, false)).isTrue();
+        assertThat(layout.pathAllowed(summit, end, false)).isTrue();
+        assertThat(layout.valid(new Vec3(0, 0, 0), false)).isFalse();
+    }
+
+    @Test
     void invalidWalkSurfaceDimensionsAreRejectedWhenLoadingTheLayout() {
         JsonNode geometry = mapper.readTree("""
                 {"facilityWalk":[{"walkSurface":{"shape":"roundFront","x":3,"minZ":1,"arcStartZ":2,

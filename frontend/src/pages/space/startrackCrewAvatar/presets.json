@@ -1,0 +1,4511 @@
+{
+  "A01": {
+    "base": {
+      "version": 1,
+      "hair": "tuckedLob",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#edccae",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#315f9b",
+      "bottom": "#315a9b",
+      "sleeves": "#aac6d7",
+      "shoes": "#e7a4c1",
+      "shoeSole": "#ad7597"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.55,
+      "eyeSize": 1,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthColor": "#ae7068",
+      "mouthWidth": 0.78,
+      "mouthHeight": 0.66
+    },
+    "outfit": {
+      "shape": "dress",
+      "pattern": "none",
+      "patternColor": "#d4e6ef",
+      "hemLength": 1.39,
+      "dressCut": "pleated",
+      "sleeveLength": "long",
+      "neckline": "sweetheart",
+      "neckInsetColor": "#aac6d7",
+      "collarColor": "#193e72",
+      "necklineDepth": 0.9
+    },
+    "items": [
+      {
+        "id": "A01-cape-1",
+        "kind": "cape",
+        "anchor": "back",
+        "color": "#a6c8e2",
+        "size": 1.06,
+        "length": 1.16,
+        "motif": "snow",
+        "cut": "train"
+      }
+    ],
+    "pose": "idle",
+    "earExposure": "right"
+  },
+  "A02": {
+    "base": {
+      "version": 1,
+      "hair": "choppy",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5d7bd",
+      "hands": "#f5d7bd",
+      "feet": "#f5d7bd",
+      "hair": "#262122",
+      "top": "#845691",
+      "bottom": "#3f6795",
+      "sleeves": "#845691",
+      "shoes": "#904b42",
+      "shoeSole": "#67413c"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.68,
+      "eyeSize": 1.05,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "v",
+      "eyeShape": "horizontal-dots",
+      "mouthColor": "#985956",
+      "mouthWidth": 0.76,
+      "mouthHeight": 0.88
+    },
+    "outfit": {
+      "shape": "tee",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "idle"
+  },
+  "A03": {
+    "base": {
+      "version": 1,
+      "hair": "bald",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#f5f1e6",
+      "bottom": "#f5f1e6",
+      "sleeves": "#f5f1e6",
+      "shoes": "#f5f1e6"
+    },
+    "face": {
+      "preset": "flag",
+      "eyelid": 0.3,
+      "mouth": 0.55,
+      "eyeSize": 1,
+      "ink": "#25232a",
+      "strokes": [],
+      "coverage": "head"
+    },
+    "outfit": {
+      "shape": "coverall",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "lap"
+  },
+  "A04": {
+    "base": {
+      "version": 1,
+      "hair": "featherCrop",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f2d8bf",
+      "hands": "#f2d8bf",
+      "feet": "#f5f1e6",
+      "hair": "#383333",
+      "top": "#302d30",
+      "bottom": "#a9bdcb",
+      "sleeves": "#302d30",
+      "shoes": "#99625d",
+      "shoeSole": "#6a4748"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.55,
+      "eyeSize": 0.83,
+      "ink": "#25232a",
+      "strokes": [],
+      "eyeShape": "dots",
+      "mouthWidth": 1.04,
+      "mouthHeight": 0.71
+    },
+    "outfit": {
+      "shape": "tee",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "lean"
+  },
+  "A05": {
+    "base": {
+      "version": 1,
+      "hair": "bald",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#312746",
+      "bottom": "#efe8e6",
+      "sleeves": "#312746",
+      "shoes": "#50352e",
+      "shoeSole": "#3c3030"
+    },
+    "face": {
+      "preset": "one-eye",
+      "eyelid": 0.34,
+      "mouth": 0.73,
+      "eyeSize": 1.36,
+      "ink": "#25232a",
+      "strokes": [],
+      "eyeShape": "glint",
+      "noseShape": "curve",
+      "mouthShape": "crescent"
+    },
+    "outfit": {
+      "shape": "jacket",
+      "pattern": "collar",
+      "patternColor": "#f8f5ed",
+      "neckline": "tie",
+      "collarColor": "#252126",
+      "collarTrim": "#655e65"
+    },
+    "items": [
+      {
+        "id": "A05-sprout-1",
+        "kind": "single-leaf",
+        "anchor": "head",
+        "color": "#4c945f",
+        "size": 0.7,
+        "length": 1
+      },
+      {
+        "id": "A05-swept-arcs",
+        "kind": "swept-arcs",
+        "anchor": "back",
+        "color": "#2b232a",
+        "size": 1,
+        "length": 1
+      }
+    ],
+    "pose": "inverted"
+  },
+  "A06": {
+    "base": {
+      "version": 1,
+      "hair": "bald",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f7b1d3",
+      "hands": "#f7b1d3",
+      "feet": "#f7b1d3",
+      "hair": "#25232a",
+      "top": "#f5f1e6",
+      "bottom": "#f5f1e6",
+      "sleeves": "#f5f1e6",
+      "shoes": "#f7b1d3"
+    },
+    "face": {
+      "preset": "fizz",
+      "eyelid": 0.53,
+      "mouth": 0.88,
+      "eyeSize": 1.25,
+      "ink": "#25232a",
+      "strokes": []
+    },
+    "outfit": {
+      "shape": "coverall",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [
+      {
+        "id": "A06-crest-1",
+        "kind": "tuft",
+        "anchor": "head",
+        "color": "#ee8bb9",
+        "size": 1.15,
+        "length": 1
+      },
+      {
+        "id": "A06-ribbon-pin",
+        "kind": "bow-pin",
+        "anchor": "hairCenter",
+        "color": "#c53765",
+        "accentColor": "#39232c",
+        "size": 1.01,
+        "length": 1
+      }
+    ],
+    "pose": "diagonal-inverted"
+  },
+  "B01": {
+    "base": {
+      "version": 1,
+      "hair": "crop",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#efd3c8",
+      "hands": "#efd3c8",
+      "feet": "#f5f1e6",
+      "hair": "#d9c68e",
+      "top": "#dec7c9",
+      "bottom": "#b9bbc1",
+      "sleeves": "#cfa1b1",
+      "shoes": "#f5f1e6"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.72,
+      "mouth": 0.23,
+      "eyeSize": 0.88,
+      "ink": "#4a3739",
+      "strokes": [],
+      "cheeks": "none",
+      "eyeShape": "soft-lidded",
+      "mouthShape": "smile",
+      "mouthColor": "#915e61",
+      "noseShape": "none",
+      "mouthWidth": 0.65,
+      "mouthHeight": 0.57
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "vertical",
+      "patternColor": "#98aebd",
+      "accentColor": "#c093a4",
+      "stripeCount": 4,
+      "stripeWidth": 0.68,
+      "trouserCuffColor": "#776e74",
+      "sleeveLength": "short"
+    },
+    "items": [],
+    "pose": "idle"
+  },
+  "B02": {
+    "base": {
+      "version": 1,
+      "hair": "sparseRadialStrands",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#f5f1e6",
+      "bottom": "#f5f1e6",
+      "sleeves": "#f5f1e6",
+      "shoes": "#f5f1e6"
+    },
+    "face": {
+      "preset": "blank",
+      "eyelid": 0.3,
+      "mouth": 0.35,
+      "eyeSize": 1.29,
+      "ink": "#5d585a",
+      "strokes": [],
+      "eyeShape": "loop",
+      "noseShape": "long",
+      "mouthShape": "open"
+    },
+    "outfit": {
+      "shape": "coverall",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "lap"
+  },
+  "B03": {
+    "base": {
+      "version": 1,
+      "hair": "splitFringe",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#edcfb8",
+      "hands": "#edcfb8",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#a09d9c",
+      "bottom": "#585553",
+      "sleeves": "#a09d9c",
+      "shoes": "#f5f1e6"
+    },
+    "face": {
+      "preset": "round",
+      "eyelid": 0.3,
+      "mouth": 0.49,
+      "eyeSize": 0.64,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "dot",
+      "eyeShape": "bar"
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a",
+      "neckline": "pointed",
+      "collarColor": "#c7c4c1",
+      "collarTrim": "#4b494c"
+    },
+    "items": [],
+    "pose": "wave",
+    "scar": {
+      "style": "slash",
+      "side": "right",
+      "size": 0.42,
+      "color": "#b88a78"
+    }
+  },
+  "B04": {
+    "base": {
+      "version": 1,
+      "hair": "levelFringe",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#24233e",
+      "bottom": "#92b1c4",
+      "sleeves": "#24233e",
+      "shoes": "#28272a",
+      "shoeSole": "#302c2c",
+      "shoeLaces": "#343131"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.9,
+      "mouth": 0.77,
+      "eyeSize": 1.31,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "cup-smile",
+      "eyeShape": "bold",
+      "mouthWidth": 1.1,
+      "mouthHeight": 0.8
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "wave"
+  },
+  "B05": {
+    "base": {
+      "version": 1,
+      "hair": "archedLeaf",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#e9c1a0",
+      "hands": "#e9c1a0",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#3c724b",
+      "bottom": "#383333",
+      "sleeves": "#3c724b",
+      "shoes": "#79483d",
+      "shoeSole": "#513e36",
+      "shoeLaces": "#79483d"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.72,
+      "eyeSize": 0.94,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "open",
+      "eyeShape": "level-lidded",
+      "mouthWidth": 1.16,
+      "mouthHeight": 0.9,
+      "mouthFill": "#d58a91"
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "idle",
+    "earExposure": "both"
+  },
+  "B06": {
+    "base": {
+      "version": 1,
+      "hair": "lightSidePart",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "square",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#e7bd9e",
+      "hands": "#e7bd9e",
+      "feet": "#f5f1e6",
+      "hair": "#63504c",
+      "top": "#8ca54b",
+      "bottom": "#daa781",
+      "sleeves": "#8ca54b",
+      "shoes": "#28272a",
+      "glassesFrame": "#905657",
+      "shoeSole": "#302e2c",
+      "shoeLaces": "#35322f"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.55,
+      "eyeSize": 1,
+      "ink": "#25232a",
+      "strokes": [],
+      "noseShape": "dot",
+      "mouthColor": "#b45d70",
+      "mouthShape": "filled-crescent",
+      "mouthWidth": 0.55,
+      "mouthHeight": 0.42
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "lettering",
+      "patternColor": "#48703a",
+      "shirtText": "Lee"
+    },
+    "items": [
+      {
+        "id": "B06-rod-1",
+        "kind": "rod",
+        "anchor": "leftHand",
+        "color": "#993e2e",
+        "size": 0.71,
+        "length": 0.94
+      },
+      {
+        "id": "B06-rod-2",
+        "kind": "rod",
+        "anchor": "rightHand",
+        "color": "#497e4e",
+        "size": 0.71,
+        "length": 1.06,
+        "accentColor": "#d3984b"
+      }
+    ],
+    "pose": "idle"
+  },
+  "B07": {
+    "base": {
+      "version": 1,
+      "hair": "sideLoop",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#e8c6a9",
+      "hands": "#e8c6a9",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#d8aba6",
+      "bottom": "#28272a",
+      "sleeves": "#d8aba6",
+      "shoes": "#955e52",
+      "shoeSole": "#5f4038",
+      "shoeLaces": "#955e52"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.91,
+      "eyeSize": 1,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "smile",
+      "mouthColor": "#bc5969"
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "horizontal",
+      "patternColor": "#a77575",
+      "sleevePattern": true,
+      "stripeCount": 5,
+      "neckline": "pointed",
+      "collarColor": "#deb1a6",
+      "collarTrim": "#855c5b",
+      "stripeWidth": 0.25
+    },
+    "items": [],
+    "pose": "idle"
+  },
+  "B08": {
+    "base": {
+      "version": 1,
+      "hair": "featherCrop",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#85a0b8",
+      "feet": "#f5f1e6",
+      "hair": "#817e73",
+      "top": "#85a0b8",
+      "bottom": "#d1aaa1",
+      "sleeves": "#85a0b8",
+      "shoes": "#b9c78f",
+      "shoeSole": "#a8b581",
+      "shoeLaces": "#b9c78f"
+    },
+    "face": {
+      "preset": "blank",
+      "eyelid": 0.3,
+      "mouth": 0.55,
+      "eyeSize": 1,
+      "ink": "#25232a",
+      "strokes": []
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "wave"
+  },
+  "B09": {
+    "base": {
+      "version": 1,
+      "hair": "texturedBowl",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#303d67",
+      "top": "#254b2d",
+      "bottom": "#bb3c4b",
+      "sleeves": "#254b2d",
+      "shoes": "#f5f1e6"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.74,
+      "eyeSize": 1,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "v",
+      "mouthWidth": 0.69,
+      "mouthHeight": 0.73
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "idle"
+  },
+  "B10": {
+    "base": {
+      "version": 1,
+      "hair": "loopCurls",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#c6d9e5",
+      "bottom": "#f5f1e6",
+      "sleeves": "#c6d9e5",
+      "shoes": "#f5f1e6"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.7,
+      "eyeSize": 0.7,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "thick-slant",
+      "mouthWidth": 0.5,
+      "mouthHeight": 0.45
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "wave"
+  },
+  "B11": {
+    "base": {
+      "version": 1,
+      "hair": "framedPart",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "highTop",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#ebc6a4",
+      "hands": "#ebc6a4",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#ae4031",
+      "bottom": "#242225",
+      "sleeves": "#ae4031",
+      "shoes": "#835333",
+      "shoeSole": "#4c3529",
+      "shoeLaces": "#6a452e"
+    },
+    "face": {
+      "preset": "browed",
+      "eyelid": 0.32,
+      "mouth": 0.38,
+      "eyeSize": 1.33,
+      "ink": "#372f30",
+      "strokes": [],
+      "cheeks": "dots",
+      "cheekColor": "#c86c6e",
+      "mouthShape": "crescent",
+      "eyeShape": "bold",
+      "mouthColor": "#342921",
+      "mouthHeight": 0.64
+    },
+    "outfit": {
+      "shape": "shorts",
+      "pattern": "none",
+      "patternColor": "#25232a",
+      "shortsLength": "knee",
+      "frontOpening": "buttons",
+      "openingColor": "#352326",
+      "sleeveLength": "long"
+    },
+    "items": [],
+    "pose": "side",
+    "earExposure": "both"
+  },
+  "B12": {
+    "base": {
+      "version": 1,
+      "hair": "bald",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#ec933c",
+      "hands": "#ec933c",
+      "feet": "#ec933c",
+      "hair": "#25232a",
+      "top": "#ec933c",
+      "bottom": "#ec933c",
+      "sleeves": "#ec933c",
+      "shoes": "#ec933c",
+      "shoeSole": "#ec933c",
+      "shoeLaces": "#ec933c"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.31,
+      "eyeSize": 0.75,
+      "ink": "#25232a",
+      "strokes": [
+        {
+          "color": "#493023",
+          "width": 0.027,
+          "points": [
+            [
+              0.305,
+              0.55
+            ],
+            [
+              0.202,
+              0.529
+            ]
+          ]
+        },
+        {
+          "color": "#493023",
+          "width": 0.027,
+          "points": [
+            [
+              0.302,
+              0.63
+            ],
+            [
+              0.23,
+              0.67
+            ]
+          ]
+        },
+        {
+          "color": "#493023",
+          "width": 0.027,
+          "points": [
+            [
+              0.687,
+              0.555
+            ],
+            [
+              0.785,
+              0.52
+            ]
+          ]
+        },
+        {
+          "color": "#493023",
+          "width": 0.027,
+          "points": [
+            [
+              0.685,
+              0.63
+            ],
+            [
+              0.79,
+              0.648
+            ]
+          ]
+        }
+      ],
+      "mouthShape": "cup-smile",
+      "noseShape": "dot",
+      "mouthHeight": 0.52,
+      "mouthWidth": 0.84,
+      "mouthColor": "#463027"
+    },
+    "outfit": {
+      "shape": "coverall",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "wave",
+    "bodyFinish": {
+      "variation": 0
+    }
+  },
+  "B13": {
+    "base": {
+      "version": 1,
+      "hair": "twoStrands",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#28272a",
+      "bottom": "#f5f1e6",
+      "sleeves": "#28272a",
+      "shoes": "#28272a",
+      "shoeSole": "#28272a",
+      "shoeLaces": "#28272a"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.88,
+      "eyeSize": 1,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "slant",
+      "mouthHeight": 0.69
+    },
+    "outfit": {
+      "shape": "tee",
+      "pattern": "none",
+      "patternColor": "#25232a",
+      "sleeveLength": "short"
+    },
+    "items": [],
+    "pose": "wave"
+  },
+  "B14": {
+    "base": {
+      "version": 1,
+      "hair": "tousledCrop",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "uprightRound",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#545359",
+      "top": "#2a2729",
+      "bottom": "#312f30",
+      "sleeves": "#2a2729",
+      "shoes": "#f5f1e6",
+      "glassesFrame": "#302b2a"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.55,
+      "eyeSize": 1,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "none",
+      "eyeShape": "none"
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "lap"
+  },
+  "B15": {
+    "base": {
+      "version": 1,
+      "hair": "parted",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "sideCap",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#a9353e",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#292745",
+      "bottom": "#302e33",
+      "sleeves": "#436e95",
+      "shoes": "#f5f1e6",
+      "hat": "#28583f"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.86,
+      "eyeSize": 1,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "crescent"
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#d4e6ef"
+    },
+    "items": [],
+    "pose": "wave"
+  },
+  "B16": {
+    "base": {
+      "version": 1,
+      "hair": "centerCrop",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#295373",
+      "bottom": "#5a5655",
+      "sleeves": "#295373",
+      "shoes": "#f5f1e6"
+    },
+    "face": {
+      "preset": "round",
+      "eyelid": 0.3,
+      "mouth": 0.62,
+      "eyeSize": 1.11,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "cup-smile",
+      "noseShape": "angle",
+      "eyeShape": "bold",
+      "mouthWidth": 1.09,
+      "mouthHeight": 0.86
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a",
+      "sleeveLength": "elbow",
+      "neckline": "v",
+      "necklineDepth": 0.45,
+      "necklineWidth": 0.63,
+      "neckInsetColor": "#eee8dc",
+      "collarColor": "#eee8dc"
+    },
+    "items": [],
+    "pose": "idle"
+  },
+  "B17": {
+    "base": {
+      "version": 1,
+      "hair": "aLineBob",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "hairDesign": {
+      "length": 0.55,
+      "hemCurl": 0.6,
+      "bobLength": 0.52,
+      "lowerVolume": 0.6,
+      "jawWrap": 0.84
+    },
+    "earExposure": "both",
+    "colors": {
+      "skin": "#f8e9e2",
+      "hands": "#505d1f",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#505d1f",
+      "bottom": "#dea944",
+      "sleeves": "#505d1f",
+      "shoes": "#50362f",
+      "shoeSole": "#392c28",
+      "shoeLaces": "#50362f"
+    },
+    "face": {
+      "preset": "swept-brows",
+      "browColor": "#30272a",
+      "browThickness": 1.5,
+      "browWidth": 1.2,
+      "eyeShape": "round-dots",
+      "eyelid": 0.66,
+      "mouth": 0.82,
+      "eyeSize": 1,
+      "ink": "#46373b",
+      "strokes": [],
+      "noseShape": "tiny-dot",
+      "cheeks": "dots",
+      "cheekColor": "#e8b9bd",
+      "cheekSize": 0.65,
+      "mouthShape": "smile",
+      "mouthWidth": 1.34,
+      "mouthHeight": 1.22,
+      "mouthColor": "#483338"
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "tilted-wave"
+  },
+  "B18": {
+    "base": {
+      "version": 1,
+      "hair": "bald",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#f5f1e6",
+      "bottom": "#f5f1e6",
+      "sleeves": "#f5f1e6",
+      "shoes": "#f5f1e6"
+    },
+    "face": {
+      "preset": "round",
+      "eyelid": 0.3,
+      "mouth": 0.88,
+      "eyeSize": 1.22,
+      "ink": "#312947",
+      "strokes": [],
+      "cheeks": "dots",
+      "cheekColor": "#bf263f",
+      "mouthShape": "cup-smile",
+      "eyeShape": "vertical-rings",
+      "cheekSize": 2.3,
+      "mouthHeight": 0.88
+    },
+    "outfit": {
+      "shape": "coverall",
+      "pattern": "none",
+      "patternColor": "#25232a",
+      "neckline": "crew",
+      "necklineDepth": 0.47,
+      "necklineWidth": 0.78,
+      "collarColor": "#29253b",
+      "cuffColor": "#302946",
+      "cuffWidth": 0.12,
+      "print": {
+        "kind": "text",
+        "size": 1.12,
+        "position": "center",
+        "text": "링아웃",
+        "color": "#b62336"
+      }
+    },
+    "items": [
+      {
+        "id": "B18-pointed-hat-1",
+        "kind": "pointed-hat",
+        "anchor": "head",
+        "color": "#29264c",
+        "size": 1.18,
+        "length": 0.86
+      }
+    ],
+    "pose": "lap"
+  },
+  "B19": {
+    "base": {
+      "version": 1,
+      "hair": "featherCrop",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#49494c",
+      "top": "#514d4e",
+      "bottom": "#565051",
+      "sleeves": "#514d4e",
+      "shoes": "#d2a284",
+      "shoeLaces": "#d2a284"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.55,
+      "eyeSize": 1,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "none"
+    },
+    "outfit": {
+      "shape": "jacket",
+      "pattern": "none",
+      "patternColor": "#25232a",
+      "frontOpening": "zip",
+      "openingColor": "#262323"
+    },
+    "items": [],
+    "pose": "lap"
+  },
+  "B20": {
+    "base": {
+      "version": 1,
+      "hair": "highSideKnot",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#dab3c4",
+      "feet": "#f5f1e6",
+      "hair": "#342e31",
+      "top": "#dab3c4",
+      "bottom": "#be9388",
+      "sleeves": "#dab3c4",
+      "shoes": "#f5f1e6",
+      "hairFront": "#362f32"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.55,
+      "eyeSize": 1,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "cup-smile",
+      "mouthWidth": 0.72,
+      "mouthHeight": 0.67
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a",
+      "neckline": "spread",
+      "collarColor": "#ead6d6",
+      "collarTrim": "#4d3741",
+      "necklineWidth": 0.9,
+      "necklineDepth": 0.85,
+      "neckInsetColor": "#f1ded7"
+    },
+    "items": [
+      {
+        "id": "B20-lightning-pin",
+        "kind": "lightning-pin",
+        "anchor": "hairRight",
+        "color": "#d63d47",
+        "size": 0.97,
+        "length": 1,
+        "accentColor": "#872839"
+      }
+    ],
+    "pose": "wave"
+  },
+  "B21": {
+    "base": {
+      "version": 1,
+      "hair": "threeStrands",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#e9c5aa",
+      "hands": "#984a3c",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#b5444b",
+      "bottom": "#ec933c",
+      "sleeves": "#b5444b",
+      "shoes": "#38533c",
+      "shoeSole": "#2a402d",
+      "shoeLaces": "#38533c"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.96,
+      "eyeSize": 1.45,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "upturned-smile",
+      "eyeShape": "shaded-solid",
+      "mouthWidth": 1.29,
+      "mouthHeight": 0.78
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "letter-badge",
+      "patternColor": "#ab3547",
+      "letter": "S",
+      "accentColor": "#edac46",
+      "sleeveLength": "elbow"
+    },
+    "items": [
+      {
+        "id": "B21-cape-1",
+        "kind": "cape",
+        "anchor": "back",
+        "color": "#aa253f",
+        "size": 1.12,
+        "length": 1,
+        "cut": "spread"
+      }
+    ],
+    "pose": "lap"
+  },
+  "B22": {
+    "base": {
+      "version": 1,
+      "hair": "highSideSweep",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#e1e6c9",
+      "hands": "#f1eee5",
+      "feet": "#f5f1e6",
+      "hair": "#45403c",
+      "top": "#9bb39f",
+      "bottom": "#a1b4c6",
+      "sleeves": "#9bb39f",
+      "shoes": "#f5f1e6"
+    },
+    "face": {
+      "preset": "closed",
+      "eyelid": 0.3,
+      "mouth": 0.76,
+      "eyeSize": 0.75,
+      "ink": "#25232a",
+      "strokes": [],
+      "cheeks": "none",
+      "eyeShape": "vertical"
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a",
+      "sleeveLength": "short"
+    },
+    "items": [],
+    "pose": "wave"
+  },
+  "B23": {
+    "base": {
+      "version": 1,
+      "hair": "bald",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "stripedSlipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#28583f",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#f5f1e6",
+      "bottom": "#f5f1e6",
+      "sleeves": "#f5f1e6",
+      "shoes": "#733831",
+      "shoeSole": "#492b2b",
+      "shoeLaces": "#edddc9"
+    },
+    "face": {
+      "preset": "round",
+      "eyelid": 0.3,
+      "mouth": 0.55,
+      "eyeSize": 1.12,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "dot",
+      "eyeShape": "shaded-solid"
+    },
+    "outfit": {
+      "shape": "coverall",
+      "pattern": "diagonal",
+      "patternColor": "#51647a",
+      "legPattern": {
+        "type": "diagonal",
+        "color": "#30334d",
+        "side": "both",
+        "count": 2.6,
+        "width": 0.4
+      },
+      "sleevePattern": true,
+      "stripeCount": 3.2,
+      "stripeWidth": 0.19,
+      "beltStyle": "sash",
+      "beltColor": "#2d3559"
+    },
+    "items": [
+      {
+        "id": "B23-straw-hat",
+        "kind": "straw-hat",
+        "anchor": "head",
+        "color": "#d4a365",
+        "size": 1,
+        "length": 1
+      }
+    ],
+    "pose": "idle"
+  },
+  "C01": {
+    "base": {
+      "version": 1,
+      "hair": "choppy",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#343135",
+      "bottom": "#322e32",
+      "sleeves": "#343135",
+      "shoes": "#a5b56e",
+      "shoeSole": "#828d57",
+      "shoeLaces": "#a5b56e"
+    },
+    "face": {
+      "preset": "block-brows",
+      "eyelid": 0.65,
+      "mouth": 0.55,
+      "eyeSize": 0.84,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "none",
+      "eyeShape": "bold"
+    },
+    "outfit": {
+      "shape": "shorts",
+      "pattern": "none",
+      "patternColor": "#25232a",
+      "sleeveLength": "short"
+    },
+    "items": [],
+    "pose": "wave"
+  },
+  "C02": {
+    "base": {
+      "version": 1,
+      "hair": "leafCut",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "lowBeanie",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#252122",
+      "top": "#726d66",
+      "bottom": "#464340",
+      "sleeves": "#726d66",
+      "shoes": "#59544f",
+      "shoeSole": "#47423e",
+      "shoeLaces": "#59544f",
+      "hat": "#242122",
+      "hatBrim": "#1e1b1d"
+    },
+    "face": {
+      "preset": "closed",
+      "eyelid": 0.3,
+      "mouth": 0.43,
+      "eyeSize": 0.92,
+      "ink": "#25232a",
+      "strokes": [],
+      "cheeks": "none",
+      "eyeShape": "bar",
+      "noseShape": "angle",
+      "mouthShape": "crescent"
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "idle"
+  },
+  "C03": {
+    "base": {
+      "version": 1,
+      "hair": "bald",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#4356d8",
+      "hands": "#27223a",
+      "feet": "#27223a",
+      "hair": "#25232a",
+      "top": "#d37ba9",
+      "bottom": "#d37ba9",
+      "sleeves": "#d37ba9",
+      "shoes": "#27223a",
+      "shoeSole": "#27223a",
+      "shoeLaces": "#27223a"
+    },
+    "face": {
+      "preset": "one-eye",
+      "eyelid": 0.3,
+      "mouth": 0.55,
+      "eyeSize": 1,
+      "ink": "#ffffff",
+      "strokes": [],
+      "eyeShape": "p-mark",
+      "mouthShape": "none"
+    },
+    "outfit": {
+      "shape": "coverall",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "wave",
+    "earExposure": "hidden"
+  },
+  "C04": {
+    "base": {
+      "version": 1,
+      "hair": "bald",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#756d69",
+      "hands": "#776f6b",
+      "feet": "#635c56",
+      "hair": "#25232a",
+      "top": "#79716c",
+      "bottom": "#79716c",
+      "sleeves": "#79716c",
+      "shoes": "#625b55",
+      "shoeSole": "#57504b",
+      "shoeLaces": "#625b55"
+    },
+    "face": {
+      "preset": "muzzle",
+      "eyelid": 0.3,
+      "mouth": 0.55,
+      "eyeSize": 0.82,
+      "ink": "#25232a",
+      "strokes": [],
+      "cheeks": "dots",
+      "cheekColor": "#c64458",
+      "muzzleColor": "#edae38",
+      "cheekSize": 1.39,
+      "eyeShape": "bold"
+    },
+    "outfit": {
+      "shape": "coverall",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [
+      {
+        "id": "C04-ear-pair-1",
+        "kind": "button-ears",
+        "anchor": "head",
+        "color": "#756d69",
+        "size": 1,
+        "length": 1,
+        "earPlacement": "cheeks"
+      }
+    ],
+    "pose": "wave",
+    "bodyFinish": {
+      "variation": 0.48
+    }
+  },
+  "C05": {
+    "base": {
+      "version": 1,
+      "hair": "choppy",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#754832",
+      "top": "#f5f1e6",
+      "bottom": "#f5f1e6",
+      "sleeves": "#f5f1e6",
+      "shoes": "#f5f1e6"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.63,
+      "eyeSize": 0.73,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "broad-smile"
+    },
+    "outfit": {
+      "shape": "coverall",
+      "pattern": "none",
+      "patternColor": "#25232a",
+      "print": {
+        "kind": "text",
+        "size": 1.16,
+        "position": "center",
+        "text": "S",
+        "color": "#24212b"
+      }
+    },
+    "items": [],
+    "pose": "lap"
+  },
+  "C06": {
+    "base": {
+      "version": 1,
+      "hair": "bald",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#9d572d",
+      "bottom": "#f5f1e6",
+      "sleeves": "#9d572d",
+      "shoes": "#f5f1e6"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.52,
+      "eyeSize": 1.03,
+      "ink": "#754832",
+      "strokes": [],
+      "mouthShape": "notched-smile",
+      "mouthColor": "#bd4c68",
+      "mouthWidth": 1.28,
+      "mouthHeight": 0.79,
+      "eyeShape": "horizontal-dots"
+    },
+    "outfit": {
+      "shape": "tee",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "lap"
+  },
+  "C07": {
+    "base": {
+      "version": 1,
+      "hair": "bluntTuckedBob",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#e5ce87",
+      "bottom": "#242124",
+      "sleeves": "#e5ce87",
+      "shoes": "#492654",
+      "shoeSole": "#402149",
+      "shoeLaces": "#492654"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.55,
+      "eyeSize": 1.12,
+      "ink": "#25232a",
+      "strokes": [],
+      "eyeShape": "dots",
+      "mouthShape": "outlined",
+      "mouthHeight": 0.86
+    },
+    "outfit": {
+      "shape": "jacket",
+      "pattern": "patches",
+      "patternColor": "#28583f",
+      "frontOpening": "zip",
+      "motifScale": 1.5,
+      "openingColor": "#292624",
+      "accentColor": "#282844"
+    },
+    "items": [],
+    "pose": "wave",
+    "earExposure": "both"
+  },
+  "C08": {
+    "base": {
+      "version": 1,
+      "hair": "panelFringe",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f4eadd",
+      "hands": "#579465",
+      "feet": "#f5f1e6",
+      "hair": "#363033",
+      "top": "#579465",
+      "bottom": "#5082a8",
+      "sleeves": "#579465",
+      "shoes": "#bd536d",
+      "shoeSole": "#a95165",
+      "shoeLaces": "#bd536d",
+      "hairLeftPanel": "#ecc55c",
+      "hairMidLeft": "#d995a4",
+      "hairMidRight": "#adc49e",
+      "hairRightPanel": "#4e424d",
+      "hairInnerLeft": "#e9a16d",
+      "hairInnerRight": "#83a6c7"
+    },
+    "face": {
+      "preset": "blank",
+      "eyelid": 0.3,
+      "mouth": 0.75,
+      "eyeSize": 1.04,
+      "ink": "#25232a",
+      "strokes": [],
+      "eyeShape": "bar",
+      "noseShape": "wedge",
+      "mouthShape": "thick-slant"
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "idle",
+    "earExposure": "both"
+  },
+  "C09": {
+    "base": {
+      "version": 1,
+      "hair": "eyeVeil",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#545254",
+      "top": "#f5f1e6",
+      "bottom": "#f5f1e6",
+      "sleeves": "#f5f1e6",
+      "shoes": "#f5f1e6"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.38,
+      "mouth": 0.95,
+      "eyeSize": 1.03,
+      "ink": "#25232a",
+      "strokes": [],
+      "eyeShape": "bar",
+      "mouthShape": "bold-frown",
+      "mouthWidth": 1.04,
+      "mouthHeight": 1.1
+    },
+    "outfit": {
+      "shape": "coverall",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [
+      {
+        "id": "C09-hand-prop",
+        "kind": "toy-blaster",
+        "anchor": "rightHand",
+        "color": "#969095",
+        "size": 1,
+        "length": 1
+      }
+    ],
+    "pose": "wave"
+  },
+  "C10": {
+    "base": {
+      "version": 1,
+      "hair": "liftedSidePart",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#efcaac",
+      "hands": "#efcaac",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#4c2d29",
+      "bottom": "#618faf",
+      "sleeves": "#4c2d29",
+      "shoes": "#242223",
+      "shoeSole": "#252125",
+      "shoeLaces": "#242223"
+    },
+    "face": {
+      "preset": "closed",
+      "eyelid": 0.3,
+      "mouth": 0.29,
+      "eyeSize": 0.8,
+      "ink": "#25232a",
+      "strokes": [],
+      "cheeks": "none",
+      "eyeShape": "bar",
+      "mouthShape": "crescent"
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "lap"
+  },
+  "C11": {
+    "base": {
+      "version": 1,
+      "hair": "crop",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#85858b",
+      "top": "#b9cbd5",
+      "bottom": "#b9cbd5",
+      "sleeves": "#b9cbd5",
+      "shoes": "#f5f1e6"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.98,
+      "eyeSize": 0.78,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "v"
+    },
+    "outfit": {
+      "shape": "coverall",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "lap"
+  },
+  "C12": {
+    "base": {
+      "version": 1,
+      "hair": "centerCrop",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#292729",
+      "bottom": "#bbc5cd",
+      "sleeves": "#292729",
+      "shoes": "#f5f1e6"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.55,
+      "eyeSize": 1,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "none"
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "wave"
+  },
+  "C13": {
+    "base": {
+      "version": 1,
+      "hair": "threeStrands",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#2e5541",
+      "bottom": "#282627",
+      "sleeves": "#2e5541",
+      "shoes": "#f5f1e6"
+    },
+    "face": {
+      "preset": "round",
+      "eyelid": 0.3,
+      "mouth": 0.34,
+      "eyeSize": 1.25,
+      "ink": "#25232a",
+      "strokes": [],
+      "eyeShape": "vertical",
+      "mouthShape": "broad-smile"
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a",
+      "neckline": "crew",
+      "necklineDepth": 0.43,
+      "necklineWidth": 0.78,
+      "collarColor": "#f2ebde"
+    },
+    "items": [],
+    "pose": "wave"
+  },
+  "C14": {
+    "base": {
+      "version": 1,
+      "hair": "featherCrop",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#2d2b2b",
+      "top": "#77716b",
+      "bottom": "#c2d2db",
+      "sleeves": "#77716b",
+      "shoes": "#726b64",
+      "shoeSole": "#5a544f",
+      "shoeLaces": "#726b64"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.4,
+      "eyeSize": 0.86,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "crescent"
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "lap"
+  },
+  "C15": {
+    "base": {
+      "version": 1,
+      "hair": "choppy",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#ecb535",
+      "bottom": "#97542f",
+      "sleeves": "#ecb535",
+      "shoes": "#f5f1e6"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.97,
+      "eyeSize": 0.92,
+      "ink": "#25232a",
+      "strokes": [],
+      "cheeks": "none",
+      "mouthShape": "cup-smile",
+      "noseShape": "angle",
+      "eyeShape": "dots",
+      "mouthWidth": 1.15,
+      "mouthHeight": 0.97
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a",
+      "print": {
+        "kind": "chalkak",
+        "size": 1.26,
+        "position": "center"
+      }
+    },
+    "items": [],
+    "pose": "wave"
+  },
+  "C16": {
+    "base": {
+      "version": 1,
+      "hair": "choppy",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#ddb58f",
+      "bottom": "#a6b2b8",
+      "sleeves": "#ddb58f",
+      "shoes": "#282625",
+      "shoeSole": "#282625",
+      "shoeLaces": "#282625"
+    },
+    "face": {
+      "preset": "closed",
+      "eyelid": 0.3,
+      "mouth": 0.3,
+      "eyeSize": 0.7,
+      "ink": "#25232a",
+      "strokes": [],
+      "cheeks": "none",
+      "eyeShape": "dots",
+      "noseShape": "angle",
+      "mouthShape": "broad-smile",
+      "mouthHeight": 0.68
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#352828",
+      "print": {
+        "kind": "chalkak",
+        "size": 1.26,
+        "position": "center"
+      }
+    },
+    "items": [],
+    "pose": "idle"
+  },
+  "C17": {
+    "base": {
+      "version": 1,
+      "hair": "featherCrop",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "slimOval",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#5d5655",
+      "top": "#efe8dd",
+      "bottom": "#9c9591",
+      "sleeves": "#352d52",
+      "shoes": "#b62f42",
+      "shoeSole": "#782f38",
+      "shoeLaces": "#b62f42",
+      "glassesFrame": "#91b9c7"
+    },
+    "face": {
+      "preset": "blank",
+      "eyelid": 0.3,
+      "mouth": 0.55,
+      "eyeSize": 1,
+      "ink": "#25232a",
+      "strokes": []
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "diagonal",
+      "patternColor": "#37305d",
+      "stripeCount": 4.8,
+      "sleevePattern": true,
+      "sleeveInk": "#f4eddf",
+      "sleeveLayout": "upper-bands",
+      "sleeveSide": "right"
+    },
+    "items": [],
+    "pose": "wave"
+  },
+  "C18": {
+    "base": {
+      "version": 1,
+      "hair": "bluntLob",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#ad682f",
+      "top": "#df9e76",
+      "bottom": "#615953",
+      "sleeves": "#df9e76",
+      "shoes": "#28243f",
+      "shoeSole": "#28243f",
+      "shoeLaces": "#28243f"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.48,
+      "eyeSize": 0.93,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "broad-smile",
+      "noseShape": "wedge",
+      "mouthWidth": 0.76,
+      "mouthHeight": 0.75
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "wave"
+  },
+  "C19": {
+    "base": {
+      "version": 1,
+      "hair": "crop",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#2d533e",
+      "bottom": "#292628",
+      "sleeves": "#2d533e",
+      "shoes": "#f5f1e6"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.78,
+      "eyeSize": 0.67,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "filled-crescent",
+      "mouthWidth": 1.18,
+      "mouthHeight": 0.69
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "band",
+      "patternColor": "#f5f1e6",
+      "motifScale": 1.53,
+      "bandSlope": 0.26
+    },
+    "items": [],
+    "pose": "wave"
+  },
+  "C20": {
+    "base": {
+      "version": 1,
+      "hair": "earTuckedBob",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#524c4b",
+      "bottom": "#bbb5b2",
+      "sleeves": "#524c4b",
+      "shoes": "#d1cac4",
+      "shoeSole": "#aca6a2",
+      "shoeLaces": "#d1cac4"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.63,
+      "mouth": 0.83,
+      "eyeSize": 0.96,
+      "ink": "#25232a",
+      "strokes": [],
+      "eyeShape": "soft-lidded",
+      "mouthShape": "dot",
+      "mouthWidth": 1.43,
+      "mouthHeight": 0.6,
+      "underEyeShadow": 0.6
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "wave",
+    "earExposure": "both"
+  },
+  "C21": {
+    "base": {
+      "version": 1,
+      "hair": "brushUp",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#dda232",
+      "feet": "#f5f1e6",
+      "hair": "#cf3e43",
+      "top": "#eee9df",
+      "bottom": "#346d8b",
+      "sleeves": "#dda232",
+      "shoes": "#c44450",
+      "shoeSole": "#943641",
+      "shoeLaces": "#c44450"
+    },
+    "face": {
+      "preset": "stern",
+      "eyelid": 0.3,
+      "mouth": 1,
+      "eyeSize": 1.13,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "straight",
+      "noseShape": "angle",
+      "eyeShape": "sharp-pupils",
+      "mouthWidth": 1.2,
+      "mouthHeight": 0.85
+    },
+    "outfit": {
+      "shape": "jacket",
+      "pattern": "none",
+      "patternColor": "#25232a",
+      "frontOpening": "open",
+      "openingColor": "#302827",
+      "liningColor": "#dda232",
+      "print": {
+        "kind": "text",
+        "size": 0.7,
+        "text": "A",
+        "color": "#201d20",
+        "position": "left"
+      }
+    },
+    "items": [],
+    "pose": "wave"
+  },
+  "C22": {
+    "base": {
+      "version": 1,
+      "hair": "bowl",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "slimOval",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#49494c",
+      "top": "#d8ae88",
+      "bottom": "#5d90aa",
+      "sleeves": "#d8ae88",
+      "shoes": "#f5f1e6",
+      "glassesFrame": "#57504c"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.56,
+      "mouth": 0.7,
+      "eyeSize": 0.83,
+      "ink": "#544d48",
+      "strokes": [],
+      "noseShape": "curve",
+      "mouthShape": "smile",
+      "mouthWidth": 1.13,
+      "mouthHeight": 0.88,
+      "eyeShape": "arched"
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#685446",
+      "print": {
+        "kind": "chalkak",
+        "size": 1.26,
+        "position": "center"
+      }
+    },
+    "items": [],
+    "pose": "wave"
+  },
+  "C23": {
+    "base": {
+      "version": 1,
+      "hair": "bald",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#f5f1e6",
+      "bottom": "#507a9b",
+      "sleeves": "#f5f1e6",
+      "shoes": "#f5f1e6"
+    },
+    "face": {
+      "preset": "rings",
+      "eyelid": 0.3,
+      "mouth": 0.87,
+      "eyeSize": 1.38,
+      "ink": "#cf3e43",
+      "strokes": [],
+      "mouthShape": "broad-smile",
+      "eyeShape": "pupil-rings",
+      "eyeRimColor": "#aa343e",
+      "pupilColor": "#902a36",
+      "mouthColor": "#9b3240",
+      "mouthWidth": 0.92,
+      "mouthHeight": 0.94
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "sit"
+  },
+  "D01": {
+    "base": {
+      "version": 1,
+      "hair": "bald",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#2d203e",
+      "bottom": "#947e99",
+      "sleeves": "#2d203e",
+      "shoes": "#e3a33a"
+    },
+    "face": {
+      "preset": "closed",
+      "eyelid": 0.3,
+      "mouth": 0.55,
+      "eyeSize": 0.92,
+      "ink": "#286583",
+      "strokes": [],
+      "cheeks": "none",
+      "eyeShape": "bar",
+      "mouthShape": "cup-smile",
+      "mouthWidth": 1.22,
+      "mouthHeight": 1.05
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a",
+      "sleeveLength": "short"
+    },
+    "items": [
+      {
+        "id": "D01-crown-leaf",
+        "kind": "single-leaf",
+        "anchor": "head",
+        "color": "#66733a",
+        "size": 0.43,
+        "length": 0.52
+      }
+    ],
+    "pose": "lap"
+  },
+  "D02": {
+    "base": {
+      "version": 1,
+      "hair": "topBun",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#f5f1e6",
+      "bottom": "#28272a",
+      "sleeves": "#f5f1e6",
+      "shoes": "#d99b28",
+      "shoeSole": "#a8752a",
+      "hairBand": "#286587"
+    },
+    "face": {
+      "preset": "rings",
+      "eyelid": 0.19,
+      "mouth": 0.3,
+      "eyeSize": 1.27,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "w",
+      "eyeShape": "glint"
+    },
+    "outfit": {
+      "shape": "jacket",
+      "pattern": "double-breasted",
+      "patternColor": "#22445c",
+      "cuffColor": "#22445c",
+      "cuffWidth": 0.19
+    },
+    "items": [],
+    "pose": "wave"
+  },
+  "D03": {
+    "base": {
+      "version": 1,
+      "hair": "airyLong",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#62575a",
+      "top": "#cb857e",
+      "bottom": "#747781",
+      "sleeves": "#cb857e",
+      "shoes": "#f5f1e6"
+    },
+    "face": {
+      "preset": "closed",
+      "eyelid": 0.3,
+      "mouth": 0.85,
+      "eyeSize": 1.23,
+      "ink": "#25232a",
+      "strokes": [],
+      "cheeks": "none",
+      "eyeShape": "inward-squint",
+      "mouthShape": "cup-smile",
+      "mouthWidth": 1.05,
+      "mouthHeight": 0.68
+    },
+    "outfit": {
+      "shape": "jacket",
+      "pattern": "none",
+      "patternColor": "#6c4b48",
+      "frontOpening": "open",
+      "openingColor": "#49383a",
+      "liningColor": "#eee4d6",
+      "neckline": "v",
+      "neckInsetColor": "#eee4d6",
+      "collarColor": "#48383a",
+      "necklineWidth": 0.93,
+      "necklineDepth": 1.02
+    },
+    "items": [
+      {
+        "id": "D03-book-1",
+        "kind": "book",
+        "anchor": "leftHand",
+        "color": "#cf3e43",
+        "size": 0.75,
+        "length": 0.8
+      }
+    ],
+    "pose": "wave"
+  },
+  "D04": {
+    "base": {
+      "version": 1,
+      "hair": "wispyLob",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#245878",
+      "bottom": "#343032",
+      "sleeves": "#245878",
+      "shoes": "#814b29",
+      "shoeSole": "#6c422c"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.89,
+      "eyeSize": 1,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "broad-smile",
+      "mouthWidth": 0.99,
+      "mouthHeight": 0.89
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [
+      {
+        "id": "D04-hammer",
+        "kind": "hammer",
+        "anchor": "rightHand",
+        "color": "#b58469",
+        "size": 1.16,
+        "length": 1
+      }
+    ],
+    "pose": "wave"
+  },
+  "D05": {
+    "base": {
+      "version": 1,
+      "hair": "framedPart",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#175a7b",
+      "feet": "#175a7b",
+      "hair": "#25232a",
+      "top": "#f5f1e6",
+      "bottom": "#f5f1e6",
+      "sleeves": "#f5f1e6",
+      "shoes": "#175a7b",
+      "shoeSole": "#194c68",
+      "shoeLaces": "#175a7b"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.55,
+      "eyeSize": 0.65,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "none"
+    },
+    "outfit": {
+      "shape": "coverall",
+      "pattern": "oval",
+      "patternColor": "#175a7b"
+    },
+    "items": [
+      {
+        "id": "D05-ear-pair-1",
+        "kind": "rounded-cat-ears",
+        "anchor": "head",
+        "color": "#27242a",
+        "size": 1,
+        "length": 1
+      }
+    ],
+    "pose": "idle",
+    "earExposure": "hidden"
+  },
+  "D06": {
+    "base": {
+      "version": 1,
+      "hair": "bald",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#aabc92",
+      "bottom": "#cbd09d",
+      "sleeves": "#f5f1e6",
+      "shoes": "#f5f1e6"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.85,
+      "eyeSize": 0.72,
+      "ink": "#25232a",
+      "strokes": [],
+      "eyeShape": "narrow",
+      "mouthShape": "broad-smile"
+    },
+    "outfit": {
+      "shape": "coverall",
+      "pattern": "none",
+      "patternColor": "#6c9e78",
+      "sleeveLength": "sleeveless"
+    },
+    "items": [
+      {
+        "id": "D06-animal-staff",
+        "kind": "animal-staff",
+        "anchor": "leftHand",
+        "color": "#d99d9b",
+        "size": 0.8,
+        "length": 1.4
+      },
+      {
+        "id": "D06-cone",
+        "kind": "pointed-hat",
+        "anchor": "head",
+        "color": "#bd5559",
+        "size": 1.04,
+        "length": 1.1,
+        "hatStyle": "plain-cone"
+      }
+    ],
+    "pose": "idle"
+  },
+  "D07": {
+    "base": {
+      "version": 1,
+      "hair": "longPart",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "panelSlipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#e6c2ac",
+      "hands": "#e6c2ac",
+      "feet": "#f5f1e6",
+      "hair": "#423c3c",
+      "top": "#eadfc9",
+      "bottom": "#434044",
+      "sleeves": "#eadfc9",
+      "shoes": "#eae3d1",
+      "shoeLaces": "#343235",
+      "shoeSole": "#555050"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.42,
+      "mouth": 0.25,
+      "eyeSize": 0.98,
+      "ink": "#25232a",
+      "strokes": [],
+      "cheeks": "dots",
+      "eyeShape": "fine-liner",
+      "mouthShape": "straight",
+      "mouthColor": "#c47b8a",
+      "cheekColor": "#dca6a0",
+      "cheekSize": 0.73
+    },
+    "outfit": {
+      "shape": "tee",
+      "pattern": "none",
+      "patternColor": "#754832",
+      "sleeveLength": "elbow",
+      "neckline": "v",
+      "collarColor": "#87563b",
+      "neckInsetColor": "#f3e9d7",
+      "necklineWidth": 0.79,
+      "necklineDepth": 0.86,
+      "cuffColor": "#87563b",
+      "hemTrimColor": "#80513a"
+    },
+    "items": [],
+    "pose": "wave"
+  },
+  "D08": {
+    "base": {
+      "version": 1,
+      "hair": "longPart",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#eac19b",
+      "hands": "#eac19b",
+      "feet": "#f5f1e6",
+      "hair": "#4a3b36",
+      "top": "#799ab6",
+      "bottom": "#d7a0b9",
+      "sleeves": "#799ab6",
+      "shoes": "#333134",
+      "shoeSole": "#383437",
+      "shoeLaces": "#4e484a"
+    },
+    "face": {
+      "preset": "round",
+      "eyelid": 0.3,
+      "mouth": 0.55,
+      "eyeSize": 1.25,
+      "ink": "#584735",
+      "strokes": [],
+      "eyeShape": "vertical",
+      "mouthShape": "smile"
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "idle"
+  },
+  "D09": {
+    "base": {
+      "version": 1,
+      "hair": "topBun",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "panelSlipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#3e3936",
+      "top": "#e8c755",
+      "bottom": "#789ab8",
+      "sleeves": "#483936",
+      "shoes": "#493b35",
+      "shoeSole": "#413932",
+      "shoeLaces": "#f5eee1"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.92,
+      "eyeSize": 0.85,
+      "ink": "#25232a",
+      "strokes": [],
+      "eyeShape": "vertical",
+      "mouthShape": "outlined",
+      "mouthColor": "#c66d87"
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a",
+      "neckline": "crew",
+      "collarColor": "#4e3b32",
+      "neckInsetColor": "#f5f0e4",
+      "necklineWidth": 0.65,
+      "necklineDepth": 0.73
+    },
+    "items": [],
+    "pose": "wave"
+  },
+  "D10": {
+    "base": {
+      "version": 1,
+      "hair": "featheredSide",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#e3bb98",
+      "hands": "#e3bb98",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#a9c067",
+      "bottom": "#b9715b",
+      "sleeves": "#a9c067",
+      "shoes": "#302a49",
+      "shoeSole": "#272236",
+      "shoeLaces": "#302a49"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.78,
+      "mouth": 0.7,
+      "eyeSize": 1.01,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "filled-crescent",
+      "mouthWidth": 1.09,
+      "mouthHeight": 0.92,
+      "eyeShape": "arched",
+      "cheeks": "none"
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [
+      {
+        "id": "D10-instrument-1",
+        "kind": "instrument",
+        "anchor": "rightHand",
+        "color": "#67452f",
+        "size": 1.22,
+        "length": 1.23
+      },
+      {
+        "id": "D10-rod-2",
+        "kind": "rod",
+        "anchor": "leftHand",
+        "color": "#25232a",
+        "size": 1,
+        "length": 1.6
+      }
+    ],
+    "pose": "wave"
+  },
+  "D11": {
+    "base": {
+      "version": 1,
+      "hair": "airyLong",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#dda0c5",
+      "bottom": "#535052",
+      "sleeves": "#dda0c5",
+      "shoes": "#28272a",
+      "shoeSole": "#302d2e",
+      "shoeLaces": "#454045"
+    },
+    "face": {
+      "preset": "closed",
+      "eyelid": 0.3,
+      "mouth": 0.95,
+      "eyeSize": 1.2,
+      "ink": "#25232a",
+      "strokes": [],
+      "cheeks": "none",
+      "eyeShape": "chevron",
+      "mouthShape": "loop-smile",
+      "mouthWidth": 1.16,
+      "mouthHeight": 1.09,
+      "mouthFill": "#f6eee8"
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "wave"
+  },
+  "D12": {
+    "base": {
+      "version": 1,
+      "hair": "fullCurls",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#235477",
+      "bottom": "#e7a73c",
+      "sleeves": "#235477",
+      "shoes": "#f5f1e6"
+    },
+    "face": {
+      "preset": "browed",
+      "eyelid": 0.3,
+      "mouth": 0.55,
+      "eyeSize": 0.8,
+      "ink": "#25232a",
+      "strokes": [],
+      "eyeShape": "vertical",
+      "mouthShape": "none"
+    },
+    "outfit": {
+      "shape": "jacket",
+      "pattern": "zip-collar",
+      "patternColor": "#a33137",
+      "accentColor": "#2a2830",
+      "hemTrimColor": "#282729"
+    },
+    "items": [],
+    "pose": "idle",
+    "scar": {
+      "style": "stitched",
+      "side": "left",
+      "size": 1,
+      "color": "#312927"
+    }
+  },
+  "D13": {
+    "base": {
+      "version": 1,
+      "hair": "bald",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#f5f1e6",
+      "bottom": "#f5f1e6",
+      "sleeves": "#f5f1e6",
+      "shoes": "#f5f1e6",
+      "shoeSole": "#f5f1e6",
+      "shoeLaces": "#f5f1e6"
+    },
+    "face": {
+      "preset": "blank",
+      "eyelid": 0.3,
+      "mouth": 0.82,
+      "eyeSize": 1,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "filled-crescent",
+      "mouthColor": "#383638",
+      "mouthWidth": 1.06,
+      "mouthHeight": 1.31
+    },
+    "outfit": {
+      "shape": "coverall",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "wave",
+    "bodyFinish": {
+      "variation": 0
+    }
+  },
+  "D14": {
+    "base": {
+      "version": 1,
+      "hair": "featherCrop",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "square",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#e8c7ae",
+      "hands": "#e8c7ae",
+      "feet": "#f5f1e6",
+      "hair": "#575254",
+      "top": "#746f72",
+      "bottom": "#f0dcc2",
+      "sleeves": "#746f72",
+      "shoes": "#c95579",
+      "glassesFrame": "#877565",
+      "shoeSole": "#a84e68",
+      "shoeLaces": "#bd576f"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.55,
+      "eyeSize": 1,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "filled-crescent",
+      "mouthColor": "#684348",
+      "mouthWidth": 0.88,
+      "mouthHeight": 0.66,
+      "noseShape": "curve"
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "wave"
+  },
+  "D15": {
+    "base": {
+      "version": 1,
+      "hair": "centerCrop",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#adc55e",
+      "bottom": "#be323e",
+      "sleeves": "#adc55e",
+      "shoes": "#3d302e",
+      "shoeSole": "#3c302d",
+      "shoeLaces": "#57403a"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.8,
+      "eyeSize": 1,
+      "ink": "#25232a",
+      "strokes": [],
+      "noseShape": "dot",
+      "mouthShape": "filled-crescent",
+      "mouthHeight": 0.78
+    },
+    "outfit": {
+      "shape": "shorts",
+      "pattern": "none",
+      "patternColor": "#25232a",
+      "shortsLength": "knee"
+    },
+    "items": [],
+    "pose": "wave"
+  },
+  "D16": {
+    "base": {
+      "version": 1,
+      "hair": "framedPart",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#c84051",
+      "bottom": "#3573a0",
+      "sleeves": "#c84051",
+      "shoes": "#f5f1e6"
+    },
+    "face": {
+      "preset": "closed",
+      "eyelid": 0.3,
+      "mouth": 0.64,
+      "eyeSize": 1.08,
+      "ink": "#25232a",
+      "strokes": [],
+      "cheeks": "none",
+      "mouthShape": "outlined",
+      "eyeShape": "double-lash-arc",
+      "mouthWidth": 0.83,
+      "mouthHeight": 0.92
+    },
+    "outfit": {
+      "shape": "jacket",
+      "pattern": "none",
+      "patternColor": "#25232a",
+      "frontOpening": "buttons",
+      "openingColor": "#96293b",
+      "neckline": "v",
+      "collarColor": "#a92c40",
+      "neckInsetColor": "#f4e9df",
+      "necklineWidth": 0.78,
+      "necklineDepth": 1.03,
+      "pocketColor": "#183f64"
+    },
+    "items": [],
+    "pose": "wave",
+    "earExposure": "both"
+  },
+  "D17": {
+    "base": {
+      "version": 1,
+      "hair": "scallopedCrop",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#58342b",
+      "top": "#f5f1e6",
+      "bottom": "#28272a",
+      "sleeves": "#f5f1e6",
+      "shoes": "#c64132",
+      "shoeSole": "#a83c30",
+      "shoeLaces": "#c74735"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.74,
+      "eyeSize": 1.25,
+      "ink": "#9f562c",
+      "strokes": [],
+      "noseShape": "curve",
+      "mouthShape": "crescent"
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#64527b",
+      "beltColor": "#302a29",
+      "neckline": "crew",
+      "collarColor": "#493f59",
+      "necklineWidth": 0.68,
+      "necklineDepth": 1.05,
+      "cuffColor": "#493f59"
+    },
+    "items": [],
+    "pose": "idle"
+  },
+  "D18": {
+    "base": {
+      "version": 1,
+      "hair": "featherCrop",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "panelSlipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#e8c4a9",
+      "hands": "#e8c4a9",
+      "feet": "#f5f1e6",
+      "hair": "#46464b",
+      "top": "#6b91b4",
+      "bottom": "#96b5cc",
+      "sleeves": "#6b91b4",
+      "shoes": "#353235",
+      "shoeLaces": "#f0ebdf",
+      "shoeSole": "#373437"
+    },
+    "face": {
+      "preset": "closed",
+      "eyelid": 0.3,
+      "mouth": 0.55,
+      "eyeSize": 1,
+      "ink": "#25232a",
+      "strokes": [],
+      "cheeks": "none",
+      "noseShape": "curve",
+      "mouthShape": "tilted-smile"
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "center-marks",
+      "patternColor": "#f2e9d7",
+      "motifScale": 1.18,
+      "neckline": "pointed",
+      "collarColor": "#788ba5",
+      "collarTrim": "#38495b"
+    },
+    "items": [],
+    "pose": "lap"
+  },
+  "D19": {
+    "base": {
+      "version": 1,
+      "hair": "sideDrape",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#365742",
+      "bottom": "#28272a",
+      "sleeves": "#365742",
+      "shoes": "#f5f1e6"
+    },
+    "face": {
+      "preset": "round",
+      "eyelid": 0.3,
+      "mouth": 0.7,
+      "eyeSize": 1.26,
+      "ink": "#25232a",
+      "strokes": [],
+      "eyeShape": "dots",
+      "noseShape": "dot",
+      "mouthShape": "notched-smile",
+      "mouthWidth": 1.08,
+      "mouthHeight": 0.91
+    },
+    "outfit": {
+      "shape": "jacket",
+      "pattern": "none",
+      "patternColor": "#25232a",
+      "frontOpening": "open",
+      "openingColor": "#233a30",
+      "liningColor": "#212224",
+      "neckline": "pointed",
+      "collarColor": "#315342",
+      "collarTrim": "#26372d",
+      "neckInsetColor": "#212224",
+      "necklineWidth": 0.6,
+      "necklineDepth": 0.5,
+      "openingWidth": 1.43
+    },
+    "items": [],
+    "pose": "lap"
+  },
+  "D20": {
+    "base": {
+      "version": 1,
+      "hair": "longPart",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#2a5375",
+      "bottom": "#28272a",
+      "sleeves": "#2a5375",
+      "shoes": "#f5f1e6"
+    },
+    "face": {
+      "preset": "round",
+      "eyelid": 0.3,
+      "mouth": 0.1,
+      "eyeSize": 1.14,
+      "ink": "#25232a",
+      "strokes": [],
+      "eyeShape": "dots",
+      "noseShape": "none",
+      "mouthShape": "notched-smile",
+      "mouthWidth": 0.9,
+      "mouthHeight": 0.82
+    },
+    "outfit": {
+      "shape": "jacket",
+      "pattern": "none",
+      "patternColor": "#477398",
+      "frontOpening": "buttons",
+      "openingColor": "#2a5375",
+      "buttonColor": "#7893a4",
+      "buttonCount": 5,
+      "neckline": "crew",
+      "collarColor": "#304c63",
+      "neckInsetColor": "#f5eee5",
+      "necklineWidth": 0.86,
+      "necklineDepth": 0.98
+    },
+    "items": [],
+    "pose": "idle"
+  },
+  "D21": {
+    "base": {
+      "version": 1,
+      "hair": "framedPart",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "loafer",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#25232a",
+      "top": "#994343",
+      "bottom": "#28272a",
+      "sleeves": "#994343",
+      "shoes": "#28272a",
+      "shoeSole": "#28262a",
+      "shoeLaces": "#ece8dc"
+    },
+    "face": {
+      "preset": "round",
+      "eyelid": 0.3,
+      "mouth": 0.5,
+      "eyeSize": 1.1,
+      "ink": "#25232a",
+      "strokes": [],
+      "eyeShape": "dots",
+      "noseShape": "dot",
+      "mouthShape": "notched-smile",
+      "mouthWidth": 1.02,
+      "mouthHeight": 0.75
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "lanyard",
+      "patternColor": "#352d30"
+    },
+    "items": [],
+    "pose": "idle",
+    "earExposure": "both"
+  },
+  "D22": {
+    "base": {
+      "version": 1,
+      "hair": "tuckedLong",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "berryPouch",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#784335",
+      "top": "#f5f1e6",
+      "bottom": "#b7b6b5",
+      "sleeves": "#f5f1e6",
+      "shoes": "#f5f1e6",
+      "bag": "#704777",
+      "bagStrap": "#302b2c",
+      "bagLeaf": "#507444"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.67,
+      "eyeSize": 1.06,
+      "ink": "#25232a",
+      "strokes": [],
+      "eyeShape": "dots",
+      "mouthShape": "notched-smile",
+      "noseShape": "dot",
+      "mouthWidth": 0.78,
+      "mouthHeight": 0.86,
+      "cheeks": "dots",
+      "cheekColor": "#e8b9bd",
+      "cheekSize": 0.65
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "none",
+      "patternColor": "#25232a",
+      "neckline": "crew",
+      "collarColor": "#403738",
+      "necklineWidth": 0.62,
+      "necklineDepth": 0.36,
+      "cuffColor": "#403738",
+      "hemTrimColor": "#453d3e"
+    },
+    "items": [],
+    "pose": "idle",
+    "earExposure": "both"
+  },
+  "E01": {
+    "base": {
+      "version": 1,
+      "hair": "choppy",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#442b29",
+      "top": "#b1253c",
+      "bottom": "#204630",
+      "sleeves": "#b1253c",
+      "shoes": "#f5f1e6",
+      "shoeSole": "#292322",
+      "shoeLaces": "#302926"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.68,
+      "eyeSize": 0.93,
+      "ink": "#25232a",
+      "strokes": [],
+      "mouthShape": "corner-grin",
+      "eyeShape": "bold",
+      "mouthWidth": 1.03,
+      "mouthHeight": 1.02,
+      "mouthFill": "#e4d7cb"
+    },
+    "outfit": {
+      "shape": "shorts",
+      "pattern": "none",
+      "patternColor": "#25232a",
+      "sleeveLength": "short",
+      "print": {
+        "kind": "jersey",
+        "size": 1.1,
+        "position": "center",
+        "playerName": "RONALDO",
+        "number": "7",
+        "color": "#231b23"
+      },
+      "neckline": "v",
+      "necklineWidth": 0.68,
+      "necklineDepth": 0.48,
+      "collarColor": "#314b35",
+      "cuffColor": "#314b35",
+      "cuffWidth": 0.044
+    },
+    "items": [
+      {
+        "id": "E01-ball-1",
+        "kind": "ball",
+        "anchor": "ground",
+        "color": "#f5f1e6",
+        "size": 1.42,
+        "length": 1
+      }
+    ],
+    "pose": "wave"
+  },
+  "E02": {
+    "base": {
+      "version": 1,
+      "hair": "featherCrop",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f2d8bf",
+      "hands": "#f2d8bf",
+      "feet": "#f5f1e6",
+      "hair": "#383333",
+      "top": "#302d30",
+      "bottom": "#a9bdcb",
+      "sleeves": "#302d30",
+      "shoes": "#99625d",
+      "shoeSole": "#6a4748"
+    },
+    "face": {
+      "preset": "simple",
+      "eyelid": 0.3,
+      "mouth": 0.55,
+      "eyeSize": 0.83,
+      "ink": "#25232a",
+      "strokes": [],
+      "eyeShape": "dots",
+      "mouthWidth": 1.04,
+      "mouthHeight": 0.71
+    },
+    "outfit": {
+      "shape": "tee",
+      "pattern": "none",
+      "patternColor": "#25232a"
+    },
+    "items": [],
+    "pose": "slide"
+  },
+  "E03": {
+    "base": {
+      "version": 1,
+      "hair": "crop",
+      "skin": "pearl",
+      "hairColor": "ink",
+      "face": "round",
+      "eyes": "dot",
+      "eyebrows": "straight",
+      "nose": "small",
+      "mouth": "smile",
+      "glasses": "none",
+      "outfit": "cream",
+      "shoes": "slipOn",
+      "shoeColor": "white",
+      "hat": "none",
+      "hatColor": "ink",
+      "bag": "none",
+      "bagColor": "ink",
+      "handheld": "none"
+    },
+    "colors": {
+      "skin": "#f5f1e6",
+      "hands": "#f5f1e6",
+      "feet": "#f5f1e6",
+      "hair": "#85858b",
+      "top": "#ded4c6",
+      "bottom": "#8c8684",
+      "sleeves": "#ded4c6",
+      "shoes": "#454144",
+      "shoeSole": "#343234"
+    },
+    "face": {
+      "preset": "closed",
+      "eyelid": 0.36,
+      "mouth": 0.96,
+      "eyeSize": 1.24,
+      "ink": "#25232a",
+      "strokes": [],
+      "cheeks": "none",
+      "mouthShape": "straight"
+    },
+    "outfit": {
+      "shape": "default",
+      "pattern": "plaid",
+      "patternColor": "#8fa5b6",
+      "accentColor": "#d3a482",
+      "stripeCount": 6,
+      "stripeWidth": 0.21,
+      "sleevePattern": true,
+      "print": {
+        "kind": "rilog",
+        "size": 1.26,
+        "position": "center"
+      }
+    },
+    "items": [],
+    "pose": "wave"
+  }
+}

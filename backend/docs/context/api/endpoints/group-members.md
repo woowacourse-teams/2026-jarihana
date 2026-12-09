@@ -8,6 +8,7 @@
 #### Query Parameters
 - `cursor`: 다음 페이지 커서
 - `size`: 기본 20, 최대 100
+- `includeAvatar`: 기본값 `false`. `true`이면 이 페이지에서 3D 아바타를 저장한 구성원에 한해 `avatarAppearance`를 포함한다. 외형 형식은 [회원 아바타](member-avatar.md)의 `appearance`와 같다.
 
 #### 응답 200
 

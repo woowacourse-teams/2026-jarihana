@@ -32,6 +32,35 @@ test("room snapshots preserve every screen share and accept a legacy single proj
   expect(store.getState().screenShares).toEqual([]);
 });
 
+test("play actions appear once on a new room state and are never replayed from snapshots or movement", () => {
+  const store = createRoomStore();
+  const play = jest.fn();
+  const unsubscribe = store.subscribePlay(play);
+  const apply = fields => store.apply(parseRoomMessage(JSON.stringify(snapshot(fields))));
+  const snow = { id: "shot1", actorId: "1", at: 1000, position: { x: 0, y: 1, z: 0 } };
+  const start = { ...snow, kind: "SNOWBALL_THROW", velocity: { x: 0, y: 3, z: -5 } };
+  const end = { ...snow, kind: "SNOWBALL_END", targetId: "2", at: 1320 };
+  const punch = { ...snow, id: "p2", kind: "PUNCH", targetId: null };
+  const update = { type: "ROOM_STATE", controlSeq: 2, playEvents: [start] };
+  apply({ roomPlay: true, playEvents: [punch] });
+  expect(store.getStatus().roomPlay).toBe(true);
+  apply({ ...update, connectionGeneration: "old" });
+  apply(update);
+  apply(update);
+  apply({ type: "MOVEMENT_FRAME", controlSeq: 2, frameSeq: 2 });
+  apply({ type: "ROOM_STATE", controlSeq: 3, playEvents: [end, punch] });
+  expect(play.mock.calls).toEqual([[start], [end], [punch]]);
+  expect(store.getState()).not.toHaveProperty("playEvents");
+  store.clear();
+  apply({});
+  expect(store.getStatus().roomPlay).toBe(false);
+  apply(update);
+  unsubscribe();
+  apply({ roomPlay: true });
+  apply(update);
+  expect(play).toHaveBeenCalledTimes(3);
+});
+
 test("seats from both wire shapes are read as furniture and slot references", () => {
   const seat = { assetId: "sofa", slot: 2 };
   const position = { x: 1, y: 0, z: 2 };

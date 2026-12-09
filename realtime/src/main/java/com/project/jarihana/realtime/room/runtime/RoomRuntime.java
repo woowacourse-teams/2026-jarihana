@@ -6,12 +6,14 @@ import com.project.jarihana.realtime.config.RealtimeProperties;
 import com.project.jarihana.realtime.media.ScreenShareMedia;
 import com.project.jarihana.realtime.layout.RoomLayout;
 import com.project.jarihana.realtime.room.domain.ParticipantState;
+import com.project.jarihana.realtime.room.domain.RoomPlay;
 import com.project.jarihana.realtime.room.domain.RoomState;
 import com.project.jarihana.realtime.room.domain.RuleViolation;
 import com.project.jarihana.realtime.transport.protocol.Values;
 import com.project.jarihana.realtime.transport.websocket.Peer;
 import java.time.Clock;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Executor;
@@ -68,7 +70,7 @@ public final class RoomRuntime {
                 peer.joined();
                 hasJoined = true;
                 if (previous != null && previous != peer) previous.close(4002, "CONNECTION_REPLACED");
-                snapshot(peer, "ROOM_SNAPSHOT", clock.millis());
+                snapshot(peer, "ROOM_SNAPSHOT", clock.millis(), List.of());
                 broadcast();
             } catch (RuleViolation error) { reject(peer, error.code(), true); }
             }
@@ -135,7 +137,7 @@ public final class RoomRuntime {
                 broadcast();
             }
             if (type.equals("RESYNC")) {
-                snapshot(peer, "ROOM_SNAPSHOT", clock.millis());
+                snapshot(peer, "ROOM_SNAPSHOT", clock.millis(), List.of());
                 return;
             }
             if (type.equals("PING")) {
@@ -172,7 +174,12 @@ public final class RoomRuntime {
                 state.move(memberId, peer.generation(), (long) seq, payload, clock.millis());
             } else if (type.equals("COMMAND")) {
                 String action = Values.text(payload, "action");
-                if (RoomScreenSharing.supports(action)) {
+                if (RoomPlay.supports(action)) {
+                    double aimPitch = action.equals("THROW_SNOWBALL") && payload.containsKey("aimPitch") ? Values.number(payload, "aimPitch") : 0;
+                    RoomPlay.Event event = state.play(action, aimPitch, actor, this::connected, clock.millis());
+                    result(peer, commandId, true, "OK", Map.of());
+                    broadcast(List.of(event));
+                } else if (RoomScreenSharing.supports(action)) {
                     var data = screenSharing.command(action, payload, actor, clock.millis());
                     result(peer, commandId, true, "OK", data);
                     if (!action.equals("WATCH_SCREEN_SHARE")) broadcast();
@@ -188,7 +195,7 @@ public final class RoomRuntime {
             else peer.send(Map.of("type", "ERROR", "code", error.code(), "message", error.code(),
                     "reason", error.reason(), "retryable", false), false, clock.millis());
             if (error.code().equals("INVALID_MOVEMENT") || error.code().equals("LAYOUT_MISMATCH")) {
-                snapshot(peer, "ROOM_SNAPSHOT", clock.millis());
+                snapshot(peer, "ROOM_SNAPSHOT", clock.millis(), List.of());
             }
         }
     }
@@ -288,7 +295,8 @@ public final class RoomRuntime {
                         results.remove(actor.memberId());
                     }
                 }
-                if (changed) broadcast();
+                boolean publishedPlay = state.tickPlay(now, this::connected, this::broadcast);
+                if (changed && !publishedPlay) broadcast();
                 if (lastFrame != state.frameSeq()) {
                     lastFrame = state.frameSeq();
                     for (Peer peer : peers.values()) {
@@ -300,14 +308,25 @@ public final class RoomRuntime {
         }, true)) { ticking.set(false); terminate("OVERLOADED"); }
     }
 
-    private void broadcast() {
-        long now = clock.millis();
-        for (Peer peer : peers.values()) snapshot(peer, "ROOM_STATE", now);
+    private boolean connected(String memberId) {
+        Peer peer = peers.get(memberId);
+        return peer != null && !peer.isClosed();
     }
 
-    private void snapshot(Peer peer, String type, long now) {
+    private void broadcast() { broadcast(List.of()); }
+
+    private void broadcast(List<RoomPlay.Event> events) {
+        long now = clock.millis();
+        for (Peer peer : peers.values()) snapshot(peer, "ROOM_STATE", now, events);
+    }
+
+    private void snapshot(Peer peer, String type, long now, List<RoomPlay.Event> events) {
         Map<String, Object> snapshot = state.snapshot(type, peer.identity().memberId(), peer.generation(), now, peer.seatRefs());
-        if (type.equals("ROOM_SNAPSHOT") && peer.supportsRoomChat()) snapshot.put("roomChat", true);
+        if (type.equals("ROOM_SNAPSHOT")) {
+            snapshot.put("roomPlay", true);
+            if (peer.supportsRoomChat()) snapshot.put("roomChat", true);
+        }
+        if (!events.isEmpty()) snapshot.put("playEvents", events);
         peer.send(snapshot, false, now);
     }
 

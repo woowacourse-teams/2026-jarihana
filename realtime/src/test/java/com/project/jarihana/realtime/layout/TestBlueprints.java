@@ -23,6 +23,7 @@ public final class TestBlueprints {
     private static final String STAIR_MIGRATION = "connected_startrack_stairs.sql";
     private static final String SCREEN_MIGRATION = "freestanding_startrack_screen.sql";
     private static final String STARTRACK_MIGRATION = "startrack_clubhouse.sql";
+    private static final String FLOOR_MIGRATION = "replace_startrack_with_thirteenth_floor.sql";
     private static final Set<String> GRANDSTAND_KINDS = seedArray("fixed_startrack_grandstand.sql", "$grandstand_kinds$")
             .valueStream().map(JsonNode::asString).collect(Collectors.toSet());
     private static final Map<String, JsonNode> SEED = loadSeed();
@@ -31,6 +32,12 @@ public final class TestBlueprints {
     private static final JsonNode DEFAULTS = seedArray("space_blueprint_runtime.sql", "$defaults$");
 
     public static BlueprintRuntime runtime(String key) {
+        if ("19:startrack".equals(key)) {
+            JsonNode spawn = seedArray(FLOOR_MIGRATION, "$floor_spawn$");
+            return new BlueprintRuntime(geometry(key),
+                    new Vec3(spawn.path("x").asDouble(), spawn.path("y").asDouble(), spawn.path("z").asDouble()),
+                    seedArray(FLOOR_MIGRATION, "$floor_room$"));
+        }
         if (key.endsWith(":startrack")) {
             ObjectNode room = (ObjectNode) seedArray(STARTRACK_MIGRATION, "$room$");
             if ("12:startrack".equals(key)) room.set("items", seedArray(CURVED_MIGRATION, "$curved_items$"));
@@ -95,6 +102,7 @@ public final class TestBlueprints {
         for (var entry : interactions.properties()) {
             ((ObjectNode) definitions.get(entry.getKey())).set("interaction", entry.getValue());
         }
+        definitions.set("startrackFloorSeat", seedArray(FLOOR_MIGRATION, "$floor_seat$"));
         return definitions;
     }
 
@@ -164,6 +172,7 @@ public final class TestBlueprints {
             facilities.add(isScreen ? walkablePlinth : area);
         }
         geometries.put("17:startrack", screen);
+        geometries.put("19:startrack", seedArray(FLOOR_MIGRATION, "$floor_geometry$"));
         return Map.copyOf(geometries);
     }
 
