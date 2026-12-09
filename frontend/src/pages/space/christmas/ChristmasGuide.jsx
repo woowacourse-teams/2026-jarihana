@@ -30,7 +30,7 @@ export function ChristmasGuide({ giftCount, wantedCount, onClose }) {
       <footer className="christmas-guide__footer">
         <div>
           <p className="christmas-guide__keyboard"><kbd>WASD</kbd> 이동 <span>·</span> 가까이에서 바라보고 <kbd>E</kbd> 상호작용</p>
-          <p className="christmas-guide__touch">방향 버튼으로 이동하고, 가까이에서 행동 버튼을 눌러요.</p>
+          <p className="christmas-guide__touch">왼쪽 조이스틱을 밀어서 이동하고, 가까이에서 행동 버튼을 눌러요.</p>
           <p>상단 현황과 마당 안내판에서 힌트와 크루 집계를 볼 수 있어요.</p>
         </div>
         <Button onClick={onClose} data-ph-capture-attribute-action="christmas_guide_start">탐험 시작</Button>

@@ -42,6 +42,56 @@ async function installChristmasSpace(page, overrides = {}, { guideSeen = true, a
   return { endpoint, fulfill };
 }
 
+test.describe("mobile Christmas visit", () => {
+  test.use({ isMobile: true, hasTouch: true, viewport: { width: 844, height: 390 } });
+
+  test("hides the header on entry and handles the joystick and camera together", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.addInitScript(() => {
+      Object.defineProperty(screen.orientation, "lock", { value: undefined });
+    });
+    const { endpoint, fulfill } = await installChristmasSpace(page);
+    await page.route(`${endpoint}/christmas-event`, (route) => fulfill(route, {
+      myGiftIds: [], giftRanking: [], snowmanWinner: null, ornaments: []
+    }));
+    await page.goto(`/groups/${group.id}`);
+    const header = page.locator(".app-header");
+    await expect(header).toBeVisible();
+    await page.getByRole("button", { name: "놀러가기" }).tap({ timeout: 50_000 });
+    const back = page.getByRole("button", { name: "웹 상세로 돌아가기" });
+    const stick = page.getByRole("button", { name: "이동 조이스틱" });
+    await expect(stick).toBeVisible({ timeout: 50_000 });
+    await expect(header).toBeHidden();
+    await expect(back).toHaveCSS("width", "44px");
+    await expect(page.getByRole("button", { name: "점프", exact: true })).toBeVisible();
+    const { x, y, width, height } = await stick.boundingBox();
+    const client = await page.context().newCDPSession(page);
+    const thumb = stick.locator("span");
+    const center = { x: x + width / 2, y: y + height / 2, id: 1 };
+    const ahead = { ...center, y: center.y - 32 };
+    const look = { x: 520, y: 150, id: 2 };
+    const touch = (type, touchPoints) => client.send("Input.dispatchTouchEvent", { type, touchPoints });
+    const canvas = page.locator(".room-canvas canvas").first();
+    await canvas.evaluate((element) => {
+      const setPointerCapture = element.setPointerCapture.bind(element);
+      element.setPointerCapture = (pointerId) => {
+        setPointerCapture(pointerId);
+        element.dataset.testLookCaptured = "true";
+      };
+    });
+    await touch("touchStart", [center]);
+    await touch("touchMove", [ahead]);
+    await expect(thumb).not.toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+    await touch("touchStart", [ahead, look]);
+    await touch("touchMove", [ahead, { ...look, x: 570 }]);
+    await expect(canvas).toHaveAttribute("data-test-look-captured", "true");
+    await touch("touchEnd", []);
+    await expect(thumb).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+    await back.tap();
+    await expect(header).toBeVisible();
+  });
+});
+
 for (const auth of ["anonymous", "authenticated"]) {
   test(`a guest with ${auth} access can visit but cannot interact with the event`, async ({ page }, testInfo) => {
     test.setTimeout(120_000);

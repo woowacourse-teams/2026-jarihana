@@ -178,7 +178,7 @@ export default function ClubhousePlayHud({
     <Modal panelClassName="clubhouse-play-help-dialog" open={overlay === "help"} onClose={() => setOverlay(null)} title="조작 도움말" closeAction="space_play_help_close"
       description="1인칭과 3인칭 모두 같은 조작으로 아지트를 둘러볼 수 있어요.">
       <dl className="clubhouse-play-help">
-        <dt>이동</dt><dd><span className="clubhouse-play-hud__keyboard-copy">WASD로 걷기 · Shift를 누른 채 달리기 · Space로 점프</span><span className="clubhouse-play-hud__touch-copy">방향 버튼으로 걷고 점프 버튼을 눌러요.</span></dd>
+        <dt>이동</dt><dd><span className="clubhouse-play-hud__keyboard-copy">WASD로 걷기 · Shift를 누른 채 달리기 · Space로 점프</span><span className="clubhouse-play-hud__touch-copy">왼쪽 조이스틱을 밀어서 걷고 오른쪽 점프 버튼을 눌러요.</span></dd>
         <dt>둘러보기</dt><dd><span className="clubhouse-play-hud__keyboard-copy">Q로 마우스 선택 모드로 전환해요. 화면의 빈 곳을 클릭하면 다시 둘러볼 수 있어요.</span><span className="clubhouse-play-hud__touch-copy">공간 화면을 밀어 시선을 돌려요.</span></dd>
         {roomMessages && <><dt>아지트 대화</dt><dd>Enter로 입력·전송하고 Esc로 접어요. 터치 화면에서는 왼쪽 아래 대화 안내를 탭하세요. 새로고침하거나 나가면 내역이 사라져요.</dd></>}
         <dt>상호작용</dt><dd><span className="clubhouse-play-hud__keyboard-copy">대상 가까이에서 바라보고 E · 숫자키로 행동 선택 · R로 소품 내려놓기</span><span className="clubhouse-play-hud__touch-copy">가까이에서 대상을 바라보고 화면에 나타나는 행동을 눌러요.</span></dd>

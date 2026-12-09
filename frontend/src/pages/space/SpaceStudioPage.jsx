@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 
 import ClubhousePlayHud from "./ClubhousePlayHud.jsx";
+import { WalkJoystick } from "./WalkJoystick.jsx";
 import { AssetInspector } from "./AssetInspector.jsx";
 import { surfaceFootprint, transformAttachedItems } from "./assetCustomization";
 import { FLOOR_MATERIALS, WALL_MATERIALS } from "./surfaceCatalog";
@@ -287,6 +288,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const [walkCommand, setWalkCommand] = useState(null);
   const [walkZone, setWalkZone] = useState("현관 앞 마당");
   const walkCommandId = useRef(0);
+  const walkMovementRef = useRef(null);
   const walking = view === "firstPerson" || view === "thirdPerson";
   const exterior = view === "exterior";
   const interior = !walking && !exterior && view !== "grandstand";
@@ -1115,7 +1117,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
         </p>}
         <RoomCanvas editable={canEdit && !saving && !hudHidden && !exterior} focusBuilding={canEdit} room={canvasRoom} catalogData={catalogData} signName={groupContext?.name} outdoorLight={outdoorLight} selectedId={canEdit && !hudHidden && !exterior ? selected?.id ?? null : null} onSelect={selectSceneItem} onMove={moveItem}
           onInvalid={invalidPlacement} interactive={view !== "grandstand" && !clubhouse?.cameraFlight && !clubhouse?.orientationBlocked && !templateSwitching} view={webPreview ? "front" : view} previewExterior={clubhouse?.previewExterior} previewWideAngle={clubhouse?.previewWideAngle} zoom={webPreview ? 1 : zoom} cameraReset={cameraReset} onZoomChange={setZoom} floorView={webPreview || (clubhouse && exterior) ? "all" : activeFloorView} onThumbnails={canEdit && !templateSwitching && (category === "furniture" || category === "memories") ? setThumbnails : undefined}
-          visitPointerLockRef={clubhouse?.visitPointerLockRef} walkCommand={walkCommand}
+          visitPointerLockRef={clubhouse?.visitPointerLockRef} walkMovementRef={walkMovementRef} walkCommand={walkCommand}
           onExitWalk={playMode ? undefined : () => changeView("perspective")} onWalkPosition={playMode ? undefined : updateWalkPosition}
           playMode={playMode} walkInputBlocked={walkInputBlocked} preserveWalkPose={Boolean(clubhouse && !webPreview)}
           christmasEvent={christmasScene} onChristmasInteraction={christmasActive ? christmas.interact : undefined}
@@ -1442,13 +1444,21 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
           <p>WASD 이동 · Shift + WASD 달리기 · Space 점프 · Q로 마우스 선택 · 빈 곳 클릭으로 다시 둘러보기 · 터치는 드래그</p>
           <small>가구를 바라보고 E · 숫자키로 자세나 행동 선택 · R로 소품 내려놓기</small>
         </div>}
-        <div className="space-studio__walk-pad" role="toolbar" aria-label="걷기 조작">
+        {playMode ? <div className="clubhouse-walk-controls" role="toolbar" aria-label="걷기 조작">
+          {!hudHidden && !walkInputBlocked && !clubhouse.cameraFlight && !webPreview &&
+            <WalkJoystick movementRef={walkMovementRef} onStep={commandWalk} />}
+          <IconButton className="clubhouse-walk-jump" label="점프" action="space_walk_jump"
+            onPointerDown={(event) => {
+              if (event.button === 0) { event.preventDefault(); commandWalk("jump"); }
+            }}
+            onClick={(event) => { if (event.detail === 0) commandWalk("jump"); }}><ArrowUpFromLine size={18} /></IconButton>
+        </div> : <div className="space-studio__walk-pad" role="toolbar" aria-label="걷기 조작">
           <IconButton className="space-studio__walk-forward" label="앞으로 걷기" action="space_walk_forward" onClick={() => commandWalk("forward")}><ArrowUp size={22} /></IconButton>
           <IconButton label="왼쪽으로 걷기" action="space_walk_left" onClick={() => commandWalk("left")}><ArrowLeft size={22} /></IconButton>
           <IconButton label="뒤로 걷기" action="space_walk_backward" onClick={() => commandWalk("backward")}><ArrowDown size={22} /></IconButton>
           <IconButton label="오른쪽으로 걷기" action="space_walk_right" onClick={() => commandWalk("right")}><ArrowRight size={22} /></IconButton>
           <IconButton className="space-studio__walk-jump" label="점프" action="space_walk_jump" onClick={() => commandWalk("jump")}><ArrowUpFromLine size={22} /></IconButton>
-        </div>
+        </div>}
         {!playMode && <div className="space-studio__look-pad" role="toolbar" aria-label="둘러보기 조작">
           <IconButton label="왼쪽 바라보기" action="space_walk_turn_left" onClick={() => commandWalk("turnLeft")}><RotateCcw size={22} /></IconButton>
           <IconButton label="오른쪽 바라보기" action="space_walk_turn_right" onClick={() => commandWalk("turnRight")}><RotateCw size={22} /></IconButton>
