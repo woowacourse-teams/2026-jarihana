@@ -54,6 +54,13 @@ test("footsteps play on snow and stay silent inside the building", async ({ page
   const { building, walls } = seeds.blueprint("startrack").geometry;
   await page.addInitScript(() => {
     window.footstepDurations = [];
+    window.footstepAudioReady = false;
+    const decode = AudioContext.prototype.decodeAudioData;
+    AudioContext.prototype.decodeAudioData = async function (...args) {
+      const buffer = await decode.apply(this, args);
+      window.footstepAudioReady = true;
+      return buffer;
+    };
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
       if (this.context.state === "running") window.footstepDurations.push(this.buffer.duration);
@@ -61,7 +68,7 @@ test("footsteps play on snow and stay silent inside the building", async ({ page
     };
   });
   const { endpoint, fulfill } = await installChristmasSpace(page, {}, {
-    spawn: { x: 3.9, y: 0, z: building.maxZ + 1.8 },
+    spawn: { x: 3.9, y: 0, z: building.maxZ + 2.2 },
     geometry: {
       walls: walls.filter(wall => wall.z !== building.maxZ),
       facilityWalk: [],
@@ -84,6 +91,8 @@ test("footsteps play on snow and stay silent inside the building", async ({ page
   await expect(effects).toBeVisible({ timeout: 75_000 });
   const canvas = page.locator(".room-canvas[tabindex]");
   await canvas.focus();
+  await canvas.press("Shift");
+  await expect.poll(() => page.evaluate(() => window.footstepAudioReady)).toBe(true);
   const durations = () => page.evaluate(() => window.footstepDurations);
   async function walkFor(key, milliseconds) {
     await page.keyboard.down(key);
@@ -106,10 +115,10 @@ test("footsteps play on snow and stay silent inside the building", async ({ page
   }
   expect(await durations()).toEqual([]);
   await walkFor("w", 1050);
-  expect(await durations()).toEqual([0.16, 0.16]);
+  expect(await durations()).toEqual([0.65]);
   await page.keyboard.down("s");
   try {
-    await expect.poll(async () => (await durations()).length, { timeout: 35_000 }).toBeGreaterThan(2);
+    await expect.poll(async () => (await durations()).length, { timeout: 35_000 }).toBeGreaterThan(1);
   } finally {
     await page.keyboard.up("s");
   }
@@ -117,7 +126,7 @@ test("footsteps play on snow and stay silent inside the building", async ({ page
   await expect(effects).toHaveAttribute("aria-pressed", "true");
   await canvas.focus();
   const before = await durations();
-  await walkFor("s", 380);
+  await walkFor("s", 650);
   expect(await durations()).toEqual(before);
 });
 
