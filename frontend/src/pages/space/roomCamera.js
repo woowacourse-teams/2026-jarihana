@@ -22,7 +22,8 @@ export function frameRoomFrontCamera(camera, { layout, template, aspect, christm
     // Move back on narrow previews so the end seats stay in frame without a fisheye lens.
     const distance = treeOnly ? 15 + Math.max(0, 9 / aspect - 5) : Math.max(5, 9.35 / aspect + 0.95);
     const yaw = rotation * Math.PI / 2;
-    camera.position.set(x + Math.sin(yaw) * distance, y + 1.15, z + Math.cos(yaw) * distance);
+    const cameraHeight = treeOnly ? 1.15 : 0.88;
+    camera.position.set(x + Math.sin(yaw) * distance, y + cameraHeight, z + Math.cos(yaw) * distance);
     const target = new THREE.Vector3(x, y + (treeOnly ? 5.5 : Math.min(2.43, 1.68 + (distance - 5) * 0.25)), z);
     camera.lookAt(target);
     camera.focus = camera.position.distanceTo(target);

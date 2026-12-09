@@ -44,8 +44,8 @@ test.each([[1490 / 520, 5.1], [390 / 360, 9.7]])("Christmas frontage frames the 
 
   const direction = camera.getWorldDirection(new THREE.Vector3());
   expect(camera.position.z).toBeGreaterThan(christmasSubject.z);
-  expect(camera.position.y).toBeLessThan(1.5);
-  expect(direction.y).toBeGreaterThan(0.10);
+  expect(camera.position.y - christmasSubject.y).toBeLessThan(0.95);
+  expect(direction.y).toBeGreaterThan(0.15);
   expect(direction.z).toBeLessThan(0);
   const plank = assetType({ kind: "startrackPlank" });
   for (const avatar of startrackCrewPositions(plank)) {
