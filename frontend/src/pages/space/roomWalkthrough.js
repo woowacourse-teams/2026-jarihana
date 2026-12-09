@@ -67,6 +67,8 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   let menu = null;
   let furniture;
   let feedback = "";
+  let feedbackKind;
+  let handledSnowballReturn;
   let feedbackTimer;
   let pointer;
   let pointerLocked = false;
@@ -303,7 +305,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     const definition = realtime ? portableDefinition(held) : undefined;
     onInteractionChange?.({ target: nearby, menu, poseChoices: seated ? sharedPoseChoices() : null, held: realtime && !definition ? null : held,
       seatScreen: seatScreenAction(), throwable: Boolean(definition?.throwable), consumable: Boolean(definition?.consumable),
-      camera: Boolean(definition?.camera), shared: Boolean(realtime), pending: actionPending || consuming, feedback,
+      camera: Boolean(definition?.camera), shared: Boolean(realtime), pending: actionPending || consuming, feedback, feedbackKind,
       playAction: canPlay() ? playAction : null, playRecovering: performance.now() < playReadyAt });
   }
 
@@ -369,12 +371,14 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     sharedCommand(payload);
   }
 
-  function showFeedback(message) {
+  function showFeedback(message, kind) {
     window.clearTimeout(feedbackTimer);
     feedback = message;
+    feedbackKind = kind;
     publishInteraction();
     feedbackTimer = window.setTimeout(() => {
       feedback = "";
+      feedbackKind = undefined;
       publishInteraction();
     }, 2400);
   }
@@ -998,6 +1002,14 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       previousState = state;
       const seatChanged = actor.seat?.assetId !== seated?.assetId || actor.seat?.slot !== seated?.slot;
       const reset = state.type === "ROOM_SNAPSHOT" || appliedEpoch !== state.roomEpoch || appliedRevision !== state.layoutRevision || seatChanged;
+      const returnedFromSnowball = state.type === "ROOM_SNAPSHOT" && state.snowballReturn &&
+        state !== handledSnowballReturn && active() && playMode;
+      if (returnedFromSnowball) {
+        handledSnowballReturn = state;
+        stop();
+        menu = null;
+        pitch = 0;
+      }
       // Movement frames can trail our unacknowledged input. Corrections arrive as snapshots.
       if (reset) {
         movementPath.length = 0;
@@ -1029,7 +1041,9 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       avatarColor = actor.avatarColor;
       sharedAppearance = actor.avatarAppearance;
       if (menu) menu = { target: menu.target, choices: sharedInteractionTarget(menu.target, state)?.choices ?? [] };
-      syncCamera(); publishInteraction();
+      syncCamera();
+      if (returnedFromSnowball) showFeedback("눈덩이에 맞아 아지트 입구로 돌아왔어요", "snowball-return");
+      else publishInteraction();
       applyingServer = false;
       if (needsAnimation() && !frame) frame = requestAnimationFrame(tick);
     },

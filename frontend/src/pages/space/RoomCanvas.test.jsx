@@ -121,6 +121,18 @@ test("play slots select without firing and expose the current touch action", asy
   expect(screen.getByRole("button", { name: /사진 찍기/ })).toBeInTheDocument();
 });
 
+test("snowball return announces the move and shows a noninteractive screen effect", async () => {
+  createRoomScene.mockReturnValue({ update: jest.fn(), command: jest.fn(), dispose: jest.fn() });
+  const { container } = render(<RoomCanvas {...props()} view="firstPerson" playMode />);
+  await waitFor(() => expect(createRoomScene).toHaveBeenCalledTimes(1));
+  const { onWalkInteraction } = createRoomScene.mock.calls[0][1];
+  act(() => onWalkInteraction({ feedback: "눈덩이에 맞아 아지트 입구로 돌아왔어요", feedbackKind: "snowball-return" }));
+  expect(screen.getByText("눈덩이에 맞아 아지트 입구로 돌아왔어요")).toHaveAttribute("role", "status");
+  expect(container.querySelector(".room-canvas__snowball-return")).toHaveAttribute("aria-hidden", "true");
+  act(() => onWalkInteraction({ feedback: "" }));
+  expect(container.querySelector(".room-canvas__snowball-return")).toBeNull();
+});
+
 test("late avatar data and account clearing update the walker without resetting the room", async () => {
   const runtime = { update: jest.fn(), setPlayerAppearance: jest.fn(), dispose: jest.fn() };
   createRoomScene.mockReturnValue(runtime);
