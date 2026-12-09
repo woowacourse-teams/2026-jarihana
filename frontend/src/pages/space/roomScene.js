@@ -600,7 +600,7 @@ export function createRoomScene(container, callbacks) {
     return Boolean(room && !flight && !["front", "firstPerson", "thirdPerson"].includes(view) && callbacks.canEdit?.() !== false);
   }
 
-  function showSelection(item, valid = true) {
+  function showSelection(item, valid = !item?.placementPreview) {
     indicator.visible = Boolean(item);
     if (!item) return;
     const size = footprint(item);
@@ -608,6 +608,9 @@ export function createRoomScene(container, callbacks) {
     indicator.position.set(item.x, placedItemElevation(item, room) + (item.kind === "rug" ? 0.11 : 0.075), item.z);
     indicator.material.color.set(valid ? 0x8fe681 : 0xef6b65);
     outline.material.color.set(valid ? 0xb5ff95 : 0xff9b91);
+    // Keep the preview outline readable when another asset occupies its spot.
+    outline.material.depthTest = valid || !item.placementPreview;
+    outline.renderOrder = outline.material.depthTest ? 0 : 1;
   }
 
 
