@@ -21,15 +21,38 @@ bg_rate_header() {
     awk -F ':' -v name="$2" 'tolower($1)==name {sub(/^[^:]*:[ \t]*/, ""); sub(/\r$/, ""); sub(/[ \t]+$/, ""); print}' "$1"
 }
 
+bg_rate_header_status() {
+    local value=$1 pattern=$2
+    if [[ -z $value ]]; then
+        printf 'missing-or-empty'
+    elif [[ $value == *$'\n'* ]]; then
+        printf 'duplicate'
+    elif [[ ! $value =~ $pattern ]]; then
+        printf 'invalid-value'
+    else
+        printf 'ok'
+    fi
+}
+
 bg_api_budget() {
     local headers=$1 limit remaining reset resource floor=${BG_API_MIN_REMAINING:-500}
+    local limit_pattern='^[1-9][0-9]{0,5}$' remaining_pattern='^(0|[1-9][0-9]{0,5})$'
+    local reset_pattern='^[1-9][0-9]{0,11}$' resource_pattern='^core$'
     limit=$(bg_rate_header "$headers" x-ratelimit-limit)
     remaining=$(bg_rate_header "$headers" x-ratelimit-remaining)
     reset=$(bg_rate_header "$headers" x-ratelimit-reset)
     resource=$(bg_rate_header "$headers" x-ratelimit-resource)
-    if [[ ! $limit =~ ^[1-9][0-9]{0,5}$ || ! $remaining =~ ^(0|[1-9][0-9]{0,5})$ ||
-          ! $reset =~ ^[1-9][0-9]{0,11}$ || $resource != core ]] || (( remaining>limit )); then
-        printf '::error::GitHub rate-limit headers are absent or invalid.\n' >&2
+    if [[ ! $limit =~ $limit_pattern || ! $remaining =~ $remaining_pattern ||
+          ! $reset =~ $reset_pattern || ! $resource =~ $resource_pattern ]]; then
+        printf '::error::GitHub rate-limit headers are absent or invalid. x-ratelimit-limit=%s, x-ratelimit-remaining=%s, x-ratelimit-reset=%s, x-ratelimit-resource=%s\n' \
+            "$(bg_rate_header_status "$limit" "$limit_pattern")" \
+            "$(bg_rate_header_status "$remaining" "$remaining_pattern")" \
+            "$(bg_rate_header_status "$reset" "$reset_pattern")" \
+            "$(bg_rate_header_status "$resource" "$resource_pattern")" >&2
+        return 1
+    fi
+    if (( remaining>limit )); then
+        printf '::error::GitHub rate-limit headers are absent or invalid. x-ratelimit-remaining (%s) exceeds x-ratelimit-limit (%s).\n' "$remaining" "$limit" >&2
         return 1
     fi
     if (( remaining<floor )); then
