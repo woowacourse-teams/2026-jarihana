@@ -125,10 +125,24 @@ public final class RoomState {
     public boolean tickPlay(long now, Predicate<String> connected, Consumer<List<RoomPlay.Event>> publish) {
         List<RoomPlay.Event> events = play.tick(now, participants.values(), layout, connected);
         for (int start = 0; start < events.size(); start += MAX_PLAY_EVENTS_PER_STATE) {
+            List<RoomPlay.Event> batch = events.subList(start, Math.min(start + MAX_PLAY_EVENTS_PER_STATE, events.size()));
+            snowballReturnTargets(batch).forEach(memberId -> {
+                ParticipantState target = participants.get(memberId);
+                Vec3 spawn = layout.spawn(participants.values().stream()
+                        .filter(actor -> !actor.memberId().equals(memberId)).map(ParticipantState::position).toList());
+                participants.put(memberId, target.stand(spawn, now).move(spawn, 0, "idle", target.lastMoveSeq(), now));
+                movementBudgets.put(memberId, new MoveBudget(MOVE_INITIAL_MARGIN_METERS, now));
+            });
             controlSeq++;
-            publish.accept(events.subList(start, Math.min(start + MAX_PLAY_EVENTS_PER_STATE, events.size())));
+            publish.accept(batch);
         }
         return !events.isEmpty();
+    }
+
+    public List<String> snowballReturnTargets(List<RoomPlay.Event> events) {
+        if (!layout.geometry().hasNonNull("christmasScenery")) return List.of();
+        return events.stream().filter(event -> event.kind().equals("SNOWBALL_END") && event.targetId() != null)
+                .map(RoomPlay.Event::targetId).distinct().toList();
     }
 
     public boolean tick(long now) {

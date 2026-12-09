@@ -11,31 +11,29 @@ import "./tree/tree-editor.css";
 
 const TreeEditor = lazy(() => import("./ChristmasTreeEditor.jsx").then(({ ChristmasTreeEditor }) => ({ default: ChristmasTreeEditor })));
 
-export function useChristmasActivities(event, { active, giftCount, guideMemberId }) {
+export function useChristmasActivities(event, { active, giftCount, guideReady }) {
   const [selection, setSelection] = useState(null);
   const [feedback, setFeedback] = useState("");
   const [openedGiftId, setOpenedGiftId] = useState(null);
   const inFlight = useRef(false);
-  const checkedGuideKey = useRef(null);
+  const guideShown = useRef(false);
   const state = event?.state;
   const dialog = active ? selection : null;
 
+  if (!active && selection) setSelection(null);
+
   useEffect(() => {
-    if (guideMemberId == null || selection) return;
-    const key = `jarihana:startrack-christmas:guide:${guideMemberId}`;
-    if (checkedGuideKey.current === key) return;
+    if (!active) {
+      guideShown.current = false;
+      return;
+    }
+    if (!guideReady || selection || guideShown.current) return;
     const frame = requestAnimationFrame(() => {
-      checkedGuideKey.current = key;
-      try {
-        if (window.localStorage.getItem(key) === "seen") return;
-        window.localStorage.setItem(key, "seen");
-      } catch {
-        // The guide still works while browser storage is unavailable.
-      }
+      guideShown.current = true;
       setSelection((current) => current ?? { kind: "guide" });
     });
     return () => cancelAnimationFrame(frame);
-  }, [guideMemberId, selection]);
+  }, [active, guideReady, selection]);
 
   function dismiss() {
     setSelection(null);
@@ -60,6 +58,7 @@ export function useChristmasActivities(event, { active, giftCount, guideMemberId
   function interact(kind, id) {
     if (!active || dialog) return;
     if (kind === "guide") {
+      guideShown.current = true;
       setSelection({ kind });
       return;
     }

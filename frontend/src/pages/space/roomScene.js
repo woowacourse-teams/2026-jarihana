@@ -391,7 +391,7 @@ export function createRoomScene(container, callbacks) {
     sky.frame(horizonCamera, presentedFrontage, pixelRatio, reduceMotion?.matches || document.hidden ? undefined : time);
     skyOrb.frame(horizonCamera);
     updateSignScroll(activeCamera, time);
-    christmasWorld?.animate(time, activeCamera, getRoomLayout(room).building);
+    christmasWorld?.animate(time, activeCamera, getRoomLayout(room).building, walkthrough.interactionPosition());
     rendering.render(activeCamera, room?.atmosphere || DEFAULT_ATMOSPHERE, options);
   }
 

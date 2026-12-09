@@ -1,124 +1,167 @@
 .ui-dialog.christmas-guide {
-  --guide-cover-height: clamp(11.5rem, 29vh, 16rem);
-  position: relative;
-  width: min(100%, 50rem);
-  max-width: 50rem;
+  --guide-edge: clamp(.75rem, 3vw, 1.5rem);
+  --guide-paper: #fcf4e2;
+  --guide-ink: #26372d;
+  --guide-gold: #d4a766;
+  --guide-forest: #1d3d35;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 59rem;
+  max-height: calc(100dvh - 2.5rem);
   padding: 0;
-  border: 1px solid #b99360;
-  border-radius: 1.2rem;
-  background: #f8f0de;
-  color: #21352d;
+  overflow: hidden;
+  border: 1px solid var(--guide-gold);
+  border-radius: 1rem;
+  background: var(--guide-paper);
+  color: var(--guide-ink);
 }
 
 .christmas-guide > .ui-dialog__title {
-  position: absolute;
-  z-index: 1;
-  top: calc(var(--guide-cover-height) - 5.75rem);
-  left: clamp(1.15rem, 4vw, 2rem);
-  right: 1rem;
-  margin: 0;
-  color: #fff6dd;
-  font-size: clamp(1.6rem, 4.5vw, 2.7rem);
-  line-height: 1.16;
-  letter-spacing: -.05em;
-  text-shadow: 0 2px 10px #142039;
+  padding: .9rem calc(var(--guide-edge) + 3rem) .75rem var(--guide-edge);
+  background: var(--guide-forest);
+  color: var(--guide-paper);
+  font-size: clamp(1.18rem, 4vw, 1.65rem);
+  line-height: 1.2;
 }
 
 .christmas-guide > .ui-dialog__close {
-  z-index: 2;
-  background: #182c3d;
-  color: #fff6dd;
+  top: .35rem;
+  right: var(--guide-edge);
+  color: var(--guide-paper);
 }
 
-.christmas-guide > .ui-dialog__close:hover { background: #304756; }
-.christmas-guide > .ui-dialog__content { margin: 0; }
+.christmas-guide > .ui-dialog__close:hover { background: #36594f; }
 
-.christmas-guide__cover {
-  position: relative;
-  height: var(--guide-cover-height);
-  overflow: hidden;
-  border-radius: 1.15rem 1.15rem 0 0;
-  background: #202d56;
-  color: #fff6dd;
-}
-
-.christmas-guide__cover img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center 54%;
-}
-
-.christmas-guide__cover::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(0deg, #142039, #142039bb 31%, transparent 80%);
-}
-
-.christmas-guide__cover > p {
-  position: absolute;
-  z-index: 1;
-  bottom: 1rem;
-  inset-inline: clamp(1.15rem, 4vw, 2rem);
+.christmas-guide > .ui-dialog__content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   margin: 0;
-  font-size: .91rem;
 }
 
-.christmas-guide__body { padding: clamp(.9rem, 3vw, 1.5rem); }
+.christmas-guide__chapters {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .25rem;
+  padding: .2rem var(--guide-edge) 0;
+  background: var(--guide-forest);
+}
 
-.christmas-guide__activities {
+.christmas-guide__chapters button {
+  min-height: 44px;
+  padding: .3rem .15rem;
+  border: 1px solid transparent;
+  border-radius: .6rem .6rem 0 0;
+  background: transparent;
+  color: var(--guide-paper);
+  font: inherit;
+  font-size: clamp(.74rem, 2.9vw, .96rem);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.christmas-guide__chapters button:hover { border-top-color: var(--guide-gold); }
+
+.christmas-guide__chapters button[aria-pressed="true"] {
+  border-color: var(--guide-gold);
+  border-bottom-color: var(--guide-paper);
+  background: var(--guide-paper);
+  color: var(--guide-ink);
+}
+
+.christmas-guide__chapters button:focus-visible {
+  outline: 2px solid var(--guide-gold);
+  outline-offset: -3px;
+}
+
+.christmas-guide__article {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: .85rem var(--guide-edge) 1rem;
+}
+
+.christmas-guide__chapter-title {
+  margin: 0 0 .65rem;
+  font-size: clamp(1.12rem, 4vw, 1.55rem);
+  line-height: 1.3;
+  letter-spacing: -.025em;
+}
+
+.christmas-guide__steps {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: .7rem;
+  gap: clamp(.45rem, 1.5vw, .85rem);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.christmas-guide__activities > li {
-  padding: .85rem;
-  border: 1px solid #d7c29a;
-  border-radius: .7rem;
-  background: #fff9eb;
+.christmas-guide__steps > li {
+  overflow: hidden;
+  border: 1px solid #ddc79e;
+  border-radius: .8rem;
+  background: #fffbf1;
 }
 
-.christmas-guide__activities img { display: block; object-fit: contain; }
-.christmas-guide__silhouette { filter: brightness(0) sepia(1) opacity(.76); }
-.christmas-guide__activities h3 { margin: .35rem 0; font-size: 1.03rem; line-height: 1.25; }
-.christmas-guide__activities p { margin: 0; color: #485244; font-size: .86rem; line-height: 1.45; }
+.christmas-guide__scene { position: relative; background: #233b48; }
+
+.christmas-guide__scene img { display: block; width: 100%; height: auto; }
+
+.christmas-guide__scene span {
+  position: absolute;
+  top: .5rem;
+  left: .5rem;
+  display: grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border: 1px solid var(--guide-gold);
+  border-radius: 50%;
+  background: #20362e;
+  color: var(--guide-paper);
+  font-size: .88rem;
+  font-weight: 800;
+}
+
+.christmas-guide__caption { padding: .6rem .7rem .75rem; }
+.christmas-guide__caption h4 { margin: 0 0 .25rem; font-size: 1rem; line-height: 1.3; }
+.christmas-guide__caption p { margin: 0; color: #434e42; font-size: .87rem; line-height: 1.45; }
+.christmas-guide__caption kbd { color: var(--guide-ink); font-weight: 800; }
+.christmas-guide__touch { display: none; }
 
 .christmas-guide__footer {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
-  gap: .85rem;
-  margin-top: .9rem;
+  gap: .5rem;
+  padding: .6rem var(--guide-edge);
+  border-top: 1px solid #ddc79e;
 }
 
-.christmas-guide__footer p { margin: .18rem 0; color: #485244; font-size: .8rem; }
-.christmas-guide__footer kbd { color: #21352d; font-weight: 700; }
-.christmas-guide__footer button { flex: none; min-height: 44px; background: #244b3f; color: #fff6dd; }
+.christmas-guide__navigation { display: flex; gap: .35rem; }
+.christmas-guide__footer button { min-height: 44px; background: var(--guide-forest); color: var(--guide-paper); }
 .christmas-guide__footer button:hover { background: #315e4f; }
-.christmas-guide__touch { display: none; }
+.christmas-guide__footer button.ui-button--secondary { background: #e9ddc4; color: var(--guide-ink); }
+.christmas-guide__footer button.ui-button--secondary:hover { background: #deceb0; }
 
 @media (pointer: coarse) {
   .christmas-guide__keyboard { display: none; }
-  .christmas-guide__footer .christmas-guide__touch { display: block; }
+  .christmas-guide__touch { display: inline; }
 }
 
-@media (max-width: 600px) {
-  .christmas-guide__activities { grid-template-columns: 1fr; gap: .4rem; }
-  .christmas-guide__activities > li {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    column-gap: .65rem;
-    align-items: center;
-    padding: .48rem .6rem;
-  }
-  .christmas-guide__activities img { grid-row: span 2; width: 40px; height: 40px; }
-  .christmas-guide__activities h3 { margin: 0 0 .17rem; }
-  .christmas-guide__footer { flex-wrap: wrap; }
-  .christmas-guide__footer button { width: 100%; }
+@media (max-width: 640px) {
+  .christmas-guide__steps { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 640px), (max-height: 520px) {
+  .christmas-guide__steps > li { display: grid; grid-template-columns: 46% minmax(0, 1fr); }
+  .christmas-guide__scene img { width: 100%; height: 100%; min-height: 6.5rem; aspect-ratio: 1; object-fit: cover; }
+  .christmas-guide__caption { align-self: center; padding: .48rem; }
+  .christmas-guide__caption h4 { font-size: .9rem; }
+  .christmas-guide__caption p { font-size: .8rem; }
+  .christmas-guide__footer button { padding-inline: .65rem; }
 }

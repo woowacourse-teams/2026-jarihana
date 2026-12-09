@@ -260,7 +260,7 @@ test("thrown item uses shared timestamps and ballistic gravity", () => {
   expect(thrownItemPosition(item, 3000).y).toBe(.08);
 });
 
-test("play events move a snowball on server time and replace it with a short first-person hit", () => {
+test.each([false, true])("a snowball plays its first-person hit with return snapshot: %s", (snowballReturn) => {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera();
   camera.position.set(4, 1.6, 3);
@@ -283,9 +283,16 @@ test("play events move a snowball on server time and replace it with a short fir
     store.apply(state({ type: "ROOM_STATE", controlSeq: 3, serverTime: now, playEvents: [
       { ...event, kind: "SNOWBALL_END", at: now, targetId: "1", position: { x: 2, y: 1, z: 3 } },
     ] }));
+    if (snowballReturn) {
+      // Both messages can arrive before the next rendered frame.
+      camera.position.set(7, 1.6, 34);
+      store.apply(state({ roomPlay: true, snowballReturn, controlSeq: 3, serverTime: now,
+        participants: [{ ...actor("1", 7), position: { x: 7, y: 0, z: 34 } }, actor("2", 3)] }));
+    }
     frame(now);
     expect(flying.parent).toBeNull();
-    const burst = scene.getObjectByName("room-play-snow").children[0];
+    const burst = scene.getObjectByName("snow-on-lens");
+    expect(burst.visible).toBe(true);
     expect(burst.position.x).toBe(camera.position.x);
     expect(burst.position.z).toBeLessThan(camera.position.z);
     now = 2000;

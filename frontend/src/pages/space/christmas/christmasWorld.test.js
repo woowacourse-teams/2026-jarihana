@@ -46,6 +46,45 @@ test("only the viewer's discoveries open their boxes and remove their interactio
   expect(runtime.targets().filter(target => target.christmasKind === "gift")).toHaveLength(2);
 });
 
+test("only reachable hunt objects get an outline and the aimed object takes priority", () => {
+  const scene = new THREE.Scene();
+  runtime = createChristmasWorld(scene, configuration, jest.fn());
+  const outline = scene.getObjectByName("christmas-hunt-outline");
+  const camera = new THREE.PerspectiveCamera();
+  const building = { minX: -4, maxX: -3, minZ: -4, maxZ: -3, height: 4 };
+  const draw = (x, y, z) => runtime.animate(1000, camera, building, { x, y, z });
+
+  draw(1, 0, 2);
+  expect(outline.visible).toBe(false);
+  runtime.setState({ myGiftIds: [], ornaments: [] });
+  draw(1, 0, 2);
+  expect(outline.visible).toBe(true);
+  expect(outline.position.toArray()).toEqual([1, 0, 2]);
+  expect(outline.children[0].material.depthTest).toBe(true);
+  expect(outline.children[0].material.color.getHexString()).toBe("eabb72");
+
+  const snowman = runtime.targets().find(target => target.christmasKind === "snowman");
+  expect(snowman.customHighlight).toBe(true);
+  runtime.setTarget(snowman);
+  draw(1.6, 0, 1.6);
+  expect(outline.position.toArray()).toEqual([2, 0, 0]);
+  expect(outline.children[0].material.color.getHexString()).toBe("fff0bb");
+
+  draw(1.6, 2, 1.6);
+  expect(outline.visible).toBe(false);
+  draw(8, 0, 9);
+  expect(outline.visible).toBe(false);
+
+  runtime.setTarget(runtime.targets().find(target => target.christmasId === "gift-1"));
+  runtime.setState({ myGiftIds: ["gift-1"], ornaments: [] });
+  draw(0.8, 0, 2.3);
+  expect(outline.visible).toBe(false);
+
+  runtime.setState({}, true);
+  draw(2, 0, 0);
+  expect(outline.visible).toBe(false);
+});
+
 test("gift glow plays at the newly opened box and does not replay on state refresh", () => {
   const scene = new THREE.Scene();
   runtime = createChristmasWorld(scene, configuration, jest.fn());
