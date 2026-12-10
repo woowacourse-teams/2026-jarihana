@@ -109,6 +109,7 @@ export default (_, arguments_) => {
           { from: path.resolve(directory, "src/shared/assets/clubhouse/*.webp"), to: "clubhouse-themes/[name][ext]" },
           { from: path.resolve(directory, "public/sw.js"), to: "sw.js" },
           { from: path.resolve(directory, "public/icons"), to: "icons" },
+          { from: path.resolve(directory, "public/assets/push-guide"), to: "assets/push-guide" },
           { from: path.resolve(directory, "public/game-assets"), to: "game-assets" },
           {
             from: path.resolve(directory, "public/images"),
