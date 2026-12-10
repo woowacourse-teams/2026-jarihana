@@ -7,6 +7,7 @@ services:
       PORT: 8080
       MANAGEMENT_SERVER_PORT: 8081
       REALTIME_ENABLED: "true"
+      REALTIME_PRESENCE_TOKEN: ${REALTIME_PRESENCE_TOKEN:-}
       REALTIME_DEV_TOKEN_KEY: ${REALTIME_DEV_TOKEN_KEY:?Set the development realtime token key}
       REALTIME_DEV_DB_JDBC_URL: ${REALTIME_DEV_DB_JDBC_URL:?Set the development PostgreSQL JDBC URL}
       REALTIME_DEV_DB_USERNAME: ${REALTIME_DEV_DB_USERNAME:?Set the development PostgreSQL reader}

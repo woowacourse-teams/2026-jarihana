@@ -15,6 +15,7 @@ import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ConcurrentHashMap;
@@ -67,7 +68,7 @@ public final class RoomRuntime {
                 state.join(admission, peer.generation(), clock.millis());
                 peers.put(admission.memberId(), peer);
                 results.put(admission.memberId(), new LinkedHashMap<>());
-                peer.joined();
+                peer.joined(admission.displayName());
                 hasJoined = true;
                 if (previous != null && previous != peer) previous.close(4002, "CONNECTION_REPLACED");
                 snapshot(peer, "ROOM_SNAPSHOT", clock.millis(), List.of());
@@ -376,6 +377,11 @@ public final class RoomRuntime {
     }
 
     public boolean isClosed() { return closed; }
+    List<String> connectedDisplayNames() {
+        if (closed) return List.of();
+        return peers.values().stream().map(Peer::connectedDisplayName).filter(Objects::nonNull).sorted().toList();
+    }
+
     public boolean hasConnectedPlayers() { return !closed && peers.values().stream().anyMatch(peer -> peer.isJoined() && !peer.isClosed()); }
     public String roomId() { return state.roomId(); }
     public int queued() { return mailbox.queued(); }

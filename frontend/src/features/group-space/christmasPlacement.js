@@ -15,7 +15,7 @@ const wantedPoster = z.object({
   sighting: clue
 });
 const isAdditionalWanted = (id) => /^snowman-wanted-[a-z0-9][a-z0-9-]*$/.test(id);
-const gift = point.extend({ id: z.string().regex(/^gift-(?:[1-9]|1[0-9]|20)$/), hint: clue });
+const gift = point.extend({ id: z.string().regex(/^gift-[1-9][0-9]?$/), hint: clue });
 const snowman = point.extend({
   id: z.string().regex(/^snowman-[a-z0-9-]{1,32}$/),
   body: z.enum(["round", "tall"]).optional(),
@@ -30,7 +30,7 @@ const placementSchema = z.object({
   tree: point.extend({ height: z.number().min(3).max(18).optional() }),
   noticeBoard: point.optional(),
   wantedSighting: clue,
-  gifts: z.array(gift).min(10).max(20).refine((gifts) =>
+  gifts: z.array(gift).min(10).max(40).refine((gifts) =>
     uniqueIds(gifts) && gifts.every(({ id }) => Number(id.slice("gift-".length)) <= gifts.length)),
   snowmen: z.array(snowman).min(2).max(400).refine(uniqueIds)
     .refine((entries) => entries.some(({ id }) => id === WANTED_SNOWMAN))
