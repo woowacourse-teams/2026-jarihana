@@ -1,0 +1,56 @@
+{
+  "uid": "jarihana-realtime-presence",
+  "title": "자리하나 · 아지트 방별 접속 현황",
+  "description": "입장을 완료하고 아직 연결된 참가자만 표시합니다. 접속자가 없는 방은 표에 표시되지 않습니다.",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "15s",
+  "time": {
+    "from": "now-5m",
+    "to": "now"
+  },
+  "timepicker": {
+    "hidden": true,
+    "refresh_intervals": ["15s", "30s", "1m"]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "현재 접속 중인 아지트",
+      "description": "방 ID는 모임 주소의 /groups/{id}입니다. 환경과 방 ID로 정렬하거나 필터링할 수 있습니다.",
+      "type": "table",
+      "gridPos": {"x": 0, "y": 0, "w": 24, "h": 16},
+      "datasource": {"type": "prometheus", "uid": "realtime-presence"},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {"type": "prometheus", "uid": "realtime-presence"},
+          "expr": "realtime_room_presence",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {"Time": true},
+            "indexByName": {"environment": 0, "room_id": 1, "Value": 2, "nicknames": 3},
+            "renameByName": {"environment": "환경", "room_id": "방 ID", "Value": "접속 인원", "nicknames": "접속 중인 닉네임"}
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {"filterable": true},
+        "overrides": [
+          {"matcher": {"id": "byName", "options": "환경"}, "properties": [{"id": "custom.width", "value": 100}]},
+          {"matcher": {"id": "byName", "options": "방 ID"}, "properties": [{"id": "custom.width", "value": 130}]},
+          {"matcher": {"id": "byName", "options": "접속 인원"}, "properties": [{"id": "custom.width", "value": 120}]}
+        ]
+      },
+      "options": {"showHeader": true}
+    }
+  ]
+}

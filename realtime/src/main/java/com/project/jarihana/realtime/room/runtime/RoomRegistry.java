@@ -18,6 +18,8 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
 import jakarta.annotation.PreDestroy;
 import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
@@ -95,6 +97,19 @@ public final class RoomRegistry {
         return new ThreadPoolExecutor(threads, threads, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(queued),
                 Thread.ofPlatform().name(name, 0).factory(), new ThreadPoolExecutor.AbortPolicy());
     }
+
+    public List<ConnectedRoom> connectedRooms() {
+        List<ConnectedRoom> active = new ArrayList<>();
+        rooms.forEach((key, room) -> {
+            List<String> displayNames = room.connectedDisplayNames();
+            if (!displayNames.isEmpty()) {
+                active.add(new ConnectedRoom(key.environment().name().toLowerCase(Locale.ROOT), key.roomId(), displayNames));
+            }
+        });
+        return List.copyOf(active);
+    }
+
+    public record ConnectedRoom(String environment, String roomId, List<String> displayNames) {}
 
     public synchronized void open(WebSocketSession socket) {
         Peer peer = new Peer(socket, mapper, writers, closers, properties.outboundBytes(), clock.millis(), socketMetrics);

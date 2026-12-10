@@ -24,3 +24,18 @@ datasources:
     editable: false
     jsonData:
       maxLines: 1000
+
+  - name: 아지트 실시간 접속 현황
+    uid: realtime-presence
+    orgId: $REALTIME_PRESENCE_ORG_ID
+    type: prometheus
+    access: proxy
+    url: $REALTIME_PRESENCE_URL
+    editable: false
+    jsonData:
+      httpMethod: GET
+      httpHeaderName1: Authorization
+      prometheusType: Prometheus
+      prometheusVersion: 3.0.0
+    secureJsonData:
+      httpHeaderValue1: Bearer $REALTIME_PRESENCE_TOKEN
