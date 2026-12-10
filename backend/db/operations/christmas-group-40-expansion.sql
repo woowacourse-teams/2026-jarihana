@@ -16,7 +16,28 @@ DECLARE
     old_default_room jsonb;
     old_gifts jsonb;
     old_snowmen jsonb;
-    new_gifts jsonb;
+    new_gifts constant jsonb := '[
+        {"id":"gift-21","x":-112,"z":-126},
+        {"id":"gift-22","x":-172,"z":-122},
+        {"id":"gift-23","x":-176,"z":-62},
+        {"id":"gift-24","x":-52,"z":-34},
+        {"id":"gift-25","x":-176,"z":-16},
+        {"id":"gift-26","x":62,"z":-136},
+        {"id":"gift-27","x":120,"z":-136},
+        {"id":"gift-28","x":160,"z":-102},
+        {"id":"gift-29","x":52,"z":-44},
+        {"id":"gift-30","x":6,"z":-34},
+        {"id":"gift-31","x":-104,"z":0},
+        {"id":"gift-32","x":-26,"z":92},
+        {"id":"gift-33","x":-74,"z":106},
+        {"id":"gift-34","x":-172,"z":140},
+        {"id":"gift-35","x":-48,"z":144},
+        {"id":"gift-36","x":158,"z":0},
+        {"id":"gift-37","x":42,"z":2},
+        {"id":"gift-38","x":92,"z":10},
+        {"id":"gift-39","x":78,"z":72},
+        {"id":"gift-40","x":2,"z":144}
+    ]'::jsonb;
     new_snowmen jsonb;
     expanded_geometry jsonb;
 BEGIN
@@ -37,18 +58,14 @@ BEGIN
     old_snowmen := old_geometry #> '{christmasEvent,snowmen}';
     IF old_version = new_version THEN
         IF jsonb_array_length(old_gifts) = 40
+            AND old_gifts @> new_gifts
             AND jsonb_array_length(old_snowmen) = 397
             AND old_snowmen @> '[{"id":"snowman-wanted-violet-star"},{"id":"snowman-wanted-rose-star"},{"id":"snowman-wanted-amber-hat"}]'
             AND NOT EXISTS (
-                SELECT FROM (
-                    SELECT entry FROM jsonb_array_elements(old_gifts) WITH ORDINALITY AS gift(entry, position)
-                    WHERE position > 20
-                    UNION ALL
-                    SELECT entry FROM jsonb_array_elements(old_snowmen) WITH ORDINALITY AS snowman(entry, position)
-                    WHERE position > 222
-                ) AS added
-                WHERE mod((entry->>'x')::numeric - grid_x_offset, site_spacing) IS DISTINCT FROM 0
-                    OR mod((entry->>'z')::numeric - grid_z_offset, site_spacing) IS DISTINCT FROM 0
+                SELECT FROM jsonb_array_elements(old_snowmen) WITH ORDINALITY AS snowman(entry, position)
+                WHERE position > 222
+                  AND (mod((entry->>'x')::numeric - grid_x_offset, site_spacing) IS DISTINCT FROM 0
+                    OR mod((entry->>'z')::numeric - grid_z_offset, site_spacing) IS DISTINCT FROM 0)
             ) THEN
             RAISE NOTICE 'Group 40 already uses the expanded Christmas blueprint';
             RETURN;
@@ -139,14 +156,10 @@ BEGIN
         FROM available AS a LEFT JOIN wanted_sites AS w USING (quadrant, x, z)
         WHERE w.entry IS NULL
     ), ranked AS (
-        -- Prefer the coarser grid for gifts and cycle through tiles before revisiting one.
+        -- Cycle through tiles before revisiting one. Keep positions 2–6
+        -- reserved so moving gifts does not shift the planned snowmen.
         SELECT *, 1 + row_number() OVER (PARTITION BY quadrant ORDER BY priority DESC, tile_position, shuffle, x, z) AS position
         FROM tiled
-    ), gifts AS (
-        SELECT jsonb_agg(jsonb_build_object(
-            'id', 'gift-' || (20 + (quadrant - 1) * 5 + position - 1), 'x', x, 'z', z
-        ) ORDER BY quadrant, position) AS entries
-        FROM ranked WHERE priority AND position BETWEEN 2 AND 6
     ), snowmen AS (
         SELECT jsonb_agg(
             entry || jsonb_build_object('x', x, 'z', z, 'rotation', (position % 8) * .785)
@@ -160,10 +173,18 @@ BEGIN
             FROM ranked WHERE position BETWEEN 7 AND 49
         ) AS placements
     )
-    SELECT gifts.entries, snowmen.entries INTO new_gifts, new_snowmen FROM gifts CROSS JOIN snowmen;
+    SELECT entries INTO new_snowmen FROM snowmen;
 
-    IF jsonb_array_length(new_gifts) IS DISTINCT FROM 20 OR jsonb_array_length(new_snowmen) IS DISTINCT FROM 175 THEN
-        RAISE EXCEPTION 'Could not find enough clear sites for 20 gifts and 175 snowmen';
+    IF jsonb_array_length(new_snowmen) IS DISTINCT FROM 175 THEN
+        RAISE EXCEPTION 'Could not find enough clear sites for 175 snowmen';
+    END IF;
+
+    IF EXISTS (
+        SELECT FROM jsonb_to_recordset(new_gifts) AS added(id text, x numeric, z numeric)
+        CROSS JOIN jsonb_to_recordset(old_gifts || new_gifts) AS other(id text, x numeric, z numeric)
+        WHERE added.id <> other.id AND (added.x - other.x)^2 + (added.z - other.z)^2 < 46^2
+    ) THEN
+        RAISE EXCEPTION 'A new gift is within 46 map units of another gift';
     END IF;
 
     IF EXISTS (
