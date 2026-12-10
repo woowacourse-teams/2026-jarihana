@@ -52,7 +52,7 @@ function GameDialogue({ line, ready }) {
 }
 
 export function SignupPage() {
-  const { login, status, sessionVersion } = useAuth();
+  const { avatarUrl, login, status, sessionVersion } = useAuth();
   const signup = useSignupMember();
   const [name, setName] = useState("");
   const [composing, setComposing] = useState(false);
@@ -99,13 +99,13 @@ export function SignupPage() {
       .catch(() => ({ appearance: null }))
       .then(({ appearance: look }) => {
         if (request.signal.aborted) return;
-        const preset = resolveSignupAvatarPreset(look);
+        const preset = resolveSignupAvatarPreset(look, avatarUrl);
         setAvatarDraft({ appearance: preset?.appearance ?? starter, personalPreset: preset, sessionVersion });
       });
     // Start the download during the lookup. The stage handles load failures and retry.
     void loadAvatarPreview().catch(() => {});
     return () => request.abort();
-  }, [status, sessionVersion]);
+  }, [status, sessionVersion, avatarUrl]);
 
   useEffect(() => {
     if (!entering) return;
