@@ -113,6 +113,53 @@ class ChristmasEventAcceptanceTest extends IntegrationTestSupport {
     }
 
     @Test
+    @DisplayName("확장 도면에 배치된 새 선물을 열어도 기존에 열린 선물과 발견자가 유지된다")
+    void opensOnlyNewGiftsPlacedOnTheAssignedBlueprintAndKeepsExistingDiscoveries() {
+        // Given
+        jdbc.update("""
+                INSERT INTO group_space (group_id, room_json, blueprint_template_key, blueprint_version, revision, created_at, updated_at)
+                VALUES (?, '{"template":"startrack-christmas","version":8}', 'startrack-christmas', 20, 1, now(), now())
+                """, group.getId());
+        action(leader, "FIND_GIFT", "gift-20").then().statusCode(200)
+                .body("data.outcome", equalTo("GIFT_FOUND"));
+        action(leader, "CHECK_SNOWMAN", "snowman-wanted").then().statusCode(200)
+                .body("data.outcome", equalTo("SNOWMAN_WON"));
+        action(crew, "FIND_GIFT", "gift-40").then().statusCode(400);
+        jdbc.update("""
+                INSERT INTO space_blueprint (template_key, blueprint_version, geometry_schema_version, geometry)
+                SELECT template_key, 243, geometry_schema_version, jsonb_set(geometry, '{christmasEvent,gifts}',
+                    (geometry #> '{christmasEvent,gifts}') || (SELECT jsonb_agg(
+                        jsonb_build_object('id', 'gift-' || number, 'x', number, 'z', 1) ORDER BY number)
+                        FROM generate_series(21, 40) AS number))
+                FROM space_blueprint WHERE template_key = 'startrack-christmas' AND blueprint_version = 20
+                ON CONFLICT DO NOTHING
+                """);
+        jdbc.update("""
+                INSERT INTO space_blueprint_runtime (template_key, blueprint_version, spawn, default_room)
+                SELECT template_key, 243, spawn, default_room
+                FROM space_blueprint_runtime WHERE template_key = 'startrack-christmas' AND blueprint_version = 20
+                ON CONFLICT DO NOTHING
+                """);
+        jdbc.update("UPDATE group_space SET blueprint_version = 243, revision = 2 WHERE group_id = ?", group.getId());
+
+        // When
+        var discovery = action(crew, "FIND_GIFT", "gift-40");
+
+        // Then
+        discovery.then().statusCode(200).body("data.outcome", equalTo("GIFT_FOUND"))
+                .body("data.state.myGiftIds", equalTo(List.of("gift-40")))
+                .body("data.state.giftRanking[0].giftIds", equalTo(List.of("gift-20")))
+                .body("data.state.giftRanking[1].giftIds", equalTo(List.of("gift-40")))
+                .body("data.state.snowmanWinners.'snowman-wanted'.nickname", equalTo("산타"));
+        action(leader, "FIND_GIFT", "gift-40").then().statusCode(200)
+                .body("data.outcome", equalTo("GIFT_ALREADY_FOUND"))
+                .body("data.state.myGiftIds", equalTo(List.of("gift-20")));
+        action(leader, "FIND_GIFT", "gift-41").then().statusCode(400);
+        given().get("/groups/" + group.getId() + "/space").then().statusCode(200)
+                .body("data.openedGiftIds", equalTo(List.of("gift-20", "gift-40")));
+    }
+
+    @Test
     @DisplayName("새 선물과 수배 눈사람의 발견만 아지트에 알린다")
     void notifiesOnlyNewDiscoveries() throws Exception {
         try (var connection = jdbc.getDataSource().getConnection(); var statement = connection.createStatement()) {

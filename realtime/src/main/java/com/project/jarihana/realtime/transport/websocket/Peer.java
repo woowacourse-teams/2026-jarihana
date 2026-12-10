@@ -29,7 +29,7 @@ public final class Peer {
     private volatile boolean seatRefs;
     private volatile boolean roomChat;
     private long nextChatAt;
-    private volatile boolean joined;
+    private volatile String joinedDisplayName;
 
     public Peer(WebSocketSession socket, ObjectMapper mapper, Executor writers, Executor closers, int bytes, long now,
             RealtimeSocketMetrics metrics) {
@@ -57,11 +57,12 @@ public final class Peer {
     }
 
     public void identify(Identity value) { identity = value; }
-    public void joined() {
-        joined = true;
+    public void joined(String displayName) {
+        joinedDisplayName = displayName;
         if (admissionRecorded.compareAndSet(false, true)) metrics.accepted(identity);
     }
-    public boolean isJoined() { return joined; }
+    public boolean isJoined() { return joinedDisplayName != null; }
+    public String connectedDisplayName() { return isClosed() ? null : joinedDisplayName; }
     public boolean seatRefs() { return seatRefs; }
     public void send(Map<String, Object> message, boolean movement, long now) { outbound.enqueue(message, movement, now); }
 

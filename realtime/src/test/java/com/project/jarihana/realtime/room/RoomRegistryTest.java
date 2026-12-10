@@ -7,6 +7,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.project.jarihana.realtime.TestSettings;
 import com.project.jarihana.realtime.media.ScreenShareMedia;
@@ -18,6 +22,7 @@ import com.project.jarihana.realtime.layout.BlueprintRef;
 import com.project.jarihana.realtime.layout.TestBlueprints;
 import com.project.jarihana.realtime.room.domain.RuleViolation;
 import com.project.jarihana.realtime.room.persistence.RoomReadRepository;
+import com.project.jarihana.realtime.room.presence.RoomPresenceController;
 import com.project.jarihana.realtime.room.runtime.RoomRegistry;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -33,6 +38,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
@@ -105,6 +111,52 @@ class RoomRegistryTest {
         assertThat(metrics.get("realtime.active.players").tag("environment", "dev").gauge().value()).isZero();
         assertThat(metrics.get("realtime.active.rooms").tag("environment", "dev").gauge().value()).isZero();
         assertThat(metrics.get("realtime.active.players").tag("environment", "prod").gauge().value()).isEqualTo(1);
+    }
+
+    @Test
+    void presenceQueryReturnsOneCurrentRowPerRoomAndEnvironment() throws Exception {
+        var route = "/internal/room-presence/api/v1/query";
+        var token = "a".repeat(64);
+        var mvc = MockMvcBuilders.standaloneSetup(new RoomPresenceController(registry, clock, token)).build();
+        var request = get(route).param("query", "realtime_room_presence").header("Authorization", "Bearer " + token);
+
+        when(roomReads.admission(eq(RealtimeEnvironment.PROD), anyString(), anyString())).thenReturn(admission());
+        when(roomReads.layout(eq(RealtimeEnvironment.PROD), anyString())).thenReturn(
+                new RoomReadRepository.StoredLayout(1, null, BlueprintRef.UNSAVED_ROOM));
+        when(roomReads.admission(RealtimeEnvironment.PROD, "7", "2")).thenReturn(
+                new Admission("7", "2", "another", "#536bd6", null, "MEMBER", 1, null, BlueprintRef.UNSAVED_ROOM));
+        Capture dev = socket("presence-dev"), prod = socket("presence-prod"), second = socket("presence-second");
+        registry.open(socket("presence-waiting").socket);
+        authenticate(dev, token());
+        authenticate(prod, token(RealtimeEnvironment.PROD, TestSettings.PROD_TOKEN_KEY));
+        authenticate(second, token(RealtimeEnvironment.PROD, TestSettings.PROD_TOKEN_KEY, "7", "2"));
+        assertThat(dev.snapshot.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(prod.snapshot.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(second.snapshot.await(5, TimeUnit.SECONDS)).isTrue();
+
+        mvc.perform(get(route).param("query", "realtime_room_presence")).andExpect(status().isUnauthorized());
+        mvc.perform(get(route).param("query", "up").header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest());
+        mvc.perform(request)
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.resultType").value("vector"))
+                .andExpect(jsonPath("$.data.result.length()").value(2))
+                .andExpect(jsonPath("$.data.result[?(@.metric.environment == 'prod')].metric.room_id").value("7"))
+                .andExpect(jsonPath("$.data.result[?(@.metric.environment == 'prod')].metric.nicknames").value("another, tester"));
+
+        registry.disconnected("presence-dev");
+        registry.disconnected("presence-second");
+        mvc.perform(request)
+                .andExpect(jsonPath("$.data.result.length()").value(1))
+                .andExpect(jsonPath("$.data.result[0].metric.environment").value("prod"))
+                .andExpect(jsonPath("$.data.result[0].value[1]").value("1"));
+
+        registry.disconnected("presence-prod");
+        mvc.perform(request).andExpect(jsonPath("$.data.result").isEmpty());
+
+        MockMvcBuilders.standaloneSetup(new RoomPresenceController(registry, clock, "")).build()
+                .perform(request).andExpect(status().isNotFound());
     }
 
     @Test
@@ -234,8 +286,12 @@ class RoomRegistryTest {
     }
 
     private String token(RealtimeEnvironment environment, String secret, String roomId) {
+        return token(environment, secret, roomId, "1");
+    }
+
+    private String token(RealtimeEnvironment environment, String secret, String roomId, String memberId) {
         var key = Keys.hmacShaKeyFor(Base64.getUrlDecoder().decode(secret));
-        return Jwts.builder().issuer(environment.issuer()).audience().add("jarihana-realtime").and().subject("1").claim("roomId", roomId)
+        return Jwts.builder().issuer(environment.issuer()).audience().add("jarihana-realtime").and().subject(memberId).claim("roomId", roomId)
                 .id(UUID.randomUUID().toString()).issuedAt(new Date(1000)).expiration(new Date(61000)).signWith(key, Jwts.SIG.HS256).compact();
     }
 

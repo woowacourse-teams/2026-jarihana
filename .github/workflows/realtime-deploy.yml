@@ -187,6 +187,7 @@ jobs:
           LIVEKIT_PUBLIC_HOST: ${{ vars.LIVEKIT_PUBLIC_HOST }}
           LIVEKIT_PUBLIC_IP: ${{ vars.LIVEKIT_PUBLIC_IP }}
           LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
+          REALTIME_PRESENCE_TOKEN: ${{ secrets.REALTIME_PRESENCE_TOKEN }}
         run: |
           set -euo pipefail
           umask 077

@@ -16,13 +16,17 @@ import com.project.jarihana.member.domain.Member;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Optional;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 
 @Service
 @RequiredArgsConstructor
 public class ChristmasEventCommandService {
+    private static final int LEGACY_GIFT_COUNT = 20;
+
     private final GroupCommandRepository groups;
     private final GroupMemberCommandRepository memberships;
     private final GroupSpaceCommandRepository spaces;
@@ -54,7 +58,7 @@ public class ChristmasEventCommandService {
         }
         boolean valid = switch (command.type()) {
             case FIND_GIFT -> command.ornament() == null && command.targetId() != null
-                    && command.targetId().matches("gift-([1-9]|1[0-9]|20)");
+                    && command.targetId().matches("gift-([1-9]|[1-3][0-9]|40)");
             case CHECK_SNOWMAN -> command.ornament() == null && command.targetId() != null
                     && command.targetId().matches("snowman-[a-z0-9-]{1,40}");
             case SAVE_ORNAMENT -> command.targetId() == null && command.ornament() != null;
@@ -66,6 +70,11 @@ public class ChristmasEventCommandService {
     }
 
     private String findGift(Group group, Member member, String giftId) {
+        int giftNumber = Integer.parseInt(giftId.substring("gift-".length()));
+        if (giftNumber > LEGACY_GIFT_COUNT && christmasPlacements(group.getId(), "gifts")
+                .noneMatch(gift -> giftId.equals(gift.path("id").asString()))) {
+            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "이 모임 아지트에 배치되지 않은 선물입니다.");
+        }
         if (actions.existsByGroupIdAndEventKeyAndActionTypeAndTargetId(
                 group.getId(), ChristmasAction.EVENT_KEY, ChristmasActionType.FIND_GIFT, giftId)) {
             return "GIFT_ALREADY_FOUND";
@@ -93,14 +102,18 @@ public class ChristmasEventCommandService {
         if (!snowmanId.matches("snowman-wanted-[a-z0-9][a-z0-9-]{0,24}")) {
             return false;
         }
+        return christmasPlacements(groupId, "snowmen")
+                .anyMatch(snowman -> snowmanId.equals(snowman.path("id").asString())
+                        && snowman.path("wantedPoster").isObject());
+    }
+
+    private Stream<JsonNode> christmasPlacements(long groupId, String collection) {
         return spaces.findByGroupId(groupId)
                 .map(GroupSpace::blueprintRef)
                 .filter(ref -> ref.templateKey().equals("startrack-christmas"))
                 .map(blueprints::get)
                 .stream()
-                .flatMap(blueprint -> blueprint.geometry().path("christmasEvent").path("snowmen").valueStream())
-                .anyMatch(snowman -> snowmanId.equals(snowman.path("id").asString())
-                        && snowman.path("wantedPoster").isObject());
+                .flatMap(blueprint -> blueprint.geometry().path("christmasEvent").path(collection).valueStream());
     }
 
     private String saveOrnament(Group group, Member member, ChristmasActionCommand command) {
