@@ -40,14 +40,20 @@ test("an unfinished map stays inactive", () => {
   expect(christmasPlacement(blueprint({ snowmen: [{ ...snowmen[0], id: "snowman-2" }, snowmen[1]] }))).toBeNull();
 });
 
-test("maps loaded before and after the expansion retain the original gift IDs", () => {
-  const expanded = [...gifts, ...Array.from({ length: 10 }, (_, index) => ({ id: `gift-${index + 11}`, x: index, z: 20 }))];
-  const original = christmasPlacement(blueprint()).gifts;
-  const placement = christmasPlacement(blueprint({ gifts: expanded }));
-  expect(placement.gifts.slice(0, 10)).toEqual(original);
-  expect(placement.gifts).toHaveLength(20);
-  expect(placement.gifts.at(-1).id).toBe("gift-20");
-  expect(christmasPlacement(blueprint({ gifts: [...expanded.slice(1), { ...gifts[0], id: "gift-21" }] }))).toBeNull();
+test("the expanded map accepts forty contiguous gifts without changing the existing placements", () => {
+  const originalGifts = [...gifts, ...Array.from({ length: 10 }, (_, index) => ({
+    id: `gift-${index + 11}`, x: index, z: 20
+  }))];
+  const expandedGifts = [...originalGifts, ...Array.from({ length: 20 }, (_, index) => ({
+    id: `gift-${index + 21}`, x: index, z: 40
+  }))];
+  const original = christmasPlacement(blueprint({ gifts: originalGifts }));
+  const expanded = christmasPlacement(blueprint({ gifts: expandedGifts }));
+
+  expect(expanded.gifts).toHaveLength(40);
+  expect(expanded.gifts.slice(0, 20)).toEqual(original.gifts);
+  expect(expanded.gifts.at(-1).id).toBe("gift-40");
+  expect(christmasPlacement(blueprint({ gifts: [...expandedGifts.slice(1), { ...gifts[0], id: "gift-41" }] }))).toBeNull();
 });
 
 test("extra wanted snowmen keep their authored outfit and poster", () => {

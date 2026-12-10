@@ -86,12 +86,15 @@ test("only reachable hunt objects get an outline and the aimed object takes prio
   expect(outline.visible).toBe(false);
 });
 
-test("a late read-only visitor sees previously opened gifts without replaying fireworks", () => {
+test("a late visitor still sees previously opened boxes when new ones are added", () => {
   const scene = new THREE.Scene();
-  runtime = createChristmasWorld(scene, configuration, jest.fn());
-  runtime.setState(undefined, true, ["gift-1"]);
+  const lastOldGift = { id: "gift-20", x: 5, y: 0, z: 2 };
+  const newGift = { id: "gift-40", x: 7, y: 0, z: 2 };
+  runtime = createChristmasWorld(scene, { ...configuration, gifts: [...configuration.gifts, lastOldGift, newGift] }, jest.fn());
+  runtime.setState(undefined, true, ["gift-1", lastOldGift.id]);
   expect(scene.getObjectByName("gift-1").getObjectByName("gift-lid").rotation.x).toBeLessThan(-Math.PI / 2);
-  expect(scene.getObjectByName("gift-2").getObjectByName("gift-lid").rotation.x).toBe(0);
+  expect(scene.getObjectByName(lastOldGift.id).getObjectByName("gift-lid").rotation.x).toBeLessThan(-Math.PI / 2);
+  expect(scene.getObjectByName(newGift.id).getObjectByName("gift-lid").rotation.x).toBe(0);
   expect(runtime.targets()).toHaveLength(0);
   expect(runtime.effectsActive()).toBe(false);
 });
