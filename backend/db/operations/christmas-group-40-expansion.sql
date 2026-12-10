@@ -7,6 +7,9 @@ DECLARE
     current_template text;
     old_version integer;
     new_version constant integer := 22;
+    site_spacing constant integer := 11;
+    grid_x_offset constant integer := -5;
+    grid_z_offset constant integer := -4;
     old_geometry jsonb;
     schema_version integer;
     old_spawn jsonb;
@@ -35,7 +38,18 @@ BEGIN
     IF old_version = new_version THEN
         IF jsonb_array_length(old_gifts) = 40
             AND jsonb_array_length(old_snowmen) = 397
-            AND old_snowmen @> '[{"id":"snowman-wanted-violet-star"},{"id":"snowman-wanted-rose-star"},{"id":"snowman-wanted-amber-hat"}]' THEN
+            AND old_snowmen @> '[{"id":"snowman-wanted-violet-star"},{"id":"snowman-wanted-rose-star"},{"id":"snowman-wanted-amber-hat"}]'
+            AND NOT EXISTS (
+                SELECT FROM (
+                    SELECT entry FROM jsonb_array_elements(old_gifts) WITH ORDINALITY AS gift(entry, position)
+                    WHERE position > 20
+                    UNION ALL
+                    SELECT entry FROM jsonb_array_elements(old_snowmen) WITH ORDINALITY AS snowman(entry, position)
+                    WHERE position > 222
+                ) AS added
+                WHERE mod((entry->>'x')::numeric - grid_x_offset, site_spacing) IS DISTINCT FROM 0
+                    OR mod((entry->>'z')::numeric - grid_z_offset, site_spacing) IS DISTINCT FROM 0
+            ) THEN
             RAISE NOTICE 'Group 40 already uses the expanded Christmas blueprint';
             RETURN;
         END IF;
@@ -82,16 +96,23 @@ BEGIN
                 || jsonb_build_array(winter->'shelter', winter->'lookout')
         ) AS prop(x numeric, z numeric)
     ), sites AS (
-        SELECT col * 8 AS x, row * 8 AS z,
-            CASE WHEN col < 0 AND row < 0 THEN 1 WHEN row < 0 THEN 2 WHEN col < 0 THEN 3 ELSE 4 END AS quadrant
-        FROM generate_series(-22, 22) AS grid_x(col)
-        CROSS JOIN generate_series(-17, 18) AS grid_z(row)
-    ), available AS (
+        SELECT col * site_spacing + grid_x_offset AS x, grid_z * site_spacing + grid_z_offset AS z,
+            col, grid_z
+        FROM generate_series(-17, 17) AS grid_x(col)
+        CROSS JOIN generate_series(-14, 14) AS grid_rows(grid_z)
+    ), available AS MATERIALIZED (
         SELECT s.*,
-            row_number() OVER (PARTITION BY s.quadrant ORDER BY md5(s.x || '/' || s.z), s.x, s.z) AS position
+            CASE WHEN s.x < 0 AND s.z < 0 THEN 1 WHEN s.z < 0 THEN 2 WHEN s.x < 0 THEN 3 ELSE 4 END AS quadrant,
+            floor(s.x / 44.0) AS tile_x, floor(s.z / 44.0) AS tile_z,
+            md5(s.x || '/' || s.z) AS shuffle,
+            col % 2 <> 0 AND grid_z % 2 <> 0 AND clearance.distance_squared >= 121 AS priority
         FROM sites AS s CROSS JOIN bounds AS b
+        CROSS JOIN LATERAL (
+            SELECT min((s.x - p.x)^2 + (s.z - p.z)^2) AS distance_squared FROM occupied AS p
+        ) AS clearance
         WHERE s.x BETWEEN b.min_x + 14 AND b.max_x - 14 AND s.z BETWEEN b.min_z + 14 AND b.max_z - 14
           AND (abs(s.x) > 57 OR abs(s.z) > 67)
+          AND clearance.distance_squared >= 64
           AND NOT EXISTS (
               SELECT FROM water AS w WHERE ((s.x - w.x) / w.rx)^2 + ((s.z - w.z) / w.rz)^2 <= 1
           )
@@ -102,27 +123,42 @@ BEGIN
               SELECT FROM obstacles AS o WHERE s.x BETWEEN o.min_x - 1 AND o.max_x + 1
                   AND s.z BETWEEN o.min_z - 1 AND o.max_z + 1
           )
-          AND NOT EXISTS (
-              SELECT FROM occupied AS p WHERE abs(s.x - p.x) < 4 AND abs(s.z - p.z) < 4
-          )
-    ), wanted(quadrant, entry) AS (
+    ), wanted(quadrant, landmark_x, landmark_z, entry) AS (
         VALUES
-            (1, '{"id":"snowman-wanted-violet-star","body":"tall","hat":"earmuffs","hatColor":"#702eaa","scarf":"#fdc96e","prop":"star","wantedPoster":{"title":"보라 귀마개 눈사람","clues":["보라색 귀마개","살구색 목도리","손에 든 금빛 별"],"portrait":"wanted-snowman-tall.png","sighting":"북서쪽 바깥 숲에서 봤대요."}}'::jsonb),
-            (2, '{"id":"snowman-wanted-rose-star","body":"round","hat":"earmuffs","hatColor":"#215a73","scarf":"#e189c8","prop":"star","wantedPoster":{"title":"분홍 목도리 눈사람","clues":["청록색 귀마개","분홍색 목도리","손에 든 금빛 별"],"portrait":"wanted-snowman-round.png","sighting":"북동쪽 숲에서 봤대요."}}'::jsonb),
-            (4, '{"id":"snowman-wanted-amber-hat","body":"round","hat":"top","hatColor":"#79441c","scarf":"#1c6371","prop":"cane","wantedPoster":{"title":"갈색 실크햇 눈사람","clues":["갈색 실크햇","짙은 청록색 목도리","손에 든 지팡이 사탕"],"portrait":"wanted-snowman-silk-hat.png","sighting":"남동쪽 호수 주변 숲에서 봤대요."}}'::jsonb)
+            (1, -150, -115, '{"id":"snowman-wanted-violet-star","body":"tall","hat":"earmuffs","hatColor":"#702eaa","scarf":"#fdc96e","prop":"star","wantedPoster":{"title":"보라 귀마개 눈사람","clues":["보라색 귀마개","살구색 목도리","손에 든 금빛 별"],"portrait":"wanted-snowman-tall.png","sighting":"북서쪽 바깥 숲에서 봤대요."}}'::jsonb),
+            (2, 125, -100, '{"id":"snowman-wanted-rose-star","body":"round","hat":"earmuffs","hatColor":"#215a73","scarf":"#e189c8","prop":"star","wantedPoster":{"title":"분홍 목도리 눈사람","clues":["청록색 귀마개","분홍색 목도리","손에 든 금빛 별"],"portrait":"wanted-snowman-round.png","sighting":"북동쪽 숲에서 봤대요."}}'::jsonb),
+            (4, 145, 80, '{"id":"snowman-wanted-amber-hat","body":"round","hat":"top","hatColor":"#79441c","scarf":"#1c6371","prop":"cane","wantedPoster":{"title":"갈색 실크햇 눈사람","clues":["갈색 실크햇","짙은 청록색 목도리","손에 든 지팡이 사탕"],"portrait":"wanted-snowman-silk-hat.png","sighting":"남동쪽 호수 주변 숲에서 봤대요."}}'::jsonb)
+    ), wanted_sites AS (
+        SELECT DISTINCT ON (a.quadrant) a.quadrant, a.x, a.z, w.entry
+        FROM available AS a JOIN wanted AS w USING (quadrant)
+        WHERE a.priority
+        ORDER BY a.quadrant, (a.x - w.landmark_x)^2 + (a.z - w.landmark_z)^2, a.x, a.z
+    ), tiled AS (
+        SELECT a.*,
+            row_number() OVER (PARTITION BY a.quadrant, a.priority, a.tile_x, a.tile_z ORDER BY a.shuffle, a.x, a.z) AS tile_position
+        FROM available AS a LEFT JOIN wanted_sites AS w USING (quadrant, x, z)
+        WHERE w.entry IS NULL
+    ), ranked AS (
+        -- Prefer the coarser grid for gifts and cycle through tiles before revisiting one.
+        SELECT *, 1 + row_number() OVER (PARTITION BY quadrant ORDER BY priority DESC, tile_position, shuffle, x, z) AS position
+        FROM tiled
     ), gifts AS (
         SELECT jsonb_agg(jsonb_build_object(
             'id', 'gift-' || (20 + (quadrant - 1) * 5 + position - 1), 'x', x, 'z', z
         ) ORDER BY quadrant, position) AS entries
-        FROM available WHERE position BETWEEN 2 AND 6
+        FROM ranked WHERE priority AND position BETWEEN 2 AND 6
     ), snowmen AS (
         SELECT jsonb_agg(
-            coalesce(w.entry, jsonb_build_object('id', 'snowman-forest-wave2-' || a.quadrant || '-' || a.position))
-                || jsonb_build_object('x', x, 'z', z, 'rotation', (position % 8) * .785)
-            ORDER BY (a.position > 24), a.quadrant, a.position
+            entry || jsonb_build_object('x', x, 'z', z, 'rotation', (position % 8) * .785)
+            ORDER BY (position > 24), quadrant, position
         ) AS entries
-        FROM available AS a LEFT JOIN wanted AS w ON w.quadrant = a.quadrant AND a.position = 1
-        WHERE w.entry IS NOT NULL OR a.position BETWEEN 7 AND 49
+        FROM (
+            SELECT quadrant, x, z, 1 AS position, entry FROM wanted_sites
+            UNION ALL
+            SELECT quadrant, x, z, position,
+                jsonb_build_object('id', 'snowman-forest-wave2-' || quadrant || '-' || position) AS entry
+            FROM ranked WHERE position BETWEEN 7 AND 49
+        ) AS placements
     )
     SELECT gifts.entries, snowmen.entries INTO new_gifts, new_snowmen FROM gifts CROSS JOIN snowmen;
 
