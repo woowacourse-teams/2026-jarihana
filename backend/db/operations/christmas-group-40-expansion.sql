@@ -34,7 +34,7 @@ BEGIN
     old_snowmen := old_geometry #> '{christmasEvent,snowmen}';
     IF old_version = new_version THEN
         IF jsonb_array_length(old_gifts) = 40
-            AND jsonb_array_length(old_snowmen) = 297
+            AND jsonb_array_length(old_snowmen) = 397
             AND old_snowmen @> '[{"id":"snowman-wanted-violet-star"},{"id":"snowman-wanted-rose-star"},{"id":"snowman-wanted-amber-hat"}]' THEN
             RAISE NOTICE 'Group 40 already uses the expanded Christmas blueprint';
             RETURN;
@@ -119,15 +119,15 @@ BEGIN
         SELECT jsonb_agg(
             coalesce(w.entry, jsonb_build_object('id', 'snowman-forest-wave2-' || a.quadrant || '-' || a.position))
                 || jsonb_build_object('x', x, 'z', z, 'rotation', (position % 8) * .785)
-            ORDER BY a.quadrant, a.position
+            ORDER BY (a.position > 24), a.quadrant, a.position
         ) AS entries
         FROM available AS a LEFT JOIN wanted AS w ON w.quadrant = a.quadrant AND a.position = 1
-        WHERE w.entry IS NOT NULL OR a.position BETWEEN 7 AND 24
+        WHERE w.entry IS NOT NULL OR a.position BETWEEN 7 AND 49
     )
     SELECT gifts.entries, snowmen.entries INTO new_gifts, new_snowmen FROM gifts CROSS JOIN snowmen;
 
-    IF jsonb_array_length(new_gifts) IS DISTINCT FROM 20 OR jsonb_array_length(new_snowmen) IS DISTINCT FROM 75 THEN
-        RAISE EXCEPTION 'Could not find enough clear sites for 20 gifts and 75 snowmen';
+    IF jsonb_array_length(new_gifts) IS DISTINCT FROM 20 OR jsonb_array_length(new_snowmen) IS DISTINCT FROM 175 THEN
+        RAISE EXCEPTION 'Could not find enough clear sites for 20 gifts and 175 snowmen';
     END IF;
 
     IF EXISTS (
