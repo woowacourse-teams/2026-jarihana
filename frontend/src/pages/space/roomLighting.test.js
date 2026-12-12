@@ -354,7 +354,7 @@ test("Startrack 13F fill follows facade daylight and its floor occlusion follows
     expect(material.aoMapIntensity).toBe(0.8);
     illuminate("night", false);
     expect(startrackDaylight.value).toBe(0);
-    expect(roomFill.value.r).toBeGreaterThan(0);
+    expect(roomFill.value).toEqual(new THREE.Color("#ffead2").multiplyScalar(2.85));
     expect(material.aoMapIntensity).toBe(0);
     floor.removeFromParent();
     illuminate("day", true);

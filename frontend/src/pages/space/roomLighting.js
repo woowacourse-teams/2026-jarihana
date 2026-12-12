@@ -218,7 +218,7 @@ uniform vec4 terraceBounds;\n${shader.fragmentShader}`
       // Daylight already fills the open-sided plaza. Let it model the columns and tier undersides.
       const plazaFill = outdoors?.phase === "night" ? 2.85 : 1.45;
       const interiorFill = template === "startrack" ? plazaFill : 3.35;
-      const interiorTint = shell?.name === "startrack-floor-13" ? startrackFloorWarmWhite : warmWhite;
+      const interiorTint = floor13 ? startrackFloorWarmWhite : warmWhite;
       roomFill.value.copy(interiorTint).multiplyScalar(generalLighting ? generalStrength * interiorFill : 0);
       if (outdoors?.phase === "night") {
         // Keep warm light on the facade and greeters through camera changes without lighting the whole lawn.
