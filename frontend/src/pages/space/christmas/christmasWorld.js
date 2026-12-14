@@ -369,6 +369,7 @@ export function createChristmasWorld(scene, configuration, onReady) {
   let giftGlow;
   const fireworks = createChristmasFireworks(group);
   const snowHeight = 16;
+  const snowSpan = 48;
   const snowHeights = new Float32Array(560);
   const flakes = new Float32Array(snowHeights.length * 3);
   const random = (index) => {
@@ -378,12 +379,14 @@ export function createChristmasWorld(scene, configuration, onReady) {
   for (let index = 0; index < snowHeights.length; index += 1) {
     const seed = index * 3;
     snowHeights[index] = random(seed + 1) * snowHeight;
-    flakes.set([(random(seed) - .5) * 48, snowHeights[index], (random(seed + 2) - .5) * 48], seed);
+    flakes.set([(random(seed) - .5) * snowSpan, snowHeights[index], (random(seed + 2) - .5) * snowSpan], seed);
   }
   const snowGeometry = new THREE.BufferGeometry();
   snowGeometry.setAttribute("position", new THREE.Float32BufferAttribute(flakes, 3));
   const snow = new THREE.Points(snowGeometry, new THREE.PointsMaterial({ map: halo, color: "#fff8ea", size: .075, transparent: true, opacity: .7, depthWrite: false }));
-  snow.name = "christmas-snow"; group.add(snow);
+  snow.name = "christmas-snow";
+  snow.frustumCulled = false;
+  group.add(snow);
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let previousTime;
   let screen, originalMaterial, screenMaterial, screenTexture, screenCanvas;
@@ -513,7 +516,8 @@ export function createChristmasWorld(scene, configuration, onReady) {
       }
       fireworks.animate(time);
       const { x: cameraX, z: cameraZ } = camera.position;
-      snow.position.set(cameraX, 0, cameraZ);
+      const snowMinX = cameraX - snowSpan / 2;
+      const snowMinZ = cameraZ - snowSpan / 2;
       const delta = reducedMotion ? 0 : Math.min(.08, Math.max(0, (time - (previousTime ?? time)) / 1000));
       previousTime = time;
       const roofY = building.height + .3;
@@ -521,12 +525,15 @@ export function createChristmasWorld(scene, configuration, onReady) {
       for (let index = 0; index < positions.count; index += 1) {
         const y = snowHeights[index] - delta * (.42 + index % 5 * .06);
         snowHeights[index] = y < 0 ? y + snowHeight : y;
-        const x = cameraX + positions.getX(index);
-        const z = cameraZ + positions.getZ(index);
+        // Keep flakes in world space and recycle only those outside the camera's snow volume.
+        const previousX = positions.getX(index);
+        const previousZ = positions.getZ(index);
+        const x = previousX - snowSpan * Math.floor((previousX - snowMinX) / snowSpan);
+        const z = previousZ - snowSpan * Math.floor((previousZ - snowMinZ) / snowSpan);
         const underRoof = x >= building.minX && x <= building.maxX && z >= building.minZ && z <= building.maxZ;
         // Flakes over the building fall to the roof and wrap back above it.
         const height = snowHeights[index];
-        positions.setY(index, underRoof && height < roofY ? height + snowHeight : height);
+        positions.setXYZ(index, x, underRoof && height < roofY ? height + snowHeight : height, z);
       }
       positions.needsUpdate = true;
       if (reducedMotion) return false;

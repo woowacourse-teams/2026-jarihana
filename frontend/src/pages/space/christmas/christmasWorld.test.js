@@ -266,6 +266,34 @@ test("hundreds of snowmen use shared draw batches and follow the assigned color"
   expect(runtime.targets().filter(target => target.christmasKind === "snowman")).toHaveLength(300);
 });
 
+test("walking sideways passes nearby snow and recycles flakes at the edge", () => {
+  const scene = new THREE.Scene();
+  runtime = createChristmasWorld(scene, configuration, jest.fn());
+  const snow = scene.getObjectByName("christmas-snow");
+  const positions = snow.geometry.getAttribute("position");
+  const building = { minX: -40, maxX: 40, minZ: -20, maxZ: 10, height: 4.65 };
+  const camera = new THREE.PerspectiveCamera();
+  const worldX = (i) => snow.localToWorld(new THREE.Vector3().fromBufferAttribute(positions, i)).x;
+  const indexOf = (matches) =>
+    Array.from({ length: positions.count }, (_, i) => i).find((i) => matches(worldX(i)));
+
+  runtime.animate(1000, camera, building);
+  const nearby = indexOf((x) => Math.abs(x) < 1);
+  const edge = indexOf((x) => x < -23);
+  const nearbyX = worldX(nearby);
+  const edgeX = worldX(edge);
+
+  camera.position.x = 2;
+  runtime.animate(1050, camera, building);
+  expect(worldX(nearby)).toBeCloseTo(nearbyX);
+  expect(worldX(edge)).toBeCloseTo(edgeX + 48);
+
+  camera.position.x = -2;
+  runtime.animate(1100, camera, building);
+  expect(worldX(nearby)).toBeCloseTo(nearbyX);
+  expect(worldX(edge)).toBeCloseTo(edgeX);
+});
+
 test("snow falls in the yard and wraps above the roof even as the camera crosses inside", () => {
   const scene = new THREE.Scene();
   runtime = createChristmasWorld(scene, configuration, jest.fn());
@@ -283,8 +311,8 @@ test("snow falls in the yard and wraps above the roof even as the camera crosses
   let flakesOverRoof = 0;
   let flakesBelowRoofOutside = 0;
   for (let i = 0; i < positions.count; i += 1) {
-    const z = camera.position.z + positions.getZ(i);
-    if (z <= building.maxZ) {
+    const z = positions.getZ(i);
+    if (z >= building.minZ && z <= building.maxZ) {
       expect(positions.getY(i)).toBeGreaterThan(building.height);
       flakesOverRoof += 1;
     } else if (positions.getY(i) < building.height) flakesBelowRoofOutside += 1;
