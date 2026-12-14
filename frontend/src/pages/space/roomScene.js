@@ -391,7 +391,7 @@ export function createRoomScene(container, callbacks) {
     if (activeCamera === walkthrough.camera) walkthrough.updateFireworkLook(time);
     frameRoomBackdrop(horizonCamera, activeCamera);
     sky.frame(horizonCamera, presentedFrontage, pixelRatio, reduceMotion?.matches || document.hidden ? undefined : time);
-    skyOrb.frame(horizonCamera);
+    skyOrb.frame(horizonCamera, sky.mesh.position);
     updateSignScroll(activeCamera, time);
     rendering.render(activeCamera, room?.atmosphere || DEFAULT_ATMOSPHERE, options);
   }

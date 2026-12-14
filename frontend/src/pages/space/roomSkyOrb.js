@@ -45,10 +45,9 @@ export function createRoomSkyOrb() {
       material.uniforms.tint.value.set(ORB_COLORS[outdoors.phase]);
       material.uniforms.moon.value = Number(outdoors.phase === "night");
     },
-    frame(camera) {
+    frame(camera, skyCenter = camera.position) {
       if (!orb.visible) return;
-      // Cancel camera translation for a body at infinity. The fixed direction still responds to rotation.
-      orb.position.copy(direction).multiplyScalar(SKY_DISTANCE).add(camera.position);
+      orb.position.copy(direction).multiplyScalar(SKY_DISTANCE).add(skyCenter);
       orb.quaternion.copy(camera.quaternion);
     },
     dispose() {

@@ -2,6 +2,9 @@ import * as THREE from "three";
 import { roomSkyPalette } from "./roomSkyPalette";
 import { christmasNightSky } from "./christmas/christmasNightSky";
 
+const NIGHT_SKY_PARALLAX = 0.55;
+const MAX_NIGHT_SKY_OFFSET = 60;
+
 export function frameRoomBackdrop(camera, activeCamera) {
   if (activeCamera.isPerspectiveCamera) {
     camera.copy(activeCamera);
@@ -92,6 +95,7 @@ export function createRoomSkyBackdrop() {
   mesh.visible = false;
   const stars = createStars();
   mesh.add(stars);
+  const nightOffset = new THREE.Vector3();
   let outdoors;
   let christmas = false;
   let winterStartedAt;
@@ -115,8 +119,14 @@ export function createRoomSkyBackdrop() {
     frame(camera, frontage, pixelRatio = 1, motionTime) {
       mesh.visible = Boolean(outdoors) && !frontage;
       if (!mesh.visible) return;
-      // Distant sky follows rotation, with no translation parallax.
       mesh.position.copy(camera.position);
+      if (outdoors.phase === "night") {
+        // Apply a little horizontal parallax and keep the dome inside the far plane.
+        nightOffset.set(camera.position.x, 0, camera.position.z)
+          .multiplyScalar(NIGHT_SKY_PARALLAX)
+          .clampLength(0, MAX_NIGHT_SKY_OFFSET);
+        mesh.position.sub(nightOffset);
+      }
       stars.material.uniforms.pixelRatio.value = pixelRatio;
       const winterNight = christmas && outdoors.phase === "night";
       uniforms.winterGlow.value = winterNight ? (outdoors.weather === "clear" ? 1 : 0.35) : 0;
