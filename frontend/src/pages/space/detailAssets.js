@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createClearWindowMaterial } from './roomGlazing';
 import { createSurfaceMaterial } from './architecturalMaterials';
 
 export const DETAIL_KINDS = Object.freeze([
@@ -201,7 +202,8 @@ export function createDetailAsset(kind, { color, variant = 0, suspension = 1.5, 
     box(4,0.13,0.22,'#777c7d',0,0.065);
     box(4,0.12,0.22,wall,0,4.34);
     if(kind==='loftGlassPartition') {
-      const glass=new THREE.Mesh(new THREE.BoxGeometry(studio?3.55:3.78,studio?2.95:3.37,0.035),new THREE.MeshStandardMaterial({color:studio?'#8babb2':'#b9ced0',transparent:true,opacity:studio?0.12:0.22,roughness:0.12,metalness:0.05,depthWrite:false}));
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(studio ? 3.55 : 3.78, studio ? 2.95 : 3.37, 0.035),
+        createClearWindowMaterial(THREE.FrontSide));
       glass.name=studio?'studio-observation-glass':'meeting-room-glass';glass.position.set(0,studio?2.55:2.565,studio?0.045:0);root.add(glass);
       if(studio){const second=glass.clone();second.position.z=-0.045;root.add(second);}
       for(const x of studio?[-1.88,1.88]:[-1.94,0,1.94])box(studio?0.2:0.085,3.48,0.22,studio?'#313339':'#606c71',x,2.56);

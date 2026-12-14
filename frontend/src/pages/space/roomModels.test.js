@@ -5,6 +5,9 @@ import { blueprint, templateKeys } from "../../../tests/fixtures/clubhouse-seeds
 import { curveCenterAt } from "../../features/group-space/curveProfile";
 import { furnitureFootprint } from "./curvedFootprint";
 import { boundsForBox, contains, getRoomLayout } from "./roomLayout";
+import { addConcreteFloor, createInteriorEnvelope } from "./startrackFloor/buildingDetails";
+import { buildingBounds, mechanicalDoor, planPoint, publicPartitions, restroomEntrances, rooms } from "./startrackFloor/floorPlan";
+import * as surfaceMaps from "./startrackFloor/surfaceMaps";
 import { CATALOG, assetType, canPlace, createInitialRoom, footprint, validateRoom, placedItemElevation } from "./roomState";
 
 test.each([[undefined, "generic"], ["study", "study"]])("a new blueprint renders its own geometry with architecture style %s", (architectureStyle, expectedStyle) => {
@@ -156,6 +159,51 @@ test.each([
     disposeObject(bench);
     disposeObject(shell);
   }
+});
+
+test("the service door clears both the north partition and the restroom entrance", () => {
+  const { fixed, start, width } = mechanicalDoor;
+  const left = planPoint(fixed, start).z, right = left + width;
+  expect(left).toBeGreaterThan(rooms.andromeda.maxZ + 0.10);
+  expect(right).toBeLessThan(planPoint(fixed, restroomEntrances[0][0]).z - 0.10);
+  expect(right - left).toBeCloseTo(1.80);
+});
+
+test("restroom downlights follow the midpoint between the finished corridor walls", () => {
+  const envelope = createInteriorEnvelope(buildingBounds, { concrete: "#c3c3b9", plaster: "#e4e0d4" });
+  try {
+    const liftFace = planPoint(publicPartitions[1][2], 0).x;
+    const restroomFace = rooms.restroom.minX - 0.10;
+    const row = envelope.userData.lightPoints.filter(({ x, y, z }) => x > liftFace && x < restroomFace &&
+      z > rooms.restroom.minZ && z < rooms.restroom.maxZ && y < 2.75);
+    expect(row).toHaveLength(7);
+    for (const light of row) expect(light.x - liftFace).toBeCloseTo(restroomFace - light.x, 4);
+  } finally { disposeObject(envelope); }
+});
+
+test("the rotated presentation deck and adjacent floor share a continuous tile grid", () => {
+  const tiles = jest.spyOn(surfaceMaps, "tileMap").mockReturnValue(new THREE.Texture());
+  const group = new THREE.Group();
+  const rim = new THREE.MeshStandardMaterial();
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(3, 0.22, 2), [null, rim]);
+  deck.position.set(-4, 0.11, 2);
+  deck.rotation.y = -Math.PI / 2;
+  group.add(deck);
+  group.updateMatrixWorld();
+  try {
+    addConcreteFloor(group, [{ minX: -3, maxX: 2, minZ: 0, maxZ: 5, top: 0 }], deck);
+    const floor = group.children[1];
+    expect(deck.material[0]).toBe(floor.material);
+    expect(deck.material[1]).toBe(rim);
+    for (const mesh of [deck, floor]) {
+      const { position, uv } = mesh.geometry.attributes;
+      for (let i = 0; i < position.count; i++) {
+        const point = new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
+        expect(uv.getX(i) * 1.2).toBeCloseTo(point.x);
+        expect(uv.getY(i) * 1.2).toBeCloseTo(point.z);
+      }
+    }
+  } finally { tiles.mockRestore(); disposeObject(group); }
 });
 
 test("the wide Star Track plinth supports the freestanding screen in front of the wall", () => {

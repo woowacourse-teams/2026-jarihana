@@ -47,8 +47,8 @@ function rect(left, top, right, bottom) {
 function moveNorth(y, metres) {
   const targetZ = planPoint(0, y).z - metres;
   let low = y - 100;
-  let high = y;
-  for (let i = 0; i < 24; i++) {
+  let high = y + 100;
+  for (let i = 0; i < 25; i++) {
     const middle = (low + high) / 2;
     if (planPoint(0, middle).z < targetZ) low = middle;
     else high = middle;
@@ -168,12 +168,14 @@ export const galaxyDoor = {
   fixed: 1784, start: moveNorth(galaxyDoorStart, 0.65), end: moveNorth(galaxyDoorEnd, 0.65),
   acrossX: false, tint: "#d3cfc5"
 };
-export const restroomY = y => moveNorth(y, 0.5);
+// Keep the north jamb in place and make room for a second 90 cm leaf toward the restrooms.
+const leafWidth = 0.90;
+export const mechanicalDoor = { fixed: 1677, start: 378, width: 2 * leafWidth, tint: "#e3dfd3" };
+export const restroomShift = leafWidth;
+export const restroomY = y => moveNorth(y, 0.5 - restroomShift);
+export const restroomCorridorCenter = (eastLiftCoreOutside + mechanicalDoor.fixed - 0.10 * planUnitsPerMetre) / 2;
 export const restroomNorth = restroomY(445);
 export const restroomSouth = restroomY(entranceSouth);
-export const mechanicalDoor = {
-  fixed: 1677, start: restroomY(374), end: restroomNorth, acrossX: false, tint: "#e3dfd3", doubleLeaf: true
-};
 export const restroomEntrances = [[477, 550], [715, 764]].map(span => span.map(restroomY));
 export const restroomWalls = [
   [1677, restroomNorth, 1973, restroomNorth, 1.25],

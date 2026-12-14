@@ -1,18 +1,16 @@
 import * as THREE from "three";
+import { createClearWindowMaterial } from "../roomGlazing";
 import {
-  entranceCeilingHeight, entranceFrameHeight, entranceFrameHead, entrancePortals, restroomEntrances, restroomNorth, restroomSouth,
-  restroomWalls, restroomY, rooms
+  entranceCeilingHeight, entranceFrameHeight, entranceFrameHead, entrancePortals, restroomEntrances,
+  restroomWalls, restroomY
 } from "./floorPlan";
 
 // Dimensions of the enclosing rooms follow the 13F plan. Door and fixture
 // widths are in metres so the two photo references retain a human scale.
-export function addServiceAreas({ color, p, box, block, wall, skin, round, root }) {
-  const stone = "#c7c4bb", joint = "#aaa9a1", steel = "#a0a5a4";
+export function addServiceAreas({ color, p, box, block, wall, round, root }) {
+  const stone = color.concrete, joint = "#aaa9a1", steel = "#a0a5a4";
   const cutStone = "#b9b8b0", charcoal = "#4c5352", porcelain = "#edece6";
-  const glassMaterial = new THREE.MeshStandardMaterial({
-    color: "#bfd6d1", transparent: true, opacity: 0.24, roughness: 0.16,
-    metalness: 0.10, depthWrite: false, side: THREE.DoubleSide
-  });
+  const glassMaterial = createClearWindowMaterial(THREE.FrontSide);
   const mirrorMaterial = new THREE.MeshStandardMaterial({
     color: "#a7b8b8", roughness: 0.19, metalness: 0.4
   });
@@ -32,21 +30,12 @@ export function addServiceAreas({ color, p, box, block, wall, skin, round, root 
     fixtures.add(pane);
   }
 
-  function tileFloor(x1, y1, x2, y2, tint, step, top) {
-    block(tint, x1, x2, y1, y2, 0.018, top - 0.018);
-    const a = p(x1, y1), b = p(x2, y2);
-    for (let x = a.x + step; x < b.x; x += step)
-      box(joint, x, (a.z + b.z) / 2, 0.012, b.z - a.z, 0.003, top);
-    for (let z = a.z + step; z < b.z; z += step)
-      box(joint, (a.x + b.x) / 2, z, b.x - a.x, 0.012, 0.003, top);
-  }
-
   function tactile(x, z, alongZ = true) {
     const w = alongZ ? 0.48 : 0.88, d = alongZ ? 0.88 : 0.48;
-    box("#ddab45", x, z, w, d, 0.018, 0.028);
+    box("#ddab45", x, z, w, d, 0.018, 0);
     for (let u = -0.155; u < 0.2; u += 0.103)
       for (let v = -0.34; v < 0.39; v += 0.113)
-        round("#e5b651", x + (alongZ ? u : v), z + (alongZ ? v : u), 0.046, 0.046, 0.008, 0.046);
+        round("#e5b651", x + (alongZ ? u : v), z + (alongZ ? v : u), 0.046, 0.046, 0.008, 0.018);
   }
 
   function hallPortal({ y, widthScale, center, hallLeft, hallRight, frameLeft, frameRight }) {
@@ -62,7 +51,7 @@ export function addServiceAreas({ color, p, box, block, wall, skin, round, root 
       }
     }
     box(steel, at.x, at.z, span, 0.20, entranceFrameHead - height, height);
-    box(steel, at.x, at.z, span, 0.18, 0.012, 0.038);
+    box(steel, at.x, at.z, span, 0.18, 0.05, 0);
     box(charcoal, at.x, at.z + 0.106, span - 0.06, 0.008, 0.012, height + 0.018);
     for (const z of [-0.06, 0.06]) box("#757f7d", at.x, at.z + z, span - 0.08, 0.012, 0.003, 0.050);
     for (const facing of [-1, 1]) {
@@ -117,7 +106,7 @@ export function addServiceAreas({ color, p, box, block, wall, skin, round, root 
       }
       box("#697472", x + facing * 0.25, z, 0.064, 1.89 * doorScale, 0.048, 2.154);
       box("#525b59", x + facing * 0.257, z, 0.006, 0.014, 2.08, 0.044);
-      box("#b9c0be", x + facing * 0.20, z, 0.31, doorWidth, 0.018, 0.023);
+      box("#b9c0be", x + facing * 0.20, z, 0.31, doorWidth, 0.041, 0);
       for (const groove of [0.11, 0.20, 0.28])
         box("#66716d", x + facing * groove, z, 0.008, doorWidth - 0.05, 0.003, 0.041);
       box("#555e5d", x + facing * 0.225, z, 0.060, 0.35, 0.125, 2.34);
@@ -135,25 +124,20 @@ export function addServiceAreas({ color, p, box, block, wall, skin, round, root 
     }
   }
 
-  skin(rooms.entrance, cutStone, 0.003);
-  tileFloor(1033, 472, 1190, 796, "#d2cfc5", 0.93, 0.021);
   // Keep the west lift core inside the same footprint as its upper wall.
   block(color.concrete, 652, 1032, 472, 796, 1.30);
   for (const end of [472, 796]) wall(1190, end, 1596, end, stone, 1.48);
   block(cutStone, 1193, 1593, 475, 793, 1.45);
-  block("#c3c3bb", 1193, 1593, 475, 793, 0.07, 1.45);
+  block(color.concrete, 1193, 1593, 475, 793, 0.07, 1.45);
   wall(1596, 472, 1596, 796, stone, 1.48);
   liftBank(1032, 1);
   liftBank(1191, -1);
   entrancePortals.forEach(hallPortal);
 
-  const carpet = "#9b9c98";
-  block(carpet, 1599, 1676, restroomNorth, restroomSouth, 0.018, -0.014);
   for (const y of [465, 657, 777].map(restroomY)) {
     const pos = p(1630, y);
     tactile(pos.x, pos.z, false);
   }
-  tileFloor(1677, restroomNorth, 1973, restroomSouth, "#c1c0b9", 0.86, 0.023);
   for (const [x1, y1, x2, y2, height, tint = color.plaster] of restroomWalls) {
     wall(x1, y1, x2, y2, tint, height);
   }
@@ -161,7 +145,6 @@ export function addServiceAreas({ color, p, box, block, wall, skin, round, root 
   function vestibule(y1, y2) {
     const start = p(1677, y1), end = p(1677, y2);
     const span = end.z - start.z;
-    block(carpet, 1678, 1746, y1, y2, 0.028);
     // The mint outer leaf swings in against the reveal. The middle stays open.
     box("#a7c8bc", start.x + 0.67, start.z + 0.13, 1.21, 0.080, 1.99, 0.04);
     box("#ced3ca", start.x + 0.67, start.z + 0.087, 1.17, 0.008, 0.16, 0.045);

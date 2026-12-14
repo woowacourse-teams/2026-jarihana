@@ -1,4 +1,5 @@
-import { bindRoomBlueprint, ENTRANCE, PLAYER, getRoomLayout, roomSpawn, roomZoneAt } from "./roomLayout";
+import { bindRoomBlueprint, ENTRANCE, facilityBounds, PLAYER, getRoomLayout, roomSpawn, roomZoneAt } from "./roomLayout";
+import { planPoint, restroomCorridorCenter, restroomEntrances, rooms } from "./startrackFloor/floorPlan";
 import { isWalkablePosition, moveWalker, walkFloorHeight } from "./roomNavigation";
 import * as roomState from "./roomState";
 import { furnitureType, installFurnitureCatalog } from "../../features/group-space/furnitureCatalog";
@@ -92,6 +93,23 @@ describe("walkable clubhouse", () => {
       .toEqual({ ...lowerLanding, z: expect.closeTo(lowerLanding.z) });
     expect(moveWalker(lowerLanding, { x: 0, z: landing.z - lowerLanding.z }, room))
       .toEqual({ ...landing, z: expect.closeTo(landing.z) });
+  });
+
+  test("both shifted 13F restroom openings are clear and the adjacent walls stay solid", () => {
+    const plan = blueprint("startrack", 19);
+    const room = createInitialRoom("startrack", { blueprint: plan });
+    const x = planPoint(restroomCorridorCenter, 0).x;
+    const wallX = rooms.restroom.minX;
+    for (const [start, end] of restroomEntrances) {
+      const edge = planPoint(0, start).z;
+      const z = (edge + planPoint(0, end).z) / 2;
+      const inside = moveWalker({ x, y: 0, z }, { x: 5.5, z: 0 }, room);
+      expect(inside.x).toBeCloseTo(x + 5.5);
+      expect(moveWalker(inside, { x: -5.5, z: 0 }, room).x).toBeCloseTo(x);
+      expect(isWalkablePosition({ x: wallX, z: edge }, room)).toBe(false);
+      expect(facilityBounds(room, true).some(area => area.minX < wallX && area.maxX > wallX &&
+        area.minZ < edge && area.maxZ > edge)).toBe(true);
+    }
   });
 
   test("the published 13F facade allows walking both ways through the yard door only", () => {

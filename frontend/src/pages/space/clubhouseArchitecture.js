@@ -1,6 +1,7 @@
 import { createSurfaceMaterial } from "./architecturalMaterials";
 import * as THREE from "three";
 import { createBuildingContext } from "./roomBuilding";
+import { createClearWindowMaterial } from "./roomGlazing";
 import { getClerestoryOpening } from "./clubhouseExterior";
 import { addStartrackInterior } from "./startrackInterior";
 import { buildThemeWall } from "./themeArchitecture";
@@ -95,7 +96,8 @@ export function createClubhouseArchitecture(layout, { template, floorColor, wall
     if (template === "study") {
       const panel = box("study-glass-balustrade", alongX ? rail.width : 0.025, 0.83, alongX ? 0.025 : rail.depth,
         "#afcbd0", rail.x, m.height + 0.54, rail.z, deck);
-      panel.material = panel.material.clone(); panel.material.transparent = true; panel.material.opacity = 0.27; panel.material.depthWrite = false;
+      panel.material = createClearWindowMaterial(THREE.FrontSide);
+      panel.castShadow = false;
     } else if (template === "band") {
       box("band-solid-studio-parapet", alongX ? rail.width : 0.09, 0.72, alongX ? 0.09 : rail.depth,
         "#34333c", rail.x, m.height + 0.44, rail.z, deck);
