@@ -1,8 +1,7 @@
 import * as THREE from "three";
 import { createClearWindowMaterial } from "../roomGlazing";
 import {
-  entranceCeilingHeight, entranceFrameHeight, entranceFrameHead, entrancePortals, restroomEntrances,
-  restroomWalls, restroomY
+  entranceCeilingHeight, entranceFrameHeight, entranceFrameHead, entrancePortals, restroomEntrances, restroomY
 } from "./floorPlan";
 
 // Dimensions of the enclosing rooms follow the 13F plan. Door and fixture
@@ -138,10 +137,6 @@ export function addServiceAreas({ color, p, box, block, wall, round, root }) {
     const pos = p(1630, y);
     tactile(pos.x, pos.z, false);
   }
-  for (const [x1, y1, x2, y2, height, tint = color.plaster] of restroomWalls) {
-    wall(x1, y1, x2, y2, tint, height);
-  }
-
   function vestibule(y1, y2) {
     const start = p(1677, y1), end = p(1677, y2);
     const span = end.z - start.z;

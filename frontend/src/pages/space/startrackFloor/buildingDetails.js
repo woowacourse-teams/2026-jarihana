@@ -255,7 +255,7 @@ export function addLibrary({
   root.add(mural);
 }
 
-export function createInteriorEnvelope(bounds, color, wallMaterial) {
+export function createInteriorEnvelope(bounds, color, wallMaterial, floorContacts = []) {
   const group = new THREE.Group();
   group.name = "interior-walls-and-ceiling";
   const cube = new THREE.BoxGeometry(1, 1, 1);
@@ -451,16 +451,17 @@ export function createInteriorEnvelope(bounds, color, wallMaterial) {
     }
   }
   block("#e1dfd6", 1677, restroomNorth, 1973, restroomSouth, 0.17, 2.73);
+  const halfWall = 0.10;
   const restroomCorridorCeiling = 2.75;
   const soffitThickness = 0.17;
   block("#e1dfd6", 1596, restroomNorth, 1677, restroomSouth, soffitThickness, restroomCorridorCeiling);
   // Each entry fascia meets the ceiling at its own opening.
-  for (const [left, right, y, tint, bottom] of [
-    [1190, 1596, entranceSouth, color.concrete, 1.48],
-    [1596, 1677, restroomSouth, color.plaster, restroomCorridorCeiling]
+  for (const [left, right, y, tint, bottom, endInset] of [
+    [1190, 1596, entranceSouth, color.concrete, 1.48, 0],
+    [1596, 1677, restroomSouth, color.plaster, restroomCorridorCeiling, halfWall]
   ]) {
-    const a = point(left, y), b = point(right, y);
-    box(tint, (a.x + b.x) / 2, a.z, b.x - a.x, 0.20, openCeilingHeight - bottom, bottom);
+    const a = point(left, y), endX = point(right, y).x - endInset;
+    box(tint, (a.x + endX) / 2, a.z, endX - a.x, 0.20, openCeilingHeight - bottom, bottom);
   }
   function downlight(px, py, ceiling) {
     const { x, z } = point(px, restroomY(py));
@@ -482,13 +483,29 @@ export function createInteriorEnvelope(bounds, color, wallMaterial) {
     downlight(x, 710, 2.73);
   }
 
-  // Close the cutaway walls when looking at the restroom from the corridor.
-  for (const [x1, y1, x2, y2, bottom, tint = color.plaster] of [
-    ...restroomWalls, ...restroomEntrances.map(([start, end]) => [1677, start, 1677, end, 2.16])
-  ]) {
+  // Fit the jambs, headers and return walls to the same finished edges.
+  const wallWidth = halfWall * 2;
+  function restroomWall(tint, x, z, width, depth) {
+    box(tint, x, z, width, depth, openCeilingHeight, 0);
+    floorContacts.push({ x, z, width, depth, yaw: 0 });
+  }
+  for (const [x1, y1, x2, y2, , tint = color.plaster] of restroomWalls) {
     const a = point(x1, y1), b = point(x2, y2);
-    box(tint, (a.x + b.x) / 2, (a.z + b.z) / 2,
-      b.x - a.x || 0.20, b.z - a.z || 0.20, openCeilingHeight - bottom, bottom);
+    if (x1 === x2) {
+      const startZ = a.z - (y1 === restroomNorth ? 0 : halfWall);
+      const endZ = b.z + (y2 === restroomSouth ? -halfWall : halfWall);
+      restroomWall(tint, a.x, (startZ + endZ) / 2, wallWidth, endZ - startZ);
+    } else {
+      // The end wall turns the outside corner. The interior returns meet the back of the jambs.
+      const startX = a.x + (y1 === restroomSouth ? -halfWall : halfWall);
+      restroomWall(tint, (startX + b.x) / 2, a.z, b.x - startX, wallWidth);
+    }
+  }
+  const restroomDoorHead = 2.16;
+  for (const [start, end] of restroomEntrances) {
+    const a = point(1677, start), b = point(1677, end);
+    box(color.plaster, a.x, (a.z + b.z) / 2, wallWidth, b.z - a.z - wallWidth,
+      openCeilingHeight - restroomDoorHead, restroomDoorHead);
   }
 
   // Full heights for enclosed spaces are used only at eye level.

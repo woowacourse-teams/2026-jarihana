@@ -251,7 +251,7 @@ export function createFloorModel(winterYard = false) {
   addStartrackSurroundings(parts);
   addLibrary({ ...parts, lowerElevation: libraryElevation, lowerWalkables });
   addServiceAreas(parts);
-  const interiors = createInteriorEnvelope(b, color, material);
+  const interiors = createInteriorEnvelope(b, color, material, floorContacts);
   addWorkspaces({ ...parts, interiors, partition });
   root.add(interiors);
 
