@@ -421,7 +421,7 @@ export function createRoomScene(container, callbacks) {
     skyOrb.frame(horizonCamera);
     updateSignScroll(activeCamera, time);
     rendering.render(activeCamera, room?.atmosphere || DEFAULT_ATMOSPHERE,
-      highlight ? { ...options, highlight } : options);
+      { ...options, continuousGlow: Boolean(shell?.userData.startrackLighting), highlight });
   }
 
   function prepareAssets() {

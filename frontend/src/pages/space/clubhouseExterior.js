@@ -226,7 +226,12 @@ export function addClubhouseExterior(kit, building, template) {
     for (const x of [minX + 0.12, maxX - 0.12]) box("gallery-floating-frame-side", 0.5, upperHeight, 0.9, "#efede5", x, bottom + upperHeight / 2, front + 0.2);
     for (const x of [-5, 5]) {
       roofBox("gallery-skylight-curb", 3.3, 0.35, 6.5, palette.trim, x, height + 0.4, centerZ - 1);
-      roofBox("gallery-skylight-glass", 3.1, 0.06, 6.3, "#c0ccc5", x, height + 0.61, centerZ - 1);
+      const skylight = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 6.3), glassMaterial);
+      skylight.name = "gallery-skylight-glass";
+      skylight.userData.roomWindow = true;
+      skylight.rotation.x = -Math.PI / 2;
+      skylight.position.set(x, height + 0.64, centerZ - 1);
+      roof.add(skylight);
       for (const z of [-2, 0, 2]) roofBox("gallery-skylight-crossbar", 3.2, 0.06, 0.065, palette.trim, x, height + 0.66, centerZ - 1 + z);
     }
   } else if (theme === "study") {

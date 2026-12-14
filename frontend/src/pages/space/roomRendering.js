@@ -47,6 +47,9 @@ export function createRoomRendering(renderer, scene, camera, backdropScene, back
   for (const pass of passes) composer.addPass(pass);
   const flightTarget = new THREE.WebGLRenderTarget(1, 1, sceneTarget);
   const flightSize = new THREE.Vector2();
+  const displaySize = new THREE.Vector2(1, 1);
+  const composerSize = new THREE.Vector2(1, 1);
+
   let silhouette, highlighted;
   const renderBeauty = beauty.render.bind(beauty);
   beauty.render = (activeRenderer, outputBuffer, sceneBuffer) => {
@@ -58,6 +61,12 @@ export function createRoomRendering(renderer, scene, camera, backdropScene, back
     if (!highlighted) return;
     silhouette ??= createRoomSilhouette();
     silhouette.render(renderer, target, activeCamera, highlighted.object);
+  }
+
+  function resizeComposer(size) {
+    if (composerSize.equals(size)) return;
+    composerSize.copy(size);
+    composer.setSize(size.x, size.y);
   }
 
   function renderLayers(activeCamera, target, showHighlight = false) {
@@ -80,7 +89,7 @@ export function createRoomRendering(renderer, scene, camera, backdropScene, back
   }
 
   return {
-    resize(w, h) { composer.setSize(w, h); },
+    resize(w, h) { displaySize.set(w, h); resizeComposer(displaySize); },
     compile(activeCamera) {
       const previousTarget = renderer.getRenderTarget();
       try {
@@ -122,9 +131,9 @@ export function createRoomRendering(renderer, scene, camera, backdropScene, back
         renderer.shadowMap.needsUpdate = shadowUpdate || warmShadows;
       }
     },
-    render(activeCamera, atmosphere, { moving = false, flying = false, preview = false, highlight } = {}) {
+    render(activeCamera, atmosphere, { moving = false, flying = false, preview = false, continuousGlow = false, highlight } = {}) {
       if (!highlight) silhouette?.clear();
-      if (flying || (moving && !preview)) {
+      if (!continuousGlow && (flying || (moving && !preview))) {
         // Keep motion on the warmed linear material path; direct screen rendering needs different shaders.
         renderer.getDrawingBufferSize(flightSize);
         flightTarget.setSize(flightSize.x, flightSize.y);
@@ -139,8 +148,9 @@ export function createRoomRendering(renderer, scene, camera, backdropScene, back
         return;
       }
       beauty.camera = activeCamera;
-      // Keep the preview on its existing framebuffer and shader path during an orbit.
-      const showGlow = !moving;
+      // Startrack keeps the same effects while walking. Adaptive resolution still limits the cost.
+      resizeComposer(continuousGlow && moving && !preview ? renderer.getDrawingBufferSize(flightSize) : displaySize);
+      const showGlow = continuousGlow || !moving;
       coverage.enabled = restoreAlpha.enabled = showGlow;
       bloom.enabled = showGlow && atmosphere.lamps > 0;
       bloom.strength = glowStrength * Math.min(1, atmosphere.lamps / 100);

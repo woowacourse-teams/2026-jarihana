@@ -1,7 +1,7 @@
 import {
   coworkLounge, coworkPantryBounds, entrancePortals, focusDeskDividers, focusDeskPoint, focusDesks, focusDivider, focusWindowBar,
   galleryPlanting, libraryLounge, pairingBooths, planPoint,
-  publicPartitions, restroomWalls, restroomY, rooms, structuralColumns
+  publicPartitions, restroomShift, restroomWalls, restroomY, rooms, structuralColumns
 } from "./floorPlan";
 
 const wallHalfWidth = 0.10;
@@ -25,6 +25,33 @@ function planWall(left, top, right, bottom) {
 const { back, rearWallEnd, front, dividers, dividerWidth } = pairingBooths;
 const { z: loungeZ, innerRadius, outerRadius, halves: loungeHalves } = coworkLounge;
 
+const restroomObstacles = [
+  ...restroomWalls.map(([left, top, right, bottom]) => planWall(left, top, right, bottom)),
+  planRect(1803, restroomY(447), 1964, restroomY(501))
+];
+
+// Only the shared boundaries of the adjoining rooms move. Match the published rectangles
+// by position so the event yard and unrelated fixtures keep their own bounds and order.
+const movedBounds = [rooms.mechanical, rooms.galaxy, ...restroomObstacles].map(bounds => ({
+  bounds,
+  previousMinZ: bounds.minZ - (bounds === rooms.mechanical ? 0 : restroomShift),
+  previousMaxZ: bounds.maxZ - (bounds === rooms.galaxy ? 0 : restroomShift)
+}));
+const alignedFacilities = new WeakMap();
+
+export function alignRestroomBounds(areas) {
+  if (alignedFacilities.has(areas)) return alignedFacilities.get(areas);
+  const aligned = areas.map(area => {
+    if (area.level !== 1 || area.walkSurface) return area;
+    const match = movedBounds.find(({ bounds, previousMinZ, previousMaxZ }) =>
+      Math.abs(area.minX - bounds.minX) < 0.001 && Math.abs(area.maxX - bounds.maxX) < 0.001 &&
+      Math.abs(area.minZ - previousMinZ) < 0.001 && Math.abs(area.maxZ - previousMaxZ) < 0.001);
+    return match ? { ...area, ...match.bounds } : area;
+  });
+  alignedFacilities.set(areas, aligned);
+  return aligned;
+}
+
 // The public corridors wrap around the lift cores and connect through the
 // middle of each glass portal. The floor opening and enclosed rooms are solid.
 export const obstacles = [
@@ -40,8 +67,7 @@ export const obstacles = [
   ]),
   planRect(libraryLounge.wall - 1.5, libraryLounge.start,
     libraryLounge.wall + libraryLounge.wallThickness, libraryLounge.end),
-  ...restroomWalls.map(([left, top, right, bottom]) => planWall(left, top, right, bottom)),
-  planRect(1803, restroomY(447), 1964, restroomY(501)),
+  ...restroomObstacles,
   planRect(dividers[0], back, dividers.at(-1) + dividerWidth, rearWallEnd),
   ...dividers.map(edge => planRect(edge, rearWallEnd, edge + dividerWidth, front)),
   ...loungeHalves.flatMap(({ turnX, endX }) => [

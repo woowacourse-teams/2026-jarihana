@@ -102,6 +102,26 @@ test("moving frames preserve the HDR material path and settled frames restore ef
   runtime.dispose();
 });
 
+test("Startrack keeps the same lamp glow while moving and adapts the render resolution", () => {
+  const renderer = { getDrawingBufferSize: size => size.set(640, 360) };
+  const camera = new THREE.PerspectiveCamera();
+  const runtime = createRoomRendering(renderer, new THREE.Scene(), camera);
+  const composer = EffectComposer.mock.results.at(-1).value;
+  const [, , bloom] = composer.passes;
+
+  runtime.resize(1280, 720);
+  for (const options of [{ moving: true }, { moving: true, preview: true }, { moving: true, flying: true }, {}]) {
+    runtime.render(camera, { lamps: 60 }, { ...options, continuousGlow: true });
+    expect(bloom.enabled).toBe(true);
+    expect(bloom.strength).toBeCloseTo(0.045);
+  }
+  expect(composer.setSize.mock.calls).toEqual([[1280, 720], [640, 360], [1280, 720], [640, 360], [1280, 720]]);
+  runtime.render(camera, { lamps: 0 }, { moving: true, continuousGlow: true });
+  expect(bloom.enabled).toBe(false);
+  expect(composer.render).toHaveBeenCalledTimes(5);
+  runtime.dispose();
+});
+
 test("reserves the flight buffer during warmup and reuses it at the visible resolution", () => {
   let warmViewport;
   const renderer = { autoClear: true, capabilities: { maxSamples: 4 }, shadowMap: { needsUpdate: true }, getRenderTarget: () => null,

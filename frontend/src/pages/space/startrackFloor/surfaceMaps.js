@@ -67,3 +67,68 @@ export function fabricMap() {
     return 234 + weave + noise(x, y, 15) * 20 + noise(x, y, 1) * 14;
   });
 }
+
+// One repeating running bond, with courses measured in world metres.
+export function createBrickCladding() {
+  const columns = 4, rows = 12;
+  const length = 0.43, course = 0.135;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 512;
+  const context = canvas.getContext("2d");
+  const brickColors = ["#ad624a", "#a95d45", "#b1684e", "#ac614a"];
+  context.fillStyle = "#91533f";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  const width = canvas.width / columns, height = canvas.height / rows;
+  const jointX = width * 0.007 / length, jointY = height * 0.007 / course;
+  for (let row = 0; row < rows; row++) {
+    for (let column = -1; column < columns; column++) {
+      context.fillStyle = brickColors[(row * 3 + (column + columns) % columns) % brickColors.length];
+      context.fillRect((column + (row % 2) / 2) * width + jointX / 2, row * height,
+        width - jointX, height - jointY);
+    }
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 4;
+  const material = new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 0.008, roughness: 0.86 });
+
+  function face(group, x, z, width, height, bottom = 0, yaw = 0, offset = 0) {
+    if (width <= 0 || height <= 0) return;
+    const geometry = new THREE.PlaneGeometry(width, height);
+    scaleUVs(geometry.attributes.uv, 0, width, height, offset, bottom);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = "startrack-brick-cladding";
+    mesh.rotation.y = yaw;
+    mesh.position.set(x, bottom + height / 2, z);
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+
+  function scaleUVs(uv, start, width, height, left, bottom) {
+    for (let i = start; i < start + 4; i++) {
+      uv.setXY(i, (left + uv.getX(i) * width) / (columns * length),
+        (bottom + uv.getY(i) * height) / (rows * course));
+    }
+  }
+
+  function block(group, x, z, width, depth, height, bottom) {
+    const geometry = new THREE.BoxGeometry(width, height, depth);
+    const uv = geometry.attributes.uv;
+    // BoxGeometry face order is +X, -X, +Y, -Y, +Z, -Z.
+    // Unwrap the four vertical faces in perimeter order so the bond wraps around both ends.
+    scaleUVs(uv, 16, width, height, 0, bottom);
+    scaleUVs(uv, 0, depth, height, width, bottom);
+    scaleUVs(uv, 20, width, height, width + depth, bottom);
+    scaleUVs(uv, 4, depth, height, 2 * width + depth, bottom);
+    scaleUVs(uv, 8, width, depth, 0, 0);
+    scaleUVs(uv, 12, width, depth, 0, 0);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = "startrack-brick-wall";
+    mesh.position.set(x, bottom + height / 2, z);
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+
+  return { face, block };
+}
