@@ -454,15 +454,12 @@ export function createInteriorEnvelope(bounds, color, wallMaterial, floorContact
   const halfWall = 0.10;
   const restroomCorridorCeiling = 2.75;
   const soffitThickness = 0.17;
-  block("#e1dfd6", 1596, restroomNorth, 1677, restroomSouth, soffitThickness, restroomCorridorCeiling);
-  // Each entry fascia meets the ceiling at its own opening.
-  for (const [left, right, y, tint, bottom, endInset] of [
-    [1190, 1596, entranceSouth, color.concrete, 1.48, 0],
-    [1596, 1677, restroomSouth, color.plaster, restroomCorridorCeiling, halfWall]
-  ]) {
-    const a = point(left, y), endX = point(right, y).x - endInset;
-    box(tint, (a.x + endX) / 2, a.z, endX - a.x, 0.20, openCeilingHeight - bottom, bottom);
-  }
+  // End the corridor soffit at the lift core before the open gallery.
+  block("#e1dfd6", 1596, restroomNorth, 1677, entranceSouth, soffitThickness, restroomCorridorCeiling);
+  const liftCoreFace = point(1190, entranceSouth);
+  const liftCoreEndX = point(1596, entranceSouth).x;
+  box(color.concrete, (liftCoreFace.x + liftCoreEndX) / 2, liftCoreFace.z,
+    liftCoreEndX - liftCoreFace.x, 0.20, openCeilingHeight - 1.48, 1.48);
   function downlight(px, py, ceiling) {
     const { x, z } = point(px, restroomY(py));
     box(lightColor, x, z, 0.22, 0.16, 0.025, ceiling - 0.025);
