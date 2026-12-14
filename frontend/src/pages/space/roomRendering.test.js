@@ -5,7 +5,7 @@ import { createRoomRendering } from "./roomRendering";
 jest.mock("three/addons/postprocessing/EffectComposer.js", () => ({ EffectComposer: jest.fn(() => ({
   passes: [], addPass(pass) { this.passes.push(pass); }, setSize: jest.fn(), render: jest.fn(), dispose: jest.fn()
 })) }));
-jest.mock("three/addons/postprocessing/RenderPass.js", () => ({ RenderPass: jest.fn((scene, camera) => ({ camera, dispose: jest.fn() })) }));
+jest.mock("three/addons/postprocessing/RenderPass.js", () => ({ RenderPass: jest.fn((scene, camera) => ({ camera, render: jest.fn(), dispose: jest.fn() })) }));
 jest.mock("three/addons/postprocessing/UnrealBloomPass.js", () => ({ UnrealBloomPass: jest.fn((size, strength, radius, threshold) => ({
   strength, radius, threshold, renderTargetsHorizontal: [{ texture: {} }], dispose: jest.fn()
 })) }));

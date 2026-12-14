@@ -127,7 +127,8 @@ export function christmasPlacement(blueprint) {
       else snow.scarf = "#263b52";
     }
   }
-  return { ...placement, gifts: placement.gifts.map(onGround), snowmen, wantedSnowmen };
+  return { ...placement, gifts: placement.gifts.map(onGround), snowmen, wantedSnowmen,
+    proximityHighlights: blueprint.geometry.proximityHighlights };
 }
 
 export function isStartrackOrganizer(avatarUrl) {

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-export const NOTICE_BOARD_SIZE = { width: 3.5, depth: .32, bottom: .72, top: 3.13 };
+export const NOTICE_BOARD_SIZE = { width: 3.74, depth: .46, bottom: .72, top: 3.54 };
 
 function drawGift(context, centerX, centerY) {
   context.fillStyle = "#bc3d49";
@@ -50,29 +50,21 @@ export function createChristmasNoticeBoard({ x, y = 0, z, rotation = 0 }) {
   const frame = new THREE.MeshStandardMaterial({ color: "#7f3039", roughness: .75 });
   const snow = new THREE.MeshStandardMaterial({ color: "#e4f3fc", roughness: 1 });
   const trim = new THREE.MeshBasicMaterial({ color: "#c89750", toneMapped: false });
-  const glow = new THREE.MeshBasicMaterial({ color: "#ffcd78", transparent: true, opacity: .22, depthWrite: false, toneMapped: false });
-  const glowFrame = new THREE.Group();
-  glowFrame.name = "christmas-notice-board-glow";
-  glowFrame.visible = false;
-  group.add(glowFrame);
-
-  function box(material, x, y, z, width, height, depth, parent = group) {
+  function box(material, x, y, z, width, height, depth) {
     const mesh = new THREE.Mesh(cube, material);
     mesh.position.set(x, y, z);
     mesh.scale.set(width, height, depth);
-    parent.add(mesh);
+    group.add(mesh);
   }
 
   for (const side of [-1, 1]) {
     box(timber, side * 1.38, 1.45, -.05, .19, 2.9, .26);
     box(snow, side * 1.38, .055, -.04, .41, .11, .4);
     box(trim, side * 1.69, 1.91, .13, .027, 2.24, .02);
-    box(glow, side * 1.69, 1.91, .13, .14, 2.34, .023, glowFrame);
   }
   box(frame, 0, 1.91, 0, 3.5, 2.36, .22);
   for (const height of [.79, 3.03]) {
     box(trim, 0, height, .13, 3.4, .028, .02);
-    box(glow, 0, height, .13, 3.54, .14, .023, glowFrame);
   }
   for (const side of [-1, 1]) {
     const roof = new THREE.Mesh(cube, timber);
@@ -148,13 +140,5 @@ export function createChristmasNoticeBoard({ x, y = 0, z, rotation = 0 }) {
     texture.needsUpdate = true;
   }
 
-  return {
-    group,
-    update,
-    setHighlighted(active) {
-      if (glowFrame.visible === active) return;
-      glowFrame.visible = active;
-      trim.color.set(active ? "#fff0bb" : "#c89750");
-    }
-  };
+  return { group, update };
 }

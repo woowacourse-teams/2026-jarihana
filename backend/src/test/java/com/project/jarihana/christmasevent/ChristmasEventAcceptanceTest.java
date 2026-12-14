@@ -72,7 +72,11 @@ class ChristmasEventAcceptanceTest extends IntegrationTestSupport {
                 .body("data.state.myGiftIds", equalTo(List.of()));
 
         given().get("/groups/" + group.getId() + "/space").then().statusCode(200)
-                .body("data.openedGiftIds", equalTo(List.of("gift-1")));
+                .body("data.openedGiftIds", equalTo(List.of("gift-1")))
+                .body("data.blueprintRef.version", equalTo(20))
+                .body("data.geometry.proximityHighlights", equalTo(Map.of(
+                        "christmas:tree", 8.4f, "christmas:snowman", 4.2f,
+                        "christmas:gift", 4.2f, "christmas:notice-board", 5.6f)));
         request(outsider).get(path()).then().statusCode(403);
     }
 

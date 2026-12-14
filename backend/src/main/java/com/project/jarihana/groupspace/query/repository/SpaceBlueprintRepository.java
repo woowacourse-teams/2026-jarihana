@@ -9,11 +9,15 @@ import com.project.jarihana.groupspace.domain.SpaceBlueprint;
 import com.project.jarihana.groupspace.query.service.dto.BlueprintTheme;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Repository
 @RequiredArgsConstructor
@@ -21,9 +25,25 @@ public class SpaceBlueprintRepository {
     private final JdbcClient jdbc;
     private final ObjectMapper mapper;
     private final Cache<BlueprintRef, SpaceBlueprint> published = Caffeine.newBuilder().maximumSize(256).build();
+    private final Cache<String, Optional<JsonNode>> proximityHighlights = Caffeine.newBuilder()
+            .maximumSize(64).expireAfterWrite(Duration.ofSeconds(30)).build();
 
     public SpaceBlueprint get(BlueprintRef ref) {
-        return published.get(ref, this::loadPublished);
+        SpaceBlueprint blueprint = published.get(ref, this::loadPublished);
+        return proximityHighlights.get(ref.templateKey(), this::loadProximityHighlights)
+                .map(settings -> withProximityHighlights(blueprint, settings))
+                .orElse(blueprint);
+    }
+
+    private Optional<JsonNode> loadProximityHighlights(String templateKey) {
+        return jdbc.sql("SELECT settings FROM space_proximity_highlight WHERE template_key = ?")
+                .param(templateKey).query((row, index) -> mapper.readTree(row.getString("settings"))).optional();
+    }
+
+    private SpaceBlueprint withProximityHighlights(SpaceBlueprint blueprint, JsonNode settings) {
+        ObjectNode geometry = mapper.createObjectNode().setAll((ObjectNode) blueprint.geometry());
+        geometry.set("proximityHighlights", settings);
+        return new SpaceBlueprint(blueprint.ref(), geometry, blueprint.spawn(), blueprint.defaultRoom());
     }
 
     private SpaceBlueprint loadPublished(BlueprintRef ref) {

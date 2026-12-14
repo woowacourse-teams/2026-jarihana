@@ -5,6 +5,7 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { SavePass } from "three/addons/postprocessing/SavePass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { createRoomSilhouette } from "./roomSilhouette.js";
 
 // Optical glow is limited to HDR emitters; the room itself remains sharp.
 export function createRoomRendering(renderer, scene, camera, backdropScene, backdropCamera) {
@@ -46,8 +47,20 @@ export function createRoomRendering(renderer, scene, camera, backdropScene, back
   for (const pass of passes) composer.addPass(pass);
   const flightTarget = new THREE.WebGLRenderTarget(1, 1, sceneTarget);
   const flightSize = new THREE.Vector2();
+  let silhouette, highlighted;
+  const renderBeauty = beauty.render.bind(beauty);
+  beauty.render = (activeRenderer, outputBuffer, sceneBuffer) => {
+    renderBeauty(activeRenderer, outputBuffer, sceneBuffer);
+    renderHighlight(beauty.camera, sceneBuffer);
+  };
 
-  function renderLayers(activeCamera, target) {
+  function renderHighlight(activeCamera, target) {
+    if (!highlighted) return;
+    silhouette ??= createRoomSilhouette();
+    silhouette.render(renderer, target, activeCamera, highlighted.object);
+  }
+
+  function renderLayers(activeCamera, target, showHighlight = false) {
     const previousTarget = renderer.getRenderTarget();
     const autoClear = renderer.autoClear;
     renderer.autoClear = false;
@@ -59,6 +72,7 @@ export function createRoomRendering(renderer, scene, camera, backdropScene, back
         renderer.clearDepth();
       }
       renderer.render(scene, activeCamera);
+      if (showHighlight) renderHighlight(activeCamera, target);
     } finally {
       renderer.setRenderTarget(previousTarget);
       renderer.autoClear = autoClear;
@@ -108,12 +122,18 @@ export function createRoomRendering(renderer, scene, camera, backdropScene, back
         renderer.shadowMap.needsUpdate = shadowUpdate || warmShadows;
       }
     },
-    render(activeCamera, atmosphere, { moving = false, flying = false, preview = false } = {}) {
+    render(activeCamera, atmosphere, { moving = false, flying = false, preview = false, highlight } = {}) {
+      if (!highlight) silhouette?.clear();
       if (flying || (moving && !preview)) {
         // Keep motion on the warmed linear material path; direct screen rendering needs different shaders.
         renderer.getDrawingBufferSize(flightSize);
         flightTarget.setSize(flightSize.x, flightSize.y);
-        renderLayers(activeCamera, flightTarget);
+        highlighted = highlight;
+        try {
+          renderLayers(activeCamera, flightTarget, true);
+        } finally {
+          highlighted = undefined;
+        }
         output.renderToScreen = true;
         output.render(renderer, null, flightTarget);
         return;
@@ -125,10 +145,16 @@ export function createRoomRendering(renderer, scene, camera, backdropScene, back
       bloom.enabled = showGlow && atmosphere.lamps > 0;
       bloom.strength = glowStrength * Math.min(1, atmosphere.lamps / 100);
       restoreAlpha.uniforms.bloomEnabled.value = bloom.enabled ? 1 : 0;
-      composer.render();
+      highlighted = highlight;
+      try {
+        composer.render();
+      } finally {
+        highlighted = undefined;
+      }
     },
     dispose() {
       flightTarget.dispose();
+      silhouette?.dispose();
       for (const pass of passes) pass.dispose();
       composer.dispose();
     }

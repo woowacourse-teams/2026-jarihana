@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createChristmasWorld } from "./christmasWorld";
 import { createTreeDecorations } from "./tree/tree-ornaments";
+import { selectProximityHighlight } from "../proximityHighlights.js";
 import { CHRISTMAS_FIREWORK_ASCENT_MS, CHRISTMAS_GIFT_IGNITION_MS } from "../roomPlayTiming.js";
 
 jest.mock("three/addons/loaders/GLTFLoader.js", () => ({
@@ -47,43 +48,72 @@ test("the room's discoveries open boxes while only the viewer's discoveries remo
   expect(runtime.targets().filter(target => target.christmasKind === "gift")).toHaveLength(2);
 });
 
-test("only reachable hunt objects get an outline and the aimed object takes priority", () => {
+function aimAt(position, x, y, z) {
+  const eye = new THREE.Vector3(position.x, position.y + 1.6, position.z);
+  const raycaster = new THREE.Raycaster(eye, new THREE.Vector3(x, y, z).sub(eye).normalize());
+  return selectProximityHighlight(position, { raycaster, isBlocked: () => false }, runtime.nearbyHighlights(position));
+}
+
+test("legacy layouts require a reticle hit within range on the same floor", () => {
   const scene = new THREE.Scene();
-  runtime = createChristmasWorld(scene, configuration, jest.fn());
-  const outline = scene.getObjectByName("christmas-hunt-outline");
-  const camera = new THREE.PerspectiveCamera();
-  const building = { minX: -4, maxX: -3, minZ: -4, maxZ: -3, height: 4 };
-  const draw = (x, y, z) => runtime.animate(1000, camera, building, { x, y, z });
+  runtime = createChristmasWorld(scene, { ...configuration, noticeBoard: { x: 8, y: 0, z: 8 } }, jest.fn());
+  const position = { x: 8, y: 0, z: 9 };
+  expect(selectProximityHighlight(position, undefined, runtime.nearbyHighlights(position))).toBeUndefined();
+  expect(aimAt(position, 8, 2, 8).object.name).toBe("christmas-notice-board");
+  expect(aimAt({ x: 0, y: 0, z: 12.39 }, 0, 2, 4).object.name).toBe("christmas-tree");
+  expect(aimAt({ x: 0, y: 0, z: 12.41 }, 0, 2, 4)).toBeUndefined();
+  expect(aimAt({ x: 2, y: 2, z: 1 }, 2, 1, 0)).toBeUndefined();
 
-  draw(1, 0, 2);
-  expect(outline.visible).toBe(false);
+  const player = { x: 1, y: 0, z: 0 };
+  const gift = () => aimAt(player, 1, 0.25, 2);
+  expect(gift()?.object).not.toBe(scene.getObjectByName("gift-1"));
   runtime.setState({ myGiftIds: [], ornaments: [] });
-  draw(1, 0, 2);
-  expect(outline.visible).toBe(true);
-  expect(outline.position.toArray()).toEqual([1, 0, 2]);
-  expect(outline.children[0].material.depthTest).toBe(true);
-  expect(outline.children[0].material.color.getHexString()).toBe("eabb72");
-
-  const snowman = runtime.targets().find(target => target.christmasKind === "snowman");
-  expect(snowman.customHighlight).toBe(true);
-  runtime.setTarget(snowman);
-  draw(1.6, 0, 1.6);
-  expect(outline.position.toArray()).toEqual([2, 0, 0]);
-  expect(outline.children[0].material.color.getHexString()).toBe("fff0bb");
-
-  draw(1.6, 2, 1.6);
-  expect(outline.visible).toBe(false);
-  draw(8, 0, 9);
-  expect(outline.visible).toBe(false);
-
-  runtime.setTarget(runtime.targets().find(target => target.christmasId === "gift-1"));
+  expect(gift().object).toBe(scene.getObjectByName("gift-1"));
   runtime.setState({ myGiftIds: ["gift-1"], ornaments: [] });
-  draw(0.8, 0, 2.3);
-  expect(outline.visible).toBe(false);
-
+  expect(gift()?.object).not.toBe(scene.getObjectByName("gift-1"));
   runtime.setState({}, true);
-  draw(2, 0, 0);
-  expect(outline.visible).toBe(false);
+  expect(aimAt(position, 8, 2, 8)).toBeUndefined();
+});
+
+test("a ray highlights the first nearby snowman it hits with the same result for a decoy and a wanted snowman", () => {
+  const decoy = { ...wantedSnowman, id: "snowman-1", x: 0 };
+  delete decoy.wantedPoster;
+  const behindDecoy = { ...decoy, id: "snowman-2", z: -0.6 };
+  runtime = createChristmasWorld(new THREE.Scene(), {
+    ...configuration, snowmen: [behindDecoy, wantedSnowman, decoy],
+    proximityHighlights: { "christmas:snowman": 4.2 }
+  }, jest.fn());
+  const position = { x: 0, y: 0, z: 3 };
+  const origin = new THREE.Vector3(0, 1.04, position.z);
+  const direction = new THREE.Vector3();
+  const raycaster = new THREE.Raycaster();
+  const isBlocked = jest.fn(() => false);
+  const target = new THREE.Vector3();
+  function pick(x, z) {
+    raycaster.set(origin, direction.subVectors(target.set(x, origin.y, z), origin).normalize());
+    return selectProximityHighlight(position, { raycaster, isBlocked }, runtime.nearbyHighlights(position));
+  }
+  expect(pick(0, 0)).toMatchObject({ id: "christmas:snowman:snowman-1" });
+  expect(pick(2, 0)).toMatchObject({ id: "christmas:snowman:snowman-wanted" });
+  expect(pick(-3, 0)).toBeUndefined();
+  isBlocked.mockReturnValue(true);
+  expect(pick(2, 0)).toBeUndefined();
+
+  isBlocked.mockReturnValue(false);
+  position.z = origin.z = 4;
+  expect(pick(2, 0)).toBeUndefined();
+});
+
+test("explicit proximity settings opt in only the configured assets", () => {
+  runtime = createChristmasWorld(new THREE.Scene(), {
+    ...configuration, proximityHighlights: { "christmas:snowman": 1 }
+  }, jest.fn());
+  runtime.setState({ myGiftIds: [], ornaments: [] });
+  const near = position => aimAt(position, 2, 1, 0);
+  expect(near({ x: 2, y: 0, z: 1 }).id).toBe("christmas:snowman:snowman-wanted");
+  expect(near({ x: 2, y: 0, z: 1.01 })).toBeUndefined();
+  expect(near({ x: 0, y: 0, z: 4 })).toBeUndefined();
+  expect(near({ x: 1, y: 0, z: 2 })).toBeUndefined();
 });
 
 test("a late visitor still sees previously opened boxes when new ones are added", () => {
@@ -184,30 +214,29 @@ test("scoreboard attaches to the real screen, updates data, and restores its ori
   expect(runtime.targets().some(target => target.christmasKind === "screen")).toBe(false);
 });
 
-test("notice board highlights on focus and shows live hunt progress", () => {
+test("the rotated notice board uses the whole model and shows live hunt progress", () => {
   const scene = new THREE.Scene();
   const noticeBoard = { x: 5, y: 0, z: 3, rotation: Math.PI / 2 };
   runtime = createChristmasWorld(scene, { ...configuration, noticeBoard }, jest.fn());
 
   const target = runtime.targets().find(({ christmasId }) => christmasId === "notice-board");
   expect(target).toMatchObject({ x: 5, z: 3, floor: 0, action: "christmas_progress_open", customHighlight: true });
-  expect(target.depth).toBeCloseTo(3.5);
-  expect(target.width).toBeCloseTo(0.32);
+  expect(target.depth).toBeCloseTo(3.74);
+  expect(target.width).toBeCloseTo(0.46);
 
-  const glow = scene.getObjectByName("christmas-notice-board-glow");
-  expect(glow.visible).toBe(false);
-  runtime.setTarget(target);
-  expect(glow.visible).toBe(true);
-  runtime.setTarget(null);
-  expect(glow.visible).toBe(false);
+  const position = { x: 7.5, y: 0, z: 3 };
+  const highlight = aimAt(position, 5, 2, 3);
+  expect(highlight.id).toBe(target.id);
+  expect(highlight.object).toBe(scene.getObjectByName("christmas-notice-board"));
+  const modelBounds = new THREE.Box3().setFromObject(highlight.object);
+  expect(target.maxY).toBeGreaterThanOrEqual(modelBounds.max.y);
 
   runtime.setState({ myGiftIds: ["gift-1"], snowmanWinner: { nickname: "모카" } });
   expect(context.fillText).toHaveBeenCalledWith("내 기록 1 / 2", expect.any(Number), expect.any(Number), expect.any(Number));
   expect(context.fillText).toHaveBeenCalledWith("최초 발견 · 모카", expect.any(Number), expect.any(Number), expect.any(Number));
   runtime.setState({ myGiftIds: ["gift-1"] }, true);
-  runtime.setTarget(target);
   expect(runtime.targets()).toEqual([]);
-  expect(glow.visible).toBe(false);
+  expect(runtime.nearbyHighlights(position)).toBeUndefined();
   expect(scene.getObjectByName("christmas-tree")).toBeDefined();
   expect(scene.getObjectByName("gift-1").getObjectByName("gift-lid").rotation.x).toBeLessThan(-Math.PI / 2);
   expect(context.fillText).toHaveBeenCalledWith("모임원만 이벤트에 참여할 수 있어요.", 500, 465, 850);
