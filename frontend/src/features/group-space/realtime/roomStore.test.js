@@ -32,6 +32,16 @@ test("room snapshots preserve every screen share and accept a legacy single proj
   expect(store.getState().screenShares).toEqual([]);
 });
 
+test("speed-only movement capability persists until the next room snapshot", () => {
+  const store = createRoomStore();
+  const apply = fields => store.apply(parseRoomMessage(JSON.stringify(snapshot(fields))));
+  apply({ speedOnlyMovement: true });
+  apply({ type: "ROOM_STATE", controlSeq: 2 });
+  expect(store.getStatus().speedOnlyMovement).toBe(true);
+  apply({ connectionGeneration: "legacy" });
+  expect(store.getStatus().speedOnlyMovement).toBe(false);
+});
+
 test("play actions appear once on a new room state and are never replayed from snapshots or movement", () => {
   const store = createRoomStore();
   const play = jest.fn();

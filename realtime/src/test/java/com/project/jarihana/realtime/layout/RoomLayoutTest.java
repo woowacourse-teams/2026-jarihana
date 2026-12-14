@@ -7,6 +7,7 @@ import com.project.jarihana.realtime.room.domain.Vec3;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
@@ -312,6 +313,8 @@ class RoomLayoutTest {
         assertThat(layout.valid(new Vec3(1, 4.05, 1), false)).isFalse();
         assertThat(layout.valid(new Vec3(1, 0, 1), false)).isTrue();
         assertThat(layout.valid(new Vec3(4.5, 3.8, 1), false)).isFalse();
+        assertThat(layout.valid(new Vec3(3.8, 3.8, 1), false)).isFalse();
+        assertThat(layout.valid(new Vec3(3.6, 3.8, 1), false)).isTrue();
         assertThat(layout.valid(new Vec3(4.5, 0, 1), false)).isTrue();
         assertThat(layout.valid(new Vec3(6.5, 3.8, 1), false)).isTrue();
         assertThat(layout.valid(new Vec3(6.5, 0, 1), false)).isFalse();
@@ -534,4 +537,30 @@ class RoomLayoutTest {
         assertThat(layout.assets().get("p").blocks(new Vec3(3, 0, 0))).isTrue();
         assertThat(layout.assets().get("c").position().y()).isEqualTo(3.7);
     }
+    @ParameterizedTest
+    @CsvSource({"0.8,true", "0.7,false", ",false"})
+    void newPlatformKindsUseTheirCatalogStepHeight(Double maxStepHeight, boolean canCross) {
+        var mapper = JsonMapper.builder().build();
+        var geometry = mapper.readTree("""
+                {"building":{"minX":-4,"maxX":4,"minZ":-4,"maxZ":4}}
+                """);
+        var room = mapper.readTree("""
+                {"version":11,"items":[{"id":"ledge","kind":"gardenLedge","x":0,"z":0}]}
+                """);
+        var catalog = mapper.createObjectNode();
+        var ledge = catalog.putObject("gardenLedge");
+        ledge.put("width", 2).put("depth", 2).put("walkableHeight", 0.8);
+        var interaction = ledge.putObject("interaction");
+        interaction.putArray("capabilities");
+        if (maxStepHeight != null) interaction.put("maxStepHeight", maxStepHeight.doubleValue());
+        var below = new Vec3(0, 0, 1.1);
+        var above = new Vec3(0, 0.8, 0.9);
+        var layout = new LayoutCatalog().read(1, 1, room, new BlueprintRuntime(geometry, below, room),
+                catalog, mapper.createObjectNode());
+
+        assertThat(layout.pathAllowed(below, above, false)).isFalse();
+        assertThat(layout.pathAllowed(below, above, true)).isEqualTo(canCross);
+        assertThat(layout.pathAllowed(above, below, false)).isEqualTo(canCross);
+    }
+
 }

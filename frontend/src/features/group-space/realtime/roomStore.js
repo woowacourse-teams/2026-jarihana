@@ -6,7 +6,7 @@ const INTERPOLATION_DELAY_MS = 150;
 
 export function createRoomStore({ now = () => performance.now() } = {}) {
   let state = EMPTY;
-  let status = Object.freeze({ status: "idle", error: null, layoutRevision: null, roomChat: false, roomPlay: false });
+  let status = Object.freeze({ status: "idle", error: null, layoutRevision: null, roomChat: false, roomPlay: false, speedOnlyMovement: false });
   let chat = [];
   const chatListeners = new Set();
   const playListeners = new Set();
@@ -31,9 +31,10 @@ export function createRoomStore({ now = () => performance.now() } = {}) {
     const revision = state.layoutRevision ?? null;
     const roomChat = capabilities.roomChat === true;
     const roomPlay = capabilities.roomPlay === true;
+    const speedOnlyMovement = capabilities.speedOnlyMovement === true;
     if (status.status === next && status.error === error && status.layoutRevision === revision &&
-      status.roomChat === roomChat && status.roomPlay === roomPlay) return;
-    status = Object.freeze({ status: next, error, layoutRevision: revision, roomChat, roomPlay });
+      status.roomChat === roomChat && status.roomPlay === roomPlay && status.speedOnlyMovement === speedOnlyMovement) return;
+    status = Object.freeze({ status: next, error, layoutRevision: revision, roomChat, roomPlay, speedOnlyMovement });
     statusListeners.forEach((listener) => listener());
   }
   function notify() { listeners.forEach((listener) => listener(state)); }

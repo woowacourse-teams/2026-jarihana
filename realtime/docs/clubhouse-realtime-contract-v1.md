@@ -33,16 +33,16 @@ AUTH_JOIN 이후 클라이언트 메시지는 `{type,roomEpoch,connectionGenerat
 {"type":"MOVE","roomEpoch":"...","connectionGeneration":"...","layoutRevision":1,"moveSeq":1,"payload":{"x":-2,"y":0,"z":6.8,"yaw":0,"locomotion":"idle"}}
 ```
 
-locomotion은 `idle`, `walking`, `running`, `jumping`이다. MOVE는 위치 제안이며 서버가 속도·경계·층을 검증한다.
+locomotion은 `idle`, `walking`, `running`, `jumping`이다. 브라우저는 이동 충돌과 바닥 높이를 계산한다.
+서버는 유한한 좌표와 자세, 연결과 순번, 앉은 상태, 직전 수락 위치와의 수평 변위를 기준으로 이동을 검증한다.
+속도 제한은 입장 시 0.75m의 여유로 시작해 서버 시각 기준 초당 9m씩 충전하고, 이동을 수락할 때
+사용한 거리를 차감한다. 쌓아둘 수 있는 거리와 MOVE 한 건에서 이동할 수 있는 거리는 모두 최대 3.5m다.
+서버는 같은 연결에서 대기 중인 MOVE를 최신 순번으로 합칠 수 있다. COMMAND 등 다른 메시지가 들어오면
+그 앞과 뒤의 MOVE를 따로 처리한다.
 
-`payload.path`는 직전 전송 위치부터 이번 위치까지의 바닥 좌표 배열이다(최대 64개).
-클라이언트 보행기의 0.15m 이하 X→Z 미세 이동마다 끝점을 기록한다. 서버는 시작점이 현재 위치와
-일치하는지, 각 X→Z 구간의 충돌·층, 마지막 점과 payload 위치가 일치하는지 검사한다.
-속도 검증에는 각 미세 이동의 수평 변위 길이를 합산한다. 입장 시 0.75m의 여유로 시작해 서버 시각 기준
-초당 9m씩 충전하고, 이동을 수락할 때 사용한 거리를 차감한다. 쌓아둘 수 있는 거리와 MOVE 한 건에서
-이동할 수 있는 거리는 모두 최대 3.5m다. 경로가 없는 MOVE에도 같은 상한을 적용한다.
-경로가 있는 MOVE는 큐에서 생략하지 않으며 기존 방 큐 상한을 따른다.
-path가 없는 이전 클라이언트는 직선 경로 검증을 유지한다. 배포 시 서버를 먼저 갱신한다.
+입장·복구 응답 `ROOM_SNAPSHOT`의 `speedOnlyMovement: true`는 좌표만 보내면 된다는 뜻이다.
+이 필드가 없는 서버에 접속한 브라우저는 호환을 위해 기존 `payload.path`를 보낸다.
+이 필드를 보내는 서버는 구버전 브라우저가 여전히 보내는 `payload.path`를 무시한다.
 
 ```json
 {"type":"COMMAND","roomEpoch":"...","connectionGeneration":"...","layoutRevision":1,"commandId":"unique-in-connection","payload":{"action":"SIT","assetId":"sofa","slot":0}}
@@ -120,14 +120,13 @@ screenShare:null|{assetId,shareId,presenterMemberId,status:PREPARING|LIVE}
 
 실시간 방에서는 얼굴 브러시가 256점을 넘으면 각 획의 양 끝을 포함해 점을 골라 보낸다. 상세 꾸미기 메시지가 6,000바이트를 넘으면 오래된 획부터 줄인다. 저장한 외형에는 원래 브러시 데이터가 유지된다.
 
-`MOVEMENT_FRAME`은 같은 context와 `participants:[{memberId,position,yaw,locomotion}]`을 포함한다. controlSeq는 해당 프레임의 전제 상태 순번이다. 제어 상태를 먼저 적용하고 이후 프레임을 적용한다. frameSeq 공백은 허용하며, 이전 frame/epoch/generation은 버린다. ROOM_STATE는 전체 상태이므로 더 최신의 전체 상태로 건너뛰어도 복구할 수 있다.
+서버는 이동 변경이 있는 방에서 25ms 주기로 `MOVEMENT_FRAME`을 발행한다. 눈덩이와 방 유지 작업은 50ms 주기로 처리한다. 이동 프레임은 같은 context와 `participants:[{memberId,position,yaw,locomotion}]`을 포함한다. controlSeq는 해당 프레임의 전제 상태 순번이다. 제어 상태를 먼저 적용하고 이후 프레임을 적용한다. frameSeq 공백은 허용하며, 이전 frame/epoch/generation은 버린다. ROOM_STATE는 전체 상태이므로 더 최신의 전체 상태로 건너뛰어도 복구할 수 있다.
 
 `COMMAND_RESULT`는 `{type,commandId,success,code,message,...context}`를 요청한 연결에 보낸다. 성공 code는 `OK`다. 화면 공유를 시작하거나 시청하는 데 성공하면 아래의 `data`도 보낸다. 개별 결과가 방 controlSeq를 증가시키지 않는다.
 
 `ERROR`: `{type,code,message,retryable,...context}`. 권한 없음·교체·프로토콜 불일치는 자동 재접속하지 않는다. 일시 연결 실패에는 backoff+jitter를 사용한다. 서버의 CLOSE 상세 코드는 realtime README에서 실행 구현과 함께 기록한다.
 
-이동 거절의 `reason`은 `SPEED_LIMIT`, `BLOCKED_PATH`, `PATH_START`, `PATH_END`, `STEP_LIMIT`,
-`PATH_LIMIT`, `INVALID_POSE`로 원인을 구분한다. `INVALID_MOVEMENT`와 `LAYOUT_MISMATCH`는 연결을
+이동 거절의 `reason`은 `SPEED_LIMIT`, `INVALID_POSE`로 원인을 구분한다. `INVALID_MOVEMENT`와 `LAYOUT_MISMATCH`는 연결을
 종료하지 않고 스냅샷으로 보정한다. 클라이언트는 보정 중 이동을 멈추고 RESYNC를 요청하며,
 2.5초 안에 스냅샷을 받지 못하면 새 입장 토큰으로 자동 재접속한다. 일시적인 입장 API 503과
 권한 재확인 유효 기한 만료도 새 입장 시도를 거치며, 실제 접근 거절·로그인 만료·기능 비활성화는 재시도하지 않는다.
