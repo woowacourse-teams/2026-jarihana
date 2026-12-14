@@ -121,6 +121,26 @@ test("planting stretches below and above the top row while keeping the panoramic
   } finally { disposeObject(shell); }
 });
 
+test("identical surfaces share GPU sources with independent scale and packed relief and roughness", () => {
+  const wall = createSurfaceMaterial("brick", "#ffffff", 6, 3);
+  const panel = createSurfaceMaterial("brick", "#aaaaaa", 2, 1);
+  const other = createSurfaceMaterial("stone", "#ffffff", 6, 3);
+  for (const channel of ["map", "bumpMap", "roughnessMap"]) {
+    expect(wall[channel]).not.toBe(panel[channel]);
+    expect(wall[channel].source).toBe(panel[channel].source);
+    expect(wall[channel].source).not.toBe(other[channel].source);
+    expect(wall[channel].repeat.equals(panel[channel].repeat)).toBe(false);
+  }
+  expect(wall.bumpMap).toBe(wall.roughnessMap);
+  expect(wall.bumpMap.format).toBe(THREE.RGFormat);
+  expect(wall.bumpMap.image.data.length).toBe(wall.map.image.data.length / 2);
+  for (const material of [wall, panel, other]) {
+    material.map.dispose();
+    material.bumpMap.dispose();
+    material.dispose();
+  }
+});
+
 test("exposed concrete carries form joints and recessed ties at the formwork's physical spacing", () => {
   const concrete = createSurfaceMaterial("castConcrete", "#85827d", 24, 12);
   try {
@@ -128,14 +148,15 @@ test("exposed concrete carries form joints and recessed ties at the formwork's p
     for (const channel of [map, bumpMap, roughnessMap]) expect(channel.repeat.toArray()).toEqual([5, 5]);
     const sample = (channel, u, v) => {
       const { width, height, data } = channel.image;
-      return data[4 * (Math.floor(v * height) * width + Math.floor(u * width))];
+      const channels = channel.format === THREE.RGFormat ? 2 : 4;
+      return data[channels * (Math.floor(v * height) * width + Math.floor(u * width))];
     };
     for (const channel of [map, bumpMap]) {
       const panel = sample(channel, 0.25, 0.125);
       expect(sample(channel, 0.125, 0.125)).toBeLessThan(panel - 24); // recessed form tie
       expect(sample(channel, 0, 0.125)).toBeLessThan(panel - 24); // form joint
     }
-    expect(new Set(roughnessMap.image.data).size).toBeGreaterThan(10);
+    expect(new Set(roughnessMap.image.data.filter((_, i) => i % 2 === 1)).size).toBeGreaterThan(10);
   } finally {
     for (const value of Object.values(concrete)) if (value?.isTexture) value.dispose();
     concrete.dispose();

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { findChristmasDiscoveryPlacement, findSnowmanWinner } from "../../../features/group-space/christmasPlacement.js";
 import { disposeObject } from "../roomModels";
@@ -21,6 +22,8 @@ const LEGACY_HIGHLIGHTS = {
 };
 const GIFT_LID_OPEN_ANGLE = -Math.PI * .62;
 const GIFT_LID_MOTION_MS = 260;
+const SNOWMAN_PATCH_SIZE = 40;
+const SNOWMAN_DETAIL_DISTANCE = 48;
 
 function addMesh(parent, geometry, material, x, y, z, scale) {
   const mesh = new THREE.Mesh(geometry, material);
@@ -30,8 +33,42 @@ function addMesh(parent, geometry, material, x, y, z, scale) {
   return mesh;
 }
 
-function createSnowmen(placements, huntModels) {
+// Each gift keeps its own hit target and animated lid. Join the four identical
+// sides once so every box shares the same wall and ribbon geometry.
+function giftSides(width, height, depth, offset) {
+  const front = new THREE.BoxGeometry(width, height, depth).translate(0, 0, offset);
+  const sides = [front, ...[1, 2, 3].map(turn => front.clone().rotateY(turn * Math.PI / 2))];
+  const geometry = mergeGeometries(sides);
+  for (const side of sides) side.dispose();
+  return geometry;
+}
+
+function batchSnowmanParts(group, { paint, simplifiedShapes, star } = {}) {
+  const batches = new Map();
+  group.traverse((part) => {
+    if (!part.isMesh) return;
+    const geometry = simplifiedShapes ? simplifiedShapes.get(part.geometry) : part.geometry;
+    if (!geometry || (simplifiedShapes && Math.max(part.scale.x, part.scale.y, part.scale.z) <= .2)) return;
+    const material = part.geometry === star ? part.material : paint ?? part.material;
+    const key = geometry.uuid + material.uuid;
+    if (!batches.has(key)) batches.set(key, { geometry, material, parts: [] });
+    batches.get(key).parts.push(part);
+  });
+  const instances = new THREE.Group();
+  for (const { geometry, material, parts } of batches.values()) {
+    const mesh = new THREE.InstancedMesh(geometry, material, parts.length);
+    parts.forEach((part, index) => {
+      mesh.setMatrixAt(index, part.matrixWorld);
+      if (material === paint) mesh.setColorAt(index, part.material.color);
+    });
+    instances.add(mesh);
+  }
+  return instances;
+}
+
+function createSnowmen(placements, huntModels, compact) {
   const group = new THREE.Group();
+  group.name = "christmas-snowmen";
   const sphere = new THREE.SphereGeometry(1, 10, 8);
   const cylinder = new THREE.CylinderGeometry(1, 1, 1, 12);
   const cone = new THREE.ConeGeometry(1, 1, 10);
@@ -142,20 +179,40 @@ function createSnowmen(placements, huntModels) {
     huntModels.set(`christmas:snowman:${placement.id}`, snowman);
   }
   group.updateMatrixWorld(true);
-  const batches = new Map();
-  group.traverse((mesh) => {
-    if (!mesh.isMesh) return;
-    const key = mesh.geometry.uuid + mesh.material.uuid;
-    if (!batches.has(key)) batches.set(key, { geometry: mesh.geometry, material: mesh.material, transforms: [] });
-    batches.get(key).transforms.push(mesh.matrixWorld.clone());
-  });
-  const instances = new THREE.Group();
-  for (const { geometry, material: surface, transforms } of batches.values()) {
-    const mesh = new THREE.InstancedMesh(geometry, surface, transforms.length);
-    transforms.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
-    instances.add(mesh);
+  if (!placements.length) return group;
+
+  const patches = new Map();
+  for (const snowman of [...group.children]) {
+    const x = Math.floor(snowman.position.x / SNOWMAN_PATCH_SIZE);
+    const z = Math.floor(snowman.position.z / SNOWMAN_PATCH_SIZE);
+    const key = `${x},${z}`;
+    if (!patches.has(key)) patches.set(key, { x, z, models: new THREE.Group() });
+    patches.get(key).models.add(snowman);
   }
-  return instances;
+  const paint = material("#ffffff");
+  const simplifiedShapes = compact && new Map([
+    [sphere, new THREE.SphereGeometry(1, 6, 4)],
+    [cylinder, new THREE.CylinderGeometry(1, 1, 1, 6)],
+    [cone, new THREE.ConeGeometry(1, 1, 5)],
+    [box, box]
+  ]);
+  for (const { x, z, models } of patches.values()) {
+    const near = batchSnowmanParts(models, { paint, star: starGeometry });
+    if (!simplifiedShapes) {
+      group.add(near);
+      continue;
+    }
+    const lod = new THREE.LOD();
+    lod.position.set((x + .5) * SNOWMAN_PATCH_SIZE, 0, (z + .5) * SNOWMAN_PATCH_SIZE);
+    const far = batchSnowmanParts(models, { paint, simplifiedShapes });
+    // Move the distance origin to the tile center while keeping world-space placements.
+    near.position.copy(lod.position).negate();
+    far.position.copy(near.position);
+    lod.addLevel(near, 0);
+    lod.addLevel(far, SNOWMAN_DETAIL_DISTANCE, .15);
+    group.add(lod);
+  }
+  return group;
 }
 
 function interaction(kind, placement, width, height) {
@@ -208,7 +265,7 @@ function drawScoreboard(context, state, giftCount, wanted, winners, readOnly) {
   context.fillText("트리는 누구나 꾸밀 수 있어요 · 가까이 와서 E로 현황 보기", 74, 641);
 }
 
-export function createChristmasWorld(scene, configuration, onReady) {
+export function createChristmasWorld(scene, configuration, onReady, { compact = false } = {}) {
   const group = new THREE.Group();
   group.name = "christmas-event";
   scene.add(group);
@@ -231,7 +288,7 @@ export function createChristmasWorld(scene, configuration, onReady) {
   const huntModels = new Map();
   const giftTargets = configuration.gifts.map(placement => ({ ...interaction("gift", placement, .65, .75), customHighlight: true }));
   const snowmanTargets = configuration.snowmen.map(placement => ({ ...interaction("snowman", placement, 1.15, 1.65), customHighlight: true }));
-  const snowmen = createSnowmen(configuration.snowmen, huntModels);
+  const snowmen = createSnowmen(configuration.snowmen, huntModels, compact);
   group.add(snowmen);
   const giftLids = new Map();
   const openingGifts = new Map();
@@ -239,12 +296,12 @@ export function createChristmasWorld(scene, configuration, onReady) {
   let foundGiftIds = new Set();
   let readOnly = false;
   const baseGeometry = new THREE.BoxGeometry(.52, .07, .52);
-  const wallGeometry = new THREE.BoxGeometry(.52, .34, .045);
+  const wallGeometry = giftSides(.52, .34, .045, .2375);
   const lidGeometry = new THREE.BoxGeometry(.56, .08, .56);
   const giftMaterial = new THREE.MeshStandardMaterial({ color: "#b73847", roughness: .55 });
   const insideMaterial = new THREE.MeshStandardMaterial({ color: "#792939", roughness: .8 });
-  const ribbonGeometry = new THREE.BoxGeometry(.1, .01, .57);
-  const sideRibbonGeometry = new THREE.BoxGeometry(.1, .41, .01);
+  const ribbonGeometry = mergeGeometries([new THREE.BoxGeometry(.1, .01, .57), new THREE.BoxGeometry(.57, .01, .1)]);
+  const sideRibbonGeometry = giftSides(.1, .41, .01, .264);
   const ribbonMaterial = new THREE.MeshStandardMaterial({ color: "#f3dca2", roughness: .45 });
   for (const placement of configuration.gifts) {
     const gift = new THREE.Group();
@@ -252,18 +309,13 @@ export function createChristmasWorld(scene, configuration, onReady) {
     gift.position.set(placement.x, placement.y, placement.z);
     gift.rotation.y = placement.rotation ?? 0;
     addMesh(gift, baseGeometry, insideMaterial, 0, .035, 0);
-    for (const side of [-1, 1]) {
-      addMesh(gift, wallGeometry, giftMaterial, 0, .24, side * .2375);
-      addMesh(gift, wallGeometry, giftMaterial, side * .2375, .24, 0).rotation.y = Math.PI / 2;
-      addMesh(gift, sideRibbonGeometry, ribbonMaterial, 0, .205, side * .264);
-      addMesh(gift, sideRibbonGeometry, ribbonMaterial, side * .264, .205, 0).rotation.y = Math.PI / 2;
-    }
+    addMesh(gift, wallGeometry, giftMaterial, 0, .24, 0);
+    addMesh(gift, sideRibbonGeometry, ribbonMaterial, 0, .205, 0);
     const lid = new THREE.Group();
     lid.name = "gift-lid";
     lid.position.set(0, .41, -.27);
     addMesh(lid, lidGeometry, giftMaterial, 0, .04, .27);
     addMesh(lid, ribbonGeometry, ribbonMaterial, 0, .083, .27);
-    addMesh(lid, ribbonGeometry, ribbonMaterial, 0, .083, .27).rotation.y = Math.PI / 2;
     gift.add(lid);
     group.add(gift);
     giftLids.set(placement.id, lid);

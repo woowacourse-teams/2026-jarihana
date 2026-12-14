@@ -13,7 +13,7 @@ import { createStartrackPlanterBench } from "./startrackPlanterBench";
 import { createClubhouseArchitecture } from "./clubhouseArchitecture";
 import * as THREE from "three";
 import { furnitureType } from "../../features/group-space/furnitureCatalog.js";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { createRoomBox } from "./roomBoxGeometry";
 import { CLIMBING, BOARDGAME, geometryVersion, getRoomLayout, roomArchitectureStyle, ROOM_BLUEPRINT } from "./roomLayout";
 import { createBoardgameFurniture, createBoardgameShell, createBoardgameFacility } from "./boardgameModels";
 import { createBuildingContext } from "./roomBuilding";
@@ -79,15 +79,17 @@ function modelKit(name) {
   };
   const box = (w, h, d, color, x, y, z, radius = 0.06, parent = group) =>
     mesh(
-      new RoundedBoxGeometry(w, h, d, 2, Math.min(radius, w / 2, h / 2, d / 2)),
+      createRoomBox(w, h, d, 2, Math.min(radius, w / 2, h / 2, d / 2)),
       color,
       x,
       y,
       z,
       parent
     );
+  let unitSphere;
   const sphere = (sx, sy, sz, color, x, y, z, parent = group) => {
-    const item = mesh(new THREE.SphereGeometry(1, 16, 12), color, x, y, z, parent);
+    unitSphere ??= new THREE.SphereGeometry(1, 16, 12);
+    const item = mesh(unitSphere, color, x, y, z, parent);
     item.scale.set(sx, sy, sz);
     return item;
   };
@@ -381,7 +383,7 @@ function createMusicConsole() {
   return kit.group;
 }
 
-export function createFurniture(kind, { color, food = "pizza", accentColor, matColor, variant = 0, suspension, panelBacking = 0, plankScaleY = 1, plankDefinition, render } = {}) {
+export function createFurniture(kind, { color, food = "pizza", accentColor, matColor, variant = 0, suspension, panelBacking = 0, plankScaleY = 1, plankDefinition, render, compact } = {}) {
   if (kind === STARTRACK_CREW_BENCH) {
     const group = new THREE.Group();
     group.name = kind;
@@ -389,8 +391,11 @@ export function createFurniture(kind, { color, food = "pizza", accentColor, matC
     addStartrackCrewPlanks(group, plank, scaleY => createStartrackPlank(modelKit("startrackPlank"), plank, scaleY, color));
     if (render) {
       addStartrackCrewLights(group);
-      import("./startrackCrewAvatar/populate")
-        .then(({ populateStartrackCrew }) => populateStartrackCrew(group, startrackCrewPositions(plank), render))
+      const figures = new THREE.Group();
+      figures.name = "startrack-crew-figures";
+      group.add(figures);
+      import("./startrackCrewAvatar/populate").then(({ populateStartrackCrew }) =>
+        populateStartrackCrew(figures, startrackCrewPositions(plank), compact ? 0.5 : 1, render))
         .catch(error => console.error("Failed to load the Startrack crew exhibit", error));
     }
     return group;
@@ -1586,7 +1591,7 @@ export function animateMascot(model, locomotion, time, blended, snowPose) {
 export function disposeObject(group) {
   const exhibits = [];
   group.traverse(object => {
-    if (object.name === STARTRACK_CREW_BENCH) object.userData.exhibitDisposed = true;
+    if (object.name === "startrack-crew-figures") object.userData.exhibitDisposed = true;
     if (object.userData.releaseExhibit) exhibits.push(object);
   });
   for (const avatar of exhibits) avatar.userData.releaseExhibit();

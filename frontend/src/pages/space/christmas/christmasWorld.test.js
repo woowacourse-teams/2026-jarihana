@@ -48,6 +48,25 @@ test("the room's discoveries open boxes while only the viewer's discoveries remo
   expect(runtime.targets().filter(target => target.christmasKind === "gift")).toHaveLength(2);
 });
 
+test("shares five draws per gift while keeping all twelve boxes and independent lid pivots", () => {
+  const scene = new THREE.Scene();
+  runtime = createChristmasWorld(scene, configuration, jest.fn());
+  const parts = id => {
+    const meshes = [];
+    scene.getObjectByName(id).traverse(node => { if (node.isMesh) meshes.push(node); });
+    return meshes;
+  };
+  const first = parts("gift-1");
+  const second = parts("gift-2");
+  expect(first).toHaveLength(5);
+  expect(first.reduce((count, mesh) => count + mesh.geometry.index.count, 0)).toBe(12 * 36);
+  first.forEach((mesh, index) => expect(mesh.geometry).toBe(second[index].geometry));
+  const box = new THREE.Box3().setFromObject(scene.getObjectByName("gift-1"));
+  expect(box.min.x).toBeCloseTo(1 - .285);
+  expect(box.max.z).toBeCloseTo(2 + .285);
+  expect(box.max.y).toBeCloseTo(.498);
+});
+
 function aimAt(position, x, y, z) {
   const eye = new THREE.Vector3(position.x, position.y + 1.6, position.z);
   const raycaster = new THREE.Raycaster(eye, new THREE.Vector3(x, y, z).sub(eye).normalize());
@@ -286,12 +305,34 @@ test("aiming from the yard selects the visible letter mesh and highlights just t
   expect(runtime.letterAt(ray(0, 12))).toBeNull();
 });
 
-test("hundreds of snowmen use shared draw batches and follow the assigned color", () => {
-  runtime = createChristmasWorld(new THREE.Scene(), { ...configuration, snowmen: Array.from({ length: 300 }, (_, index) => ({ ...configuration.snowmen[0], x: index * 2 })) }, jest.fn());
-  const batches = [];
-  runtime.group.traverse(node => { if (node.isInstancedMesh) batches.push(node); });
-  expect(batches.length).toBeLessThan(20);
-  expect(batches.some(batch => batch.material.color.getHexString() === "e33d50")).toBe(true);
+test("desktop snowman batches keep their geometry and color while allowing offscreen patches to be culled", () => {
+  const scene = new THREE.Scene();
+  const snowmen = Array.from({ length: 300 }, (_, index) => ({
+    ...wantedSnowman, id: `snowman-${index}`, x: index * 2
+  }));
+  runtime = createChristmasWorld(scene, { ...configuration, snowmen }, jest.fn());
+  scene.updateMatrixWorld(true);
+  const patches = scene.getObjectByName("christmas-snowmen").children;
+  expect(patches).toHaveLength(15);
+  expect(patches.every(patch => !patch.isLOD && patch.children.length <= 5)).toBe(true);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
+  camera.position.set(20, 1.6, 30);
+  camera.updateMatrixWorld();
+  const frustum = new THREE.Frustum().setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+  );
+  expect(patches[0].children.some(mesh => frustum.intersectsObject(mesh))).toBe(true);
+  expect(patches.at(-1).children.every(mesh => !frustum.intersectsObject(mesh))).toBe(true);
+
+  const sphere = patches[0].children.find(mesh => mesh.geometry.type === "SphereGeometry");
+  expect(sphere.geometry.parameters).toMatchObject({ widthSegments: 10, heightSegments: 8 });
+  const color = new THREE.Color();
+  const expectedColor = new THREE.Color(wantedSnowman.hatColor).getHex();
+  const colors = Array.from({ length: sphere.count }, (_, index) => {
+    sphere.getColorAt(index, color);
+    return color.getHex();
+  });
+  expect(colors).toContain(expectedColor);
   expect(runtime.targets().filter(target => target.christmasKind === "snowman")).toHaveLength(300);
 });
 
@@ -321,6 +362,38 @@ test("walking sideways passes nearby snow and recycles flakes at the edge", () =
   runtime.animate(1100, camera, building);
   expect(worldX(nearby)).toBeCloseTo(nearbyX);
   expect(worldX(edge)).toBeCloseTo(edgeX);
+});
+
+test("mobile snowmen switch detail by camera distance and keep their hunt targets", () => {
+  const scene = new THREE.Scene();
+  const second = { ...wantedSnowman, id: "other-region", x: 82 };
+  runtime = createChristmasWorld(scene, { ...configuration, snowmen: [wantedSnowman, second] }, jest.fn(), { compact: true });
+  const patches = scene.getObjectByName("christmas-snowmen").children;
+  const camera = new THREE.PerspectiveCamera();
+  const triangles = (level) => level.children.reduce((sum, mesh) => sum + mesh.geometry.index.count * mesh.count / 3, 0);
+  const update = (x) => {
+    camera.position.set(x, 1.6, 1);
+    camera.updateMatrixWorld();
+    for (const patch of patches) patch.update(camera);
+    return patches.map((patch) => patch.getCurrentLevel());
+  };
+  scene.updateMatrixWorld(true);
+  expect(update(2)).toEqual([0, 1]);
+  expect(update(82)).toEqual([1, 0]);
+  const [near, far] = patches[0].levels.map(({ object }) => object);
+  expect(triangles(far)).toBeLessThan(triangles(near) * .4);
+  const expectedColor = new THREE.Color(wantedSnowman.hatColor).getHex();
+  const instanceColor = new THREE.Color();
+  const colors = new Set();
+  for (const mesh of near.children.filter(({ instanceColor }) => instanceColor)) {
+    for (let index = 0; index < mesh.count; index++) {
+      mesh.getColorAt(index, instanceColor);
+      colors.add(instanceColor.getHex());
+    }
+  }
+  expect(colors.has(expectedColor)).toBe(true);
+  expect(runtime.targets().filter(target => target.christmasKind === "snowman").map(target => target.christmasId))
+    .toEqual([wantedSnowman.id, second.id]);
 });
 
 test("snow falls in the yard and wraps above the roof even as the camera crosses inside", () => {

@@ -2,16 +2,19 @@ import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { createRoomRendering } from "./roomRendering";
 
-jest.mock("three/addons/postprocessing/EffectComposer.js", () => ({ EffectComposer: jest.fn(() => ({
-  passes: [], addPass(pass) { this.passes.push(pass); }, setSize: jest.fn(), render: jest.fn(), dispose: jest.fn()
+jest.mock("three/addons/postprocessing/EffectComposer.js", () => ({ EffectComposer: jest.fn((renderer, target) => ({
+  readBuffer: target.clone(), writeBuffer: target,
+  passes: [], addPass(pass) { this.passes.push(pass); },
+  setSize: jest.fn(function (w, h) { this.readBuffer.setSize(w, h); this.writeBuffer.setSize(w, h); }), render: jest.fn(), dispose: jest.fn()
 })) }));
 jest.mock("three/addons/postprocessing/RenderPass.js", () => ({ RenderPass: jest.fn((scene, camera) => ({ camera, render: jest.fn(), dispose: jest.fn() })) }));
 jest.mock("three/addons/postprocessing/UnrealBloomPass.js", () => ({ UnrealBloomPass: jest.fn((size, strength, radius, threshold) => ({
-  strength, radius, threshold, renderTargetsHorizontal: [{ texture: {} }], dispose: jest.fn()
+  strength, radius, threshold, renderTargetsHorizontal: [{ texture: {} }], blendMaterial: {}, dispose: jest.fn()
 })) }));
-jest.mock("three/addons/postprocessing/OutputPass.js", () => ({ OutputPass: jest.fn(() => ({ render: jest.fn(), dispose: jest.fn() })) }));
-jest.mock("three/addons/postprocessing/SavePass.js", () => ({ SavePass: jest.fn(() => ({ renderTarget: { texture: {} }, dispose: jest.fn() })) }));
-jest.mock("three/addons/postprocessing/ShaderPass.js", () => ({ ShaderPass: jest.fn((shader) => ({ ...shader, uniforms: Object.fromEntries(Object.entries(shader.uniforms).map(([key, uniform]) => [key, { value: uniform.value && typeof uniform.value === "object" ? { ...uniform.value } : uniform.value }])), dispose: jest.fn() })) }));
+jest.mock("three/addons/postprocessing/OutputPass.js", () => {
+  const { OutputPass } = jest.requireActual("three/addons/postprocessing/OutputPass.js");
+  return { OutputPass: jest.fn(() => Object.assign(new OutputPass(), { render: jest.fn(), dispose: jest.fn() })) };
+});
 
 function setup() {
   const scene = new THREE.Scene();
@@ -21,18 +24,19 @@ function setup() {
   return { scene, camera, runtime, composer, passes: composer.passes };
 }
 
-test("captures untouched beauty coverage before effects and restores it after display conversion", () => {
-  const { runtime, composer, scene, camera, passes: [beauty, coverage, bloom, output, alpha] } = setup();
+test("adds glow while retaining coverage without two full-screen copy passes", () => {
+  const { runtime, composer, scene, camera, passes: [beauty, bloom, output] } = setup();
   runtime.resize(1200, 800);
   runtime.render(camera, { shadows: true, lamps: 100 });
-  expect(composer.passes).toHaveLength(5);
+  expect(composer.passes).toHaveLength(3);
   expect(beauty.camera).toBe(camera);
-  expect(alpha.uniforms.tBeauty.value).toBe(coverage.renderTarget.texture);
-  expect(alpha.uniforms.tBloom.value).toBe(bloom.renderTargetsHorizontal[0].texture);
-  expect(alpha.fragmentShader).toContain("max(coverage, halo)");
+  expect(bloom.blendMaterial.visible).toBe(false);
+  expect(output.uniforms.roomGlow.value).toBe(bloom.renderTargetsHorizontal[0].texture);
+  expect(output.material.fragmentShader).toContain("uniform sampler2D tDiffuse, roomGlow;");
+  expect(output.material.fragmentShader).toContain("vec4(scene.rgb + glow, max(scene.a, halo))");
   expect(scene.background).toBeNull();
   expect(bloom).toMatchObject({ strength: 0.075, radius: 0.15, threshold: 4.2 });
-  expect(output).toBeDefined();
+  expect(output.needsSwap).toBe(false);
   expect(composer.setSize).toHaveBeenCalledWith(1200, 800);
   runtime.dispose();
   for (const pass of composer.passes) expect(pass.dispose).toHaveBeenCalledTimes(1);
@@ -40,7 +44,7 @@ test("captures untouched beauty coverage before effects and restores it after di
 });
 
 test("switches walking camera projection and adjusts bloom to the lamp setting", () => {
-  const { runtime, camera, passes: [beauty, , bloom, , alpha] } = setup();
+  const { runtime, camera, passes: [beauty, bloom, output] } = setup();
   const perspective = new THREE.PerspectiveCamera();
   runtime.render(perspective, { lamps: 50 });
   expect(beauty.camera).toBe(perspective);
@@ -48,10 +52,10 @@ test("switches walking camera projection and adjusts bloom to the lamp setting",
   runtime.render(camera, { lamps: 0 });
   expect(beauty.camera).toBe(camera);
   expect(bloom.enabled).toBe(false);
-  expect(alpha.uniforms.bloomEnabled.value).toBe(0);
+  expect(output.uniforms.roomGlow.value).toBeNull();
 });
 
-test("draws the horizon behind the near scene before capturing their shared coverage", () => {
+test("draws the horizon behind the near scene in the same scene target", () => {
   const scene = new THREE.Scene();
   const backdrop = new THREE.Scene();
   const camera = new THREE.OrthographicCamera();
@@ -60,7 +64,7 @@ test("draws the horizon behind the near scene before capturing their shared cove
   const { passes } = EffectComposer.mock.results.at(-1).value;
   expect(passes[0].camera).toBe(horizonCamera);
   expect(passes[1]).toMatchObject({ camera, clear: false, clearDepth: true });
-  expect(passes[2].renderTarget.texture).toBe(passes.at(-1).uniforms.tBeauty.value);
+  expect(passes).toHaveLength(4);
   runtime.dispose();
 });
 
@@ -74,7 +78,7 @@ test("moving frames preserve the HDR material path and settled frames restore ef
   const horizon = new THREE.PerspectiveCamera();
   const runtime = createRoomRendering(renderer, scene, camera, backdrop, horizon);
   const composer = EffectComposer.mock.results.at(-1).value;
-  const output = composer.passes.at(-2);
+  const output = composer.passes.at(-1);
   const atmosphere = { shadows: true, lamps: 100 };
 
   runtime.render(camera, atmosphere, { moving: true });
@@ -94,11 +98,15 @@ test("moving frames preserve the HDR material path and settled frames restore ef
   runtime.render(camera, atmosphere, { moving: true, preview: true });
   expect(renderer.render).toHaveBeenCalledTimes(2);
   expect(composer.render).toHaveBeenCalledTimes(1);
-  expect(composer.passes.slice(2).map((pass) => pass.enabled)).toEqual([false, false, undefined, false]);
+  expect(composer.passes.slice(2).map((pass) => pass.enabled)).toEqual([false, true]);
+  expect(output.uniforms.roomGlow.value).toBeNull();
 
   runtime.render(camera, atmosphere);
   expect(composer.render).toHaveBeenCalledTimes(2);
-  expect(composer.passes.slice(2).map((pass) => pass.enabled)).toEqual([true, true, undefined, true]);
+  expect(composer.passes.slice(2).map((pass) => pass.enabled)).toEqual([true, true]);
+  expect(output.uniforms.roomGlow.value).toBe(composer.passes[2].renderTargetsHorizontal[0].texture);
+  runtime.render(camera, atmosphere, { moving: true });
+  expect(output.uniforms.roomGlow.value).toBeNull();
   runtime.dispose();
 });
 
@@ -107,7 +115,7 @@ test("Startrack keeps the same lamp glow while moving and adapts the render reso
   const camera = new THREE.PerspectiveCamera();
   const runtime = createRoomRendering(renderer, new THREE.Scene(), camera);
   const composer = EffectComposer.mock.results.at(-1).value;
-  const [, , bloom] = composer.passes;
+  const [, bloom] = composer.passes;
 
   runtime.resize(1280, 720);
   for (const options of [{ moving: true }, { moving: true, preview: true }, { moving: true, flying: true }, {}]) {
@@ -122,6 +130,34 @@ test("Startrack keeps the same lamp glow while moving and adapts the render reso
   runtime.dispose();
 });
 
+test("walking at display size reuses the lit scene buffer, including after a resize", () => {
+  const size = new THREE.Vector2(1748, 804);
+  const renderer = { getDrawingBufferSize: (target) => target.copy(size), getRenderTarget: () => null,
+    setRenderTarget: jest.fn(), clear: jest.fn(), render: jest.fn(), shadowMap: {} };
+  const camera = new THREE.PerspectiveCamera();
+  const runtime = createRoomRendering(renderer, new THREE.Scene(), camera);
+  const { readBuffer, passes } = EffectComposer.mock.results.at(-1).value;
+  const output = passes.at(-1);
+  runtime.resize(size.x, size.y);
+  runtime.prepareFlight(camera, size.x, size.y);
+  expect(renderer.setRenderTarget.mock.calls[0][0]).toBe(readBuffer);
+  expect(readBuffer.viewport.toArray()).toEqual([0, 0, size.x, size.y]);
+  expect(readBuffer.depthBuffer).toBe(true);
+  expect(readBuffer.resolveDepthBuffer).toBe(false);
+  runtime.render(camera, {}, { moving: true });
+  expect(output.render.mock.calls.at(-1)[2]).toBe(readBuffer);
+  size.set(800, 450);
+  runtime.render(camera, {}, { moving: true });
+  const smaller = output.render.mock.calls.at(-1)[2];
+  expect(smaller).not.toBe(readBuffer);
+  expect(readBuffer.width).toBe(1748);
+  runtime.resize(size.x, size.y);
+  runtime.render(camera, {}, { flying: true });
+  expect(output.render.mock.calls.at(-1)[2]).toBe(readBuffer);
+  expect(smaller.width).toBe(1);
+  runtime.dispose();
+});
+
 test("reserves the flight buffer during warmup and reuses it at the visible resolution", () => {
   let warmViewport;
   const renderer = { autoClear: true, capabilities: { maxSamples: 4 }, shadowMap: { needsUpdate: true }, getRenderTarget: () => null,
@@ -131,7 +167,7 @@ test("reserves the flight buffer during warmup and reuses it at the visible reso
   const camera = new THREE.OrthographicCamera();
   const runtime = createRoomRendering(renderer, new THREE.Scene(), camera);
   const composer = EffectComposer.mock.results.at(-1).value;
-  const output = composer.passes.at(-2);
+  const output = composer.passes.at(-1);
 
   runtime.prepareFlight(camera, 800, 450);
   const target = renderer.setRenderTarget.mock.calls[0][0];
@@ -162,6 +198,10 @@ test("reserves the flight buffer during warmup and reuses it at the visible reso
   expect(output.render).toHaveBeenCalledTimes(2);
   expect(output.render).toHaveBeenCalledWith(renderer, null, target);
   expect(composer.render).not.toHaveBeenCalled();
+
+  runtime.render(camera, {}, { preview: true });
+  expect(disposeTarget).toHaveBeenCalledTimes(1);
+  expect(target).toMatchObject({ width: 1, height: 1 });
   runtime.dispose();
 });
 
@@ -202,5 +242,33 @@ test("uploads hidden floor assets offscreen and restores visibility and culling 
   expect(runtime.prepareFlight).toHaveBeenCalledWith(camera, 1200, 800, { warmShadows: true });
   expect(floor.visible).toBe(false);
   expect(chair.frustumCulled).toBe(true);
+  runtime.dispose();
+});
+
+test.each([0, 4])("keeps the still view within the pixel budget and preserves multisampling (%i samples supported)", maxSamples => {
+  const renderer = { capabilities: { maxSamples }, shadowMap: {}, getDrawingBufferSize: size => size.set(1748, 804) };
+  const camera = new THREE.PerspectiveCamera();
+  const runtime = createRoomRendering(renderer, new THREE.Scene(), camera, new THREE.Scene(), camera);
+  const { writeBuffer } = EffectComposer.mock.results.at(-1).value;
+  const options = { walking: true, stillRoots: [new THREE.Group()], continuousGlow: true };
+  runtime.resize(1920, 1080);
+  runtime.render(camera, {}, options);
+  expect(writeBuffer.depthTexture).toBeNull();
+  runtime.resize(1748, 804);
+  for (const state of [{ moving: true }, { flying: true }, { preview: true }]) {
+    runtime.render(camera, {}, { ...options, ...state });
+    expect(writeBuffer.depthTexture).toBeNull();
+  }
+  renderer.shadowMap.needsUpdate = true;
+  runtime.render(camera, {}, options);
+  expect(writeBuffer.depthTexture).toBeNull();
+  renderer.shadowMap.needsUpdate = false;
+  runtime.render(camera, {}, options);
+  if (maxSamples) expect(writeBuffer.depthTexture).toBeNull();
+  else expect(writeBuffer.depthTexture).toBeInstanceOf(THREE.DepthTexture);
+  const release = jest.spyOn(writeBuffer, "dispose");
+  runtime.render(camera, {}, { preview: true });
+  expect(writeBuffer.depthTexture).toBeNull();
+  expect(release).toHaveBeenCalledTimes(maxSamples ? 0 : 1);
   runtime.dispose();
 });

@@ -59,13 +59,18 @@ export function createFloorModel(winterYard = false) {
   }
 
   function place(shape, tint, x, y, z, width, height, depth, yaw = 0) {
-    const key = shape.uuid + tint;
-    if (!batches.has(key)) batches.set(key, { shape, tint, transforms: [] });
+    // Plain painted parts differ only in color. Textured, metal and glass
+    // finishes still need their own material and lighting parameters.
+    const painted = !finishes.has(tint) && tint !== "facade-glass";
+    const key = painted ? shape.uuid : shape.uuid + tint;
+    if (!batches.has(key)) batches.set(key, { shape, tint, transforms: [], colors: painted ? [] : null });
     pose.position.set(x, y, z);
     pose.rotation.set(0, yaw, 0);
     pose.scale.set(width, height, depth);
     pose.updateMatrix();
-    batches.get(key).transforms.push(pose.matrix.clone());
+    const batch = batches.get(key);
+    batch.transforms.push(pose.matrix.clone());
+    batch.colors?.push(tint);
   }
 
   function box(tint, x, z, width, depth, height, bottom = 0, yaw = 0) {
@@ -252,7 +257,7 @@ export function createFloorModel(winterYard = false) {
   addLibrary({ ...parts, lowerElevation: libraryElevation, lowerWalkables });
   addServiceAreas(parts);
   const interiors = createInteriorEnvelope(b, color, material, floorContacts);
-  addWorkspaces({ ...parts, interiors, partition });
+  addWorkspaces({ ...parts, interiors, partition, place });
   root.add(interiors);
 
   if (!winterYard) {
@@ -272,9 +277,15 @@ export function createFloorModel(winterYard = false) {
   }
   for (const x of [-20, -14, 20, 26]) bench(x, b.maxZ + 3.8, 2.5, 0.62, color.wood);
 
-  for (const { shape, tint, transforms } of batches.values()) {
-    const mesh = new THREE.InstancedMesh(shape, material(tint), transforms.length);
+  for (const { shape, tint, transforms, colors } of batches.values()) {
+    const mesh = new THREE.InstancedMesh(shape, material(colors ? "#ffffff" : tint), transforms.length);
+    mesh.name = shape.name;
+    if (shape === cube) mesh.userData.wallBoxes = true;
     transforms.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
+    if (colors) {
+      const paint = new THREE.Color();
+      colors.forEach((value, index) => mesh.setColorAt(index, paint.set(value)));
+    }
     mesh.castShadow = !mesh.material.transparent;
     mesh.receiveShadow = true;
     root.add(mesh);

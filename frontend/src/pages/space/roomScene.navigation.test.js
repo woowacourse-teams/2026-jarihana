@@ -56,17 +56,27 @@ jest.mock("./roomLighting", () => ({ createRoomLighting: jest.fn((scene) => {
   return jest.fn();
 }) }));
 jest.mock("./roomRendering", () => ({ createRoomRendering: jest.fn((renderer, scene) => ({
-  render: (camera) => renderer.render(scene, camera), prepareFlight: jest.fn(), resize: jest.fn(), dispose: jest.fn()
+  render: jest.fn((camera) => renderer.render(scene, camera)), prepareFlight: jest.fn(), resize: jest.fn(), dispose: jest.fn()
 })) }));
+jest.mock("./christmas/christmasWorld", () => ({ createChristmasWorld: () => ({
+  setState() {}, attachScreen() {}, targets: () => [], animate() {}, effectsActive: () => false,
+  nearbyHighlights: () => [], letterAt() {}, setTarget() {}, dispose() {}
+}) }));
 jest.mock("./roomPicking", () => ({ pickRoomItem: jest.fn() }));
 
 let runtime;
+const originalMatchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
 beforeEach(() => {
   jest.clearAllMocks();
   jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ fillRect() {}, fillText() {}, measureText: () => ({ width: 100 }) });
   jest.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => { callback(0); return 0; });
 });
-afterEach(() => { runtime?.dispose(); runtime = undefined; jest.restoreAllMocks(); });
+afterEach(() => {
+  runtime?.dispose();
+  runtime = undefined;
+  Object.defineProperty(window, "matchMedia", originalMatchMedia);
+  jest.restoreAllMocks();
+});
 
 function setup(editable = false) {
   const container = document.createElement("div");
@@ -594,10 +604,16 @@ test("both camera transitions keep the display pixel ratio throughout the flight
   expect(renderer.setDrawingBufferSize).not.toHaveBeenCalledWith(1000, 600, 1);
 });
 
-test("walking keeps display resolution until frames are consistently slow and restores it when idle", () => {
+test.each([
+  ["desktop", false, 2],
+  ["mobile", true, 1.5]
+])("%s walking keeps its render resolution during sustained lag", (_device, compact, displayRatio) => {
+  Object.defineProperty(window, "matchMedia", { configurable: true, value: (query) => ({
+    matches: compact && query.includes("pointer: coarse"), addEventListener() {}, removeEventListener() {}
+  }) });
   jest.useFakeTimers({ doNotFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
   try {
-    jest.replaceProperty(window, "devicePixelRatio", 2);
+    jest.replaceProperty(window, "devicePixelRatio", displayRatio);
     const { room, container, camera } = setup();
     const renderer = THREE.WebGLRenderer.mock.results.at(-1).value;
     const frames = [];
@@ -615,13 +631,13 @@ test("walking keeps display resolution until frames are consistently slow and re
     key("keydown");
     for (let index = 0; index < 24; index += 1) frame(16.7);
     expect(camera().position.distanceTo(spawn)).toBeGreaterThan(0.1);
-    expect(renderer.setDrawingBufferSize).toHaveBeenLastCalledWith(1000, 600, 2);
+    expect(renderer.setDrawingBufferSize).toHaveBeenLastCalledWith(1000, 600, displayRatio);
     for (let index = 0; index < 10; index += 1) frame(180);
-    expect(renderer.setDrawingBufferSize).toHaveBeenLastCalledWith(1000, 600, 1.7);
+    expect(renderer.setDrawingBufferSize).toHaveBeenLastCalledWith(1000, 600, displayRatio);
     key("keyup");
     jest.advanceTimersByTime(140);
     frame(16.7);
-    expect(renderer.setDrawingBufferSize).toHaveBeenLastCalledWith(1000, 600, 2);
+    expect(renderer.setDrawingBufferSize).toHaveBeenLastCalledWith(1000, 600, displayRatio);
   } finally {
     jest.useRealTimers();
   }
@@ -858,4 +874,84 @@ test("returning to the preparing template before a queued switch paints eventual
   expect(rendering.prepareAssets).toHaveBeenCalledTimes(1);
   expect(renderer.render).toHaveBeenCalledTimes(1);
   expect(callbacks.onTemplateTransition).toHaveBeenLastCalledWith(false);
+});
+
+
+test.each([[false, "front"], [false, "firstPerson"], [false, "thirdPerson"], [true, "firstPerson"]])(
+  "renders the first visible frame without forcing hidden assets (touch=%s, view=%s)",
+  (compact, view) => {
+    jest.replaceProperty(window, "devicePixelRatio", 3);
+    Object.defineProperty(window, "matchMedia", { configurable: true, value: query => ({
+      matches: compact && query === "(pointer: coarse) and (hover: none)",
+      addEventListener: jest.fn(), removeEventListener: jest.fn()
+    }) });
+    const { callbacks } = setup(true);
+    callbacks.onTemplateTransition = jest.fn();
+    const renderer = THREE.WebGLRenderer.mock.results.at(-1).value;
+    const rendering = createRoomRendering.mock.results.at(-1).value;
+    rendering.compile = jest.fn();
+    rendering.prepareAssets = jest.fn();
+    const frames = [];
+    window.requestAnimationFrame.mockImplementation(callback => { frames.push(callback); return frames.length; });
+    renderer.render.mockClear();
+
+    runtime.update(roomState.createInitialRoom("climbing"), null, view, 0.7);
+    while (frames.length) frames.shift()(16);
+
+    expect(THREE.WebGLRenderer).toHaveBeenCalledWith(expect.objectContaining({ antialias: false }));
+    const ratio = compact ? Math.sqrt(1_500_000 / (1000 * 600)) : 3;
+    expect(renderer.setDrawingBufferSize).toHaveBeenLastCalledWith(1000, 600, ratio);
+    expect(rendering.prepareAssets).not.toHaveBeenCalled();
+    expect(rendering.compile).not.toHaveBeenCalled();
+    expect(renderer.render).toHaveBeenCalled();
+    expect(callbacks.onTemplateTransition.mock.calls).toEqual([[true], [false]]);
+  }
+);
+
+test.each(["firstPerson", "thirdPerson"])("keeps ambient animation on display frames after entering %s, even without input", async view => {
+  const frames = [];
+  const motion = { matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn() };
+  Object.defineProperty(window, "matchMedia", { configurable: true, value: query =>
+    query.includes("reduced-motion") ? motion : { ...motion, matches: true }
+  });
+  window.requestAnimationFrame.mockImplementation(callback => frames.push(callback));
+  const { room } = setup();
+  const draw = time => frames.splice(0).forEach(callback => callback(time));
+  runtime.update(room, null, "front", 0.7);
+  runtime.setChristmasEvent({ configuration: {} });
+  await import("./christmas/christmasWorld");
+  draw(0);
+  expect(frames).toHaveLength(0);
+
+  runtime.update(room, null, view, 0.7);
+  for (const time of [16, 32, 2000, 2016]) {
+    draw(time);
+    expect(frames).toHaveLength(1);
+  }
+  const { render } = createRoomRendering.mock.results.at(-1).value;
+  const stillRoots = () => render.mock.calls.at(-1)[2].stillRoots;
+  expect(stillRoots()).toHaveLength(2);
+  // Changes arriving when an ambient frame is already queued must still refresh the room.
+  runtime.setSpeech([]);
+  draw(2032);
+  expect(stillRoots()).toBeUndefined();
+  draw(2300);
+  expect(stillRoots()).toHaveLength(2);
+  const hidden = jest.spyOn(document, "hidden", "get").mockReturnValue(true);
+  document.dispatchEvent(new Event("visibilitychange"));
+  draw(2316);
+  expect(frames).toHaveLength(0);
+  hidden.mockReturnValue(false);
+  document.dispatchEvent(new Event("visibilitychange"));
+  draw(2332);
+  expect(stillRoots()).toBeUndefined();
+  expect(frames).toHaveLength(1);
+
+  motion.matches = true;
+  draw(2348);
+  expect(frames).toHaveLength(0);
+  motion.matches = false;
+  runtime.update(room, null, "front", 0.7);
+  draw(2364);
+  expect(frames).toHaveLength(0);
 });

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { createRoomBox } from "../roomBoxGeometry";
 import { galleryPlanting, westFacade } from "./floorPlan";
 
 const stoneColors = ["#8d8b79", "#aaa38d", "#c0b6a0", "#7d7b6e", "#d2c8b0"];
@@ -206,7 +206,7 @@ export function addStartrackSurroundings({ root, p, addSeat }) {
   }
   const tableTop = tableTopGeometry(), chairShell = chairShellGeometry();
   const pedestal = new THREE.CylinderGeometry(0.030, 0.039, 0.678, 16);
-  const foot = new RoundedBoxGeometry(0.41, 0.042, 0.059, 2, 0.014);
+  const foot = createRoomBox(0.41, 0.042, 0.059, 2, 0.014);
   const chairLeg = new THREE.CylinderGeometry(0.012, 0.014, 0.47, 10);
   function seatGroup(px, py, turn) {
     const { x, z } = p(px, py);

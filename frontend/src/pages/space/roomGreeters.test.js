@@ -1,5 +1,5 @@
 import { blueprint, templateKeys } from "../../../tests/fixtures/clubhouse-seeds.cjs";
-import { Color, Matrix4, Vector3 } from "three";
+import { Color, Frustum, Matrix4, PerspectiveCamera, Vector3 } from "three";
 import { AVATAR_BASIC_APPEARANCE, AVATAR_PALETTE } from "../../../public/sparring-arena/src/avatar-appearance.js";
 import { getRoomLayout, roomSpawn } from "./roomLayout";
 import { createRoomGreeters, placeYardGreeters } from "./roomGreeters";
@@ -72,4 +72,61 @@ it("renders saved appearances at their roster slots and only uses a mascot for t
   expect(customMesh).toBeDefined();
   layer.userData.disposeAvatars();
   expect(customMesh.parent).toBeNull();
+});
+
+it("culls fixed greeters behind the camera and keeps the full bent limbs on return", () => {
+  const room = createInitialRoom("boardgame");
+  const layer = createRoomGreeters(room, [{ memberId: 7, avatarAppearance: AVATAR_BASIC_APPEARANCE }]);
+  const [{ x, y, z }] = placeYardGreeters(room, [7]);
+  const camera = new PerspectiveCamera(70, 1, 0.1, 100);
+  camera.position.set(x, y + 1, z + 5);
+  layer.updateMatrixWorld(true);
+  const parts = [];
+  layer.traverseVisible(mesh => { if (mesh.isInstancedMesh && mesh.count) parts.push(mesh); });
+  const inView = () => {
+    camera.updateMatrixWorld();
+    const frustum = new Frustum().setFromProjectionMatrix(
+      new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    );
+    return parts.filter(mesh => !mesh.frustumCulled || frustum.intersectsObject(mesh));
+  };
+  try {
+    const limbs = parts.filter(mesh => mesh.geometry.hasAttribute("limbBend"));
+    expect(limbs.length).toBeGreaterThan(0);
+    expect(inView()).toHaveLength(parts.length);
+    for (const limb of limbs) expect(limb.geometry.boundingSphere.center.y).toBeLessThan(-0.2);
+    camera.rotation.y = Math.PI;
+    expect(inView()).toHaveLength(0);
+    camera.rotation.y = 0;
+    expect(inView()).toHaveLength(parts.length);
+  } finally {
+    layer.userData.disposeAvatars();
+  }
+});
+
+it("shares the fixed roster's body geometry but keeps the two faces independent", () => {
+  const canvas = jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function () {
+    return new Proxy({ canvas: this, measureText: () => ({ width: 1 }) }, {
+      get: (target, key) => target[key] ?? (() => {})
+    });
+  });
+  const appearance = { ...AVATAR_BASIC_APPEARANCE, details: { colors: { skin: "#af8855" } } };
+  let layer;
+  const released = jest.fn();
+  try {
+    layer = createRoomGreeters(createInitialRoom("boardgame"),
+      [1, 2].map(memberId => ({ memberId, avatarAppearance: appearance })));
+    const faces = [];
+    layer.traverseVisible(mesh => {
+      if (mesh.userData.avatarMaterial === "complexion" && mesh.count) faces.push(mesh);
+    });
+    expect(faces).toHaveLength(2);
+    expect(faces[0].geometry).toBe(faces[1].geometry);
+    expect(faces[0].material).not.toBe(faces[1].material);
+    faces[0].geometry.addEventListener("dispose", released);
+  } finally {
+    layer?.userData.disposeAvatars();
+    canvas.mockRestore();
+  }
+  expect(released).toHaveBeenCalledTimes(1);
 });

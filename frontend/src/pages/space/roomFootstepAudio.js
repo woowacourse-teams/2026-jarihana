@@ -13,6 +13,8 @@ export function isSnowFootstepAt(position, room) {
 
 export function createRoomFootstepAudio() {
   const Context = window.AudioContext || window.webkitAudioContext;
+  let clip;
+  let useWebAudio = false;
   let context;
   let buffer;
   let loading;
@@ -21,7 +23,23 @@ export function createRoomFootstepAudio() {
   let muted = false;
 
   function unlock() {
-    if (!Context || muted || document.hidden) return;
+    if (muted || document.hidden || clip) return;
+    // Only one step plays at a time. Loading a reusable clip avoids starting an
+    // audio graph synchronously on the first movement input.
+    if (!useWebAudio && window.Audio) {
+      const audio = new Audio();
+      audio.volume = 0.25;
+      if (audio.volume === 0.25 && audio.canPlayType("audio/wav")) {
+        audio.preservesPitch = false;
+        audio.preload = "auto";
+        audio.src = SNOW_FOOTSTEP_URL;
+        clip = audio;
+        return;
+      }
+      // Some mobile browsers only allow system volume on media elements.
+      useWebAudio = true;
+    }
+    if (!Context) return;
     try { context ??= new Context({ latencyHint: "interactive" }); } catch { return; }
     loading ??= fetch(SNOW_FOOTSTEP_URL)
       .then(response => {
@@ -36,6 +54,7 @@ export function createRoomFootstepAudio() {
   }
 
   function stop() {
+    clip?.pause();
     if (!voice) return;
     voice.stop();
     voice = null;
@@ -50,6 +69,19 @@ export function createRoomFootstepAudio() {
     },
     play() {
       if (muted || document.hidden) return;
+      if (clip) {
+        const audio = clip;
+        audio.currentTime = 0;
+        audio.playbackRate = 0.94 + Math.random() * 0.12;
+        audio.volume = 0.25 + Math.random() * 0.05;
+        void audio.play().catch(error => {
+          // Restarting or stopping a step may cancel a pending play request.
+          if (clip !== audio || error.name === "AbortError") return;
+          useWebAudio = true;
+          clip = null;
+        });
+        return;
+      }
       if (context?.state !== "running") { unlock(); return; }
       if (!buffer) { unlock(); return; }
       stop();
@@ -70,6 +102,8 @@ export function createRoomFootstepAudio() {
     },
     dispose() {
       stop();
+      clip?.removeAttribute("src");
+      clip = null;
       if (context) void context.close().catch(() => {});
     }
   };

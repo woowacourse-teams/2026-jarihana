@@ -125,6 +125,7 @@ export function createBrickCladding() {
     scaleUVs(uv, 12, width, depth, 0, 0);
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = "startrack-brick-wall";
+    mesh.userData.wallBoxes = true;
     mesh.position.set(x, bottom + height / 2, z);
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
