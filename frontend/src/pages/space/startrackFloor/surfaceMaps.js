@@ -93,19 +93,42 @@ export function createBrickCladding() {
   map.anisotropy = 4;
   const material = new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 0.008, roughness: 0.86 });
 
-  return function brickFace(group, x, z, width, height, bottom = 0, yaw = 0, offset = 0) {
+  function face(group, x, z, width, height, bottom = 0, yaw = 0, offset = 0) {
     if (width <= 0 || height <= 0) return;
     const geometry = new THREE.PlaneGeometry(width, height);
-    const uv = geometry.attributes.uv;
-    for (let i = 0; i < uv.count; i++) {
-      uv.setXY(i, (offset + uv.getX(i) * width) / (columns * length),
-        (bottom + uv.getY(i) * height) / (rows * course));
-    }
+    scaleUVs(geometry.attributes.uv, 0, width, height, offset, bottom);
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = "startrack-brick-cladding";
     mesh.rotation.y = yaw;
     mesh.position.set(x, bottom + height / 2, z);
     mesh.receiveShadow = true;
     group.add(mesh);
-  };
+  }
+
+  function scaleUVs(uv, start, width, height, left, bottom) {
+    for (let i = start; i < start + 4; i++) {
+      uv.setXY(i, (left + uv.getX(i) * width) / (columns * length),
+        (bottom + uv.getY(i) * height) / (rows * course));
+    }
+  }
+
+  function block(group, x, z, width, depth, height, bottom) {
+    const geometry = new THREE.BoxGeometry(width, height, depth);
+    const uv = geometry.attributes.uv;
+    // BoxGeometry face order is +X, -X, +Y, -Y, +Z, -Z.
+    // Unwrap the four vertical faces in perimeter order so the bond wraps around both ends.
+    scaleUVs(uv, 16, width, height, 0, bottom);
+    scaleUVs(uv, 0, depth, height, width, bottom);
+    scaleUVs(uv, 20, width, height, width + depth, bottom);
+    scaleUVs(uv, 4, depth, height, 2 * width + depth, bottom);
+    scaleUVs(uv, 8, width, depth, 0, 0);
+    scaleUVs(uv, 12, width, depth, 0, 0);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = "startrack-brick-wall";
+    mesh.position.set(x, bottom + height / 2, z);
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+
+  return { face, block };
 }

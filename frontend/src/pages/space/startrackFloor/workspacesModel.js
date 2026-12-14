@@ -11,7 +11,7 @@ const oak = "#cfaa75", oakEdge = "#ae885b";
 const steel = "#a5afae", darkSteel = "#55615e", black = "#363c3b";
 const green = "#737f54";
 
-export function addWorkspaces({ root, interiors, color, p, box, block, partition, round, material, beanbag, addSeat, brickFace }) {
+export function addWorkspaces({ root, interiors, color, p, box, block, round, material, beanbag, addSeat, brickFace, brickBlock }) {
   const seatGeometry = new RoundedBoxGeometry(0.56, 0.085, 0.53, 3, 0.035);
   const chairBackGeometry = new RoundedBoxGeometry(0.53, 0.27, 0.065, 3, 0.030);
   const stoolBackGeometry = new RoundedBoxGeometry(0.53, 0.37, 0.065, 3, 0.030);
@@ -96,7 +96,7 @@ export function addWorkspaces({ root, interiors, color, p, box, block, partition
     for (let i = 1; i < cuts.length; i++) {
       const bottom = cuts[i - 1], top = cuts[i];
       const edges = [minZ, ...[cabinet, door].filter(opening => opening.bottom < top && opening.top > bottom)
-        .flatMap(opening => [opening.z - opening.width / 2, opening.z + opening.width / 2]), maxZ];
+        .flatMap(opening => [opening.z - opening.width / 2, opening.z + opening.width / 2]), maxZ + 0.052];
       for (let j = 0; j < edges.length; j += 2) {
         const start = edges[j], end = edges[j + 1];
         brickFace(bottom < cutaway ? root : interiors, wallX - 0.052, (start + end) / 2,
@@ -105,7 +105,7 @@ export function addWorkspaces({ root, interiors, color, p, box, block, partition
     }
     const corner = wallX - 0.052;
     for (const [group, bottom, top] of [[root, 0, cutaway], [interiors, cutaway, openCeilingHeight]]) {
-      brickFace(group, (corner + boothX) / 2, maxZ + 0.052, boothX - corner, top - bottom, bottom);
+      brickFace(group, (corner + boothX) / 2, maxZ + 0.052, boothX - corner, top - bottom, bottom, 0, maxZ + 0.052 - minZ);
     }
 
     const west = (tint, start, end, bottom, top, depth) =>
@@ -177,17 +177,15 @@ export function addWorkspaces({ root, interiors, color, p, box, block, partition
       interiors.add(mesh);
     }
 
-    partition(color.brick, firstEdge, lastEdge, back, rearWallEnd, ceilingHeight);
     const rearA = p(firstEdge, rearWallEnd), rearB = p(lastEdge, rearWallEnd);
-    brickFace(root, (rearA.x + rearB.x) / 2, rearA.z + 0.002, rearB.x - rearA.x, ceilingHeight);
+    const backZ = p(firstEdge, back).z;
+    brickBlock(root, (rearA.x + rearB.x) / 2, (backZ + rearA.z) / 2,
+      rearB.x - rearA.x, rearA.z - backZ, ceilingHeight);
     const frontZ = p(firstEdge, front).z;
     for (const edge of dividers) {
-      partition(color.brick, edge, edge + dividerWidth, rearWallEnd, front, ceilingHeight);
       const left = p(edge, rearWallEnd).x, right = p(edge + dividerWidth, rearWallEnd).x;
-      const z = (rearA.z + frontZ) / 2;
-      brickFace(root, left - 0.002, z, frontZ - rearA.z, ceilingHeight, 0, -Math.PI / 2);
-      brickFace(root, right + 0.002, z, frontZ - rearA.z, ceilingHeight, 0, Math.PI / 2);
-      brickFace(root, (left + right) / 2, frontZ + 0.002, right - left, ceilingHeight, 0, 0, left - rearA.x);
+      brickBlock(root, (left + right) / 2, (rearA.z + frontZ) / 2,
+        right - left, frontZ - rearA.z, ceilingHeight);
     }
     const seatDepth = 1.66, seatCenter = (rearWallEnd + front) / 2;
     for (let i = 0; i < dividers.length - 1; i++) {
@@ -356,10 +354,9 @@ export function addWorkspaces({ root, interiors, color, p, box, block, partition
     }
     for (const [left, right] of rows) {
       const bay = (right - left) / 3;
-      deskBlock(color.brick, left + 4, right - 4, 1034, back, 0.67);
-      const brickStart = focusDeskPoint(left + 4, 1034), brickEnd = focusDeskPoint(right - 4, 1034);
-      brickFace(root, (brickStart.x + brickEnd.x) / 2, brickStart.z - 0.002,
-        brickEnd.x - brickStart.x, 0.67, 0, Math.PI);
+      const brickStart = focusDeskPoint(left + 4, 1034), brickEnd = focusDeskPoint(right - 4, back);
+      brickBlock(root, (brickStart.x + brickEnd.x) / 2, (brickStart.z + brickEnd.z) / 2,
+        brickEnd.x - brickStart.x, brickEnd.z - brickStart.z, 0.67);
       deskBlock("#575748", left + 6, right - 6, 1035, back - 3, 0.055, 0.68);
       deskBlock(oak, left + 4, right - 4, 1020, 1035, 0.16, 0.42);
       for (let x = left + 25; x < right - 15; x += 35) {

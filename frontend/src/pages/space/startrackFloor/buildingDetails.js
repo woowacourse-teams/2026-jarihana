@@ -52,7 +52,7 @@ export function addConcreteFloor(group, surfaces, plinth) {
 }
 
 export function addLibrary({
-  root, color, p, box, block, round, beanbag, material, addSeat, brickFace,
+  root, color, p, box, block, round, beanbag, material, addSeat, brickBlock,
   lowerElevation, lowerWalkables = []
 }) {
   const bookColors = ["#c3baa8", "#a65e48", "#777c62", "#d2c39e", "#59686d", "#9b8a7d"];
@@ -163,10 +163,7 @@ export function addLibrary({
   const brickDepth = 2.8;
   const readingNook = p(244, 299);
   lowerBox("#9a5440", readingNook.x, maxZ - brickDepth / 2 - 0.30, 8.3, brickDepth, 0.015);
-  lowerBox("#a05b45", readingNook.x, maxZ - 0.27, 8.3, 0.19, 2.68);
-  for (let course = 1; course < 17; course++) {
-    lowerBox("#884c3a", readingNook.x, maxZ - 0.37, 8.29, 0.010, 0.012, course * 0.155);
-  }
+  brickBlock(root, readingNook.x, maxZ - 0.27, 8.3, 0.19, 2.68, lowerElevation);
   occupies(readingNook.x, maxZ - 0.27, 8.3, 0.19);
 
   const seatShape = new THREE.SphereGeometry(0.5, 20, 12);
@@ -197,10 +194,9 @@ export function addLibrary({
         x, Math.min(wall, x + 14.7), z, Math.min(floorEnd, z + 7.25), 0.021);
     }
   }
-  block(color.brick, wall, wall + wallThickness, start, end, 3.02);
-  const wallStart = p(wall, start), wallEnd = p(wall, end);
-  brickFace(root, wallStart.x - 0.002, (wallStart.z + wallEnd.z) / 2,
-    wallEnd.z - wallStart.z, 3.02, 0, -Math.PI / 2);
+  const wallStart = p(wall, start), wallEnd = p(wall + wallThickness, end);
+  brickBlock(root, (wallStart.x + wallEnd.x) / 2, (wallStart.z + wallEnd.z) / 2,
+    wallEnd.x - wallStart.x, wallEnd.z - wallStart.z, 3.02);
   for (const [px, py, size, yaw] of [
     [1174, 128, 1.12, 1.4], [1168, 183, 1.40, 1.23], [1148, 239, 1.51, 1.57], [1124, 295, 1.32, 1.89]
   ]) {
@@ -441,10 +437,10 @@ export function createInteriorEnvelope(bounds, color, wallMaterial) {
     const header = (left, right, bottom) => {
       if (right <= left) return;
       const start = point(left, y).x, end = point(right, y).x;
-      box(color.plaster, (start + end) / 2, z, end - start, 0.20, openCeilingHeight - bottom, bottom);
+      box(color.concrete, (start + end) / 2, z, end - start, 0.20, openCeilingHeight - bottom, bottom);
     };
     header(frameLeft, frameRight, entranceFrameHead);
-    header(hallLeft, frameLeft, entranceCeilingHeight);
+    header(hallLeft - (frameLeft > hallLeft ? 1 : 0), frameLeft, entranceCeilingHeight);
     header(frameRight, hallRight, entranceCeilingHeight);
   }
   for (const [x1, x2] of [[1034, 1038], [1186, 1190]]) {
@@ -497,10 +493,14 @@ export function createInteriorEnvelope(bounds, color, wallMaterial) {
 
   // Full heights for enclosed spaces are used only at eye level.
   for (const [x1, y1, x2, y2] of [
-    [1217, northFacade, 1222, 366], [1219, 362, 1491, 369],
-    [1781, restroomSouth, 1787, galaxyDoor.start], [1781, galaxyDoor.end, 1787, 1176],
-    [1781, 1221, 1787, 1253], [1784, 1035, 1973, 1041]
-  ]) block(color.plaster, x1, y1, x2, y2, openCeilingHeight - 1.23, 1.23);
+    [1219, northFacade, 1219, 365], [1219, 365, 1491, 365],
+    [1784, restroomSouth, 1784, galaxyDoor.start], [1784, galaxyDoor.end, 1784, 1176],
+    [1784, 1221, 1784, 1253], [1784, 1038, 1973, 1038]
+  ]) {
+    const a = point(x1, y1), b = point(x2, y2);
+    box(color.plaster, (a.x + b.x) / 2, (a.z + b.z) / 2,
+      b.x - a.x || 0.20, b.z - a.z || 0.20, openCeilingHeight - 1.25, 1.25);
+  }
 
   // Meet the lower partitions flush at the service-room corner.
   const corner = point(mechanicalDoor.fixed, 365);

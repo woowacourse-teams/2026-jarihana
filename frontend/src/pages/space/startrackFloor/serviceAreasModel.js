@@ -45,9 +45,9 @@ export function addServiceAreas({ color, p, box, block, wall, round, root }) {
     const jambWidth = 0.11 * widthScale;
     const panelWidth = 1.51 * widthScale;
     if (widthScale < 1) {
-      for (const [left, right] of [[hallLeft - 1, frameLeft], [frameRight, hallRight + 2]]) {
+      for (const [left, right] of [[hallLeft - 1, frameLeft], [frameRight, hallRight]]) {
         const start = p(left, y).x, end = p(right, y).x;
-        box(color.plaster, (start + end) / 2, at.z, end - start, 0.22, entranceCeilingHeight);
+        box(stone, (start + end) / 2, at.z, end - start, 0.20, entranceCeilingHeight);
       }
     }
     box(steel, at.x, at.z, span, 0.20, entranceFrameHead - height, height);

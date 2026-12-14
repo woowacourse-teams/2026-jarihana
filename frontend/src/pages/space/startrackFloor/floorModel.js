@@ -242,8 +242,12 @@ export function createFloorModel(winterYard = false) {
   wall(1784, 1221, 1784, 1253);
   wall(1784, 1038, 1973, 1038);
 
-  const brickFace = createBrickCladding();
-  const parts = { brickFace, root, color, p, box, block, wall, round, tree, material, bench, chair, table, beanbag, addSeat };
+  const brick = createBrickCladding();
+  function brickBlock(group, x, z, width, depth, height, bottom = 0) {
+    brick.block(group, x, z, width, depth, height, bottom);
+    if (bottom === 0) floorContacts.push({ x, z, width, depth, yaw: 0 });
+  }
+  const parts = { brickFace: brick.face, brickBlock, root, color, p, box, block, wall, round, tree, material, bench, chair, table, beanbag, addSeat };
   addStartrackSurroundings(parts);
   addLibrary({ ...parts, lowerElevation: libraryElevation, lowerWalkables });
   addServiceAreas(parts);
