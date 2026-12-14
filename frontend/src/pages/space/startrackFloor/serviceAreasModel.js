@@ -128,7 +128,10 @@ export function addServiceAreas({ color, p, box, block, wall, round, root }) {
   for (const end of [472, 796]) wall(1190, end, 1596, end, stone, 1.48);
   block(cutStone, 1193, 1593, 475, 793, 1.45);
   block(color.concrete, 1193, 1593, 475, 793, 0.07, 1.45);
-  wall(1596, 472, 1596, 796, stone, 1.48);
+  // Stop at the plaster partition so the two south faces do not overlap.
+  const eastCoreStart = p(1596, 472), eastCoreEnd = p(1596, 796);
+  box(stone, eastCoreStart.x - 0.05, (eastCoreStart.z + eastCoreEnd.z) / 2,
+    0.10, eastCoreEnd.z - eastCoreStart.z, 1.48);
   liftBank(1032, 1);
   liftBank(1191, -1);
   entrancePortals.forEach(hallPortal);

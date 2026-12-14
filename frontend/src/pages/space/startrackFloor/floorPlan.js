@@ -14,7 +14,7 @@ const galaxyDoorStart = 889;
 const galaxyDoorEnd = 961;
 const eastLiftCoreStart = 1190;
 const eastLiftCoreEnd = 1596;
-const eastLiftCoreOutside = 1624;
+export const eastLiftCoreOutside = 1624;
 
 function shortenedSpan(position, start, end, reduction) {
   return Math.max(0, Math.min(position, end) - start) / (end - start) * reduction;

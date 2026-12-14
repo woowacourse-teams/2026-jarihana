@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { createClearWindowMaterial } from "../roomGlazing";
 import {
-  atrium, enclosedCeilingAreas, entranceCeilingHeight, entranceFrameHead, entrancePortals, entranceSouth,
+  atrium, eastLiftCoreOutside, enclosedCeilingAreas, entranceCeilingHeight, entranceFrameHead, entrancePortals, entranceSouth,
   galaxyDoor, libraryLounge, libraryWindowBayEnd, mechanicalDoor, northFacade, openCeilingHeight, originalWestX,
   planPoint as point, publicPartitions, restroomCorridorCenter, restroomEntrances, restroomNorth, restroomSouth,
   restroomWalls, restroomY, windowFrameDepth
@@ -454,8 +454,12 @@ export function createInteriorEnvelope(bounds, color, wallMaterial, floorContact
   const halfWall = 0.10;
   const restroomCorridorCeiling = 2.75;
   const soffitThickness = 0.17;
-  // End the corridor soffit at the lift core before the open gallery.
+  // Keep the soffit and the wall above it flush with the gallery face of the lift partition.
   block("#e1dfd6", 1596, restroomNorth, 1677, entranceSouth, soffitThickness, restroomCorridorCeiling);
+  const headerStart = point(eastLiftCoreOutside, entranceSouth);
+  const headerEndX = point(1677, entranceSouth).x - halfWall;
+  box(color.plaster, (headerStart.x + headerEndX) / 2, headerStart.z - halfWall,
+    headerEndX - headerStart.x, halfWall * 2, openCeilingHeight - restroomCorridorCeiling, restroomCorridorCeiling);
   const liftCoreFace = point(1190, entranceSouth);
   const liftCoreEndX = point(1596, entranceSouth).x;
   box(color.concrete, (liftCoreFace.x + liftCoreEndX) / 2, liftCoreFace.z,
