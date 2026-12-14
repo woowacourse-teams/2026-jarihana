@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { renderedHatTopY } from "./speechTestGeometry.js";
 import { AVATAR_PRESETS } from "../../../public/sparring-arena/src/avatar-appearance.js";
 import { createRemotePlayers, thrownItemPosition } from "./roomRemotePlayers.js";
+import { selectProximityHighlight } from "./proximityHighlights.js";
 import { walkPropBaseOffset } from "./roomModels.js";
 import { createRoomStore } from "../../features/group-space/realtime/roomStore.js";
 import { installFurnitureCatalog } from "../../features/group-space/furnitureCatalog.js";
@@ -94,6 +95,33 @@ test("remote handheld, placed, dropped and thrown props all receive the room lig
     prop.traverse((object) => { if (object.material) expect(prepare).toHaveBeenCalledWith(object.material); });
   }
   players.dispose();
+});
+
+test("portable proximity outlines opt in by kind and track changes to the room's placed props", () => {
+  const scene = new THREE.Scene();
+  const store = createRoomStore({ now: () => 1000 });
+  const cup = { id: "cup", kind: "cup", location: "WORLD", remaining: 1, position: { x: 4, y: 0, z: 0 } };
+  const cookie = { ...cup, id: "cookie", kind: "cookie", position: { x: 0, y: 0, z: 0 } };
+  const player = { x: 0, y: 0, z: 0 };
+  store.apply(state({ items: [cup, cookie] }));
+  const players = createRemotePlayers(scene, jest.fn());
+  try {
+    players.setStore(store);
+    frame(1000);
+    const raycaster = new THREE.Raycaster(new THREE.Vector3(4, 2, 0), new THREE.Vector3(0, -1, 0));
+    const aim = { raycaster, isBlocked: () => false };
+    const nearest = () => selectProximityHighlight(player, aim, players.nearbyHighlights(player));
+    expect(nearest()).toBeUndefined();
+    expect(players.setProximityHighlights({ "portable:cup": true })).toBe(true);
+    expect(nearest()?.id).toBe("shared-cup");
+    expect(players.targets().find(target => target.itemId === "cup").customHighlight).toBe(true);
+
+    store.apply(state({ items: [{ ...cup, position: { ...cup.position, x: 5 } }, cookie] }));
+    players.refresh();
+    expect(nearest()).toBeUndefined();
+  } finally {
+    players.dispose();
+  }
 });
 
 test("surface slot counts have a local model anchor for every slot", () => {

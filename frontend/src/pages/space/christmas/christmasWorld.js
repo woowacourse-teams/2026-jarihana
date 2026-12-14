@@ -7,7 +7,7 @@ import { makeSlots, createTreeDecorations } from "./tree/tree-ornaments";
 import { createTreeSnowGlow } from "./tree/tree-snow-glow";
 import { createChristmasNoticeBoard, NOTICE_BOARD_SIZE } from "./christmasNoticeBoard";
 import { createChristmasGiftGlow } from "./christmasGiftGlow";
-import { createChristmasHuntOutline } from "./christmasHuntOutline";
+import { highlightRadius, indexProximityHighlights } from "../proximityHighlights.js";
 import { drawSnowmanDetails } from "./christmasSnowmanDetails";
 import { createChristmasFireworks } from "./christmasFireworks";
 import { CHRISTMAS_GIFT_IGNITION_MS } from "../roomPlayTiming.js";
@@ -16,7 +16,9 @@ const COLORS = { red: "#b73847", blue: "#287ac5", green: "#408661", yellow: "#ea
 const LABELS = { tree: "트리 꾸미기", gift: "선물 상자 찾기", snowman: "눈사람 확인하기", screen: "이벤트 현황 보기" };
 const ACTIONS = { tree: "christmas_tree_open", gift: "christmas_gift_find", snowman: "christmas_snowman_check", screen: "christmas_progress_open" };
 const LETTER_REACH = 24;
-const HUNT_OUTLINE_REACH = 2.1;
+const LEGACY_HIGHLIGHTS = {
+  "christmas:tree": 8.4, "christmas:gift": 4.2, "christmas:snowman": 4.2, "christmas:notice-board": 5.6
+};
 const GIFT_LID_OPEN_ANGLE = -Math.PI * .62;
 const GIFT_LID_MOTION_MS = 260;
 
@@ -227,12 +229,8 @@ export function createChristmasWorld(scene, configuration, onReady) {
   };
   if (noticeBoard) group.add(noticeBoard.group);
   const huntModels = new Map();
-  const huntOutline = createChristmasHuntOutline();
-  group.add(huntOutline.group);
   const giftTargets = configuration.gifts.map(placement => ({ ...interaction("gift", placement, .65, .75), customHighlight: true }));
   const snowmanTargets = configuration.snowmen.map(placement => ({ ...interaction("snowman", placement, 1.15, 1.65), customHighlight: true }));
-  const huntTargets = [...giftTargets, ...snowmanTargets];
-  let aimedHuntTarget;
   const snowmen = createSnowmen(configuration.snowmen, huntModels);
   group.add(snowmen);
   const giftLids = new Map();
@@ -282,6 +280,18 @@ export function createChristmasWorld(scene, configuration, onReady) {
     addMesh(placeholder, new THREE.ConeGeometry(2.2 - tier * .48, 3.3, 12), foliage, 0, 2.4 + tier * 1.65, 0);
   }
   tree.add(placeholder);
+  const treeTarget = { ...interaction("tree", configuration.tree, 3.8, configuration.tree.height ?? 10), customHighlight: true };
+  const rules = configuration.proximityHighlights ?? LEGACY_HIGHLIGHTS;
+  function highlight(target, object, key, available) {
+    return { id: target.id, x: target.x, y: target.floor, z: target.z, object,
+      radius: highlightRadius(rules, key), available };
+  }
+  const nearbyHighlights = indexProximityHighlights([
+    highlight(treeTarget, tree, "christmas:tree"),
+    ...giftTargets.map(target => highlight(target, huntModels.get(target.id), "christmas:gift", () => unopenedGift(target))),
+    ...snowmanTargets.map(target => highlight(target, huntModels.get(target.id), "christmas:snowman")),
+    ...(noticeTarget ? [highlight(noticeTarget, noticeBoard.group, "christmas:notice-board")] : [])
+  ]);
   let disposed = false, decorations, lastOrnaments, state;
   const treeMeshes = [];
   const letters = new Map();
@@ -445,27 +455,11 @@ export function createChristmasWorld(scene, configuration, onReady) {
     if (screenCanvas) { drawScoreboard(screenCanvas.getContext("2d"), state, giftCount, wanted, winners, readOnly); screenTexture.needsUpdate = true; }
   }
   function unopenedGift(target) {
-    return state && !foundGiftIds.has(target.christmasId);
-  }
-  function nearestHuntTarget(position) {
-    if (readOnly || !position) return undefined;
-    let nearest, distance = HUNT_OUTLINE_REACH;
-    for (const target of huntTargets) {
-      if (target.christmasKind === "gift" && !unopenedGift(target)) continue;
-      if (Math.abs(target.floor - position.y) > 1.2) continue;
-      const offset = Math.hypot(target.x - position.x, target.z - position.z);
-      if (offset > HUNT_OUTLINE_REACH) continue;
-      if (target.id === aimedHuntTarget) return target;
-      if (offset < distance) {
-        nearest = target;
-        distance = offset;
-      }
-    }
-    return nearest;
+    return Boolean(state && !foundGiftIds.has(target.christmasId));
   }
   function targets() {
     if (readOnly) return [];
-    return [interaction("tree", configuration.tree, 3.8, configuration.tree.height ?? 10),
+    return [treeTarget,
       ...giftTargets.filter(unopenedGift),
       ...snowmanTargets,
       ...(noticeTarget ? [noticeTarget] : []),
@@ -473,6 +467,7 @@ export function createChristmasWorld(scene, configuration, onReady) {
   }
   return {
     group, setState, attachScreen, detachScreen, targets, letterAt,
+    nearbyHighlights: position => readOnly ? undefined : nearbyHighlights(position),
     playGiftGlow(id) {
       if (readOnly) return;
       const gift = giftLids.get(id)?.parent;
@@ -494,17 +489,13 @@ export function createChristmasWorld(scene, configuration, onReady) {
       fireworks.launch(placement, reducedMotion, lid ? CHRISTMAS_GIFT_IGNITION_MS : 0);
     },
     setTarget(target) {
-      aimedHuntTarget = target?.id;
-      noticeBoard?.setHighlighted(Boolean(!readOnly && noticeTarget && target?.id === noticeTarget.id));
       const next = !readOnly && target?.christmasKind === "letter" ? letters.get(target.christmasId)?.ornament : undefined;
       if (next === highlightedLetter) return;
       if (highlightedLetter) decorations.setLetterRim(highlightedLetter, true, false);
       if (next) decorations.setLetterRim(next, true, true);
       highlightedLetter = next;
     },
-    animate(time, camera, building, walkPosition) {
-      const huntTarget = nearestHuntTarget(walkPosition);
-      huntOutline.show(huntModels.get(huntTarget?.id), huntTarget?.id === aimedHuntTarget);
+    animate(time, camera, building) {
       giftGlow?.animate(time, reducedMotion);
       for (const [id, opening] of openingGifts) {
         opening.start ??= time;
@@ -544,7 +535,6 @@ export function createChristmasWorld(scene, configuration, onReady) {
       disposed = true;
       detachScreen();
       decorations?.dispose();
-      huntOutline.dispose();
       fireworks.dispose();
       disposeObject(group); disposeObject(loadedAssets);
     }

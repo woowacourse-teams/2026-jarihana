@@ -12,6 +12,7 @@ import { createCupLift, cupLiftAmount, isCup } from "./cupLift.js";
 import { fitSeatedAvatar } from "./seatedAvatar.js";
 import { consumptionFrame, detectHeldConsumption } from "./heldConsumption.js";
 import { usableSurfaceAnchor } from "./roomCapabilities.js";
+import { highlightRadius, indexProximityHighlights } from "./proximityHighlights.js";
 import { createRoomPlayEffects, projectilePosition } from "./roomPlayEffects.js";
 import { attackGesture, impactGesture, samplePlayerGestures } from "./snowAvatarPose.js";
 
@@ -66,6 +67,7 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
   let avatarCapacity = 0;
   let drawnAvatars = 0;
   let store;
+  let portableHighlightSettings, indexedItems, indexedRoom, nearbyItems;
   let speechMessages = [];
   let makeSpeech;
   let frame = 0;
@@ -161,6 +163,7 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
       const grip = model.getObjectByName("first-person-grip");
       if (grip) grip.visible = false;
       layer.add(model); objects.set(item.id, { model, kind: item.kind });
+      indexedItems = undefined;
     }
     animateUntil = performance.now() + 250;
     if (!frame) frame = requestAnimationFrame(animate);
@@ -260,6 +263,21 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
     render();
     if (active && !frame) frame = requestAnimationFrame(animate);
   }
+  function pickupTarget(item, room, layout) {
+    if ((item.location !== "WORLD" && item.location !== "SURFACE") || !portableDefinition(item.kind)) return undefined;
+    const placement = sharedItemPlacement(item, room);
+    if (!placement) return undefined;
+    const { furniture, position } = placement;
+    const mezzanine = layout?.mezzanine?.height;
+    return {
+      id: `shared-${item.id}`, itemId: item.id, x: position.x, z: position.z,
+      floor: (furniture ? furniture.level === 1 : position.y >= mezzanine - 0.2) ? mezzanine ?? 0 : layout?.groundElevation ?? 0,
+      minY: position.y - 0.1, maxY: position.y + 0.35,
+      width: 0.45, depth: 0.45, label: "물건 집기", action: "space_item_pick_up", sharedItem: true,
+      customHighlight: Boolean(portableHighlightSettings && highlightRadius(portableHighlightSettings, `portable:${item.kind}`))
+    };
+  }
+
   return {
     setSpeech(messages, factory) {
       speechMessages = messages;
@@ -299,22 +317,37 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
       refresh();
     },
     refresh,
+    setProximityHighlights(settings) {
+      portableHighlightSettings = settings && Object.keys(settings).some(key =>
+        key.startsWith("portable:") && highlightRadius(settings, key)) ? settings : undefined;
+      indexedItems = indexedRoom = nearbyItems = undefined;
+      return Boolean(portableHighlightSettings);
+    },
+    nearbyHighlights(position) {
+      if (!layer.visible || !portableHighlightSettings || !store) return undefined;
+      const items = store.getState().items;
+      const room = getRoom();
+      if (items !== indexedItems || room !== indexedRoom) {
+        const layout = room && getRoomLayout(room);
+        const candidates = [];
+        for (const item of items) {
+          const object = objects.get(item.id)?.model;
+          const radius = highlightRadius(portableHighlightSettings, `portable:${item.kind}`);
+          if (!object || !radius) continue;
+          const target = pickupTarget(item, room, layout);
+          if (target) candidates.push({ id: target.id, x: target.x, y: target.floor, z: target.z, radius, object });
+        }
+        nearbyItems = indexProximityHighlights(candidates);
+        indexedItems = items;
+        indexedRoom = room;
+      }
+      return nearbyItems?.(position);
+    },
     targets() {
       if (!store) return [];
       const room = getRoom();
       const layout = room && getRoomLayout(room);
-      const mezzanine = layout?.mezzanine?.height;
-      return store.getState().items.filter((item) => ["WORLD", "SURFACE"].includes(item.location) && portableDefinition(item.kind)).flatMap((item) => {
-        const placement = sharedItemPlacement(item, room);
-        if (!placement) return [];
-        const { furniture, position } = placement;
-        return [{
-          id: `shared-${item.id}`, itemId: item.id, x: position.x, z: position.z,
-          floor: (furniture ? furniture.level === 1 : position.y >= mezzanine - 0.2) ? mezzanine ?? 0 : layout?.groundElevation ?? 0,
-          minY: position.y - 0.1, maxY: position.y + 0.35,
-          width: 0.45, depth: 0.45, label: "물건 집기", action: "space_item_pick_up", sharedItem: true
-        }];
-      });
+      return store.getState().items.map(item => pickupTarget(item, room, layout)).filter(Boolean);
     },
     dispose() {
       disposed = true;
