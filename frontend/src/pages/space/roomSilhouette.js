@@ -3,7 +3,7 @@ import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { isOutlineSurface } from "./proximityHighlights.js";
 
 const MAX_MASK_SIZE = 1024;
-const STROKE_PX = 5.5;
+const STROKE_PX = 8;
 const PADDING_PX = STROKE_PX + 3;
 export function createRoomSilhouette() {
   const maskScene = new THREE.Scene();
@@ -27,7 +27,7 @@ export function createRoomSilhouette() {
       mask: { value: mask.texture },
       maskDepth: { value: mask.depthTexture },
       stepUv: { value: new THREE.Vector2() },
-      core: { value: new THREE.Color("#fff1a6") },
+      core: { value: new THREE.Color("#fff4b8") },
       gold: { value: new THREE.Color("#ffb41d") },
       rim: { value: new THREE.Color("#99521a") }
     },
@@ -46,25 +46,29 @@ export function createRoomSilhouette() {
       uniform vec3 core, gold, rim;
       varying vec2 vUv;
 
+      float sampleOutline(vec2 uv, inout float depth) {
+        float coverage = texture2D(mask, uv).a;
+        if (coverage > 0.0) depth = min(depth, texture2D(maskDepth, uv).r);
+        return coverage;
+      }
+
       void main() {
         float inside = texture2D(mask, vUv).a;
         if (inside >= 0.99) discard;
         float inner = 0.0;
         float outer = 0.0;
         float depth = 1.0;
-        for (int i = 0; i < 8; ++i) {
-          float angle = float(i) * 0.78539816;
+        // Twice as many directions on the wider ring keep pointed details rounded.
+        for (int i = 0; i < 16; ++i) {
+          float angle = float(i) * 0.39269908;
           vec2 offset = vec2(cos(angle), sin(angle)) * stepUv;
-          vec2 nearUv = vUv + offset * 0.55;
-          vec2 farUv = vUv + offset;
-          inner = max(inner, texture2D(mask, nearUv).a);
-          outer = max(outer, texture2D(mask, farUv).a);
-          depth = min(depth, min(texture2D(maskDepth, nearUv).r, texture2D(maskDepth, farUv).r));
+          outer = max(outer, sampleOutline(vUv + offset, depth));
+          if (i % 2 == 0) inner = max(inner, sampleOutline(vUv + offset * 0.48, depth));
         }
-        float opacity = (1.0 - inside) * smoothstep(0.02, 0.92, max(inner, outer));
+        float opacity = (1.0 - inside) * max(inner, outer);
         if (opacity < 0.01 || depth >= 1.0) discard;
         gl_FragDepth = depth;
-        vec3 edge = mix(rim, gold, smoothstep(0.2, 1.0, outer));
+        vec3 edge = mix(rim, gold, smoothstep(0.35, 1.0, outer));
         gl_FragColor = vec4(mix(edge, core, inner), opacity);
       }`
   });
