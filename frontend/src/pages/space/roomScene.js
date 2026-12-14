@@ -393,7 +393,8 @@ export function createRoomScene(container, callbacks) {
     sky.frame(horizonCamera, presentedFrontage, pixelRatio, reduceMotion?.matches || document.hidden ? undefined : time);
     skyOrb.frame(horizonCamera);
     updateSignScroll(activeCamera, time);
-    rendering.render(activeCamera, room?.atmosphere || DEFAULT_ATMOSPHERE, options);
+    rendering.render(activeCamera, room?.atmosphere || DEFAULT_ATMOSPHERE,
+      { ...options, continuousGlow: Boolean(shell?.userData.startrackLighting) });
   }
 
   function prepareAssets() {

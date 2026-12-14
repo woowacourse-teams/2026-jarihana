@@ -319,44 +319,28 @@ function addWindowDetails(root, layout, box) {
 }
 
 function finishWindowMaterials(root) {
-  // A high pane catches more sky. Below the blinds the view stays transparent at eye level.
   const height = 64, width = 64;
-  const sky = new Uint8Array(height * 4), cloth = new Uint8Array(width * height * 4);
+  const cloth = new Uint8Array(width * height * 4);
   for (let y = 0; y < height; y++) {
     const v = y / (height - 1);
-    const reflection = Math.round(93 + 152 * THREE.MathUtils.smoothstep(v, 0.05, 1));
-    sky.set([reflection, reflection, reflection, 255], y * 4);
     for (let x = 0; x < width; x++) {
       const weave = (x % 2 + y % 3) * 1.45;
       const shade = 244 - 31 * v ** 5 - weave;
       cloth.set([shade, shade, shade, 255], (y * width + x) * 4);
     }
   }
-  const skyMap = new THREE.DataTexture(sky, 1, height);
   const fabricMap = new THREE.DataTexture(cloth, width, height);
   fabricMap.colorSpace = THREE.SRGBColorSpace;
-  for (const map of [skyMap, fabricMap]) {
-    map.minFilter = THREE.LinearFilter;
-    map.magFilter = THREE.LinearFilter;
-    map.needsUpdate = true;
-  }
+  fabricMap.minFilter = THREE.LinearFilter;
+  fabricMap.magFilter = THREE.LinearFilter;
+  fabricMap.needsUpdate = true;
   const fabric = new THREE.MeshStandardMaterial({
     color: "#e7e8df", map: fabricMap, emissiveMap: fabricMap, roughness: 0.95
   });
   fabric.userData.skyReflectance = 0.4;
   root.traverse(object => {
     if (object.userData.roomWindow) {
-      const { geometry, material } = object;
-      geometry.computeBoundingBox();
-      const { min, max } = geometry.boundingBox;
-      const { position, uv } = geometry.attributes;
-      for (let i = 0; i < position.count; i++) uv.setY(i, (position.getY(i) - min.y) / (max.y - min.y));
-      uv.needsUpdate = true;
-      material.color.set("#b7dbe8");
-      const panoramic = material.userData.panoramic === true;
-      material.opacity = panoramic ? 0.19 : 0.44;
-      material.alphaMap = skyMap;
-      material.userData.skyReflectance = panoramic ? 0.36 : 0.94;
+      object.material.userData.skyReflectance = 0.32;
     } else if (object.name === "roller-blind" || object.name === "clerestory-blind") {
       object.material = fabric;
     }
@@ -453,7 +437,6 @@ function addBleacherWindows(root, bounds, building, box) {
   root.add(band);
   const sill = 0.22, head = building.height - 0.27;
   const material = createClearWindowMaterial();
-  material.userData.panoramic = true;
   const glass = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.08, head - sill), material);
   glass.name = "bleacher-panoramic-glass";
   glass.position.set(0, (head + sill) / 2, 0.044);

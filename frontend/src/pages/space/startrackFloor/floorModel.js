@@ -1,13 +1,14 @@
 import * as THREE from "three";
+import { createClearWindowMaterial } from "../roomGlazing";
 import {
   atrium, atriumEdges, buildingBounds, galaxyDoor, libraryElevation, libraryStairs, libraryStairSteps, mechanicalDoor, northFacade,
-  openCeilingHeight, planPoint, publicPartitions, restroomSouth, rooms, structuralColumns, westFacade, yardBounds
+  openCeilingHeight, planPoint, publicPartitions, restroomNorth, restroomSouth, structuralColumns, westFacade, yardBounds
 } from "./floorPlan";
 import { addLibrary, createFacadeGlass, createInteriorEnvelope } from "./buildingDetails";
 import { addServiceAreas } from "./serviceAreasModel";
 import { addStartrackSurroundings } from "./startrackSurroundings";
 import { addWorkspaces } from "./workspacesModel";
-import { concreteMap, fabricMap, woodMap } from "./surfaceMaps";
+import { concreteMap, createBrickCladding, fabricMap, woodMap } from "./surfaceMaps";
 
 const color = {
   floor: "#adaeaa", plaster: "#e4e0d4", concrete: "#c3c3b9", shade: "#777e78",
@@ -33,12 +34,9 @@ export function createFloorModel(winterYard = false) {
   const batches = new Map();
   const pose = new THREE.Object3D();
   const floorSurfaces = [];
-  const wallFootprints = [];
+  const floorContacts = [];
   const lowerWalkables = [];
-  const guardGlass = new THREE.MeshStandardMaterial({
-    color: "#a9cfca", transparent: true, opacity: 0.26, roughness: 0.21,
-    metalness: 0.10, side: THREE.DoubleSide, depthWrite: false
-  });
+  const guardGlass = createClearWindowMaterial();
   const concrete = concreteMap();
   const wood = woodMap();
   const fabric = fabricMap();
@@ -72,6 +70,11 @@ export function createFloorModel(winterYard = false) {
 
   function box(tint, x, z, width, depth, height, bottom = 0, yaw = 0) {
     place(cube, tint, x, bottom + height / 2, z, width, height, depth, yaw);
+    // Only fixed walls, cabinets, columns and legs that meet the upper floor.
+    if (bottom >= 0 && bottom <= 0.05 && height > 0.12 &&
+        x >= buildingBounds.minX && x <= buildingBounds.maxX && z >= buildingBounds.minZ && z <= buildingBounds.maxZ) {
+      floorContacts.push({ x, z, width, depth, yaw });
+    }
   }
 
   function slab(tint, x1, x2, z1, z2, top, thickness) {
@@ -157,15 +160,6 @@ export function createFloorModel(winterYard = false) {
 
   function partition(tint, left, right, top, bottom, height) {
     block(tint, left, right, top, bottom, height);
-    const a = p(left, top), b = p(right, bottom);
-    wallFootprints.push({ minX: a.x, maxX: b.x, minZ: a.z, maxZ: b.z });
-  }
-
-  function skin(area, tint, top) {
-    slab(tint, area.minX, area.maxX, area.minZ, area.maxZ, top, 0.06);
-    if ([rooms.startrack, rooms.cowork, rooms.focus].includes(area)) {
-      floorSurfaces.push({ ...area, top, tint });
-    }
   }
 
   function wall(x1, y1, x2, y2, tint = color.plaster, height = 1.25) {
@@ -173,7 +167,6 @@ export function createFloorModel(winterYard = false) {
     const x = (a.x + b.x) / 2, z = (a.z + b.z) / 2;
     const width = Math.abs(b.x - a.x) || 0.20, depth = Math.abs(b.z - a.z) || 0.20;
     box(tint, x, z, width, depth, height);
-    wallFootprints.push({ minX: x - width / 2, maxX: x + width / 2, minZ: z - depth / 2, maxZ: z + depth / 2 });
   }
 
   const b = buildingBounds, y = yardBounds;
@@ -192,12 +185,12 @@ export function createFloorModel(winterYard = false) {
   ]) slab(color.lawn, x1, x2, z1, z2, -0.20, 2.55);
 
   for (const [x1, x2, z1, z2] of aroundAtrium(b)) {
-    slab(color.floor, x1, x2, z1, z2, -0.025, 0.60);
-    floorSurfaces.push({ minX: x1, maxX: x2, minZ: z1, maxZ: z2, top: -0.025, tint: color.floor });
+    slab(color.floor, x1, x2, z1, z2, -0.001, 0.60);
+    floorSurfaces.push({ minX: x1, maxX: x2, minZ: z1, maxZ: z2, top: 0 });
   }
   const stairs = libraryStairs;
   slab(color.floor, atrium.minX, atrium.maxX, atrium.minZ, atrium.maxZ, libraryElevation, 0.32);
-  floorSurfaces.push({ ...atrium, top: libraryElevation, tint: color.floor });
+  floorSurfaces.push({ ...atrium, top: libraryElevation + 0.001 });
   const lowerWallHeight = -libraryElevation - 0.56;
   for (const [index, a] of atriumEdges.entries()) {
     const b = atriumEdges[(index + 1) % atriumEdges.length];
@@ -223,7 +216,6 @@ export function createFloorModel(winterYard = false) {
   }
   for (const x of [stairs.minX, stairs.maxX]) guard([x, libraryElevation, stairs.minZ], [x, 0, stairs.maxZ]);
 
-  skin(rooms.startrack, "#abadab", 0.002);
   for (const [left, top, right, bottom, height, finish] of publicPartitions) {
     partition(color[finish], left, right, top, bottom, height);
   }
@@ -241,24 +233,25 @@ export function createFloorModel(winterYard = false) {
     }
   }
 
-  // The reference plan encloses these rooms; their interiors are left as rough volumes.
-  for (const room of [rooms.andromeda, rooms.mechanical, rooms.galaxy, rooms.studio]) {
-    skin(room, color.concrete, 0.008);
-  }
   wall(1219, northFacade, 1219, 365);
   wall(1219, 365, 1491, 365);
   wall(1540, 365, 1677, 365);
-  wall(mechanicalDoor.fixed, northFacade, mechanicalDoor.fixed, mechanicalDoor.start);
+  wall(mechanicalDoor.fixed, northFacade, mechanicalDoor.fixed, restroomNorth);
   wall(galaxyDoor.fixed, restroomSouth, galaxyDoor.fixed, galaxyDoor.start);
   wall(galaxyDoor.fixed, galaxyDoor.end, galaxyDoor.fixed, 1176);
   wall(1784, 1221, 1784, 1253);
   wall(1784, 1038, 1973, 1038);
 
-  const parts = { root, color, p, box, block, wall, skin, round, tree, material, bench, chair, table, beanbag, addSeat };
+  const brick = createBrickCladding();
+  function brickBlock(group, x, z, width, depth, height, bottom = 0) {
+    brick.block(group, x, z, width, depth, height, bottom);
+    if (bottom === 0) floorContacts.push({ x, z, width, depth, yaw: 0 });
+  }
+  const parts = { brickFace: brick.face, brickBlock, root, color, p, box, block, wall, round, tree, material, bench, chair, table, beanbag, addSeat };
   addStartrackSurroundings(parts);
   addLibrary({ ...parts, lowerElevation: libraryElevation, lowerWalkables });
   addServiceAreas(parts);
-  const interiors = createInteriorEnvelope(b, color);
+  const interiors = createInteriorEnvelope(b, color, material, floorContacts);
   addWorkspaces({ ...parts, interiors, partition });
   root.add(interiors);
 
@@ -286,5 +279,5 @@ export function createFloorModel(winterYard = false) {
     mesh.receiveShadow = true;
     root.add(mesh);
   }
-  return { root, interiors, lowerWalkables, seats, floorSurfaces, wallFootprints };
+  return { root, interiors, lowerWalkables, seats, floorSurfaces, floorContacts };
 }
