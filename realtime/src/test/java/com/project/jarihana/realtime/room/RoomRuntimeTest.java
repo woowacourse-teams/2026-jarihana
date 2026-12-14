@@ -156,6 +156,8 @@ class RoomRuntimeTest {
                 "z", secondPosition.path("z").asDouble(), "yaw", 0, "locomotion", "idle"));
         room.message(modern, move);
         room.tick();
+        assertThat(modernMessages.getLast().path("type").asString()).isEqualTo("ROOM_SNAPSHOT");
+        room.publishMovement();
         assertThat(legacyMessages.getLast().path("type").asString()).isEqualTo("MOVEMENT_FRAME");
         assertThat(modernMessages.getLast().path("type").asString()).isEqualTo("MOVEMENT_FRAME");
         assertThat(legacyMessages.getLast().path("participants").get(0).path("position")).isNotEqualTo(originalApproach);
@@ -389,11 +391,14 @@ class RoomRuntimeTest {
     }
 
     @Test
-    void tracedMovementBatchesAreProcessedInOrderWithoutDroppingTheirStart() throws Exception {
+    void legacyMovementBatchesCanCoalesceAndOnlyPublishAfterMovement() throws Exception {
         List<Runnable> scheduled = new ArrayList<>(); List<JsonNode> messages = new ArrayList<>();
         Peer peer = peer("trace", messages); RoomRuntime room = runtime(scheduled::add, () -> {});
         room.join(peer, TestRooms.admission("1"), TestRooms.layout(1, 0)); scheduled.removeFirst().run();
         var initial = messages.getFirst();
+        assertThat(initial.path("speedOnlyMovement").asBoolean()).isTrue();
+        room.publishMovement();
+        assertThat(room.queued()).isZero();
         for (int seq = 1; seq <= 4; seq++) {
             var move = context(initial, "MOVE"); move.put("moveSeq", seq);
             var from = Map.of("x", (seq - 1) * .1, "y", 0, "z", 2.4);
@@ -402,10 +407,17 @@ class RoomRuntimeTest {
                     "locomotion", "walking", "path", List.of(from, to)));
             room.message(peer, move);
         }
+        assertThat(room.queued()).isEqualTo(1);
         clock.set(1500); scheduled.removeFirst().run();
-        room.message(peer, context(initial, "RESYNC")); scheduled.removeFirst().run();
+        room.publishMovement();
+        room.publishMovement();
+        assertThat(room.queued()).isEqualTo(1);
+        scheduled.removeFirst().run();
         assertThat(messages.stream().filter(message -> message.path("type").asString().equals("ERROR"))).isEmpty();
+        assertThat(messages.getLast().path("type").asString()).isEqualTo("MOVEMENT_FRAME");
         assertThat(messages.getLast().path("participants").get(0).path("position").path("x").asDouble()).isEqualTo(.4);
+        room.publishMovement();
+        assertThat(room.queued()).isZero();
     }
 
     @Test

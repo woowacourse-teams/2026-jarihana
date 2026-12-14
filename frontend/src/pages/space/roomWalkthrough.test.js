@@ -1271,6 +1271,25 @@ test("shared input retains throttled paths, pauses during recovery and resets th
   } finally { walk.dispose(); }
 });
 
+test("a server that validates only speed receives movement without waypoints", () => {
+  const { walk, container } = setup();
+  const move = jest.fn(() => true);
+  const actor = { memberId: "1", avatarColor: "#536bd6", position: { ...PLAYER.spawn, y: 0 }, yaw: 0,
+    locomotion: "idle", seat: null, heldItemId: null, emote: null, pose: "relaxed" };
+  const state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", participants: [actor], items: [], assets: {} };
+  try {
+    walk.update("firstPerson", "#536bd6");
+    walk.setRealtime({ connection: { move, ready: () => true },
+      store: { getState: () => state, getStatus: () => ({ speedOnlyMovement: true }), serverNow: () => 1000 } });
+    walk.applyRealtimeState(state);
+    container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW" }));
+    advance(100); advance(150);
+    const [payload] = move.mock.calls.at(-1);
+    expect(payload.z).toBeLessThan(actor.position.z);
+    expect(payload).not.toHaveProperty("path");
+  } finally { walk.dispose(); }
+});
+
 test("jump correction keeps the path on the floor instead of adding jump height twice", () => {
   const { walk } = setup();
   const move = jest.fn();

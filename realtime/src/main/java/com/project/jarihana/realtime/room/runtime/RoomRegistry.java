@@ -91,6 +91,7 @@ public final class RoomRegistry {
                     .filter(room -> room.getKey().environment() == environment && room.getValue().hasConnectedPlayers()).count());
         }
         scheduler.scheduleAtFixedRate(this::tickSafely, 50, 50, TimeUnit.MILLISECONDS);
+        scheduler.scheduleAtFixedRate(this::publishMovementSafely, 25, 25, TimeUnit.MILLISECONDS);
     }
 
     private static ExecutorService pool(String name, int threads, int queued) {
@@ -220,6 +221,12 @@ public final class RoomRegistry {
                 () -> rooms.computeIfPresent(key, (id, current) -> current.isClosed() ? null : current), media);
         rooms.put(key, created);
         return created;
+    }
+
+    private void publishMovementSafely() {
+        if (stopped) return;
+        try { rooms.values().forEach(RoomRuntime::publishMovement); }
+        catch (RuntimeException error) { log.error("Realtime movement publishing failed", error); }
     }
 
     private void tickSafely() {

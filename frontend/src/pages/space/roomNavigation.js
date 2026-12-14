@@ -1,6 +1,7 @@
 import { PLAYER, boundsForBox, contains, facilityBounds, geometryVersion, getRoomLayout, overlaps } from "./roomLayout";
 import { CATALOG, assetType, footprint, isMounted, isUnderlay, placedItemElevation } from "./roomState";
 
+import { createFacilityCollisionGrid } from "./facilityCollisionGrid";
 import { legacyScreenFacility } from "./startrackScreenPlinth";
 import { touchesHandrail } from "./roomHandrails";
 import { furnitureFootprint, footprintContains, footprintsOverlap } from "./curvedFootprint";
@@ -39,7 +40,8 @@ function collisionContext(room) {
       facilities.push(area);
     }
   }
-  const context = { layout: getRoomLayout(room), platforms, obstacles, facilities, surfaces, catalog: CATALOG };
+  const blocksFacility = createFacilityCollisionGrid(facilities);
+  const context = { layout: getRoomLayout(room), platforms, obstacles, blocksFacility, surfaces, catalog: CATALOG };
   collisionContexts.set(room, context);
   return context;
 }
@@ -79,7 +81,7 @@ export function isWalkablePosition(position, room, radius = PLAYER.radius) {
 export function walkFloorHeight(position, room) { return floorHeight(position, collisionContext(room)); }
 
 function walkablePosition(position, context, radius = PLAYER.radius) {
-  const { layout, obstacles, facilities } = context;
+  const { layout, obstacles, blocksFacility } = context;
   const y = position.y ?? 0;
   const bounds = boundsForBox({ ...position, width: radius * 2, depth: radius * 2 });
   const blockedByFurniture = () => obstacles.some(obstacle =>
@@ -107,7 +109,7 @@ function walkablePosition(position, context, radius = PLAYER.radius) {
   if (!elevated && layout.terrace?.fixtures.some((fixture) => overlaps(bounds, boundsForBox(fixture)))) return false;
   if (layout.walls.some((wall) => overlaps(bounds, boundsForBox(wall)))) return false;
   if (!elevated && layout.groundObstacles?.some(area => overlaps(bounds, area))) return false;
-  if (facilities.some(area => ((area.level ?? 0) === 1 ? y >= (layout.mezzanine?.height ?? Infinity) - 0.2 : !elevated || y - (layout.groundElevation ?? 0) < 2.5) && overlaps(bounds, area))) return false;
+  if (blocksFacility(bounds, area => ((area.level ?? 0) === 1 ? y >= (layout.mezzanine?.height ?? Infinity) - 0.2 : !elevated || y - (layout.groundElevation ?? 0) < 2.5) && overlaps(bounds, area))) return false;
   if (layout.handrails && touchesHandrail(layout, { ...position, y }, radius, PLAYER.height)) return false;
   return !blockedByFurniture();
 }

@@ -615,8 +615,9 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     // A batch can include the landing frame as well as the airborne crossing.
     const climbed = movementPath.some((p, i) => i > 0 && p.y - movementPath[i - 1].y > WALK_STEP_HEIGHT);
     const motion = climbed ? "jumping" : locomotion;
-    const sent = realtime.connection.move({ ...ground, y: ground.y + jumpHeight, yaw, locomotion: motion,
-      path: movementPath.length ? movementPath : [ground] }, force || climbed || (lastLocomotion !== motion && motion === "idle"));
+    const payload = { ...ground, y: ground.y + jumpHeight, yaw, locomotion: motion };
+    if (!realtime.store.getStatus?.()?.speedOnlyMovement) payload.path = movementPath.length ? movementPath : [ground];
+    const sent = realtime.connection.move(payload, force || climbed || (lastLocomotion !== motion && motion === "idle"));
     if (sent) {
       movementPath.length = 0;
       lastLocomotion = motion;
@@ -740,7 +741,8 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   function move(forward, sideways, distance) {
     if (realtime && seated) { sharedCommand({ action: "STAND" }); return; }
     if (realtime && !realtime.connection.ready()) return;
-    if (realtime && movementPath.length > 56) {
+    const trace = realtime && !realtime.store.getStatus?.()?.speedOnlyMovement ? movementPath : undefined;
+    if (trace && trace.length > 56) {
       movementPath.length = 0;
       realtime.connection.resync();
       return;
@@ -752,7 +754,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     position = moveWalker(position, {
       x: (Math.sin(yaw) * forward + Math.cos(yaw) * sideways) * distance / length,
       z: (-Math.cos(yaw) * forward + Math.sin(yaw) * sideways) * distance / length
-    }, getRoom(), realtime ? movementPath : undefined, jumpHeight > 0 ? feet : undefined);
+    }, getRoom(), trace, jumpHeight > 0 ? feet : undefined);
     if (Math.abs(position.y - floor) > WALK_STEP_HEIGHT) jumpHeight = Math.max(0, feet - position.y);
   }
 

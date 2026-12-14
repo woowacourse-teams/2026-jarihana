@@ -47,7 +47,7 @@ export function projectorReservation(state) {
 
 const state = z.object({ ...context, type: z.enum(["ROOM_SNAPSHOT", "ROOM_STATE"]), selfId: id,
   screenShare: screenShare.nullish(), screenShares: z.array(screenShare).max(200).optional(),
-  catalogGeneration: z.number().int().nonnegative().optional(), roomChat: z.boolean().optional(),
+  catalogGeneration: z.number().int().nonnegative().optional(), roomChat: z.boolean().optional(), speedOnlyMovement: z.boolean().optional(),
   roomPlay: z.boolean().optional(), playEvents: z.array(roomPlayEvent).max(200).optional(), snowballReturn: z.boolean().optional(),
   christmasDiscovery: z.string().regex(/^(gift|snowman)-[a-z0-9-]{1,40}$/).optional(),
   participants: z.array(participant).max(200), items: z.array(item).max(2000),

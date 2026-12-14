@@ -35,8 +35,9 @@ public final class RoomRuntime {
     private final Map<String, LinkedHashMap<String, CachedResult>> results = new LinkedHashMap<>();
     private final Map<String, AtomicReference<Map<String, Object>>> pendingMoves = new ConcurrentHashMap<>();
     private final AtomicBoolean ticking = new AtomicBoolean();
+    private final AtomicBoolean publishingMovement = new AtomicBoolean();
     private final AtomicInteger pendingJoins = new AtomicInteger();
-    private long lastFrame;
+    private volatile boolean movementDirty;
     private boolean hasJoined;
     private final long createdAt;
     private volatile boolean closed;
@@ -95,9 +96,7 @@ public final class RoomRuntime {
 
     public void message(Peer peer, Map<String, Object> message) {
         synchronized (peer) {
-            // A traced batch depends on the preceding batch; never discard its route.
-            boolean traced = message.get("payload") instanceof Map<?, ?> payload && payload.containsKey("path");
-            if ("MOVE".equals(message.get("type")) && !traced) {
+            if ("MOVE".equals(message.get("type"))) {
                 AtomicReference<Map<String, Object>> pending = pendingMoves.get(peer.generation());
                 if (pending != null) {
                     if (Values.number(message, "moveSeq") > Values.number(pending.get(), "moveSeq")) pending.set(message);
@@ -172,7 +171,7 @@ public final class RoomRuntime {
             if (type.equals("MOVE")) {
                 double seq = Values.number(message, "moveSeq");
                 if (seq < 1 || seq != Math.floor(seq) || seq > 9007199254740991L) throw new RuleViolation("INVALID_MESSAGE");
-                state.move(memberId, peer.generation(), (long) seq, payload, clock.millis());
+                if (state.move(memberId, peer.generation(), (long) seq, payload, clock.millis())) movementDirty = true;
             } else if (type.equals("COMMAND")) {
                 String action = Values.text(payload, "action");
                 if (RoomPlay.supports(action)) {
@@ -312,15 +311,22 @@ public final class RoomRuntime {
                 }
                 boolean publishedPlay = state.tickPlay(now, this::connected, this::broadcast);
                 if (changed && !publishedPlay) broadcast();
-                if (lastFrame != state.frameSeq()) {
-                    lastFrame = state.frameSeq();
-                    for (Peer peer : peers.values()) {
-                        peer.send(state.movement(peer.identity().memberId(), peer.generation(), now, peer.seatRefs()), true, now);
-                    }
-                }
                 if (peers.isEmpty() && pendingJoins.get() == 0 && (hasJoined || now - createdAt >= 5000)) terminate("EMPTY");
             } finally { ticking.set(false); }
         }, true)) { ticking.set(false); terminate("OVERLOADED"); }
+    }
+
+    public void publishMovement() {
+        if (closed || !movementDirty || !publishingMovement.compareAndSet(false, true)) return;
+        if (!mailbox.submit(() -> {
+            try {
+                movementDirty = false;
+                long now = clock.millis();
+                for (Peer peer : peers.values()) {
+                    peer.send(state.movement(peer.identity().memberId(), peer.generation(), now, peer.seatRefs()), true, now);
+                }
+            } finally { publishingMovement.set(false); }
+        }, false)) publishingMovement.set(false);
     }
 
     private boolean connected(String memberId) {
@@ -347,6 +353,7 @@ public final class RoomRuntime {
         Map<String, Object> snapshot = state.snapshot(type, peer.identity().memberId(), peer.generation(), now, peer.seatRefs());
         if (type.equals("ROOM_SNAPSHOT")) {
             snapshot.put("roomPlay", true);
+            snapshot.put("speedOnlyMovement", true);
             if (peer.supportsRoomChat()) snapshot.put("roomChat", true);
         }
         if (!events.isEmpty()) snapshot.put("playEvents", events);
