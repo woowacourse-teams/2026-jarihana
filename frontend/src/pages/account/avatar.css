@@ -28,22 +28,20 @@
   cursor: default;
 }
 
-.avatar-delete-area {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  width: min(100%, 790px);
-  padding: var(--space-4) 0;
-  margin-top: var(--space-4);
+.avatar-workspace-bar {
   border-top: 1px solid var(--color-line);
+  padding-block-start: var(--space-2);
+  padding-inline-end: calc(var(--touch-target-lg) + var(--space-3));
 }
 
-.avatar-delete-area p {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-caption);
+.avatar-workspace-bar .sg-save-note {
+  margin-inline-end: auto;
+  word-break: keep-all;
+}
+
+.avatar-workspace-bar button {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .avatar-stage-rotation {
@@ -100,7 +98,7 @@
 }
 
 .avatar-workbench .gw-content {
-  margin-block-start: var(--space-3);
+  margin-block-start: var(--space-2);
 }
 
 .avatar-workbench .gw-parts .part-panel {
@@ -119,18 +117,18 @@
   }
 
   .avatar-workbench .sg-studio {
-    padding: clamp(18px, 3.2svh, 38px) clamp(18px, 2.4vw, 48px) var(--space-4);
+    padding: clamp(10px, 1.8svh, 22px) clamp(14px, 1.4vw, 30px) var(--space-3);
   }
 
   .avatar-workbench .sg-wardrobe,
-  .avatar-workbench .sg-command,
-  .avatar-workbench .avatar-delete-area {
+  .avatar-workbench .sg-command {
     width: 100%;
   }
 
   .avatar-workbench .sg-wardrobe,
   .avatar-workbench .game-wardrobe,
   .avatar-workbench .gw-content--details:not([hidden]),
+  .avatar-workbench .part-clothes:not([hidden]),
   .avatar-workbench .gw-parts {
     display: flex;
     flex-direction: column;
@@ -148,17 +146,14 @@
     grid-template-columns: repeat(auto-fill, minmax(min(145px, 100%), 1fr));
   }
 
-  .avatar-workbench :is(.sg-command, .avatar-delete-area) {
+  .avatar-workbench .sg-command {
     flex-shrink: 0;
     margin-block-start: var(--space-2);
   }
 
-  .avatar-workbench :is(.avatar-workspace-bar, .avatar-delete-area) {
-    padding-inline-end: calc(var(--touch-target-lg) + var(--space-2));
-  }
-
-  .avatar-workbench .avatar-delete-area {
-    padding-block: 0;
+  .avatar-workbench .avatar-workspace-bar {
+    flex-wrap: nowrap;
+    gap: var(--space-2);
   }
 }
 
@@ -167,16 +162,61 @@
     margin-top: var(--space-5);
   }
 
-  .avatar-workbench .avatar-workspace-bar {
-    padding-inline-end: calc(max(var(--studio-gutter), env(safe-area-inset-right, 0px)) + var(--touch-target-lg) + var(--space-2));
+  .avatar-editor-page .sg-world .game-avatar-stage__scene {
+    height: clamp(180px, 24svh, 250px);
   }
 
-  .avatar-delete-area {
-    width: min(calc(100% - 2 * var(--studio-gutter)), 790px);
+  .avatar-workbench .sg-studio {
+    --studio-gutter: clamp(12px, 3.2vw, 24px);
+    padding-top: var(--space-2);
+  }
+
+  .avatar-workbench .avatar-workspace-bar {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: var(--space-1);
+    margin-top: var(--space-2);
+    padding-inline-end: calc(max(var(--studio-gutter), env(safe-area-inset-right, 0px)) + var(--touch-target-lg) + var(--space-4));
+  }
+
+  .avatar-workspace-bar .sg-save-note {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .avatar-workspace-bar .sg-enter {
+    width: auto;
+    padding-inline: var(--space-4);
+  }
+
+  .avatar-workspace-bar button:not(.sg-enter) {
+    padding-inline: var(--space-2);
+    font-size: var(--text-caption);
+  }
+
+  .avatar-workbench :is(.part-picker, .part-settings) {
+    max-block-size: clamp(14rem, 39svh, 23rem);
   }
 
   .avatar-workbench #gw-presets,
   .avatar-workbench .part-panel {
-    max-block-size: clamp(14rem, 38svh, 21rem);
+    max-block-size: clamp(16rem, 46svh, 27rem);
+  }
+}
+
+@media (max-width: 380px) {
+  .avatar-stage-controls button {
+    width: 16vw;
+    padding-inline: 0;
+    font-size: 11px;
+  }
+
+  .avatar-workspace-bar .sg-enter {
+    padding-inline: var(--space-2);
+    font-size: 14px;
+  }
+
+  .avatar-workspace-bar button:not(.sg-enter) {
+    padding-inline: var(--space-1);
   }
 }

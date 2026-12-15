@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Shirt, SlidersHorizontal, Sparkles, UserRound } from "lucide-react";
+import { Check, SlidersHorizontal, Sparkles, UserRound } from "lucide-react";
 import {
   AVATAR_PALETTE,
   avatarAppearanceKey
@@ -179,50 +179,45 @@ function PartsEditor({ appearance, renderer, onChange, history }) {
 
 export function GameWardrobe({
   appearance, personalPreset,
-  renderer, onChange, disabled = false, keepHistoryVisible = false
+  renderer, onChange, disabled = false
 }) {
   const history = useRef(null);
   const presetRegion = useRef(null);
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState("presets");
-  const [openedDetails, setOpenedDetails] = useState(false);
-  function switchMode(next) {
-    if (next === "details") setOpenedDetails(true);
-    setMode(next);
-  }
   return (
     <section
       className="game-wardrobe"
       aria-labelledby="game-wardrobe-heading"
       inert={disabled || undefined}
     >
-      <h2 id="game-wardrobe-heading">
-        <Shirt aria-hidden="true" size={22} strokeWidth={2} />
-        캐릭터 옷장
-      </h2>
-      <div className="gw-mode" role="group" aria-label="꾸미는 방법">
-        <button
-          type="button"
-          disabled={disabled}
-          aria-pressed={mode === "presets"}
-          aria-controls="gw-presets"
-          data-ph-capture-attribute-action="avatar_preset_open"
-          onClick={() => switchMode("presets")}
-        >
-          <Sparkles size={15} aria-hidden="true" />
-          추천 조합
-        </button>
-        <button
-          type="button"
-          disabled={disabled}
-          aria-pressed={mode === "details"}
-          aria-controls="gw-details"
-          data-ph-capture-attribute-action="avatar_parts_open"
-          onClick={() => switchMode("details")}
-        >
-          <SlidersHorizontal size={15} aria-hidden="true" />
-          직접 꾸미기
-        </button>
+      <div className="gw-header">
+        <h2 id="game-wardrobe-heading" className="ui-sr-only">캐릭터 옷장</h2>
+        <div className="wardrobe-tabs gw-mode" role="group" aria-label="꾸미는 방법">
+          <button
+            type="button"
+            disabled={disabled}
+            aria-pressed={mode === "presets"}
+            aria-controls="gw-presets"
+            data-ph-capture-attribute-action="avatar_preset_open"
+            onClick={() => setMode("presets")}
+          >
+            <Sparkles size={20} aria-hidden="true" />
+            추천 조합
+          </button>
+          <button
+            type="button"
+            disabled={disabled}
+            aria-pressed={mode === "details"}
+            aria-controls="gw-details"
+            data-ph-capture-attribute-action="avatar_parts_open"
+            onClick={() => setMode("details")}
+          >
+            <SlidersHorizontal size={20} aria-hidden="true" />
+            직접 꾸미기
+          </button>
+        </div>
+        <div ref={history} />
       </div>
       {mode === "presets" && (
         <input
@@ -246,7 +241,7 @@ export function GameWardrobe({
       )}
       {/* The scroll region needs keyboard focus for Page Up and Page Down. */}
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-      <div id="gw-presets" ref={presetRegion} className="gw-content" role="region" aria-label="추천 조합" tabIndex={keepHistoryVisible ? 0 : undefined} hidden={mode !== "presets"}>
+      <div id="gw-presets" ref={presetRegion} className="gw-content" role="region" aria-label="추천 조합" tabIndex={0} hidden={mode !== "presets"}>
         <PresetGrid
           appearance={appearance}
           personalPreset={personalPreset}
@@ -257,16 +252,13 @@ export function GameWardrobe({
         />
       </div>
       <div id="gw-details" className="gw-content gw-content--details" hidden={mode !== "details"}>
-        {(openedDetails || keepHistoryVisible) && (
-          <PartsEditor
-            appearance={appearance}
-            renderer={mode === "details" ? renderer : null}
-            onChange={onChange}
-            history={keepHistoryVisible ? history : undefined}
-          />
-        )}
+        <PartsEditor
+          appearance={appearance}
+          renderer={mode === "details" ? renderer : null}
+          onChange={onChange}
+          history={history}
+        />
       </div>
-      {keepHistoryVisible && <div ref={history} />}
     </section>
   );
 }

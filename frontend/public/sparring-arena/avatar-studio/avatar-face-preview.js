@@ -22,12 +22,18 @@ export function facePartPreview(part, value, currentFace) {
 
   const texture = document.createElement('canvas');
   texture.width = texture.height = 192;
-  const face = {
-    ...DEFAULT_FACE, preset, browShape: 'none', eyeShape: 'none', noseShape: 'none', mouthShape: 'none', cheeks: 'none',
-  };
-  if (part !== 'scar') face[part] = shape;
+  const face = part === 'preset'
+    ? { ...DEFAULT_FACE, preset: value }
+    : { ...DEFAULT_FACE, preset, browShape: 'none', eyeShape: 'none', noseShape: 'none', mouthShape: 'none', cheeks: 'none' };
+  if (part !== 'scar' && part !== 'preset') face[part] = shape;
   const scar = part === 'scar' && value ? {...DEFAULT_SCAR, style: value} : null;
   drawFace(texture.getContext('2d'), face, {includePaint: false, scar});
+
+  if (part === 'preset') {
+    const src = texture.toDataURL();
+    previews.set(key, src);
+    return src;
+  }
 
   const preview = document.createElement('canvas');
   preview.width = 128;

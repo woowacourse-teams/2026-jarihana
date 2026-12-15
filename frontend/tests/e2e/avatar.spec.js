@@ -6,7 +6,8 @@ import { installApiFixture, assertSurface } from "./api-fixture.js";
 
 const editor = page => page.getByRole("region", { name: "아바타 파츠 편집기" });
 const openParts = page => editor(page).getByRole("button", { name: "직접 꾸미기" }).click();
-const openPartSettings = page => page.getByRole("tabpanel").getByRole("button", { name: "상세 설정", exact: true }).click();
+const openStyle = page => page.getByRole("button", { name: "의상·소품", exact: true }).click();
+const openPartSettings = page => page.getByRole("button", { name: "상세 설정", exact: true }).click();
 const status = page => page.locator('.avatar-workspace-bar [role="status"]');
 // Software WebGL initializes every part template and portrait on each fresh frame.
 const expect = baseExpect.configure({ timeout: 20000 });
@@ -64,6 +65,7 @@ test("내 아바타를 생성·저장·재편집하고 삭제하면 기본형으
   await expect(editor(page).getByRole("button", { name: "곱슬머리와 민트", exact: true })).toBeVisible();
   await openParts(page);
   await editor(page).getByRole("button", { name: "머리 모양: 긴 웨이브", exact: true }).click();
+  await openStyle(page);
   await editor(page).getByRole("tab", { name: "신발", exact: true }).click();
   await editor(page).getByRole("button", { name: "신발 모양: 하이탑", exact: true }).click();
   await editor(page).getByRole("button", { name: "신발 색: 검정", exact: true }).click();
@@ -86,6 +88,7 @@ test("내 아바타를 생성·저장·재편집하고 삭제하면 기본형으
   await page.getByRole("link", { name: "아바타 수정하기", exact: true }).click();
   await openParts(page);
   await expect(editor(page).getByRole("button", { name: "머리 모양: 긴 웨이브", exact: true })).toHaveAttribute("aria-pressed", "true", { timeout: 20000 });
+  await openStyle(page);
   await editor(page).getByRole("tab", { name: "신발", exact: true }).click();
   await expect(editor(page).getByRole("button", { name: "신발 모양: 하이탑", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(editor(page).getByRole("button", { name: "신발 색: 검정", exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -105,6 +108,7 @@ test("내 아바타를 생성·저장·재편집하고 삭제하면 기본형으
   }
   expect(new Set(hatPreviews).size).toBe(4);
   await editor(page).getByRole("button", { name: "모자 모양: 캡", exact: true }).click();
+  await page.getByRole("button", { name: "얼굴·헤어", exact: true }).click();
   await editor(page).getByRole("tab", { name: "머리", exact: true }).click();
   await editor(page).getByRole("button", { name: "머리 모양: 단발머리", exact: true }).click();
   await page.getByRole("link", { name: "← 마이페이지" }).click();
@@ -142,6 +146,7 @@ test("모바일에서 파츠를 고르고 저장 실패 후 재시도하며 취�
   await expect(editor(page).getByRole("button", { name: "머리 모양: 가르마", exact: true })).toHaveAttribute("aria-pressed", "true");
   await editor(page).getByRole("button", { name: "되돌리기", exact: true }).click();
   await editor(page).getByRole("button", { name: "머리 모양: 단발머리", exact: true }).click();
+  await openStyle(page);
   await editor(page).getByRole("tab", { name: "신발", exact: true }).click();
   await editor(page).getByRole("button", { name: "신발 모양: 슬립온", exact: true }).click();
   await openPartSettings(page);
@@ -163,6 +168,7 @@ test("모바일에서 파츠를 고르고 저장 실패 후 재시도하며 취�
   await expect(page).toHaveURL(/\/my$/);
   await page.getByRole("link", { name: "아바타 수정하기", exact: true }).click();
   await openParts(page);
+  await openStyle(page);
   await editor(page).getByRole("tab", { name: "모자", exact: true }).click();
   await expect(editor(page).getByRole("button", { name: "모자 모양: 비니", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.locator('.avatar-editor-page').screenshot({ path: "test-results/avatar-hat-mobile.png" });
@@ -173,17 +179,71 @@ test("모바일에서 파츠를 고르고 저장 실패 후 재시도하며 취�
   await page.screenshot({ path: "test-results/avatar-shoes-mobile.png", fullPage: true });
   await editor(page).getByRole("tab", { name: "옷", exact: true }).click();
   await openPartSettings(page);
-  await editor(page).getByRole("button", { name: "옷 색: 라일락", exact: true }).click();
+  await editor(page).getByRole("button", { name: "상의 색: 라일락", exact: true }).click();
   await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
   await page.screenshot({ path: "test-results/avatar-editor-mobile.png", fullPage: true });
   await page.getByRole("link", { name: "← 마이페이지" }).click();
   await page.getByRole("button", { name: "저장하지 않고 나가기" }).click();
   await page.getByRole("link", { name: "아바타 수정하기" }).click();
   await openParts(page);
+  await openStyle(page);
   await editor(page).getByRole("tab", { name: "옷", exact: true }).click();
   await openPartSettings(page);
-  await expect(editor(page).getByRole("button", { name: "옷 색: 크림", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(editor(page).getByRole("button", { name: "상의 색: 크림", exact: true })).toHaveAttribute("aria-pressed", "true");
   await assertSurface(page, state, { axe: true });
+});
+
+test("옷의 세 탭에서 고른 상의와 하의, 허리띠를 저장하고 다시 확인한다", async ({ page }) => {
+  const state = await installApiFixture(page);
+  await page.setViewportSize({ width: 1280, height: 768 });
+  const workspace = editor(page);
+  const tab = name => workspace.getByRole("tab", { name, exact: true });
+  const card = name => workspace.getByRole("button", { name, exact: true });
+  await page.goto("/my/avatar");
+  await openParts(page);
+  await openStyle(page);
+  await expect(tab("옷")).toHaveAttribute("aria-selected", "true");
+  await expect(tab("상의")).toHaveAttribute("aria-selected", "true");
+  const [sections, categories, garments] = await Promise.all([
+    workspace.getByRole("group", { name: "꾸미기 분류" }),
+    workspace.getByRole("tablist", { name: "꾸밀 부분" }),
+    workspace.getByRole("tablist", { name: "옷 종류" }),
+  ].map(row => row.boundingBox()));
+  expect(categories.y).toBeGreaterThanOrEqual(sections.y + sections.height);
+  expect(garments.y).toBeGreaterThanOrEqual(categories.y + categories.height);
+  await expect(workspace.locator("select")).toHaveCount(0);
+  const top = workspace.getByRole("tabpanel", { name: "상의" });
+  const picker = top.getByRole("group", { name: "파츠 카드" });
+  const settings = top.getByRole("group", { name: "상세 설정" });
+  const [panelBox, pickerBox, settingsBox] = await Promise.all([top, picker, settings].map(node => node.boundingBox()));
+  expect(Math.min(pickerBox.height, settingsBox.height)).toBeGreaterThan(panelBox.height - 20);
+  await card("상의 모양: 반팔").click();
+  const plaid = picker.getByRole("radio", { name: "두 색 체크" });
+  await plaid.check();
+  await expect(plaid).toHaveAttribute("data-ph-capture-attribute-action", "avatar_detail_option_change");
+  await tab("하의").click();
+  await card("하의 모양: 반바지").click();
+  await workspace.getByRole("radio", { name: "무릎까지" }).check();
+  await tab("상의").click();
+  await expect(settings.getByRole("radio", { name: "반팔", exact: true })).toBeChecked();
+  await assertSurface(page, state, { axe: true });
+  await tab("허리띠").click();
+  await card("허리띠 형태: 천 매듭").click();
+  await card("저장하기").click();
+  await expect(page).toHaveURL(/\/my$/);
+  expect(state.avatar.appearance.details.outfit).toMatchObject({
+    shape: "shorts", sleeveLength: "short", shortsLength: "knee", beltStyle: "sash", pattern: "plaid"
+  });
+  await page.goto("/my/avatar");
+  await openParts(page);
+  await openStyle(page);
+  await expect(card("상의 모양: 반팔")).toHaveAttribute("aria-pressed", "true");
+  await expect(plaid).toBeChecked();
+  await tab("하의").click();
+  await expect(workspace.getByRole("radio", { name: "무릎까지" })).toBeChecked();
+  await tab("허리띠").click();
+  await expect(card("허리띠 형태: 천 매듭")).toHaveAttribute("aria-pressed", "true");
+  expect(state.unexpectedResponses).toEqual([]);
 });
 
 test("가방과 소지품을 회전해 살펴보고 저장·재편집하며 삭제하면 빈손으로 돌아간다", async ({ page }) => {
@@ -193,6 +253,7 @@ test("가방과 소지품을 회전해 살펴보고 저장·재편집하며 삭�
   await page.goto('/my/avatar');
   await openParts(page);
   await editor(page).getByRole('button', { name: '머리 모양: 긴 웨이브', exact: true }).click();
+  await openStyle(page);
   await editor(page).getByRole('tab', { name: '모자', exact: true }).click();
   await editor(page).getByRole('button', { name: '모자 모양: 버킷햇', exact: true }).click();
   await editor(page).getByRole('button', { name: '모자 색: 크림', exact: true }).click();
@@ -226,6 +287,7 @@ test("가방과 소지품을 회전해 살펴보고 저장·재편집하며 삭�
   expect(state.avatar.appearance).toMatchObject({ hat: 'bucket', bag: 'crossbody', bagColor: 'coral', handheld: 'icedCoffee' });
   await page.getByRole('link', { name: '아바타 수정하기', exact: true }).click();
   await openParts(page);
+  await openStyle(page);
   await editor(page).getByRole('tab', { name: '소지품', exact: true }).click();
   await expect(editor(page).getByRole('button', { name: '손에 드는 물건: 차가운 커피', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: '아바타 삭제', exact: true }).click();
@@ -247,11 +309,15 @@ test("미래 파츠가 섞여도 카드와 편집기를 표시하고 운영 빌�
   await page.getByRole("link", { name: "아바타 수정하기", exact: true }).click();
   await openParts(page);
   await expect(editor(page).getByRole("button", { name: "머리 모양: 긴 웨이브", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await openStyle(page);
   await editor(page).getByRole("tab", { name: "모자", exact: true }).click();
-  await expect(editor(page).getByRole("button", { name: "모자 모양: 모자 없음", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(editor(page).getByRole("button", { name: "모자 모양: 없음", exact: true })).toHaveAttribute("aria-pressed", "true");
   expect(state.avatar.appearance.hat).toBe("futureHat");
   await editor(page).getByRole("tab", { name: "소지품", exact: true }).click();
-  await expect(editor(page).getByRole("button", { name: "손에 드는 물건: 빈손", exact: true })).toHaveAttribute("aria-pressed", "true");
+  const emptyHand = editor(page).getByRole("button", { name: "손에 드는 물건: 없음", exact: true });
+  await expect(emptyHand).toHaveAttribute("aria-pressed", "true");
+  await expect(emptyHand.locator("svg")).toBeVisible();
+  await expect(emptyHand).toHaveText("없음");
   await editor(page).getByRole("button", { name: "손에 드는 물건: 휴대폰", exact: true }).click();
   await page.getByRole("button", { name: "저장하기", exact: true }).click();
   await expect(page).toHaveURL(/\/my$/);
@@ -301,7 +367,7 @@ test("회원가입에서 각 탭의 2D 표정·흉터·망토·머리핀을 가�
   await expect(page.getByRole("tab", { name: "세부 설정" })).toHaveCount(0);
   await page.getByRole("tab", { name: "얼굴", exact: true }).click();
   await openPartSettings(page);
-  await page.getByLabel("표정 방식").selectOption("simple");
+  await page.getByRole("radio", { name: "점눈과 미소" }).check();
   await page.getByRole("tabpanel").getByRole("button", { name: "파츠 선택", exact: true }).click();
   await page.getByRole("button", { name: "흉터 모양: 봉합 자국", exact: true }).click();
   await page.getByRole("tab", { name: "눈썹", exact: true }).click();
@@ -312,13 +378,15 @@ test("회원가입에서 각 탭의 2D 표정·흉터·망토·머리핀을 가�
   await page.getByRole("button", { name: "코 모양: 굽은 코선", exact: true }).click();
   await page.getByRole("tab", { name: "입", exact: true }).click();
   await page.getByRole("button", { name: "입 모양: V자 미소", exact: true }).click();
+  await openStyle(page);
   await page.getByRole("tab", { name: "망토·날개", exact: true }).click();
+  await expect(page.getByRole("button", { name: "없음", exact: true }).locator("svg")).toBeVisible();
   const cape = page.getByRole("tabpanel").getByRole("button", { name: "망토", exact: true });
   await expect(cape.locator("img")).toBeVisible({ timeout: 30000 });
   await cape.click();
   await expect(cape).toHaveAttribute("aria-pressed", "true");
   await openPartSettings(page);
-  await page.getByRole("tabpanel").getByLabel("망토 형태").selectOption("train");
+  await page.getByRole("radio", { name: "길게 흐르는 뒷자락" }).check();
   await page.getByRole("tab", { name: "모자", exact: true }).click();
   const hatPanel = page.getByRole("tabpanel");
   const pin = hatPanel.getByRole("button", { name: "모자 모양: 번개 머리핀", exact: true });
@@ -412,9 +480,12 @@ for (const width of [390, 1280]) {
     await page.screenshot({ path: `test-results/avatar-wardrobe-${width}.png` });
     await openParts(page);
     await expect(workspace.getByRole("tab", { name: "머리", exact: true })).toHaveAttribute("aria-selected", "true");
+    for (const name of ["추천 조합", "직접 꾸미기", "얼굴·헤어", "의상·소품"]) {
+      await expect(workspace.getByRole("button", { name, exact: true }).locator("svg")).toBeVisible();
+    }
     const tabRows = await workspace.getByRole("tab").evaluateAll(tabs =>
       new Set(tabs.map(tab => Math.round(tab.getBoundingClientRect().top))).size);
-    expect(tabRows).toBe(width > 820 ? 1 : 2);
+    expect(tabRows).toBe(1);
     if (width > 820) {
       const save = await saveButton.boundingBox();
       const remove = await studio.getByRole("button", { name: "아바타 삭제" }).boundingBox();

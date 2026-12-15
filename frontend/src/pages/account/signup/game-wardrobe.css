@@ -6,20 +6,12 @@
   text-align: left;
 }
 
-.game-wardrobe h2 {
+.gw-header {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin: 0 0 9px;
-  color: var(--color-ink);
-  font-size: clamp(23px, 2vw, 30px);
-  font-weight: 800;
-  line-height: 1.25;
-  letter-spacing: -0.055em;
-}
-
-.game-wardrobe h2 svg {
-  color: var(--color-brand-ink);
+  justify-content: space-between;
+  flex-shrink: 0;
+  gap: var(--space-3);
 }
 
 .game-wardrobe button {
@@ -44,36 +36,26 @@
 }
 
 .gw-mode {
-  display: flex;
-  gap: clamp(18px, 4cqw, 32px);
-  border-bottom: 1px solid var(--color-line);
+  flex: 0 1 20rem;
+  min-width: 0;
+  padding: 3px;
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-md);
 }
 
-.gw-mode button {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 47px;
-  padding-inline: 2px;
-  color: var(--color-text-muted);
-  font-size: 15px;
-  font-weight: 680;
-  letter-spacing: -0.035em;
+.game-wardrobe .gw-mode button {
+  flex: 1;
+  border-radius: calc(var(--radius-md) - 3px);
+  font-size: 17px;
+}
+
+.gw-mode button[aria-pressed="true"]:focus-visible {
+  outline-color: var(--color-surface);
 }
 
 .gw-mode button[aria-pressed="true"] {
-  color: var(--color-ink);
-  font-weight: 800;
-}
-
-.gw-mode button[aria-pressed="true"]::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 -1px;
-  height: 3px;
-  border-radius: 3px;
-  background: var(--color-brand);
+  background: var(--color-brand-ink);
+  color: var(--color-surface);
 }
 
 .gw-search {
@@ -223,46 +205,6 @@
 .gw-parts {
   min-width: 0;
 }
-.gw-parts .part-tabs {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: clamp(3px, 1.3cqw, 5px);
-  overflow: visible;
-}
-
-.gw-parts .part-tabs button {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 2px;
-  min-height: var(--touch-target);
-  padding: 3px 1px;
-  border: var(--border-thin) solid var(--color-line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  box-shadow: 0 1px 0 var(--color-line);
-  color: var(--color-text-muted);
-  font-size: clamp(10px, 2.85cqw, 13px);
-  font-weight: 650;
-  line-height: 1.15;
-  word-break: keep-all;
-}
-
-.gw-parts .part-tabs svg {
-  width: clamp(17px, 4.6cqw, 22px);
-  height: clamp(17px, 4.6cqw, 22px);
-}
-
-.gw-parts .part-tabs button[aria-selected="true"] {
-  border-color: var(--color-brand-ink);
-  background: var(--color-brand-soft);
-  box-shadow: 0 1px 0 var(--color-brand-ink), inset 0 0 0 1px var(--color-brand-ink);
-  color: var(--color-brand-ink);
-}
-
-.gw-parts .part-tabs button:focus-visible {
-  outline-offset: -3px;
-}
 
 .gw-parts .part-panel {
   display: grid;
@@ -270,14 +212,13 @@
   grid-template-rows: minmax(0, 1fr);
   gap: var(--space-2);
   min-block-size: 0;
-  padding-block: var(--space-2);
+  padding-block: var(--space-1);
   overflow: hidden;
   animation: gw-reveal 200ms ease-out;
 }
 
 .gw-parts :is(.part-picker, .part-settings) {
   min-block-size: 0;
-  max-block-size: clamp(14rem, 54svh, 34rem);
   overflow: auto;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
@@ -289,10 +230,7 @@
 
 .gw-parts .part-settings {
   gap: var(--space-3);
-  padding: var(--space-3);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  padding: var(--space-1);
 }
 
 .gw-parts .part-settings .edit-items input[type="range"] {
@@ -322,6 +260,10 @@
   grid-template-columns: repeat(auto-fill, minmax(min(104px, 100%), 1fr));
 }
 
+.gw-parts .part-options--outfit {
+  grid-template-columns: repeat(auto-fill, minmax(min(94px, 100%), 1fr));
+}
+
 .gw-parts .part-option {
   display: grid;
   place-items: center;
@@ -348,10 +290,12 @@
 .gw-parts .part-option:focus-visible {
   outline-offset: 2px;
 }
+.gw-parts .part-option :is(img, svg) {
+  height: clamp(62px, 12cqw, 84px);
+}
 .gw-parts .part-option img {
   display: block;
   width: 100%;
-  height: clamp(62px, 12cqw, 84px);
   object-fit: contain;
 }
 .gw-parts .part-option img:not([src]),
@@ -360,23 +304,67 @@
 }
 .game-wardrobe .edit-history {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 5px 12px;
-  border-top: 1px solid var(--color-line);
+  gap: var(--space-2);
 }
 
 .game-wardrobe .edit-history button {
-  min-height: 44px;
-  padding: 4px 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: var(--touch-target);
+  padding: var(--space-1);
   color: var(--color-text-muted);
   font-size: 13px;
 }
-.game-wardrobe .edit-history button:last-child {
-  margin-left: auto;
+
+.game-wardrobe .edit-history svg {
+  display: block;
+  width: 17px;
+  height: 17px;
 }
+
 .game-wardrobe .edit-history button:disabled {
   opacity: 0.5;
+}
+
+@container wardrobe (max-width: 43rem) {
+  .game-wardrobe .edit-history {
+    gap: 0;
+  }
+
+  .game-wardrobe .edit-history button {
+    width: var(--touch-target);
+  }
+
+  .game-wardrobe .edit-history span {
+    display: none;
+  }
+}
+
+@container wardrobe (max-width: 34rem) {
+  .gw-header {
+    gap: var(--space-1);
+  }
+
+  .game-wardrobe .gw-mode button {
+    font-size: 14px;
+    gap: var(--space-1);
+  }
+
+  .game-wardrobe .gw-mode svg {
+    width: 17px;
+    height: 17px;
+  }
+}
+
+@container wardrobe (max-width: 22rem) {
+  .game-wardrobe .gw-mode button {
+    flex-direction: column;
+    gap: 2px;
+    font-size: 13px;
+  }
 }
 
 @container wardrobe (max-width: 440px) {
@@ -390,12 +378,21 @@
 
 @container wardrobe (min-width: 34rem) {
   .gw-parts .part-panel--split {
-    grid-template-columns: minmax(0, 1fr) minmax(12.25rem, 36%);
+    grid-template-columns: minmax(0, 1fr) minmax(13.5rem, 37%);
     gap: var(--space-3);
+  }
+
+  .gw-parts .part-panel--split > .part-settings {
+    border-inline-start: 1px solid var(--color-line);
+    padding-inline-start: var(--space-4);
   }
 }
 
 @container wardrobe (width < 34rem) {
+  .gw-parts .outfit-tabs button {
+    flex: 1;
+  }
+
   .gw-parts .part-panel--split {
     grid-template-rows: auto minmax(0, 1fr);
   }
@@ -403,24 +400,19 @@
   .gw-parts .part-view-switch:not([hidden]) {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 3px;
-    padding: 3px;
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-md);
-    background: var(--color-surface-sunken);
+    border-block-end: 1px solid var(--color-line);
   }
 
   .gw-parts .part-view-switch button {
     min-height: var(--touch-target);
-    border-radius: var(--radius-sm);
+    border-block-end: 2px solid transparent;
     color: var(--color-text-muted);
     font-size: var(--text-caption);
     font-weight: 650;
   }
 
   .gw-parts .part-view-switch button[aria-pressed="true"] {
-    background: var(--color-surface);
-    box-shadow: 0 0 0 1px var(--color-line);
+    border-block-end-color: currentColor;
     color: var(--color-brand-ink);
   }
 
@@ -429,42 +421,25 @@
   .gw-parts .part-panel--split .part-settings-title {
     display: none;
   }
-
-  .gw-parts :is(.part-picker, .part-settings) {
-    max-block-size: clamp(12rem, 36svh, 21rem);
-  }
-}
-
-@container wardrobe (min-width: 45rem) {
-  .gw-parts .part-tabs {
-    grid-template-columns: repeat(13, minmax(0, 1fr));
-  }
 }
 
 @media (hover: hover) {
   .gw-preset:hover:not(:disabled) .gw-portrait img {
     transform: scale(1.045);
   }
-  .gw-mode button:hover:not(:disabled),
   .game-wardrobe .edit-history button:hover:not(:disabled) {
     color: var(--color-brand-ink);
   }
-  .gw-parts .part-option:hover:not([aria-pressed="true"]),
-  .gw-parts .part-tabs button:hover:not([aria-selected="true"]) {
+  .gw-parts .part-option:hover:not([aria-pressed="true"]) {
     background: color-mix(in srgb, var(--color-brand-soft) 50%, var(--color-surface));
-  }
-  .gw-parts .part-tabs button:hover {
-    border-color: var(--color-brand-ink);
   }
 }
 
 @keyframes gw-reveal {
   from {
-    opacity: 0.2;
     transform: translateX(var(--gw-dir, 8px));
   }
   to {
-    opacity: 1;
     transform: translateX(0);
   }
 }

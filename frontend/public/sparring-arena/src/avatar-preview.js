@@ -5,7 +5,7 @@ import { createStudioEnvironment } from './studio-materials.js';
 
 export { drawFace } from './studio-face.js';
 
-const componentFramings = new Set(['feet', 'bag', 'handheld']);
+const componentFramings = new Set(['feet', 'bag', 'handheld', 'belt']);
 const groundOffset = appearance => {
   const item = appearance?.details?.items?.find(item => item.anchor === 'groundSide');
   return item ? .36 + item.size * .12 : 0;
@@ -138,6 +138,13 @@ export function createAvatarPreview(container, {
         models.draw(0, { appearance: normalized }, origin, 1, {}, 0);
         visibility = models.pickMeshes.map(mesh => [mesh, mesh.visible]);
         if (feet) for (const [mesh] of visibility) mesh.visible &&= ['footwear', 'sole', 'studioFoot', 'studioShoeTrim', 'studioShoeDetail'].includes(mesh.userData.avatarMaterial);
+        if (framing === 'belt') {
+          detailCamera.left = detailCamera.bottom = -.46;
+          detailCamera.right = detailCamera.top = .46;
+          detailCamera.position.set(0, .84, 6);
+          detailCamera.lookAt(0, .84, 0);
+          detailCamera.updateProjectionMatrix();
+        }
         if (framing === 'bag') {
           for (const [mesh] of visibility) mesh.visible &&= mesh.userData.avatarMaterial.startsWith('bag');
           const angle = normalized.bag === 'backpack' ? [1.2, 1.4, -3.5] : normalized.bag === 'shoulder' ? [2.7, 1.3, -1.8] : [0.9, 1.35, 3.4];
