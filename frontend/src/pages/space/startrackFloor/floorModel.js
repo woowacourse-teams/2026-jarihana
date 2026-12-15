@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { createClearWindowMaterial } from "../roomGlazing";
 import {
   atrium, atriumEdges, buildingBounds, galaxyDoor, libraryElevation, libraryStairs, libraryStairSteps, mechanicalDoor, northFacade,
-  openCeilingHeight, planPoint, publicPartitions, restroomNorth, restroomSouth, structuralColumns, westFacade, yardBounds
+  planPoint, publicPartitions, restroomNorth, restroomSouth, structuralColumns, westFacade, yardBounds
 } from "./floorPlan";
 import { addLibrary, createFacadeGlass, createInteriorEnvelope } from "./buildingDetails";
 import { addServiceAreas } from "./serviceAreasModel";
@@ -19,7 +19,7 @@ const color = {
   road: "#d8d1bb", teal: "#80aba2", cushion: "#726c75"
 };
 
-export function createFloorModel(winterYard = false) {
+export function createFloorModel(winterYard, ceilingHeight) {
   const root = new THREE.Group();
   const seats = [];
   function addSeat(x, z, surfaceY, yaw, floor = 0) {
@@ -231,7 +231,7 @@ export function createFloorModel(winterYard = false) {
   wall(westFacade, 1253, 1166, 1253, color.concrete, 0.58);
   wall(1219, 1253, 1973, 1253, color.concrete, 0.58);
   for (const [left, top, right, bottom, elevation = 0] of structuralColumns) {
-    block(color.column, left, right, top, bottom, openCeilingHeight - elevation, elevation);
+    block(color.column, left, right, top, bottom, ceilingHeight - elevation, elevation);
     if (elevation === libraryElevation) {
       const a = p(left, top), b = p(right, bottom);
       lowerWalkables.push({ minX: a.x, maxX: b.x, minZ: a.z, maxZ: b.z });
@@ -256,7 +256,7 @@ export function createFloorModel(winterYard = false) {
   addStartrackSurroundings(parts);
   addLibrary({ ...parts, lowerElevation: libraryElevation, lowerWalkables });
   addServiceAreas(parts);
-  const interiors = createInteriorEnvelope(b, color, material, floorContacts);
+  const interiors = createInteriorEnvelope(b, color, material, floorContacts, ceilingHeight);
   addWorkspaces({ ...parts, interiors, partition, place });
   root.add(interiors);
 

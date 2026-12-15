@@ -1,4 +1,4 @@
-// Run with node frontend/scripts/startrack-floor/publish-blueprint.cjs [--check].
+// Run with node frontend/scripts/startrack-floor/publish-blueprint.cjs [--stage-layout-patch] [--check].
 const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
@@ -8,15 +8,18 @@ const { furnitureCatalog } = require("../../tests/fixtures/clubhouse-seeds.cjs")
 const migrationPath = path.resolve(__dirname,
   "../../../backend/src/main/resources/db/migration/V69__replace_startrack_with_thirteenth_floor.sql");
 
+const stageLayoutMigrationPath = path.resolve(__dirname,
+  "../../../backend/src/main/resources/db/migration/V78__resize_startrack_stage.sql");
+
 async function compileScene(outputPath) {
   const scene = path.resolve(__dirname, "../../src/pages/space/startrackFloor/scene.js");
   const catalog = path.resolve(__dirname, "../../src/features/group-space/furnitureCatalog.js");
   const entry = path.join(outputPath, "entry.cjs");
   await fs.writeFile(entry, `const { installFurnitureCatalog } = require(${JSON.stringify(catalog)});
 const { createStartrackFloor } = require(${JSON.stringify(scene)});
-module.exports = catalog => {
+module.exports = (catalog, compactStage) => {
   installFurnitureCatalog(catalog);
-  return createStartrackFloor(true);
+  return createStartrackFloor(true, false, compactStage);
 };
 `);
   const compiler = webpack({
@@ -36,7 +39,7 @@ module.exports = catalog => {
   }));
 }
 
-function loadBlueprint(bundle) {
+function loadBlueprint(bundle, compactStage = false) {
   const noDrawing = () => {};
   // The scene builds decorative textures on canvas. The export only reads spatial data.
   globalThis.document = {
@@ -55,7 +58,7 @@ function loadBlueprint(bundle) {
     }
   };
   try {
-    return require(bundle)(furnitureCatalog);
+    return require(bundle)(furnitureCatalog, compactStage);
   } finally {
     delete globalThis.document;
   }
@@ -79,11 +82,35 @@ function replacePayload(sql, tag, value) {
   return parts.join(marker);
 }
 
-async function publish(check) {
+function stageLayoutPatch(bundle, previous) {
+  const { geometry: next } = loadBlueprint(bundle, true);
+  const onDeck = ({ walkSurface }) => Math.abs((walkSurface?.height ?? 0) - 0.22) < 0.0001;
+  const previousFixtures = previous.facilityWalk.filter(area => !onDeck(area));
+  const nextFixtures = next.facilityWalk.filter(area => !onDeck(area));
+  if (previousFixtures.length !== nextFixtures.length) throw new Error("Unexpected change in Startrack fixtures.");
+  const fixtures = previousFixtures.flatMap((area, i) => JSON.stringify(area) === JSON.stringify(nextFixtures[i])
+    ? [] : [{ previous: area, next: nextFixtures[i] }]);
+  return { ceilingHeight: next.building.height, fixtures, stageWalk: next.facilityWalk.filter(onDeck) };
+}
+
+async function publish(check, stagePatch) {
   const scratch = await fs.mkdtemp(path.join(os.tmpdir(), "startrack-blueprint-"));
   try {
     await compileScene(scratch);
-    const { geometry, spawn, defaultRoom } = loadBlueprint(path.join(scratch, "scene.cjs"));
+    const bundle = path.join(scratch, "scene.cjs");
+    const { geometry, spawn, defaultRoom } = loadBlueprint(bundle);
+    if (stagePatch) {
+      const patch = stageLayoutPatch(bundle, geometry);
+      if (check) {
+        const original = await fs.readFile(stageLayoutMigrationPath, "utf8");
+        if (replacePayload(original, "stage_layout", patch) !== original) {
+          throw new Error("The resized Startrack stage payload differs from the scene.");
+        }
+      } else {
+        process.stdout.write(formatJson(patch) + "\n");
+      }
+      return;
+    }
     if (defaultRoom.items.some(item => item.id.startsWith("startrack-legacy-memory-"))) {
       throw new Error("The default room reserves the legacy memory ID prefix.");
     }
@@ -98,7 +125,7 @@ async function publish(check) {
   }
 }
 
-publish(process.argv.includes("--check")).catch(error => {
+publish(process.argv.includes("--check"), process.argv.includes("--stage-layout-patch")).catch(error => {
   console.error(error);
   process.exitCode = 1;
 });

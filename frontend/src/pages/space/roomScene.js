@@ -914,7 +914,7 @@ export function createRoomScene(container, callbacks) {
     const layout = getRoomLayout(nextRoom);
     const floorPlan = hasStartrackStageScreen(nextRoom);
     const winterYard = floorPlan && Boolean(layout.christmasScenery);
-    shell = floorPlan ? createStartrackFloor(false, winterYard).root : createRoomShell({ floorColor: colors.floor, wallColor: colors.wall,
+    shell = floorPlan ? createStartrackFloor(false, winterYard, layout.compactStage === true).root : createRoomShell({ floorColor: colors.floor, wallColor: colors.wall,
       [ROOM_BLUEPRINT]: nextRoom[ROOM_BLUEPRINT], template: nextRoom.template, version: nextRoom.version, atmosphere: nextRoom.atmosphere, onSurfaceReady: render, accentColor: nextRoom.accentColor, matColor: nextRoom.matColor });
     applyBakedWallOcclusion(shell, nextRoom.template, geometryVersion(nextRoom));
     batchRoomDetails(shell);

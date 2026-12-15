@@ -373,7 +373,7 @@ export function facilityBounds(template, placement = false, version = 9) {
   if (template?.[ROOM_BLUEPRINT]) {
     const { geometry, blueprintRef } = template[ROOM_BLUEPRINT];
     const areas = geometry[placement ? "facilityPlacement" : "facilityWalk"] ?? [];
-    if ((blueprintRef.templateKey === "startrack" && blueprintRef.version === 19) ||
+    if ((blueprintRef.templateKey === "startrack" && (blueprintRef.version === 19 || geometry.compactStage)) ||
       (blueprintRef.templateKey === "startrack-christmas" && blueprintRef.version === 20)) {
       return alignRestroomBounds(areas);
     }

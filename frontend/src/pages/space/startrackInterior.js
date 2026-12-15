@@ -246,7 +246,7 @@ function addScreen(root, bounds, box) {
   const display = new THREE.Group();
   display.name = "startrack-presentation";
   const facility = bounds.walkSurface ? bounds : legacyScreenFacility(bounds);
-  const { walkSurface: deck, obstacle, freestanding = true } = facility;
+  const { walkSurface: deck, obstacle, freestanding = true, stageMounted = false } = facility;
   const halfSpan = deck.halfWidth, arcStart = deck.arcStartZ - deck.minZ;
   display.position.set(deck.x, 0, deck.minZ);
   root.add(display);
@@ -268,9 +268,9 @@ function addScreen(root, bounds, box) {
   const { width, depth } = obstacle;
   const frameX = obstacle.x - deck.x, frameZ = freestanding ? obstacle.z - deck.minZ : 0.19;
   const activeWidth = width - 0.08, activeHeight = activeWidth * 9 / 16;
-  const height = activeHeight + 0.08, centerY = deck.height + 0.07 + height / 2;
+  const height = activeHeight + 0.08, centerY = deck.height + (stageMounted ? 0 : 0.07) + height / 2;
   const mount = freestanding ? display : root.getObjectByName("startrack-back-wall-construction");
-  if (freestanding) {
+  if (freestanding && !stageMounted) {
     for (const x of [-0.36, 0.36]) box("display-foot", 0.24, 0.07, 0.48, "#52585c", frameX + width * x, deck.height + 0.035, frameZ, display);
   }
   const frame = box("display-frame", width, height, depth, "#333a3e", frameX, centerY, frameZ, mount);
