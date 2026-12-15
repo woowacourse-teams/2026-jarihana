@@ -15,7 +15,10 @@ function setup(...lights) {
   const texture = grid.uniforms.roomLightGrid.value;
   const counts = grid.uniforms.roomLightCounts.value;
   const { data, width, height } = texture.image;
-  const mask = (x, y, z) => data[Math.floor(x + 32) + width * (Math.floor(y + 2) + height * Math.floor(z + 32))];
+  const mask = (x, y, z) => {
+    const index = 2 * (Math.floor(x + 32) + width * (Math.floor(y + 2) + height * Math.floor(z + 32)));
+    return [data[index], data[index + 1]];
+  };
   return { scene, fixtures, runtime, grid, texture, counts, mask };
 }
 
@@ -26,9 +29,9 @@ test("light indices stay in renderer order when a floor goes dark or furniture m
   const lamp = new THREE.PointLight(0xffffff, 1, 1);
   const { runtime, fixtures, texture, counts, mask } = setup(dim, spot, lamp);
   expect(counts.toArray()).toEqual([2, 1]);
-  expect(mask(0, 0, 0)).toBe(0x10002);
-  expect(mask(0, 3, 0)).toBe(0x10000);
-  expect(mask(4, 3, 0)).toBe(0);
+  expect(mask(0, 0, 0)).toEqual([2, 1]);
+  expect(mask(0, 3, 0)).toEqual([0, 1]);
+  expect(mask(4, 3, 0)).toEqual([0, 0]);
   const version = texture.version;
   lamp.intensity = 4;
   runtime.refresh();
@@ -36,12 +39,12 @@ test("light indices stay in renderer order when a floor goes dark or furniture m
   lamp.position.x = 8;
   spot.target.position.set(6, 5, 0);
   runtime.refresh();
-  expect(mask(0, 0, 0)).toBe(0);
-  expect(mask(8, 0, 0)).toBe(2);
-  expect(mask(4, 5, 0)).toBe(0x10000);
+  expect(mask(0, 0, 0)).toEqual([0, 0]);
+  expect(mask(8, 0, 0)).toEqual([2, 0]);
+  expect(mask(4, 5, 0)).toEqual([0, 1]);
   fixtures.visible = false;
   runtime.refresh();
-  expect(mask(8, 0, 0)).toBe(0);
+  expect(mask(8, 0, 0)).toEqual([0, 0]);
   expect(counts.toArray()).toEqual([2, 1]);
   const dispose = jest.spyOn(texture, "dispose");
   runtime.dispose();
@@ -52,26 +55,29 @@ test("light coverage includes cell corners, both sides of a seam and unlimited l
   const lamp = new THREE.PointLight(0xffffff, 1, 0.01);
   const unlimited = new THREE.PointLight(0xffffff, 1, 0);
   const { runtime, mask } = setup(lamp, unlimited);
-  expect(mask(-0.001, -0.001, -0.001)).toBe(3);
-  expect(mask(0.001, 0.001, 0.001)).toBe(3);
-  expect(mask(31, 13, -32)).toBe(2);
+  expect(mask(-0.001, -0.001, -0.001)).toEqual([3, 0]);
+  expect(mask(0.001, 0.001, 0.001)).toEqual([3, 0]);
+  expect(mask(31, 13, -32)).toEqual([2, 0]);
   runtime.dispose();
 });
 
 test("oversized or reordered light lists fall back and recover without stale bits", () => {
-  const spots = Array.from({ length: 17 }, () => new THREE.SpotLight());
-  const { runtime, counts, fixtures, mask } = setup(...spots);
+  const spots = Array.from({ length: 33 }, () => new THREE.SpotLight(0xffffff, 1, 2));
+  const { runtime, counts, fixtures, mask } = setup(new THREE.PointLight(0xffffff, 1, 1), ...spots);
   expect(counts.toArray()).toEqual([-1, -1]);
   fixtures.remove(spots.pop());
   runtime.sync();
-  expect(counts.toArray()).toEqual([0, 16]);
-  expect(mask(0, 0, 0)).toBe(0xffff0000);
+  expect(counts.toArray()).toEqual([1, 32]);
+  expect(mask(0, 0, 0)).toEqual([1, 0xffffffff]);
+  spots[31].intensity = 0;
+  runtime.refresh();
+  expect(mask(0, 0, 0)).toEqual([1, 0x7fffffff]);
   spots[0].map = new THREE.Texture();
   runtime.refresh();
   expect(counts.toArray()).toEqual([-1, -1]);
   spots[0].map = null;
   runtime.refresh();
-  expect(counts.toArray()).toEqual([0, 16]);
+  expect(counts.toArray()).toEqual([1, 32]);
   runtime.dispose();
 });
 
@@ -83,7 +89,7 @@ test("light layers outside the default camera mask disable the grid until remove
   fixtures.remove(extra);
   runtime.sync();
   expect(counts.toArray()).toEqual([1, 0]);
-  expect(mask(0, 0, 0)).toBe(1);
+  expect(mask(0, 0, 0)).toEqual([1, 0]);
   runtime.dispose();
 });
 
@@ -101,6 +107,9 @@ test("Lambert decor keeps its original diffuse shading and the same point and sp
     expect(shader.fragmentShader).toContain("getPointLightInfo");
     expect(shader.fragmentShader).toContain("getSpotLightInfo");
     expect(shader.fragmentShader).toContain("texelFetch(roomLightGrid");
+    expect(shader.fragmentShader).toContain("roomMask.r & (1u << UNROLLED_LOOP_INDEX)");
+    expect(shader.fragmentShader).toContain("roomMask.g & (1u << UNROLLED_LOOP_INDEX)");
+    expect(shader.fragmentShader).toContain("NUM_SPOT_LIGHTS <= 32");
     expect(shader.fragmentShader).toContain("NUM_SPOT_LIGHT_SHADOWS == 0");
     expect(Boolean(shader.uniforms.roomFill)).toBe(material === wall);
   }

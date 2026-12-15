@@ -3,27 +3,24 @@ import { getDioramaBounds } from "./islandLayout";
 import { DEFAULT_ATMOSPHERE } from "./roomState";
 import { gridLookup } from "./roomLightGrid";
 
-const directLighting = THREE.ShaderChunk.lights_fragment_begin.replace(
-  /(get(?:Point|Spot)LightInfo\(\s*(\w+),[^;]+;[\s\S]*?)(RE_Direct\([^;]+;)/g,
-  // Avoid computing attenuation and shadows for lights with zero irradiance.
-  // Clearcoat has its own normal, and distance zero denotes an unlimited light.
-  (_, setup, light, shade) => `
-    if (
-      #ifdef ROOM_LIGHT_GRID
-        (roomMask & (1u << (UNROLLED_LOOP_INDEX + ${light === "spotLight" ? 16 : 0}))) != 0u
-      #else
-        (${light}.distance <= 0.0 || distance(${light}.position, geometryPosition) < ${light}.distance)
-      #endif
-      #ifndef USE_CLEARCOAT
-        && dot(${light}.position - geometryPosition, geometryNormal) > 0.0
-      #endif
-    ) {
-      ${setup}
-      if (directLight.visible) { ${shade} }
-    }`
-);
+// Let Three compute distance and normal terms only once for each candidate.
+function lightShader(grid) {
+  const source = THREE.ShaderChunk.lights_fragment_begin;
+  const chunk = grid ? source.replace("IncidentLight directLight;", "$&" + gridLookup) : source;
+  return chunk.replace(/(get(Point|Spot)LightInfo\([^;]+;[\s\S]*?)(RE_Direct\([^;]+;)/g,
+    (_, setup, kind, shade) => {
+      const lighting = `${setup}if (directLight.visible) { ${shade} }`;
+      if (!grid) return lighting;
+      return `
+        #ifdef ROOM_LIGHT_GRID
+          if ((roomMask.${kind === "Point" ? "r" : "g"} & (1u << UNROLLED_LOOP_INDEX)) != 0u)
+        #endif
+        { ${lighting} }`;
+    });
+}
 
-const clusteredLighting = directLighting.replace("IncidentLight directLight;", "$&" + gridLookup);
+const directLighting = lightShader(false);
+const clusteredLighting = lightShader(true);
 
 function createBandAcousticBounce() {
   const direction = new THREE.Vector3(1, -1, 0).normalize();
