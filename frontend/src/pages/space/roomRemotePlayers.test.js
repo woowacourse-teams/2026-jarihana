@@ -7,6 +7,7 @@ import { walkPropBaseOffset } from "./roomModels.js";
 import { createRoomStore } from "../../features/group-space/realtime/roomStore.js";
 import { installFurnitureCatalog } from "../../features/group-space/furnitureCatalog.js";
 import propSurfaceAnchors from "./propSurfaceAnchors.json";
+import { createAvatarVideos } from "./avatarVideoSurface.js";
 
 let frame;
 beforeEach(() => {
@@ -21,6 +22,37 @@ const state = (extra = {}) => ({ type: "ROOM_SNAPSHOT", roomEpoch: "e", connecti
   controlSeq: 1, frameSeq: 1, serverTime: 1000, selfId: "1", participants: [actor("1", 0), actor("2", 3)], items: [], assets: {}, ...extra });
 const seat = { assetId: "stool", slot: 0 };
 const seatedRoom = { template: "lounge", version: 12, items: [{ id: "stool", kind: "stool", x: 4, z: 1, rotation: 0 }] };
+
+test("webcam follows an avatar without speech across sitting and model replacement", () => {
+  const store = createRoomStore({ now: () => 1000 });
+  const scene = new THREE.Scene();
+  const videos = createAvatarVideos(jest.fn());
+  const players = createRemotePlayers(scene, jest.fn(), () => seatedRoom, undefined, undefined, undefined, videos.place);
+  const video = document.createElement("video");
+  const member = { ...actor("2", 3), locomotion: "idle", avatarAppearance: AVATAR_PRESETS[0].appearance };
+  try {
+    videos.set([{ memberId: "2", video }]);
+    store.apply(state({ participants: [member] }));
+    players.setStore(store);
+    frame(1000);
+    const face = scene.getObjectByName("avatar-webcam");
+    const height = face.position.y;
+    expect(face.getWorldPosition(new THREE.Vector3()).x).toBeCloseTo(3);
+    expect(height).toBeGreaterThan(1.3);
+    expect(height).toBeLessThan(1.6);
+    const texture = face.material.map;
+    store.apply(state({ participants: [{ ...member, seat }] }));
+    players.refresh();
+    frame(1001);
+    expect(scene.getObjectByName("avatar-webcam")).toBe(face);
+    expect(face.material.map).toBe(texture);
+    expect(height - face.position.y).toBeCloseTo(0.2 * 0.82);
+    expect(face.getWorldPosition(new THREE.Vector3()).x).toBeCloseTo(4);
+    store.apply(state({ participants: [] }));
+    players.refresh();
+    expect(face.parent).toBeNull();
+  } finally { players.dispose(); videos.dispose(); }
+});
 
 test("new speech updates only the speaking avatar's bubble and follows its position", () => {
   HTMLCanvasElement.prototype.getContext.mockReturnValue({ strokeText() {}, fillText() {} });

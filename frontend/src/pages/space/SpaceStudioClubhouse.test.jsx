@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { createRoomStore } from "../../features/group-space/realtime/roomStore.js";
 import { SpaceStudioPage } from "./SpaceStudioPage";
-import { ROOM_LIGHT_SWITCH_ID } from "./clubhouseInteractions";
+import { ROOM_LIGHT_SWITCH_ID, STARTRACK_STAGE_SCREEN } from "./clubhouseInteractions";
 import { listenToRoomPlaySounds } from "./roomPlayAudio.js";
 import { DEFAULT_ROOM_ZOOM } from "./roomCameraZoom";
+import { bindRoomBlueprint } from "./roomLayout";
 import { createInitialRoom, findOpenPosition, validateRoom } from "./roomState";
 
 let sceneProps;
@@ -26,16 +27,43 @@ function options() {
   const room = createInitialRoom();
   room.items.push({ id: "activity-frame", kind: "memory", title: "첫 모임", note: "기록", photo: "", link: "https://example.com/groups/42?tab=activities&activity=12", ...findOpenPosition("memory", room.items, room, "building"), rotation: 0 });
   expect(validateRoom(room)).toEqual(room);
-  return { initialRoom: room, groupContext, onSave: jest.fn(), canEdit: true,
+  return { initialRoom: room, groupContext, memberId: "1", onSave: jest.fn(), canEdit: true,
     clubhouse: { mode: "use", onModeChange: jest.fn(), onOpenFeature: jest.fn(),
       overlay: <aside aria-label="모임 패널">패널 내용</aside> } };
 }
 
 beforeEach(() => {
+  sessionStorage.setItem("clubhouse-control-guide-seen", "true");
   mockOpenMusic.mockReset();
   mockSharedCommand.mockClear();
   mockRealtimeStatus = { status: "connected" };
   delete mockRuntime.store;
+});
+
+test("the first visit pauses play for the keyboard guide, remembers completion and supports replay", () => {
+  sessionStorage.removeItem("clubhouse-control-guide-seen");
+  const props = options();
+  const { unmount } = render(<SpaceStudioPage {...props} />);
+  expect(screen.queryByRole("dialog", { name: "키보드로 이동" })).not.toBeInTheDocument();
+  act(() => sceneProps.onStatusChange("ready"));
+
+  const firstStep = screen.getByRole("dialog", { name: "키보드로 이동" });
+  expect(firstStep).toHaveTextContent("Space는 점프");
+  expect(sceneProps.walkInputBlocked).toBe(true);
+  fireEvent.click(within(firstStep).getByRole("button", { name: "다음" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "마우스로 둘러보고 행동하기" })).getByRole("button", { name: "다음" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "도움말 다시 보기" })).getByRole("button", { name: "시작" }));
+
+  expect(sceneProps.walkInputBlocked).toBe(false);
+  expect(sessionStorage.getItem("clubhouse-control-guide-seen")).toBe("true");
+  unmount();
+  render(<SpaceStudioPage {...props} />);
+  act(() => sceneProps.onStatusChange("ready"));
+  expect(screen.queryByRole("dialog", { name: "키보드로 이동" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "조작 도움말" }));
+  fireEvent.click(screen.getByRole("button", { name: "화살표 가이드 다시 보기" }));
+  fireEvent.keyDown(within(screen.getByRole("dialog", { name: "키보드로 이동" })).getByRole("button", { name: "다음" }), { key: "Escape" });
+  expect(sceneProps.walkInputBlocked).toBe(false);
 });
 
 test("the building sign follows the actual group name independently of the saved room name", () => {
@@ -119,6 +147,31 @@ test("the web preview shows the Christmas scene without an interactive event", (
   expect(sceneProps.view).toBe("front");
   expect(sceneProps.christmasEvent).toEqual({ configuration, readOnly: true });
   expect(sceneProps.onChristmasInteraction).toBeUndefined();
+});
+
+test("visitors can open the same Christmas controls and only see the membership notice after using one", () => {
+  const props = options();
+  const christmasConfiguration = {
+    tree: { x: 14, z: 21 }, gifts: [{ id: "gift-1" }], wantedSnowmen: [
+      { id: "snowman-wanted", wantedPoster: { portrait: "wanted-snowman-round.png" } }
+    ]
+  };
+  const submit = jest.fn();
+  render(<SpaceStudioPage {...props} canEdit={false} memberId={undefined}
+    christmasConfiguration={christmasConfiguration} christmasEvent={{ submit }} />);
+  act(() => sceneProps.onStatusChange("ready"));
+  const eventControls = screen.getByRole("group", { name: "크리스마스 이벤트 현황" });
+  expect(within(eventControls).getAllByRole("button")).toHaveLength(3);
+  expect(screen.queryByText(/모임원만 참여할 수 있어요/)).not.toBeInTheDocument();
+  fireEvent.click(within(eventControls).getByRole("button", { name: /선물 상자 현황/ }));
+  const dialog = screen.getByRole("dialog", { name: "크리스마스 이벤트" });
+  expect(dialog).toHaveTextContent("크리스마스 이벤트는 모임원만 참여할 수 있어요.");
+  expect(sceneProps.walkInputBlocked).toBe(true);
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(sceneProps.walkInputBlocked).toBe(false);
+  act(() => sceneProps.onChristmasInteraction("gift", "gift-1"));
+  expect(screen.getByRole("dialog", { name: "크리스마스 이벤트" })).toBeInTheDocument();
+  expect(submit).not.toHaveBeenCalled();
 });
 
 test("event targets record gifts and snowman guesses and close back into the same room", async () => {
@@ -306,6 +359,54 @@ test.each(["ROOM_SNAPSHOT", "ROOM_STATE"])("a guest automatically watches a pres
   expect(mockSharedCommand.mock.calls).toEqual([[{ action: "WATCH_SCREEN_SHARE", shareId: "share" }]]);
 });
 
+test.each(["startrack", "startrack-christmas"])("a member can start and stop sharing on the built-in %s screen", async (template) => {
+  const props = options();
+  const blueprint = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack");
+  const room = bindRoomBlueprint({ ...blueprint.defaultRoom, template, items: [] }, blueprint);
+  const store = createRoomStore();
+  mockRuntime.store = store;
+  const assetId = STARTRACK_STAGE_SCREEN.id;
+  const snapshot = { type: "ROOM_SNAPSHOT", selfId: "1", serverTime: 1000, participants: [] };
+  const stop = jest.fn();
+  const track = { addEventListener: jest.fn(), stop };
+  const capture = { getVideoTracks: () => [track], getTracks: () => [track] };
+  const devices = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
+  const getDisplayMedia = jest.fn().mockResolvedValue(capture);
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getDisplayMedia } });
+  try {
+    await act(async () => render(<SpaceStudioPage {...props} initialRoom={room} memberId="1"
+      clubhouse={{ ...props.clubhouse, canShareScreen: true }} />));
+    await act(async () => sceneProps.onSelect(assetId));
+    expect(getDisplayMedia).toHaveBeenCalledWith({ video: true, audio: false });
+    expect(mockSharedCommand).toHaveBeenCalledWith({ action: "START_SCREEN_SHARE", assetId });
+
+    act(() => store.apply({ ...snapshot, screenShares: [{ assetId, shareId: "stage-share", presenterMemberId: "1", status: "LIVE" }] }));
+    act(() => sceneProps.onSelect(assetId));
+    expect(mockSharedCommand).toHaveBeenCalledWith({ action: "STOP_SCREEN_SHARE", shareId: "stage-share" });
+  } finally {
+    if (devices) Object.defineProperty(navigator, "mediaDevices", devices);
+    else delete navigator.mediaDevices;
+  }
+});
+
+test("a guest can reopen a live built-in stage share from the toolbar", async () => {
+  const props = options();
+  const blueprint = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack");
+  const room = bindRoomBlueprint({ ...blueprint.defaultRoom, items: [] }, blueprint);
+  const assetId = STARTRACK_STAGE_SCREEN.id;
+  const store = createRoomStore();
+  mockRuntime.store = store;
+  store.apply({ type: "ROOM_SNAPSHOT", selfId: "2", serverTime: 1000, participants: [],
+    screenShares: [{ assetId, shareId: "stage-share", presenterMemberId: "1", status: "LIVE" }] });
+  await act(async () => render(<SpaceStudioPage {...props} initialRoom={room} memberId="2" canEdit={false} />));
+  expect(mockSharedCommand.mock.calls).toEqual([[{ action: "WATCH_SCREEN_SHARE", shareId: "stage-share" }]]);
+  expect(sceneProps.projection).toEqual([{ assetId, shareId: "stage-share", seatSlot: undefined, video: null }]);
+  act(() => sceneProps.onOpenPresentation());
+  const dialog = screen.getByRole("dialog", { name: "발표 스크린" });
+  expect(within(dialog).getByRole("button", { name: "다시 시청" })).toBeVisible();
+  expect(within(dialog).queryByRole("button", { name: "발표 종료" })).toBeNull();
+});
+
 test("a guest entering during a seat share gets the correct laptop and can reopen its viewing controls", async () => {
   const props = options();
   const room = props.initialRoom;
@@ -417,6 +518,7 @@ test("use mode opens the shared feature while blocking all furniture edits", () 
 
 test("shared visits show the saved layout while editing retains the draft", () => {
   const props = options();
+  props.clubhouse.onPlayViewChange = jest.fn();
   const { rerender } = render(<SpaceStudioPage {...props} />);
   fireEvent.click(screen.getByRole("button", { name: "메뉴 펼치기" }));
   expect(within(screen.getByRole("navigation", { name: "아지트 메뉴" })).getByRole("button", { name: "활동 기록" })).toBeVisible();
@@ -424,6 +526,9 @@ test("shared visits show the saved layout while editing retains the draft", () =
   fireEvent.click(screen.getByRole("button", { name: "시점 설정" }));
   expect(screen.queryByRole("navigation", { name: "아지트 메뉴" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "3인칭" }));
+  expect(props.clubhouse.onPlayViewChange).toHaveBeenCalledWith("thirdPerson");
+  props.clubhouse = { ...props.clubhouse, playView: "thirdPerson" };
+  rerender(<SpaceStudioPage {...props} />);
   expect(screen.queryByRole("navigation", { name: "꾸미기 도구" })).not.toBeInTheDocument();
   expect(sceneProps.focusBuilding).toBe(false);
   act(() => sceneProps.onZoomChange(DEFAULT_ROOM_ZOOM / 2));
@@ -645,7 +750,19 @@ test("visiting from the web hero keeps the canvas and hands control to first per
 });
 
 
-test("only an explicitly disabled realtime service restores standalone interactions", () => {
+test("a signed-out guest can walk locally without waiting for a room connection", () => {
+  const props = options();
+  const { rerender } = render(<SpaceStudioPage {...props} memberId={undefined} canEdit={false} />);
+  expect(sceneProps).toMatchObject({
+    view: "firstPerson", interactive: true, editable: false, realtime: null, roomChatEnabled: false
+  });
+  expect(props.onSave).not.toHaveBeenCalled();
+
+  rerender(<SpaceStudioPage {...props} memberId="2" canEdit={false} />);
+  expect(sceneProps.realtime).toMatchObject({ connection: mockRuntime.connection, canShareScreen: false });
+});
+
+test("a signed-in visitor only gets standalone interactions when realtime is explicitly disabled", () => {
   const props = options();
   mockRealtimeStatus = { status: "error", error: { code: "REALTIME_DISABLED", message: "disabled" } };
   const { rerender } = render(<SpaceStudioPage {...props} canEdit={false} />);

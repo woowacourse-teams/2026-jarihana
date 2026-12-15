@@ -25,7 +25,7 @@ final class FacilityCollisionGrid {
         for (JsonNode area : facilities) {
             FacilityWalkSurface.validate(area);
             boolean surface = area.has("walkSurface");
-            if (surface) floorSurfaces.add(area);
+            if (surface || area.has("topHeight")) floorSurfaces.add(area);
             if (surface && !area.has("obstacle")) continue;
 
             JsonNode box = surface ? area.path("obstacle") : area;

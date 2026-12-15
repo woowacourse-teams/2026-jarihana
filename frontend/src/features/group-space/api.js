@@ -12,12 +12,17 @@ const nonemptyBounds = area => area.maxX > area.minX && area.maxZ > area.minZ;
 const roundFrontWalkSurface = z.object({ shape: z.literal("roundFront"), x: z.number(), minZ: z.number(), arcStartZ: z.number(),
   halfWidth: z.number().positive(), radiusZ: z.number().positive(), height: z.number().positive()
 }).refine(surface => surface.arcStartZ >= surface.minZ);
-const rectWalkSurface = bounds.extend({ shape: z.literal("rect"), height: z.number().positive() }).refine(nonemptyBounds);
+const rectWalkSurface = bounds.extend({ shape: z.literal("rect"), height: z.number().positive(),
+  maxStepHeight: z.number().positive().optional() }).refine(nonemptyBounds);
 const moundWalkSurface = z.object({ shape: z.literal("mound"), x: z.number(), z: z.number(),
   radiusX: z.number().positive(), radiusZ: z.number().positive(), height: z.number().positive() });
 const obstacle = wall.extend({ width: z.number().positive(), depth: z.number().positive() });
+const radialTop = z.object({ x: z.number(), z: z.number(), outerRadius: z.number().positive(),
+  innerRadius: z.number().positive().optional() }).refine(shape => (shape.innerRadius ?? 0) < shape.outerRadius);
 const walkFacility = z.union([
-  bounds.extend({ level: z.literal(1).optional(), walkSurface: roundFrontWalkSurface.optional(), obstacle: obstacle.optional() }),
+  bounds.extend({ level: z.literal(1).optional(), walkSurface: roundFrontWalkSurface.optional(),
+    obstacle: obstacle.optional(), topHeight: z.number().positive().optional(), radial: radialTop.optional() })
+    .refine(area => !area.radial || Boolean(area.topHeight)),
   z.object({ level: z.literal(1).optional(), walkSurface: z.union([rectWalkSurface, moundWalkSurface]), obstacle: obstacle.optional() }).passthrough()
 ]);
 const fixedItem = z.object({
@@ -72,6 +77,7 @@ const slotCount = z.number().int().positive().max(64);
 const interaction = z.object({
   capabilities: assetKinds,
   maxStepHeight: z.number().nonnegative().optional(),
+  topHeight: z.number().positive().optional(), roundTop: z.boolean().optional(),
   seatCount: slotCount.optional(),
   seatPositions: z.array(z.tuple([z.number(), z.number()])).max(64).optional(),
   surface: z.object({ slots: slotCount }).optional(),

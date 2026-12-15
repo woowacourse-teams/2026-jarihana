@@ -7,6 +7,9 @@ import { curveCenterAt } from "../../features/group-space/curveProfile";
 import { furnitureFootprint } from "./curvedFootprint";
 import { boundsForBox, contains, getRoomLayout } from "./roomLayout";
 import { addConcreteFloor, createInteriorEnvelope } from "./startrackFloor/buildingDetails";
+import { createStartrackFloor } from "./startrackFloor/scene";
+import { createStartrackModel } from "./startrackFloor/startrackModel";
+import { createProjectorSurface } from "./projectorSurface";
 import { buildingBounds, mechanicalDoor, planPoint, publicPartitions, restroomEntrances, rooms } from "./startrackFloor/floorPlan";
 import * as surfaceMaps from "./startrackFloor/surfaceMaps";
 import { CATALOG, assetType, canPlace, createInitialRoom, footprint, validateRoom, placedItemElevation } from "./roomState";
@@ -257,6 +260,86 @@ test("the wide Star Track plinth supports the freestanding screen in front of th
       expect(support.max.y).toBeCloseTo(frame.min.y);
     }
   } finally { disposeObject(shell); }
+});
+
+test("a 16:9 share fills the 13th-floor Star Track screen below the ceiling fixtures", () => {
+  const model = createStartrackModel();
+  const surface = createProjectorSurface(jest.fn());
+  const video = document.createElement("video");
+  Object.defineProperties(video, { videoWidth: { value: 1920 }, videoHeight: { value: 1080 } });
+  video.requestVideoFrameCallback = jest.fn().mockReturnValue(1);
+  video.cancelVideoFrameCallback = jest.fn();
+  try {
+    const frame = model.getObjectByName("display-frame");
+    const screen = frame.getObjectByName("presentation-screen");
+    const frameBounds = new THREE.Box3().setFromObject(frame);
+    const screenSize = new THREE.Box3().setFromObject(screen).getSize(new THREE.Vector3());
+    expect(screenSize.x / screenSize.y).toBeCloseTo(16 / 9);
+    expect(frameBounds.max.y).toBeCloseTo(3.55);
+    for (const foot of model.getObjectsByProperty("name", "display-foot")) {
+      const support = new THREE.Box3().setFromObject(foot);
+      expect(support.min.x).toBeGreaterThan(frameBounds.min.x);
+      expect(support.max.x).toBeLessThan(frameBounds.max.x);
+      expect(support.max.y).toBeCloseTo(frameBounds.min.y);
+    }
+
+    surface.set(model, video);
+    const [backing] = screen.children;
+    const [image] = backing.children;
+    expect(image.material.map.image).toBe(video);
+    expect(image.scale.x).toBeCloseTo(1, 10);
+    expect(image.scale.y).toBeCloseTo(1, 10);
+  } finally {
+    surface.detach();
+    disposeObject(model);
+  }
+});
+
+test("the resized 13th-floor stage fits a wider 16:9 screen without feet", () => {
+  const canvas = jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+    beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, ellipse() {}, stroke() {}, fillRect() {}, clearRect() {}, fillText() {},
+    createImageData: (width, height) => ({ data: new Uint8ClampedArray(width * height * 4) }),
+    putImageData() {}, measureText: () => ({ width: 0 }), createLinearGradient: () => ({ addColorStop() {} })
+  });
+  let root;
+  try {
+    const floor = createStartrackFloor(true, false, true);
+    root = floor.root;
+    const { geometry } = floor;
+    const bounds = (model, name) => new THREE.Box3().setFromObject(model.getObjectByName(name), true);
+    const frame = bounds(root, "display-frame");
+    const deck = bounds(root, "screen-plinth");
+    const kitchen = bounds(root, "startrack-pantry-cabinets");
+    const screen = bounds(root, "presentation-screen").getSize(new THREE.Vector3());
+    const ceiling = root.getObjectByName("interior-walls-and-ceiling");
+    expect(root.getObjectsByProperty("name", "display-foot")).toHaveLength(0);
+    expect(root.getObjectsByProperty("name", "stage-side-display")).toHaveLength(0);
+    expect(frame.min.y).toBeCloseTo(deck.max.y);
+    const x = frame.getCenter(new THREE.Vector3()).x;
+    for (const z of [frame.min.z, (frame.min.z + frame.max.z) / 2, frame.max.z]) {
+      const ray = new THREE.Raycaster(new THREE.Vector3(x, frame.max.y, z), new THREE.Vector3(0, 1, 0));
+      expect(ray.intersectObject(ceiling)[0].distance).toBeGreaterThan(0.3);
+    }
+    expect(geometry.building.height).toBeCloseTo(6.65);
+    expect(geometry.compactStage).toBe(true);
+    const stageStrips = geometry.facilityWalk.map(area => area.walkSurface)
+      .filter(surface => surface && Math.abs(surface.height - 0.22) < 0.0001);
+    expect(stageStrips.every(surface => surface.maxZ - surface.minZ > 0.001)).toBe(true);
+    expect(screen.z / screen.y).toBeCloseTo(16 / 9);
+    expect(frame.max.z - frame.min.z).toBeCloseTo(9.75);
+    expect(deck.max.z - deck.min.z).toBeCloseTo(10.5);
+    expect(frame.min.x - deck.min.x).toBeCloseTo(2.45, 1);
+    expect(frame.min.z - deck.min.z).toBeGreaterThan(0.3);
+    expect(deck.max.z - frame.max.z).toBeGreaterThan(0.3);
+    expect(frame.min.z).toBeLessThan(kitchen.min.z);
+    expect(frame.max.z).toBeGreaterThan(kitchen.max.z);
+    expect(kitchen.max.z - kitchen.min.z).toBeCloseTo(9.438);
+    const island = bounds(root, "capsule-island-steel-top");
+    expect(island.min.x - kitchen.max.x).toBeGreaterThan(2);
+  } finally {
+    if (root) disposeObject(root);
+    canvas.mockRestore();
+  }
 });
 
 test("the Star Track counter front meets the front of the lowest riser at full desk height", () => {

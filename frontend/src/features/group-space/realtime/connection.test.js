@@ -26,11 +26,29 @@ async function setup() {
 }
 test("auth goes in first frame; movement sequence survives a same-session resync", async () => {
   const { socket } = await setup();
-  expect(socket.sent[0]).toEqual({ type: "AUTH_JOIN", protocolVersion: 1, token: "ticket", seatRefs: true, roomChat: true });
+  expect(socket.sent[0]).toEqual({ type: "AUTH_JOIN", protocolVersion: 1, token: "ticket", seatRefs: true, roomChat: true, nearbyMediaRoster: true });
   connection.move({ x: 0, y: 0, z: 0, yaw: 0, locomotion: "idle" }, true);
   socket.receive(snapshot());
   connection.move({ x: 1, y: 0, z: 0, yaw: 0, locomotion: "walking" }, true);
   expect(socket.sent.filter((message) => message.type === "MOVE").map((message) => message.moveSeq)).toEqual([1, 2]);
+});
+
+test("nearby lists are private, ordered and discarded while waiting for resync", async () => {
+  const { socket, store } = await setup();
+  socket.receive(snapshot({ nearbyMedia: true }));
+  const list = { ...snapshot(), type: "NEARBY_MEDIA", mediaSeq: 1,
+    peers: [{ memberId: "2", sessionId: "media-2", publishing: true }] };
+  socket.receive(list);
+  expect(store.getNearbyMedia().peers).toEqual(list.peers);
+  expect(store.getState()).not.toHaveProperty("peers");
+  socket.receive({ ...list, mediaSeq: 2, controlSeq: 2 });
+  expect(store.getStatus().status).toBe("syncing");
+  expect(store.getNearbyMedia()).toBeNull();
+  socket.receive({ ...list, mediaSeq: 3 });
+  expect(store.getNearbyMedia()).toBeNull();
+  socket.receive(snapshot({ nearbyMedia: true, controlSeq: 2 }));
+  socket.receive({ ...list, mediaSeq: 4, controlSeq: 2 });
+  expect(store.getNearbyMedia().mediaSeq).toBe(4);
 });
 test.each(["INVALID_MOVEMENT", "LAYOUT_MISMATCH"])("%s applies the recovery snapshot without closing the socket", async (code) => {
   const { socket, store, admission } = await setup();

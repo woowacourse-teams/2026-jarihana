@@ -83,7 +83,7 @@ test("the tree sign and wrapped presents are visible without adding hunt targets
 
   runtime.setState(undefined, true);
   expect(context.fillText).toHaveBeenCalledWith("편지를 써서 거는 트리예요", 512, 388, 896);
-  expect(runtime.targets()).toEqual([]);
+  expect(runtime.targets().map(target => target.christmasKind)).toEqual(["tree", "gift", "gift", "snowman"]);
 });
 
 test("shares five draws per gift while keeping all twelve boxes and independent lid pivots", () => {
@@ -129,7 +129,7 @@ test("legacy layouts require a reticle hit within range on the same floor", () =
   runtime.setState({ myGiftIds: ["gift-1"], ornaments: [] });
   expect(gift()?.object).not.toBe(scene.getObjectByName("gift-1"));
   runtime.setState({}, true);
-  expect(aimAt(position, 8, 2, 8)).toBeUndefined();
+  expect(aimAt(position, 8, 2, 8).object.name).toBe("christmas-notice-board");
 });
 
 test("a ray highlights the first nearby snowman it hits with the same result for a decoy and a wanted snowman", () => {
@@ -182,7 +182,7 @@ test("a late visitor still sees previously opened boxes when new ones are added"
   expect(scene.getObjectByName("gift-1").getObjectByName("gift-lid").rotation.x).toBeLessThan(-Math.PI / 2);
   expect(scene.getObjectByName(lastOldGift.id).getObjectByName("gift-lid").rotation.x).toBeLessThan(-Math.PI / 2);
   expect(scene.getObjectByName(newGift.id).getObjectByName("gift-lid").rotation.x).toBe(0);
-  expect(runtime.targets()).toHaveLength(0);
+  expect(runtime.targets().map(target => target.christmasKind)).toEqual(["tree", "gift", "gift", "gift", "gift", "snowman"]);
   expect(runtime.effectsActive()).toBe(false);
 });
 
@@ -253,24 +253,6 @@ test("visitors see fireworks rise from the gift and wanted snowman and expire", 
   expect(scene.getObjectByName("christmas-firework")).toBeUndefined();
 });
 
-test("scoreboard attaches to the real screen, updates data, and restores its original material", () => {
-  const scene = new THREE.Scene(), shell = new THREE.Group();
-  const original = new THREE.MeshBasicMaterial();
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(8, 4.5), original);
-  screen.name = "presentation-screen"; screen.position.set(0, 2.8, -7); shell.add(screen);
-  runtime = createChristmasWorld(scene, configuration, jest.fn());
-  runtime.attachScreen(shell);
-  expect(screen.material).not.toBe(original);
-  expect(screen.material.map.isCanvasTexture).toBe(true);
-  runtime.setState({ giftRanking: [{ rank: 1, nickname: "크루", count: 5 }], snowmanWinner: { nickname: "산타" } });
-  expect(context.fillText).toHaveBeenCalledWith("1  크루", 74, 256, 590);
-  expect(context.fillText).toHaveBeenCalledWith("산타 님 발견!", 890, 433, 300);
-  expect(runtime.targets().find(target => target.christmasKind === "screen")).toMatchObject({ floor: 0, x: 0, action: "christmas_progress_open" });
-  runtime.detachScreen();
-  expect(screen.material).toBe(original);
-  expect(runtime.targets().some(target => target.christmasKind === "screen")).toBe(false);
-});
-
 test("the rotated notice board uses the whole model and shows live hunt progress", () => {
   const scene = new THREE.Scene();
   const noticeBoard = { x: 5, y: 0, z: 3, rotation: Math.PI / 2 };
@@ -291,12 +273,14 @@ test("the rotated notice board uses the whole model and shows live hunt progress
   runtime.setState({ myGiftIds: ["gift-1"], snowmanWinner: { nickname: "모카" } });
   expect(context.fillText).toHaveBeenCalledWith("내 기록 1 / 2", expect.any(Number), expect.any(Number), expect.any(Number));
   expect(context.fillText).toHaveBeenCalledWith("최초 발견 · 모카", expect.any(Number), expect.any(Number), expect.any(Number));
+  context.fillText.mockClear();
   runtime.setState({ myGiftIds: ["gift-1"] }, true);
-  expect(runtime.targets()).toEqual([]);
-  expect(runtime.nearbyHighlights(position)).toBeUndefined();
+  expect(runtime.targets()).toContain(target);
+  expect(aimAt(position, 5, 2, 3).id).toBe(target.id);
   expect(scene.getObjectByName("christmas-tree")).toBeDefined();
   expect(scene.getObjectByName("gift-1").getObjectByName("gift-lid").rotation.x).toBeLessThan(-Math.PI / 2);
-  expect(context.fillText).toHaveBeenCalledWith("모임원만 이벤트에 참여할 수 있어요.", 500, 465, 850);
+  expect(context.fillText).toHaveBeenCalledWith("– / 2", expect.any(Number), 463, 370);
+  expect(context.fillText).not.toHaveBeenCalledWith(expect.stringContaining("모카"), expect.any(Number), expect.any(Number), expect.any(Number));
   runtime.setState({ myGiftIds: [] });
   expect(runtime.targets().map(({ christmasKind }) => christmasKind)).toContain("gift");
 });
@@ -461,14 +445,9 @@ test("snow falls in the yard and wraps above the roof even as the camera crosses
   expect(flakesBelowRoofOutside).toBeGreaterThan(0);
 });
 
-test("disposing an event removes its objects and owned screen texture", () => {
-  const scene = new THREE.Scene(), shell = new THREE.Group();
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(8, 4.5), new THREE.MeshBasicMaterial());
-  screen.name = "presentation-screen"; shell.add(screen);
+test("disposing an event removes its objects", () => {
+  const scene = new THREE.Scene();
   runtime = createChristmasWorld(scene, configuration, jest.fn());
-  runtime.attachScreen(shell);
-  const disposeTexture = jest.spyOn(screen.material.map, "dispose");
   runtime.dispose(); runtime = undefined;
   expect(scene.children).toHaveLength(0);
-  expect(disposeTexture).toHaveBeenCalledTimes(1);
 });

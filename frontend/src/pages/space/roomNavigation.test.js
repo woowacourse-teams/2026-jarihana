@@ -1,5 +1,5 @@
 import { bindRoomBlueprint, ENTRANCE, facilityBounds, PLAYER, getRoomLayout, roomSpawn, roomZoneAt } from "./roomLayout";
-import { planPoint, restroomCorridorCenter, restroomEntrances, rooms } from "./startrackFloor/floorPlan";
+import { coworkLounge, focusDeskPoint, focusDesks, planPoint, restroomCorridorCenter, restroomEntrances, rooms } from "./startrackFloor/floorPlan";
 import { isWalkablePosition, moveWalker, walkFloorHeight } from "./roomNavigation";
 import * as roomState from "./roomState";
 import { furnitureType, installFurnitureCatalog } from "../../features/group-space/furnitureCatalog";
@@ -93,6 +93,127 @@ describe("walkable clubhouse", () => {
       .toEqual({ ...lowerLanding, z: expect.closeTo(lowerLanding.z) });
     expect(moveWalker(lowerLanding, { x: 0, z: landing.z - lowerLanding.z }, room))
       .toEqual({ ...landing, z: expect.closeTo(landing.z) });
+  });
+
+  test.each([[-9.84, 1], [2.64, -1]])("the grandstand stair at z=%s connects to all three tiers", (stairZ, towardSeats) => {
+    const room = createInitialRoom("startrack", { blueprint: blueprint("startrack", 19) });
+    const entrance = { x: -32.3, y: 0, z: stairZ };
+    for (const [x, rowX, height] of [[-33.7, -35.05, .84], [-35.3, -36.9, 1.68], [-37.4, -38.75, 2.52]]) {
+      const landing = moveWalker(entrance, { x: x - entrance.x, z: 0 }, room);
+      expect(landing).toEqual({ x: expect.closeTo(x), y: expect.closeTo(height), z: stairZ });
+
+      const junction = moveWalker(landing, { x: 0, z: .85 * towardSeats }, room);
+      expect(junction).toEqual({ ...landing, y: expect.closeTo(height), z: expect.closeTo(stairZ + .85 * towardSeats) });
+      const bench = moveWalker(junction, { x: rowX - x, z: 0 }, room);
+      expect(bench).toEqual({ x: expect.closeTo(rowX), y: expect.closeTo(height), z: junction.z });
+      const insideRow = moveWalker(bench, { x: 0, z: .55 * towardSeats }, room);
+      expect(insideRow).toEqual({ ...bench, y: expect.closeTo(height), z: expect.closeTo(bench.z + .55 * towardSeats) });
+      expect(moveWalker(junction, { x: 0, z: -.85 * towardSeats }, room)).toEqual({
+        ...landing, y: expect.closeTo(height), z: expect.closeTo(stairZ)
+      });
+    }
+  });
+
+  test.each([
+    [-33.144, -9.387, .42, 0, 1],
+    [-34.686, -9.387, 1.344, .84, 1],
+    [-38.252, -10.297, 2.52, 0, -1]
+  ])("walks off an open grandstand stair edge at x=%s", (x, z, height, floor, direction) => {
+    const room = createInitialRoom("startrack", { blueprint: blueprint("startrack", 19) });
+    let position = { x, z, y: walkFloorHeight({ x, y: height, z }, room) };
+    expect(position.y).toBeCloseTo(height);
+    expect(isWalkablePosition(position, room)).toBe(true);
+    for (let step = 1; step <= 14; step++) {
+      position = moveWalker(position, { x: 0, z: .05 * direction }, room);
+      expect(position.z).toBeCloseTo(z + step * .05 * direction);
+    }
+    expect(position.y).toBeCloseTo(floor);
+    expect(isWalkablePosition(position, room)).toBe(true);
+  });
+
+  test("a rail at a high deck edge blocks stepping off even when the floor is below it", () => {
+    const plan = blueprint("startrack", 19);
+    const geometry = { ...plan.geometry, handrails: [
+      { points: [[-38.8, 2.52, -10.652], [-37.7, 2.52, -10.652]] }
+    ] };
+    const room = createInitialRoom("startrack", { blueprint: { ...plan, geometry } });
+    const start = { x: -38.252, y: 2.52, z: -10.297 };
+    expect(isWalkablePosition(start, room)).toBe(true);
+    expect(moveWalker(start, { x: 0, z: -.05 }, room)).toEqual({ ...start, y: expect.closeTo(start.y) });
+  });
+
+  test("jumps can reach each next grandstand tier only when the feet clear the deck", () => {
+    const room = createInitialRoom("startrack", { blueprint: blueprint("startrack", 19) });
+    for (const [x, y] of [[-36.7, 0], [-38.55, .84], [-40.4, 1.68]]) {
+      const start = { x, y: walkFloorHeight({ x, y, z: -3.6 }, room), z: -3.6 };
+      const delta = { x: -.75, z: 0 };
+      const low = moveWalker(start, delta, room, undefined, start.y + .7);
+      expect(low.y).toBe(start.y);
+      expect(low.x).toBeGreaterThan(x + delta.x);
+      expect(moveWalker(start, delta, room, undefined, start.y + 1)).toEqual({
+        x: expect.closeTo(x + delta.x), y: expect.closeTo(y + .84), z: start.z
+      });
+    }
+  });
+
+  test("the Focus group table and chair block walking and support landing on the 13th floor only", () => {
+    const plan = blueprint("startrack", 19);
+    const room = createInitialRoom("startrack", { blueprint: plan });
+    const { x, z: benchZ } = focusDeskPoint(focusDesks.rows[0][0] + 63, 1020);
+    const tableZ = benchZ - 1.77;
+    const table = { x, y: 0, z: tableZ };
+    const tableStart = { ...table, x: x + 1.5 };
+    const chair = { x: x + .57, y: 0, z: tableZ - .93 };
+
+    expect(isWalkablePosition(table, room)).toBe(false);
+    expect(isWalkablePosition(chair, room)).toBe(false);
+    expect(moveWalker(tableStart, { x: -1.5, z: 0 }, room).x).toBeGreaterThan(x + 1.075);
+    expect(moveWalker(tableStart, { x: -1.5, z: 0 }, room, undefined, 1.1)).toEqual({ ...table, y: .9, x: expect.closeTo(x) });
+    expect(walkFloorHeight({ ...chair, y: .7 }, room)).toBe(.52);
+    expect(walkFloorHeight({ ...table, y: -3.8 }, room)).toBe(-3.8);
+  });
+
+  test("a rounded co-working bench has a solid rim and leaves its hollow center open", () => {
+    const room = createInitialRoom("startrack", { blueprint: blueprint("startrack", 19) });
+    const { z, halves: [{ turnX, side }], outerRadius } = coworkLounge;
+    const seat = { x: turnX + side * (outerRadius - .57), y: 0, z };
+    const rim = { x: turnX + side * (outerRadius - .15), y: 0, z };
+    expect(isWalkablePosition(seat, room)).toBe(false);
+    expect(walkFloorHeight({ ...seat, y: 1.1 }, room)).toBe(.53);
+    expect(walkFloorHeight({ ...rim, y: 1.1 }, room)).toBe(.99);
+    expect(isWalkablePosition({ x: turnX + side * .3, y: 0, z: z + 1.5 }, room)).toBe(true);
+  });
+
+  test("a published Startrack window table is solid at floor level and supports a jump landing", () => {
+    const plan = blueprint("startrack", 19);
+    const room = createInitialRoom("startrack", { blueprint: plan });
+    const table = plan.geometry.facilityWalk.find(area => area.topHeight === .767 && area.minZ > 0);
+    const x = table.maxX + .4;
+    const z = (table.minZ + table.maxZ) / 2;
+    const start = { x, y: 0, z };
+    const delta = { x: -.75, z: 0 };
+    expect(moveWalker(start, delta, room).x).toBeGreaterThan(table.maxX);
+    const onTop = moveWalker(start, delta, room, undefined, 1);
+    expect(onTop).toEqual({ x: expect.closeTo(x + delta.x), y: table.topHeight, z });
+    expect(isWalkablePosition(onTop, room)).toBe(true);
+    expect(moveWalker(onTop, { x: .8, z: 0 }, room).y).toBe(0);
+  });
+
+  test.each(["pantry island", "round planter bench"])("walks off the %s without getting caught on its side", (kind) => {
+    const plan = blueprint("startrack", 19);
+    const room = kind === "pantry island" ? createInitialRoom("startrack", { blueprint: plan }) :
+      { ...createInitialRoom("lounge"), items: [{ id: "planter", kind: "startrackPlanterBench", x: -4, z: 0, rotation: 0 }] };
+    const island = plan.geometry.facilityWalk.find(area => area.topHeight === 1.11);
+    const edge = kind === "pantry island"
+      ? { x: (island.minX + island.maxX) / 2, y: 1.11, z: island.maxZ }
+      : { x: -4, y: .49, z: 1.65 };
+    let position = { ...edge, z: edge.z - .02 };
+    for (let step = 1; step <= 9; step++) {
+      position = moveWalker(position, { x: 0, z: .05 }, room);
+      expect(position.z).toBeCloseTo(edge.z - .02 + step * .05);
+      expect(position.y).toBeCloseTo(step <= 6 ? edge.y : 0);
+    }
+    expect(isWalkablePosition({ ...edge, y: 0 }, room)).toBe(false);
   });
 
   test("both shifted 13F restroom openings are clear and the adjacent walls stay solid", () => {

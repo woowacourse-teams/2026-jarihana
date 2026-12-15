@@ -1,6 +1,6 @@
 # 아지트 멀티플레이 아키텍처와 결정 이력
 
-기준일: 2026-11-13
+초기 작성 2026-11-13 · 근거리 대화 추가 2026-12-15
 
 이 문서는 아지트 멀티플레이를 논의하며 선택한 구조, 선택을 바꾼 이유와 감수하는 비용을 기록한다. 2026-11-11의 초기 프로젝터 계획 이후 요청과 현재 작업 트리의 코드를 대조했다. 초기 제안과 최종 선택이 다른 항목은 아래 변경 이력에 구분했다. 비용과 재검토 조건은 현재 구조에 대한 평가이며, 모두가 처음부터 선택 이유였다는 뜻은 아니다.
 
@@ -13,6 +13,8 @@ M1·M2는 로컬 구현과 검증 기록이 있다. M3 프로젝터 화면 공�
 | [인프라 ADR 0007](../../infra/docs/adr/0007-clubhouse-realtime-service.md) | 독립 Spring 앱, DB 직접 조회, 환경·방 분리, 입장 토큰, 방 메모리 |
 | [인프라 ADR 0008](../../infra/docs/adr/0008-shared-realtime-deployment.md) | 공용 컨테이너, CloudFront·8080, 기존 Environment 값 재사용, 배포·복구·모니터링 |
 | [인프라 ADR 0009](../../infra/docs/adr/0009-projector-livekit-direction.md) | P2P·TURN 검토 후 LiveKit SFU 선택, 시그널링·영상 경로, 남은 네트워크 결정 |
+| [프론트엔드 ADR 0006](../../frontend/docs/adr/0006-nearby-media-subscriptions.md) | 근거리 통화의 거리 판정, 세션별 수신 권한, 구독 유지와 공개 범위 |
+| [거리 판정 부하 비교](nearby-media-load.md) | 서버·브라우저 CPU와 메모리, 명단과 이동 메시지 전송량 |
 | [실시간 v1 계약](clubhouse-realtime-contract-v1.md) | 메시지·상태·오류·카탈로그의 통신 규격 |
 | [프론트 런타임](../../frontend/docs/group-space-realtime.md) | 연결·배치 갱신·원격 캐릭터·상호작용 표시 |
 | [배포 실행 가이드](../../infra/realtime/README.md) | 실제 변수 이름, 러너·DB·CloudFront 준비와 실행 순서 |
@@ -71,10 +73,51 @@ backend가 환경별 PostgreSQL에 도면과 가구·휴대 소품 카탈로그�
 | 미저장 가구 편집 초안, 카메라, 관절 애니메이션·보간 | 브라우저 | 브라우저 상태 |
 | 화면 공유별 발표자와 시청 권한 | realtime의 해당 방. 공용 프로젝터 점유 또는 발표자의 좌석 점유와 모임 역할 검사 | 방 메모리. 준비 기한 60초, 발표 종료 시 해제 |
 | 화면 영상 트랙과 미디어 시그널링 | LiveKit SFU. 모임원·모임장이 게시하고 같은 방의 다른 입장자 브라우저는 자동 구독 | 공유마다 별도 LiveKit 방을 사용하고 종료 시 닫음 |
+| 통화 세션과 송출 여부 | realtime의 `RoomNearbyMedia`가 로그인한 게스트·모임원·모임장의 세션과 장치별 트랙 ID를 관리 | 연결 교체·퇴장·권한 상실 시 제거 |
+| 통화 수신 권한과 재생 | 송신 브라우저가 최초 근접 세션을 허용하고, 수신 브라우저가 거리별 전송과 음량을 제어 | 환경·아지트·방 세대별 LiveKit 대화방 하나, 거리 이탈 시 구독 유지 |
 
 여기서 손 물건과 착석 상태를 “저장한다”는 말은 늦게 입장한 사용자에게도 방 스냅샷으로 전달한다는 뜻이다. 이 일시 상태를 DB에 영구 보관하지는 않는다. 가구 편집과 아바타 저장은 기존 API의 DB 쓰기가 계속 필요하다.
 
 ## 기능 범위와 사용자에게 보이는 규칙
+
+### 근거리 대화
+
+기존 화면 공유의 LiveKit 서버, 토큰 서명, 웹훅 검증과 방 정리 코드를 재사용한다. 화면 공유는 가구별로
+발표자와 시청자를 구분한다. 대화는 양방향이므로 아지트의 같은 방 세대에 속한 사용자가 대화방 하나에
+각자 한 번 접속한다. 게스트의 카메라·마이크 송출을 허용해도 기존 화면 발표 권한은 바뀌지 않는다.
+
+```mermaid
+sequenceDiagram
+    participant A as 송신 브라우저 A
+    participant R as Spring realtime
+    participant L as LiveKit
+    participant B as 수신 브라우저 B
+    A->>R: JOIN_NEARBY_MEDIA
+    R-->>A: 세션 ID와 접속 토큰
+    A->>L: 접속 후 기본 수신 권한 차단, 장치 발행
+    L-->>R: 서명된 트랙 발행 이벤트
+    R-->>B: NEARBY_MEDIA (A 송출 중)
+    B->>B: 기존 위치로 A의 근접 여부 계산
+    B->>R: 처음 접근하면 JOIN_NEARBY_MEDIA
+    R-->>B: B 전용 세션 ID와 접속 토큰
+    B->>L: 자동 구독 없이 접속
+    R-->>A: 명단에 B 세션 추가
+    A->>L: A가 가까이 있는 B 세션 허용
+    B->>L: 카메라와 마이크를 트랙별로 구독
+    L-->>B: 영상과 음성
+    B->>L: 이탈 시 setEnabled(false)
+    B->>L: 재접근 시 setEnabled(true)
+```
+
+그림은 한 방향의 예다. A와 B는 각각 위치를 판정한다. B가 먼저 구독을 요청해도 A가 허용해야 수신한다.
+이동 중에는 기존 `MOVEMENT_FRAME`을 재사용한다. 서버는 방의 모든 쌍을 비교하지 않는다.
+[RoomNearbyMedia](../src/main/java/com/project/jarihana/realtime/room/runtime/RoomNearbyMedia.java)는
+두 장치 중 하나라도 발행 중이면 `publishing=true`를 유지한다. 상태 변화가 없으면 명단 없이 확인 메시지만 보낸다.
+
+**처음 허용한 세션이 멀어져도 송신자는 권한을 회수하지 않는다.** 정상 수신 앱이 전송 중단을 요청하는 방식이다.
+이미 허용된 수신 앱이 거리 규칙을 무시하는 경우까지 강제 차단하지 않는다. 세션이 교체되면 이전 허용을
+승계하지 않는다. [오류 및 복구 계약](clubhouse-realtime-contract-v1.md#가까운-아바타의-카메라와-마이크) ·
+[구독 정책별 측정](../../frontend/docs/nearby-media-measurements.md) · [초기 검토 기록](clubhouse-avatar-camera-plan.md)
 
 ### M1과 M2를 함께 개발한 이유
 

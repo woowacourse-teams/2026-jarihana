@@ -233,39 +233,6 @@ function glowTexture() {
   return new THREE.CanvasTexture(canvas);
 }
 
-function drawScoreboard(context, state, giftCount, wanted, winners, readOnly) {
-  context.fillStyle = "#163d37"; context.fillRect(0, 0, 1280, 720);
-  context.strokeStyle = "#e2bd71"; context.lineWidth = 5; context.strokeRect(30, 30, 1220, 660);
-  context.fillStyle = "#f5dfac"; context.font = "700 56px sans-serif";
-  context.fillText("우리 모임의 크리스마스", 70, 116);
-  context.fillStyle = "#fff9e8"; context.font = "600 32px sans-serif";
-  if (readOnly) {
-    context.fillText("모임원만 이벤트에 참여할 수 있어요.", 74, 190);
-    return;
-  }
-  context.fillText("숨겨진 선물 찾기", 74, 190);
-  const ranking = state?.giftRanking ?? [];
-  if (!state) context.fillText("현황을 불러오는 중이에요", 74, 270);
-  else if (!ranking.length) context.fillText("첫 선물을 찾아보세요!", 74, 270);
-  for (const [index, entry] of ranking.slice(0, 5).entries()) {
-    context.font = "500 30px sans-serif";
-    context.fillText(`${entry.rank}  ${entry.nickname}`, 74, 256 + index * 58, 590);
-    context.fillStyle = "#f5dfac"; context.fillText(`${entry.count} / ${giftCount}`, 690, 256 + index * 58);
-    context.fillStyle = "#fff9e8";
-  }
-  context.font = "600 28px sans-serif";
-  context.fillStyle = "#f5dfac"; context.fillText("수배 눈사람", 890, 190);
-  context.font = "500 24px sans-serif";
-  const hints = wanted.length === 1 ? wanted[0].wantedPoster.clues : [];
-  for (const [index, hint] of hints.entries()) context.fillText(hint, 890, 252 + index * 45, 300);
-  context.fillStyle = "#fff9e8";
-  const summary = wanted.length > 1 ? `${winners.length} / ${wanted.length}마리 발견`
-    : winners.length ? `${winners[0].nickname} 님 발견!` : "최초 발견자를 기다려요";
-  context.fillText(summary, 890, wanted.length > 1 ? 252 : 433, 300);
-  context.font = "500 24px sans-serif";
-  context.fillText("트리는 누구나 꾸밀 수 있어요 · 가까이 와서 E로 현황 보기", 74, 641);
-}
-
 export function createChristmasWorld(scene, configuration, onReady, { compact = false } = {}) {
   const group = new THREE.Group();
   group.name = "christmas-event";
@@ -472,8 +439,6 @@ export function createChristmasWorld(scene, configuration, onReady, { compact = 
   group.add(snow);
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let previousTime;
-  let screen, originalMaterial, screenMaterial, screenTexture, screenCanvas;
-  let screenTarget;
   function snowmanWinners() {
     return wanted.flatMap(({ id }) => {
       const winner = findSnowmanWinner(state, id);
@@ -481,32 +446,6 @@ export function createChristmasWorld(scene, configuration, onReady, { compact = 
     });
   }
 
-  function detachScreen() {
-    if (screen && screen.material === screenMaterial) screen.material = originalMaterial;
-    screenMaterial?.dispose(); screenTexture?.dispose();
-    screen = originalMaterial = screenMaterial = screenTexture = screenCanvas = screenTarget = undefined;
-  }
-  function attachScreen(shell) {
-    const next = shell?.getObjectByName("presentation-screen");
-    if (next === screen) return;
-    detachScreen();
-    if (!next) return;
-    screen = next; originalMaterial = screen.material;
-    screenCanvas = document.createElement("canvas"); screenCanvas.width = 1280; screenCanvas.height = 720;
-    screenTexture = new THREE.CanvasTexture(screenCanvas); screenTexture.colorSpace = THREE.SRGBColorSpace;
-    screenMaterial = new THREE.MeshBasicMaterial({ map: screenTexture, toneMapped: false });
-    screen.material = screenMaterial;
-    screen.updateWorldMatrix(true, false);
-    const bounds = new THREE.Box3().setFromObject(screen);
-    const center = bounds.getCenter(new THREE.Vector3());
-    const front = new THREE.Vector3(0, 0, 1).transformDirection(screen.matrixWorld);
-    center.addScaledVector(front, .25);
-    screenTarget = interaction("screen", { x: center.x, y: Math.max(0, bounds.min.y - .1), z: center.z },
-      Math.max(.35, bounds.max.x - bounds.min.x), bounds.max.y - bounds.min.y + .2);
-    screenTarget.depth = Math.max(.35, bounds.max.z - bounds.min.z);
-    screenTarget.floor = 0;
-    drawScoreboard(screenCanvas.getContext("2d"), state, giftCount, wanted, snowmanWinners(), readOnly); screenTexture.needsUpdate = true;
-  }
   function setState(next, guest = false, sharedGiftIds = []) {
     readOnly = guest;
     treeSign?.update(readOnly);
@@ -526,22 +465,19 @@ export function createChristmasWorld(scene, configuration, onReady, { compact = 
       if (!openingGifts.has(id)) lid.rotation.x = openedGiftIds.has(id) ? GIFT_LID_OPEN_ANGLE : 0;
     }
     if (decorations && lastOrnaments !== state?.ornaments) updateDecorations();
-    if (screenCanvas) { drawScoreboard(screenCanvas.getContext("2d"), state, giftCount, wanted, winners, readOnly); screenTexture.needsUpdate = true; }
   }
   function unopenedGift(target) {
-    return Boolean(state && !foundGiftIds.has(target.christmasId));
+    return readOnly || Boolean(state && !foundGiftIds.has(target.christmasId));
   }
   function targets() {
-    if (readOnly) return [];
     return [treeTarget,
       ...giftTargets.filter(unopenedGift),
       ...snowmanTargets,
-      ...(noticeTarget ? [noticeTarget] : []),
-      ...(screenTarget ? [screenTarget] : [])];
+      ...(noticeTarget ? [noticeTarget] : [])];
   }
   return {
-    group, setState, attachScreen, detachScreen, targets, letterAt,
-    nearbyHighlights: position => readOnly ? undefined : nearbyHighlights(position),
+    group, setState, targets, letterAt,
+    nearbyHighlights,
     playGiftGlow(id) {
       if (readOnly) return;
       const gift = giftLids.get(id)?.parent;
@@ -607,7 +543,6 @@ export function createChristmasWorld(scene, configuration, onReady, { compact = 
     },
     dispose() {
       disposed = true;
-      detachScreen();
       decorations?.dispose();
       fireworks.dispose();
       disposeObject(group); disposeObject(loadedAssets);

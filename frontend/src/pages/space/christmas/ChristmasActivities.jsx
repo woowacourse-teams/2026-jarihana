@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { BookOpen, ChevronRight } from "lucide-react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { BookOpen } from "lucide-react";
+import { lazyNamed } from "../../../shared/lazy.js";
 import { Button, Modal } from "../../../shared/ui/index.js";
 import { findSnowmanWinner } from "../../../features/group-space/christmasPlacement.js";
 import { ChristmasStatusBoard } from "./ChristmasStatusBoard.jsx";
@@ -9,18 +10,18 @@ import { createYardLetterDialog } from "./tree/tree-letter-dialog.js";
 import "./christmas-activities.css";
 import "./tree/tree-editor.css";
 
-const TreeEditor = lazy(() => import("./ChristmasTreeEditor.jsx").then(({ ChristmasTreeEditor }) => ({ default: ChristmasTreeEditor })));
+const TreeEditor = lazyNamed(() => import("./ChristmasTreeEditor.jsx"), "ChristmasTreeEditor");
 
-export function useChristmasActivities(event, { active, giftCount, guideReady }) {
+export function useChristmasActivities(event, { active, guest, giftCount, guideReady }) {
   const [selection, setSelection] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const [localDiscoveryId, setLocalDiscoveryId] = useState(null);
   const inFlight = useRef(false);
   const guideShown = useRef(false);
   const state = event?.state;
-  const dialog = active ? selection : null;
+  const dialog = (guest ? selection?.kind === "membersOnly" : active && selection?.kind !== "membersOnly") ? selection : null;
 
-  if (!active && selection) setSelection(null);
+  if (selection && !dialog) setSelection(null);
 
   useEffect(() => {
     if (!feedback?.temporary) return;
@@ -66,7 +67,12 @@ export function useChristmasActivities(event, { active, giftCount, guideReady })
   }
 
   function interact(kind, id) {
-    if (!active || dialog) return;
+    if (dialog) return;
+    if (guest) {
+      setSelection({ kind: "membersOnly" });
+      return;
+    }
+    if (!active) return;
     if (kind === "guide") {
       guideShown.current = true;
       setSelection({ kind });
@@ -161,44 +167,42 @@ function ChristmasProgress({ state, gifts, targets, onOpen }) {
     <button className="christmas-progress__tile christmas-progress__tile--gifts" type="button" aria-haspopup="dialog"
       aria-label={`선물 상자 현황 · 모임 전체 ${giftTotal}/${giftCount} 발견`} data-ph-capture-attribute-action="christmas_status_open"
       onClick={() => onOpen("screen", "gifts")}>
-      <img src={thumbs.gift} alt="" width="30" height="30" />
+      <img src={thumbs.gift} alt="" width="22" height="22" />
       <span className="christmas-progress__detail">
         <span className="christmas-progress__label">선물 현황</span>
-        <strong className="christmas-progress__count">{giftTotal}<small>/{giftCount} 총 발견</small></strong>
-        <span className="christmas-progress__meter" aria-hidden="true">
-          {Array.from({ length: giftCount }, (_, index) => <span key={index} data-found={index < discoveredCount} />)}
-        </span>
+        <strong className="christmas-progress__count">{giftTotal}<small>/{giftCount}</small></strong>
       </span>
-      <ChevronRight className="christmas-progress__arrow" aria-hidden="true" />
     </button>
     {next && <button className="christmas-progress__tile christmas-progress__tile--wanted" type="button" aria-haspopup="dialog"
       aria-label={`눈사람 수배 현황 · ${wantedTotal}/${wanted.length} 발견`}
       data-ph-capture-attribute-action="christmas_status_wanted_open" onClick={() => onOpen("screen", "wanted")}>
       <span className="christmas-progress__poster" data-found={next.found} aria-hidden="true">
-        <img src={`/game-assets/christmas/${next.poster.portrait}`} alt="" width="26" height="26" />
+        <img src={`/game-assets/christmas/${next.poster.portrait}`} alt="" width="18" height="18" />
       </span>
       <span className="christmas-progress__detail">
         <span className="christmas-progress__label">눈사람 수배</span>
-        <strong className="christmas-progress__count">{wantedTotal}<small>/{wanted.length} 발견</small></strong>
+        <strong className="christmas-progress__count">{wantedTotal}<small>/{wanted.length}</small></strong>
       </span>
-      <ChevronRight className="christmas-progress__arrow" aria-hidden="true" />
     </button>}
     <button className="christmas-progress__tile christmas-progress__tile--guide" type="button" aria-haspopup="dialog"
       aria-label="이벤트 가이드" data-ph-capture-attribute-action="christmas_guide_open"
       onClick={() => onOpen("guide")}>
-      <BookOpen size={19} aria-hidden="true" />
+      <BookOpen size={18} aria-hidden="true" />
       <span>가이드</span>
-      <ChevronRight className="christmas-progress__arrow" aria-hidden="true" />
     </button>
   </div>;
 }
 
 export function ChristmasActivities({ event, activities, configuration, memberId, showProgress }) {
   const { dialog, feedback, interact, dismiss, saveOrnament } = activities;
-  const { state, queryFailed, reload } = event;
+  const { state, queryFailed, reload } = event ?? {};
   return <>
     {(showProgress || dialog?.kind === "guide") && <ChristmasProgress state={state} gifts={configuration.gifts} targets={configuration.wantedSnowmen}
       onOpen={interact} />}
+    {dialog?.kind === "membersOnly" && <Modal open title="크리스마스 이벤트" onClose={dismiss}
+      closeAction="christmas_members_only_close">
+      <p>크리스마스 이벤트는 모임원만 참여할 수 있어요.</p>
+    </Modal>}
     {dialog?.kind === "guide" && <ChristmasGuide giftCount={configuration.gifts.length} wantedCount={configuration.wantedSnowmen.length}
       closeButtonText={dialog.openStatusOnClose ? "현황판 보기" : "탐험 시작"} onClose={dismiss} />}
     {feedback && <p className="christmas-event-notice" role="status" data-ph-private>{feedback}</p>}

@@ -128,6 +128,24 @@ html:has(.group-clubhouse) {
 .group-clubhouse__hero-actions { position: absolute; z-index: 1; right: calc(var(--clubhouse-side-gap) + clamp(16px, 2.2vw, 32px)); top: 24px; display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 8px; }
 .group-clubhouse__hero-controls { display: flex; gap: 8px; }
 .group-clubhouse__visit { position: absolute; right: calc(var(--clubhouse-side-gap) + clamp(16px, 2.2vw, 32px)); bottom: 20px; }
+.group-clubhouse__rotation-hint {
+  position: absolute;
+  z-index: 4;
+  bottom: max(12px, var(--clubhouse-hud-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 120px);
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: rgb(20 33 30 / 90%);
+  color: white;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  word-break: keep-all;
+  pointer-events: none;
+}
 .group-clubhouse__lens {
   position: absolute; top: calc(100% + 8px); right: 0; width: min(216px, 75vw); box-sizing: border-box;
   display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 16px 8px;
@@ -144,23 +162,27 @@ html:has(.group-clubhouse) {
 .group-clubhouse--expanded {
   --group-hero-top-gap: calc(var(--header-height) + clamp(12px, 1.5vw, 24px));
   --clubhouse-toolbar-height: 114px;
+  --clubhouse-view-height: 100dvh;
+  --clubhouse-view-width: 100vw;
   --clubhouse-exit-width: 190px;
   position: fixed; inset: 0; height: auto; z-index: calc(var(--z-header) - 1); isolation: isolate;
   padding: 0;
 }
+.group-clubhouse--expanded[data-visual-viewport] {
+  --clubhouse-view-width: var(--clubhouse-viewport-width, 100vw);
+  --clubhouse-view-height: var(--clubhouse-viewport-height, 100dvh);
+  position: absolute;
+  inset: var(--clubhouse-viewport-top, 0px) auto auto var(--clubhouse-viewport-left, 0px);
+  width: var(--clubhouse-view-width);
+  height: var(--clubhouse-view-height);
+}
 .group-clubhouse--expanded > .group-clubhouse__frontage { width: 100%; height: 100%; }
 
-.group-clubhouse__rotation-dialog {
-  position: fixed;
-  inset: 0;
-  width: calc(100% - 2 * var(--space-5));
-  margin: auto;
-  border: 0;
-  color: var(--color-ink);
+.group-clubhouse--expanded:has(.clubhouse-control-guide) {
+  z-index: calc(var(--z-header) + 1);
 }
+.group-clubhouse--expanded:has(.clubhouse-control-guide) .group-clubhouse__scene { z-index: 3; }
 
-.group-clubhouse__rotation-dialog::backdrop { background: var(--color-overlay); }
-.group-clubhouse__rotation-dialog .ui-dialog__title { padding-right: 0; }
 .group-clubhouse--expanded .group-clubhouse__scene { position: absolute; inset: 0; height: 100%; z-index: 0; pointer-events: auto; }
 .group-clubhouse__collapse {
   --studio-panel: #f6f9fa;
@@ -196,6 +218,14 @@ html:has(.group-clubhouse) {
 .group-clubhouse--web .clubhouse-unavailable { pointer-events: auto; background: transparent; }
 .group-clubhouse--web .clubhouse-unavailable > nav { display: none; }
 .group-clubhouse--web .space-studio__scene-state { height: 43svh; min-height: 280px; bottom: auto; pointer-events: auto; background: transparent; }
+/* Keep Safari's scroll offset through rotation without letting a gesture move the page. */
+body:has(.group-clubhouse[data-safari-visit]) { min-height: 125lvh; }
+html:has(.group-clubhouse[data-safari-visit][data-clubhouse-rotated]),
+body:has(.group-clubhouse[data-safari-visit][data-clubhouse-rotated]) {
+  overflow: visible;
+  overscroll-behavior: none;
+  touch-action: none;
+}
 .clubhouse-unavailable { height: 100dvh; position: relative; background: #eee4d9; padding: 24px 24px 24px 100px; }
 .clubhouse-unavailable > nav { position: absolute; left: 8px; top: 24px; display: grid; gap: 6px; }
 .clubhouse-unavailable > nav a, .clubhouse-unavailable > nav button { display: grid; justify-items: center; align-content: center; min-width: 76px; min-height: 64px; gap: 6px; background: #fffaf3; border: 0; border-radius: 12px; color: #453c37; font: inherit; font-size: 12px; text-decoration: none; }
@@ -231,6 +261,9 @@ html:has(.group-clubhouse) {
 }
 
 @media (pointer: coarse) {
+  .app-shell:has(.group-clubhouse--expanded[data-mode="use"]) {
+    --clubhouse-music-right: max(var(--clubhouse-hud-edge-gap), env(safe-area-inset-right) - var(--clubhouse-hud-side-trim));
+  }
   /* Keep the mounted player and the in-room music panel usable. */
   .app-shell:has(.group-clubhouse--expanded[data-mode="use"]) > .app-header .group-music--expanded {
     position: fixed;
@@ -239,12 +272,101 @@ html:has(.group-clubhouse) {
     visibility: visible;
   }
   .app-shell:has(.group-clubhouse--expanded[data-mode="use"]) > .app-header .group-music--compact {
-    right: calc(max(12px, env(safe-area-inset-right)) + 49px);
+    right: calc(var(--clubhouse-music-right) + 49px);
     visibility: visible;
+  }
+}
+
+/* In landscape the cutout occupies the middle of one edge. Keep the corners usable. */
+@media (pointer: coarse) and (orientation: landscape) {
+  /* Keep the visit button above the fold even with the browser toolbar open. */
+  .group-clubhouse--web .group-clubhouse__visit {
+    bottom: max(20px, 100% + var(--header-height) + var(--group-hero-top-gap) + 12px - 100dvh);
+    right: max(var(--clubhouse-side-gap) + 16px, var(--space-5) + var(--touch-target-lg) + var(--space-3));
+  }
+  .app-shell:has(.group-clubhouse[data-iphone-top]) {
+    --clubhouse-corner-gap: clamp(4px, env(safe-area-inset-right), 14px);
+    --clubhouse-music-right: var(--clubhouse-corner-gap);
+  }
+  .group-clubhouse--expanded[data-iphone-top] {
+    /* Adapt to the actual game area as the Safari toolbar changes size. */
+    container: clubhouse / size;
+    --clubhouse-hud-left: var(--clubhouse-corner-gap);
+    --clubhouse-hud-right: var(--clubhouse-corner-gap);
+    --clubhouse-hud-bottom: max(var(--clubhouse-corner-gap), 6px, env(safe-area-inset-bottom));
+    --clubhouse-tool-step: calc(var(--clubhouse-action-size) + var(--clubhouse-tool-gap));
+  }
+  /* With Safari's full toolbar, the first row can be level with the camera. */
+  @container clubhouse (height < 350px) {
+    .group-clubhouse[data-iphone-top="left"] > .group-clubhouse__frontage {
+      --clubhouse-hud-left: max(4px, env(safe-area-inset-left));
+    }
+    .group-clubhouse[data-iphone-top="right"] .clubhouse-play-hud__view-tools {
+      right: max(4px, env(safe-area-inset-right));
+    }
+  }
+  @container clubhouse (height >= 350px) {
+    .group-clubhouse--expanded[data-iphone-top] > .group-clubhouse__frontage {
+      --clubhouse-hud-top: max(6px, var(--clubhouse-corner-gap));
+      --clubhouse-menu-top: calc(var(--clubhouse-hud-top) + var(--clubhouse-tool-step));
+    }
+    .group-clubhouse[data-iphone-top="left"] .clubhouse-play-hud__menu {
+      top: var(--clubhouse-hud-top);
+      left: calc(var(--clubhouse-hud-left) + var(--clubhouse-tool-step));
+    }
+    .group-clubhouse[data-iphone-top="left"] .clubhouse-play-hud .clubhouse-play-hud__decorate {
+      left: calc(var(--clubhouse-hud-left) + 2 * var(--clubhouse-tool-step));
+    }
+    .group-clubhouse[data-iphone-top="right"] .clubhouse-play-hud__view-tools {
+      flex-direction: row-reverse;
+    }
+    .group-clubhouse[data-iphone-top="right"] .clubhouse-play-hud__settings {
+      top: var(--clubhouse-tool-step);
+    }
   }
 }
 
 .group-clubhouse__web > .group-detail-page {
   width: 100%;
   padding-inline: 0;
+}
+
+/* Keep gameplay horizontal when the browser leaves the viewport in portrait. */
+.group-clubhouse--expanded[data-clubhouse-rotated="true"] {
+  --clubhouse-view-width: 100dvh;
+  --clubhouse-view-height: 100vw;
+  --clubhouse-hud-top: max(6px, env(safe-area-inset-right));
+  --clubhouse-hud-safe-right: env(safe-area-inset-bottom);
+  --clubhouse-hud-bottom: max(6px, env(safe-area-inset-left));
+  --clubhouse-hud-safe-left: env(safe-area-inset-top);
+  overflow: clip;
+}
+
+.group-clubhouse--expanded[data-clubhouse-rotated="true"] > :is(.group-clubhouse__frontage, .room-sky),
+body:has(.group-clubhouse[data-clubhouse-rotated="true"]) > .ui-overlay {
+  position: absolute;
+  inset: 0 auto auto 100%;
+  width: 100dvh;
+  height: 100vw;
+  transform-origin: top left;
+  transform: rotate(90deg);
+}
+body:has(.group-clubhouse[data-clubhouse-rotated="true"]) > .ui-overlay {
+  position: fixed;
+}
+body:has(.group-clubhouse[data-clubhouse-rotated="true"]) :is(.ui-overlay > .ui-dialog, .ui-overlay > .ui-drawer) {
+  max-height: 100%;
+}
+
+.app-shell:has(.group-clubhouse[data-clubhouse-rotated="true"]) > .app-header .group-music--compact {
+  visibility: hidden;
+}
+.app-shell:has(.group-clubhouse[data-clubhouse-rotated="true"]) > .app-header .group-music--expanded {
+  position: fixed;
+  inset: 50% auto auto 50%;
+  width: min(34rem, calc(100dvh - 24px));
+  max-width: none;
+  max-height: calc(100vw - 24px);
+  overflow: auto;
+  transform: translate(-50%, -50%) rotate(90deg);
 }

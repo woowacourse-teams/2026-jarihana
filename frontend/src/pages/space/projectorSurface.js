@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createVideoTexture } from "./videoTexture.js";
 
 const WALL_SCREEN_FRAME = { width: 3.5, height: 1.9, y: 1.8, z: 0.12 };
 
@@ -18,8 +19,8 @@ export function createProjectorSurface(render) {
     if (active && screen === active.screen && video === active.video && screenRatio === active.screenRatio) return;
     detach();
     if (!screen || !video) return;
-    const texture = new THREE.VideoTexture(video);
-    texture.colorSpace = THREE.SRGBColorSpace;
+    const frames = createVideoTexture(video, render);
+    const { texture } = frames;
     const plane = new THREE.PlaneGeometry(1, 1);
     const background = new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false }));
     const image = new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
@@ -35,18 +36,10 @@ export function createProjectorSurface(render) {
     }
     video.addEventListener("resize", fit);
     fit();
-    let frameHandle;
-    let interval;
-    if (video.requestVideoFrameCallback) {
-      function onFrame() { render(); frameHandle = video.requestVideoFrameCallback(onFrame); }
-      frameHandle = video.requestVideoFrameCallback(onFrame);
-    } else interval = setInterval(render, 1000 / 15);
     active = { screen, video, screenRatio, dispose() {
-      if (frameHandle !== undefined) video.cancelVideoFrameCallback(frameHandle);
-      clearInterval(interval);
+      frames.dispose();
       video.removeEventListener("resize", fit);
       background.removeFromParent();
-      texture.dispose();
       image.material.dispose();
       background.material.dispose();
       plane.dispose();

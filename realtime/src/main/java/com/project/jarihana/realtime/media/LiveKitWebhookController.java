@@ -40,6 +40,12 @@ public final class LiveKitWebhookController {
             rooms.screenShareEvent(address.environment(), address.roomId(), address.shareId(),
                     event.getParticipant().getIdentity(), event.getEvent());
         }
+        var nearby = ScreenShareMedia.parseNearbyRoom(event.getRoom().getName());
+        if (nearby != null && isNearbyMediaEvent(event)) {
+            rooms.nearbyMediaEvent(nearby.environment(), nearby.roomId(), nearby.shareId(),
+                    event.getParticipant().getIdentity(), event.getEvent(), event.getTrack().getSid(),
+                    event.getTrack().getSource().name());
+        }
         return ResponseEntity.noContent().build();
     }
 
@@ -49,6 +55,17 @@ public final class LiveKitWebhookController {
             case "participant_joined", "participant_left" -> !event.getParticipant().getIdentity().isEmpty();
             case "track_published", "track_unpublished" -> event.getTrack().getSource() == TrackSource.SCREEN_SHARE
                     && !event.getParticipant().getIdentity().isEmpty();
+            default -> false;
+        };
+    }
+
+    private static boolean isNearbyMediaEvent(WebhookEvent event) {
+        return switch (event.getEvent()) {
+            case "room_finished" -> true;
+            case "participant_joined", "participant_left" -> !event.getParticipant().getIdentity().isEmpty();
+            case "track_published", "track_unpublished" -> !event.getParticipant().getIdentity().isEmpty()
+                    && !event.getTrack().getSid().isEmpty()
+                    && (event.getTrack().getSource() == TrackSource.CAMERA || event.getTrack().getSource() == TrackSource.MICROPHONE);
             default -> false;
         };
     }

@@ -51,6 +51,7 @@ class RoomRegistryTest {
     private final JsonMapper mapper = JsonMapper.builder().build();
     private final RoomReadRepository roomReads = mock(RoomReadRepository.class);
     private final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
+    private final ScreenShareMedia media = mock(ScreenShareMedia.class);
     private RoomRegistry registry;
 
     @BeforeEach
@@ -63,12 +64,26 @@ class RoomRegistryTest {
         when(roomReads.catalog(any(), any())).thenReturn(new RoomReadRepository.RuntimeCatalog(1, TestBlueprints.FURNITURE,
                 TestBlueprints.PORTABLE_ITEMS));
         registry = new RoomRegistry(properties, new AdmissionTokenVerifier(properties, clock), roomReads,
-                catalog, mapper, clock, metrics, mock(ScreenShareMedia.class));
+                catalog, mapper, clock, metrics, media);
         for (RealtimeEnvironment environment : RealtimeEnvironment.values()) registry.notificationsReady(environment);
     }
 
     @AfterEach
     void stop() { registry.shutdown(); metrics.close(); }
+
+    @Test
+    void onlyClientsSupportingLocalDistanceChecksCanReceiveTheRoomRoster() throws Exception {
+        when(media.nearbyEnabled()).thenReturn(true);
+        Capture old = socket("old"), current = socket("current");
+        registry.open(old.socket);
+        registry.message("old", Map.of("type", "AUTH_JOIN", "protocolVersion", 1, "token", token(), "nearbyMedia", true));
+        assertThat(old.snapshot.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(old.joined.get().has("nearbyMedia")).isFalse();
+        registry.open(current.socket);
+        registry.message("current", Map.of("type", "AUTH_JOIN", "protocolVersion", 1, "token", token(), "nearbyMediaRoster", true));
+        assertThat(current.snapshot.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(current.joined.get().path("nearbyMedia").asBoolean()).isTrue();
+    }
 
     @Test
     void repeatedJtiCannotReplaceTheAuthenticatedConnection() throws Exception {

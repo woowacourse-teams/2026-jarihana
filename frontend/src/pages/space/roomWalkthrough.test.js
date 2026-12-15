@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { blueprint } from "../../../tests/fixtures/clubhouse-seeds.cjs";
 import { AVATAR_BASIC_APPEARANCE } from "../../../public/sparring-arena/src/avatar-appearance.js";
 import { createWalkthrough } from "./roomWalkthrough";
 import { createRemotePlayers } from "./roomRemotePlayers.js";
@@ -8,6 +9,7 @@ import { isWalkablePosition } from "./roomNavigation";
 import { itemInteraction, lightInteraction } from "./walkInteractions";
 import { installSpaceCatalog } from "../../features/group-space/furnitureCatalog.js";
 import { renderedHatTopY } from "./speechTestGeometry.js";
+import { createAvatarVideos } from "./avatarVideoSurface.js";
 
 let frames;
 let frameId;
@@ -30,6 +32,25 @@ function advance(time) {
   performance.now.mockReturnValue(time);
   const callbacks = [...frames.values()]; frames.clear(); callbacks.forEach((callback) => callback(time));
 }
+
+test("my webcam follows the head without speech and detaches in first person", () => {
+  const videos = createAvatarVideos(jest.fn());
+  const { scene, walk } = setup([], "climbing", { placeAvatarVideo: (model, head, space) => videos.place("self", model, head, space) });
+  const video = document.createElement("video");
+  try {
+    videos.set([{ memberId: "self", video }]);
+    walk.setPlayerAppearance(AVATAR_BASIC_APPEARANCE);
+    walk.update("thirdPerson", "#536bd6");
+    const face = scene.getObjectByName("avatar-webcam");
+    expect(face.parent).toBe(scene.getObjectByName("player-avatar"));
+    expect(face.position.y).toBeCloseTo(0.82 * (0.78 + 0.91));
+    expect(face.visible).toBe(true);
+    walk.update("firstPerson", "#536bd6");
+    expect(face.parent).toBeNull();
+    walk.update("thirdPerson", "#536bd6");
+    expect(scene.getObjectByName("avatar-webcam")).toBe(face);
+  } finally { walk.dispose(); videos.dispose(); }
+});
 
 test("the first-person view eases toward a rising firework and stops following on manual look", () => {
   const { walk } = setup();
@@ -642,15 +663,19 @@ test("a held joystick moves continuously at the selected speed and releases on i
     expect(before.z).toBeGreaterThan(first.z);
     expect(walk.camera.position.z).toBeCloseTo(first.z - PLAYER.speed * 0.05 * 0.3);
     expect(walk.camera.position.x).toBeCloseTo(first.x + PLAYER.speed * 0.05 * 0.4);
+    const beforeRun = walk.camera.position.z;
+    walk.setStick(1, 0, true);
+    advance(200);
+    expect(walk.camera.position.z).toBeCloseTo(beforeRun - PLAYER.speed * 0.05 * 1.7);
     walk.setStick(0, 0);
     const released = walk.camera.position.clone();
-    advance(200);
+    advance(250);
     expect(walk.camera.position.toArray()).toEqual(released.toArray());
     walk.setStick(1, 0);
     walk.setInputBlocked(true);
     walk.setStick(1, 0);
     walk.setInputBlocked(false);
-    advance(250);
+    advance(300);
     expect(walk.camera.position.toArray()).toEqual(released.toArray());
   } finally { walk.dispose(); }
 });
@@ -749,23 +774,55 @@ test("Shift increases held movement speed and Space completes one jump even afte
 
   key("keydown", "Space");
   key("keyup", "Space");
-  for (let time = 300; time <= 550; time += 50) advance(time);
+  for (let time = 300; time <= 650; time += 50) advance(time);
   const apex = walk.camera.position.y;
   expect(apex).toBeGreaterThan(PLAYER.eyeHeight + 0.5);
   key("keydown", "Space");
-  advance(600);
+  advance(700);
   expect(walk.camera.position.y).toBeLessThan(apex);
-  for (let time = 650; time <= 950; time += 50) {
+  for (let time = 750; time <= 1100; time += 50) {
     key("keydown", "Space", true);
     advance(time);
   }
   expect(walk.camera.position.y).toBe(PLAYER.eyeHeight);
-  for (let time = 1000; time <= 1200; time += 50) advance(time);
+  for (let time = 1150; time <= 1350; time += 50) advance(time);
   expect(walk.camera.position.y).toBe(PLAYER.eyeHeight);
   expect(frames.size).toBe(0);
   walk.dispose();
 });
 
+
+test.each([
+  ["table", .9, 1.5, 24],
+  ["musicConsole", .925, .8, 22],
+  ["bench", .78, .8, 19],
+  ["roundChair", .62, 1.4, 20],
+  ["startrackPlanterBench", .49, 3.3, 22]
+])("Space and forward land on %s and let the walker step down", (kind, height, depth, movingFrames) => {
+  const asset = { id: "jump-test", kind, x: PLAYER.spawn.x, z: PLAYER.spawn.z - depth / 2 - .35, rotation: 0 };
+  const room = { ...createInitialRoom("lounge"), items: [asset] };
+  const { walk, container } = setup([], "lounge", { getRoom: () => room });
+  const key = (type, code) => container.dispatchEvent(new KeyboardEvent(type, { code }));
+  let time = 0;
+  const framesFor = count => { for (let i = 0; i < count; i++) advance(time += 16); };
+  try {
+    walk.update("firstPerson", room.avatarColor);
+    key("keydown", "KeyW");
+    framesFor(20);
+    expect(walk.camera.position.z).toBeGreaterThan(asset.z + depth / 2);
+    key("keydown", "Space");
+    framesFor(movingFrames);
+    key("keyup", "KeyW");
+    framesFor(32);
+    expect(walk.camera.position.y).toBeCloseTo(PLAYER.eyeHeight + height);
+    key("keydown", "KeyW");
+    framesFor(130);
+    expect(walk.camera.position.y).toBeCloseTo(PLAYER.eyeHeight);
+    expect(walk.camera.position.z).toBeLessThan(asset.z - depth / 2);
+  } finally {
+    walk.dispose();
+  }
+});
 
 test.each(["firstPerson", "thirdPerson"])("%s requires a nearby target under the camera's aim before E can interact", (view) => {
   const room = { ...createInitialRoom("lounge"), items: [] };
@@ -799,7 +856,7 @@ test.each(["firstPerson", "thirdPerson"])("%s requires a nearby target under the
   }
 });
 
-test("an unlocked play pointer can click a nearby object, but dragging from it does not activate it", () => {
+test("a cursor can click a nearby object, and dragging from it leaves the camera and object alone", () => {
   const room = { ...createInitialRoom("lounge"), items: [] };
   const target = lightInteraction({ x: PLAYER.spawn.x, y: 1.35, z: PLAYER.spawn.z - 1.05 });
   const container = document.createElement("div");
@@ -818,13 +875,301 @@ test("an unlocked play pointer can click a nearby object, but dragging from it d
     walk.onUp({ ...pointer, type: "pointerup" });
     expect(onInteract).toHaveBeenCalledWith(target);
 
+    const direction = walk.camera.getWorldDirection(new THREE.Vector3());
     walk.onDown(pointer);
     walk.onMove({ ...pointer, clientX: 206 });
     walk.onUp({ ...pointer, type: "pointerup", clientX: 206 });
     expect(onInteract).toHaveBeenCalledTimes(1);
+    expect(walk.camera.getWorldDirection(new THREE.Vector3())).toEqual(direction);
   } finally {
     walk.dispose();
   }
+});
+
+test("the cursor highlights the neighboring Startrack seat and E sits in the highlighted seat", () => {
+  const plan = blueprint("startrack", 19);
+  const [closest, neighbor] = [156, 157].map(number => plan.defaultRoom.items.find(item => item.id === "floor-seat-" + number));
+  const room = createInitialRoom("startrack", { blueprint: { ...plan, spawn: { x: closest.x + 1.25, y: 0, z: closest.z } } });
+  const targets = [closest, neighbor].map(item => itemInteraction(item, 0, false, room));
+  const onInteractionChange = jest.fn();
+  const { container, scene, walk } = setup([], "startrack", {
+    getRoom: () => room, getInteractionTargets: () => targets, onInteractionChange
+  });
+  try {
+    walk.update("thirdPerson", room.avatarColor, true, { playing: true });
+    for (let step = 0; step < 4; step += 1) walk.command("turnLeft");
+    expect(onInteractionChange.mock.lastCall[0].target.id).toBe(closest.id);
+
+    const seat = targets[1].seatAnchors[0];
+    walk.camera.updateMatrixWorld();
+    const aim = new THREE.Vector3(seat.x, seat.y, seat.z).project(walk.camera);
+    const pointer = { pointerId: 1, pointerType: "mouse", clientX: (aim.x + 1) * 200, clientY: (1 - aim.y) * 200,
+      currentTarget: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 400 }) } };
+    walk.onMove(pointer);
+    expect(onInteractionChange.mock.lastCall[0].target.id).toBe(neighbor.id);
+    walk.onLeave();
+    expect(onInteractionChange.mock.lastCall[0].target.id).toBe(closest.id);
+    walk.onMove(pointer);
+    container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyE" }));
+    for (let time = 0; time <= 800; time += 16) advance(time);
+    expect(onInteractionChange.mock.lastCall[0].target.action).toBe("space_seat_stand");
+    expect(scene.getObjectByName("mascot").position.z).toBeCloseTo(seat.z);
+  } finally {
+    walk.dispose();
+  }
+});
+
+test("touch use can reach a low object ahead without aiming directly at it", () => {
+  const matchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
+  Object.defineProperty(window, "matchMedia", { configurable: true, value: query => ({ matches: query === "(pointer: coarse)" }) });
+  const onInteractionChange = jest.fn(), onInteract = jest.fn();
+  const target = { ...lightInteraction({ x: PLAYER.spawn.x + 0.35, y: 0.5, z: PLAYER.spawn.z - 1.05 }), floor: 0 };
+  const behind = { ...target, id: "behind", x: PLAYER.spawn.x, z: PLAYER.spawn.z + 0.5 };
+  const { walk } = setup([], "lounge", { getInteractionTargets: () => [behind, target], onInteractionChange, onInteract });
+  try {
+    walk.update("firstPerson", "#536bd6", true, { playing: true });
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ target }));
+    walk.command("interact");
+    expect(onInteract).toHaveBeenCalledWith(target);
+  } finally {
+    walk.dispose();
+    Object.defineProperty(window, "matchMedia", matchMedia);
+  }
+});
+
+test("a Christmas visitor can wave and throw a local snowball which clears on exit", () => {
+  const onInteractionChange = jest.fn();
+  const { walk, scene } = setup([], "lounge", { hasChristmasEvent: () => true, onInteractionChange });
+  try {
+    walk.update("firstPerson", "#536bd6", true, { playing: true });
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ canPracticeSnowball: true }));
+    walk.command("greet");
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ feedback: "손을 흔들었어요." }));
+    expect(scene.getObjectByName("first-person-grip")).toBeDefined();
+    walk.command("toggleSnowball");
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ snowballSelected: true }));
+    expect(scene.getObjectByName("room-play-0")).toBeUndefined();
+    const surface = { setPointerCapture: jest.fn(), hasPointerCapture: () => false };
+    const touch = { currentTarget: surface, button: 0, pointerType: "touch", pointerId: 1, clientX: 180, clientY: 160 };
+    walk.onDown(touch);
+    walk.onUp({ ...touch, type: "pointerup" });
+    const snowball = scene.getObjectByName("room-play-0");
+    expect(snowball?.visible).toBe(true);
+    advance(400);
+    expect(snowball.position.z).toBeLessThan(walk.camera.position.z - 1);
+    walk.command("toggleSnowball");
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ snowballSelected: false }));
+    walk.update("front", "#536bd6");
+    expect(snowball.parent).toBe(null);
+    expect(scene.getObjectByName("first-person-grip")).toBeUndefined();
+  } finally { walk.dispose(); }
+});
+
+test("a short touch on the room swings once, while a drag, hold, or cancelled touch does not", () => {
+  const { walk, scene } = setup([], "lounge", { hasChristmasEvent: () => true });
+  const surface = { setPointerCapture: jest.fn(), hasPointerCapture: () => false };
+  const touch = { currentTarget: surface, button: 0, pointerType: "touch", pointerId: 1, clientX: 180, clientY: 160 };
+  const release = { ...touch, type: "pointerup" };
+  try {
+    walk.update("firstPerson", "#536bd6", true, { playing: true });
+    walk.onDown(touch);
+    walk.onMove({ ...touch, clientX: 215 });
+    walk.onUp({ ...release, clientX: 215 });
+    expect(walk.camera.getWorldDirection(new THREE.Vector3()).x).toBeGreaterThan(0.1);
+    expect(scene.getObjectByName("first-person-thumb")).toBeUndefined();
+
+    walk.onDown(touch);
+    advance(400);
+    walk.onUp(release);
+    expect(scene.getObjectByName("first-person-thumb")).toBeUndefined();
+
+    walk.onDown(touch);
+    walk.onUp({ ...release, type: "pointercancel" });
+    expect(scene.getObjectByName("first-person-thumb")).toBeUndefined();
+
+    const hitTest = Object.getOwnPropertyDescriptor(document, "elementFromPoint");
+    Object.defineProperty(document, "elementFromPoint", {
+      configurable: true, value: () => document.createElement("button")
+    });
+    try {
+      walk.onDown(touch);
+      walk.onUp(release);
+      expect(scene.getObjectByName("first-person-thumb")).toBeUndefined();
+    } finally {
+      if (hitTest) Object.defineProperty(document, "elementFromPoint", hitTest);
+      else delete document.elementFromPoint;
+    }
+
+    walk.onDown(touch);
+    const before = walk.camera.quaternion.clone();
+    walk.onMove({ ...touch, clientX: 184 });
+    walk.onUp({ ...release, clientX: 184 });
+    expect(walk.camera.quaternion.angleTo(before)).toBeCloseTo(0.02, 5);
+    expect(scene.getObjectByName("first-person-thumb")).toBeUndefined();
+
+    walk.onDown(touch);
+    walk.onMove({ ...touch, clientX: 182 });
+    walk.onUp({ ...release, clientX: 182 });
+    const effect = scene.getObjectByName("room-play-400");
+    expect(effect?.getObjectByName("first-person-thumb")).toBeDefined();
+    walk.onUp(release);
+    expect(scene.getObjectByName("room-play-400")).toBe(effect);
+  } finally { walk.dispose(); }
+});
+
+test.each(["pointerup", "pointercancel", "lostpointercapture"])(
+  "passes camera control to the remaining finger after %s without jumping or firing", type => {
+    const { walk, scene } = setup([], "lounge", { hasChristmasEvent: () => true });
+    const surface = { setPointerCapture: jest.fn(), hasPointerCapture: () => false };
+    const finger = (pointerId, clientX) => ({
+      currentTarget: surface, button: 0, pointerType: "touch", pointerId, clientX, clientY: 150
+    });
+    try {
+      walk.update("firstPerson", "#536bd6", true, { playing: true });
+      walk.onDown(finger(1, 200));
+      walk.onMove(finger(1, 212));
+      walk.onDown(finger(2, 470));
+      expect(surface.setPointerCapture).toHaveBeenCalledWith(2);
+      const before = walk.camera.quaternion.clone();
+      walk.onMove(finger(2, 500));
+      walk.onUp({ ...finger(1, 212), type });
+      walk.onUp({ ...finger(1, 212), type: "lostpointercapture" });
+      expect(walk.camera.quaternion.equals(before)).toBe(true);
+      walk.onMove(finger(2, 501));
+      expect(walk.camera.quaternion.angleTo(before)).toBeCloseTo(0.005, 5);
+      walk.onUp({ ...finger(2, 501), type: "pointerup" });
+      expect(scene.getObjectByName("first-person-thumb")).toBeUndefined();
+    } finally { walk.dispose(); }
+  }
+);
+
+test("a second finger lifting early or an input block cannot leave a stale drag or trigger a tap", () => {
+  const { walk, scene, container } = setup([], "lounge", { hasChristmasEvent: () => true });
+  const canvas = container.appendChild(document.createElement("canvas"));
+  canvas.setPointerCapture = jest.fn();
+  canvas.hasPointerCapture = () => true;
+  canvas.releasePointerCapture = jest.fn();
+  const first = { currentTarget: canvas, button: 0, pointerType: "touch", pointerId: 1, clientX: 200, clientY: 150 };
+  const second = { ...first, pointerId: 2, clientX: 400 };
+  try {
+    walk.update("firstPerson", "#536bd6", true, { playing: true });
+    walk.onDown(first);
+    walk.onDown(second);
+    walk.onUp({ ...second, type: "pointerup" });
+    walk.onUp({ ...first, type: "pointerup" });
+    expect(scene.getObjectByName("first-person-thumb")).toBeUndefined();
+    const before = walk.camera.quaternion.clone();
+    canvas.releasePointerCapture.mockClear();
+    walk.onDown(first);
+    walk.onDown(second);
+    walk.setInputBlocked(true);
+    expect(canvas.releasePointerCapture).toHaveBeenCalledWith(1);
+    expect(canvas.releasePointerCapture).toHaveBeenCalledWith(2);
+    walk.setInputBlocked(false);
+    walk.onMove({ ...second, clientX: 440 });
+    expect(walk.camera.quaternion.equals(before)).toBe(true);
+    walk.onDown(first);
+    walk.onMove({ ...first, clientX: 210 });
+    expect(walk.camera.quaternion.angleTo(before)).toBeCloseTo(0.05, 5);
+  } finally { walk.dispose(); }
+});
+
+test("touch play suppresses long-press selection without cancelling taps, input or dialogs", () => {
+  const hud = document.body.appendChild(document.createElement("div"));
+  hud.className = "group-clubhouse";
+  const container = hud.appendChild(document.createElement("div"));
+  const canvas = container.appendChild(document.createElement("canvas"));
+  const stick = hud.appendChild(document.createElement("button"));
+  stick.className = "clubhouse-walk-joystick";
+  const thumb = stick.appendChild(document.createElement("span"));
+  const action = hud.appendChild(document.createElement("button"));
+  const input = hud.appendChild(document.createElement("input"));
+  const dialog = hud.appendChild(document.createElement("div"));
+  dialog.setAttribute("role", "dialog");
+  const close = dialog.appendChild(document.createElement("button"));
+  const room = createInitialRoom("lounge");
+  const walk = createWalkthrough(new THREE.Scene(), container, { getRoom: () => room, getObstacles: () => [], render: jest.fn() });
+  const allowed = (element, type) => element.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }));
+  try {
+    expect(allowed(canvas, "touchstart")).toBe(true);
+    walk.update("firstPerson", "#536bd6", true, { playing: true });
+    for (const target of [canvas, thumb]) {
+      expect(allowed(target, "touchstart")).toBe(false);
+      expect(allowed(target, "selectstart")).toBe(false);
+    }
+    expect(allowed(action, "touchstart")).toBe(true);
+    expect(allowed(action, "selectstart")).toBe(false);
+    for (const target of [input, close]) {
+      expect(allowed(target, "touchstart")).toBe(true);
+      expect(allowed(target, "selectstart")).toBe(true);
+    }
+    walk.setInputBlocked(true);
+    expect(allowed(canvas, "touchstart")).toBe(true);
+  } finally { walk.dispose(); }
+  expect(allowed(canvas, "selectstart")).toBe(true);
+});
+
+test("a HUD swipe turns from the button origin and a later tap still works", () => {
+  const hud = document.body.appendChild(document.createElement("div"));
+  hud.className = "group-clubhouse";
+  const container = hud.appendChild(document.createElement("div"));
+  const canvas = container.appendChild(document.createElement("canvas"));
+  canvas.setPointerCapture = jest.fn();
+  canvas.hasPointerCapture = () => false;
+  const button = hud.appendChild(document.createElement("button"));
+  button.className = "room-canvas__touch-action";
+  const icon = button.appendChild(document.createElement("span"));
+  button.onclick = jest.fn();
+  const room = createInitialRoom("lounge");
+  const walk = createWalkthrough(new THREE.Scene(), container, { getRoom: () => room, getObstacles: () => [], render: jest.fn() });
+  const send = (type, x, primary = true) => icon.dispatchEvent(Object.assign(new MouseEvent(type, {
+    bubbles: true, cancelable: true, clientX: x, clientY: 100, detail: 1
+  }), { pointerType: "touch", pointerId: 7, isPrimary: primary }));
+  try {
+    walk.update("firstPerson", "#536bd6", true, { playing: true });
+    const before = walk.camera.quaternion.clone();
+    send("pointerdown", 300);
+    send("pointermove", 295);
+    expect(canvas.setPointerCapture).not.toHaveBeenCalled();
+    send("pointermove", 275);
+    expect(canvas.setPointerCapture).toHaveBeenCalledWith(7);
+    expect(walk.camera.quaternion.angleTo(before)).toBeCloseTo(25 * 0.005, 5);
+    const release = { currentTarget: canvas, pointerType: "touch", pointerId: 7, clientX: 200, clientY: 100 };
+    walk.onMove(release);
+    walk.onUp({ ...release, type: "pointerup" });
+    expect(walk.camera.quaternion.angleTo(before)).toBeCloseTo(100 * 0.005, 5);
+    send("click", 200);
+    expect(button.onclick).not.toHaveBeenCalled();
+    send("pointerdown", 300, false);
+    send("pointerup", 300, false);
+    send("click", 300, false);
+    expect(button.onclick).toHaveBeenCalledTimes(1);
+    send("pointerdown", 300);
+    send("pointercancel", 300);
+    send("pointermove", 310);
+    walk.setInputBlocked(true);
+    send("pointerdown", 300);
+    send("pointermove", 320);
+    expect(canvas.setPointerCapture).toHaveBeenCalledTimes(1);
+  } finally { walk.dispose(); }
+});
+
+test("a directly tapped interaction takes priority over swinging", () => {
+  const target = lightInteraction({ x: PLAYER.spawn.x, y: 1.35, z: PLAYER.spawn.z - 1.05 });
+  const onInteract = jest.fn();
+  const { walk, scene } = setup([], "lounge", { hasChristmasEvent: () => true, getInteractionTargets: () => [target], onInteract });
+  const surface = {
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 400 }),
+    setPointerCapture: jest.fn(), hasPointerCapture: () => false
+  };
+  const touch = { currentTarget: surface, button: 0, pointerType: "touch", pointerId: 1, clientX: 200, clientY: 200 };
+  try {
+    walk.update("firstPerson", "#536bd6", true, { playing: true });
+    walk.onDown(touch);
+    walk.onUp({ ...touch, type: "pointerup" });
+    expect(onInteract).toHaveBeenCalledWith(target);
+    expect(scene.getObjectByName("first-person-thumb")).toBeUndefined();
+  } finally { walk.dispose(); }
 });
 
 test("E toggles the nearest reachable seat and number keys change seated poses across views", () => {
@@ -878,6 +1223,155 @@ test("E toggles the nearest reachable seat and number keys change seated poses a
     expect(interaction.held).toBeNull();
     walk.update("perspective", room.avatarColor);
     expect(scene.getObjectByName("walk-prop")).toBeUndefined();
+  } finally {
+    walk.dispose();
+  }
+});
+
+test.each([
+  ["wall switch", null, "전체 조명"],
+  ["floor lamp", "floorLamp", "조명"],
+  ["stage light", "stageLight", "조명"]
+])("E toggles the shared %s without opening a menu", async (_name, kind, label) => {
+  const room = { ...createInitialRoom("lounge"), items: [] };
+  const position = { ...PLAYER.spawn, y: 0 };
+  const location = { x: position.x, z: position.z - 1.05 };
+  const target = kind
+    ? itemInteraction({ id: kind, kind, ...location, rotation: 0 }, 0, false, room)
+    : lightInteraction({ ...location, y: PLAYER.eyeHeight });
+  const command = jest.fn().mockResolvedValue(undefined);
+  const actor = { memberId: "1", avatarColor: room.avatarColor, position, yaw: 0, locomotion: "idle", pose: "relaxed" };
+  let state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", participants: [actor], items: [], assets: {} };
+  const onInteractionChange = jest.fn();
+  const { walk, container } = setup([], "lounge", { getRoom: () => room, getInteractionTargets: () => [target], onInteractionChange });
+  const pressE = (repeat = false) => container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyE", repeat }));
+  try {
+    walk.setRealtime({
+      connection: { command, move: jest.fn() },
+      store: { getState: () => state, serverNow: () => 1000 }
+    });
+    walk.update("firstPerson", room.avatarColor);
+    walk.applyRealtimeState(state);
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({
+      target: expect.objectContaining({ label: `${label} 끄기`, action: "space_general_lighting_toggle" }), menu: null
+    }));
+
+    pressE();
+    expect(command).toHaveBeenCalledTimes(1);
+    expect(command).toHaveBeenLastCalledWith({ action: "TOGGLE", assetId: target.id });
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ menu: null }));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    state = { ...state, type: "ROOM_STATE", assets: { [target.id]: { on: false } } };
+    walk.applyRealtimeState(state);
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({
+      target: expect.objectContaining({ label: `${label} 켜기` }), menu: null
+    }));
+    pressE(true);
+    expect(command).toHaveBeenCalledTimes(1);
+    pressE();
+    expect(command).toHaveBeenCalledTimes(2);
+    expect(command).toHaveBeenLastCalledWith({ action: "TOGGLE", assetId: target.id });
+  } finally {
+    walk.dispose();
+  }
+});
+
+test("E opens and closes a shared fridge while numbers follow the server's door and item state", async () => {
+  const room = { ...createInitialRoom("lounge"), items: [] };
+  const position = { ...PLAYER.spawn, y: 0 };
+  const target = itemInteraction({ id: "fridge", kind: "cafeFridge", x: position.x, z: position.z - 1.05, rotation: 0 }, 0, false, room);
+  const command = jest.fn().mockResolvedValue(undefined);
+  const actor = { memberId: "1", avatarColor: room.avatarColor, position, yaw: 0, locomotion: "idle", pose: "relaxed" };
+  let state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", participants: [actor], items: [], assets: {} };
+  const onInteractionChange = jest.fn();
+  const { walk, container } = setup([], "lounge", { getRoom: () => room, getInteractionTargets: () => [target], onInteractionChange });
+  const press = (key, code) => container.dispatchEvent(new KeyboardEvent("keydown", { key, code }));
+  const updateDoor = (open) => {
+    state = { ...state, type: "ROOM_STATE", assets: { fridge: { open } } };
+    walk.applyRealtimeState(state);
+  };
+  try {
+    walk.setRealtime({ connection: { command, move: jest.fn() }, store: { getState: () => state, serverNow: () => 1000 } });
+    walk.update("firstPerson", room.avatarColor);
+    walk.applyRealtimeState(state);
+
+    press("1", "Digit1");
+    expect(command).not.toHaveBeenCalled();
+    press("e", "KeyE");
+    expect(command).toHaveBeenLastCalledWith({ action: "OPEN", assetId: "fridge" });
+    press("2", "Digit2");
+    expect(command).toHaveBeenCalledTimes(1);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    updateDoor(true);
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({
+      menu: null, target: expect.objectContaining({ label: "문 닫기", choices: [
+        expect.objectContaining({ id: "take-tea" }), expect.objectContaining({ id: "take-cookie" })
+      ] })
+    }));
+    press("2", "Digit2");
+    expect(command).toHaveBeenLastCalledWith({ action: "TAKE", assetId: "fridge", kind: "cookie" });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    press("e", "KeyE");
+    expect(command).toHaveBeenLastCalledWith({ action: "CLOSE", assetId: "fridge" });
+    await Promise.resolve();
+    await Promise.resolve();
+    updateDoor(false);
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({
+      menu: null, target: expect.objectContaining({ label: "문 열기", choices: [] })
+    }));
+
+    updateDoor(true);
+    walk.command("turnRight");
+    walk.command("turnRight");
+    walk.command("turnRight");
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ target: null }));
+    press("1", "Digit1");
+    expect(command).toHaveBeenCalledTimes(3);
+  } finally {
+    walk.dispose();
+  }
+});
+
+test.each([
+  ["leafyPlant", false, "물 주기"],
+  ["leafyPlant", true, "물 주기"],
+  ["plant", true, "물 주기"],
+  ["photoTripod", false, "사진 찍기"],
+  ["photoTripod", true, "사진 찍기"]
+])("E performs the single action on %s (shared: %s)", (kind, shared, label) => {
+  const room = { ...createInitialRoom("lounge"), items: [] };
+  const position = { ...PLAYER.spawn, y: 0 };
+  const target = itemInteraction({ id: kind, kind, x: position.x, z: position.z - 1.05, rotation: 0 }, 0, false, room);
+  const command = jest.fn().mockResolvedValue(undefined);
+  const onInteract = jest.fn();
+  const onCapture = jest.fn();
+  const onInteractionChange = jest.fn();
+  const actor = { memberId: "1", avatarColor: room.avatarColor, position, yaw: 0, locomotion: "idle", pose: "relaxed" };
+  const state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", participants: [actor], items: [], assets: {} };
+  const { walk, container } = setup([], "lounge", { getRoom: () => room, getInteractionTargets: () => [target],
+    onInteract, onCapture, onInteractionChange });
+  try {
+    if (shared) walk.setRealtime({ connection: { command, move: jest.fn() },
+      store: { getState: () => state, serverNow: () => 1000 } });
+    walk.update("firstPerson", room.avatarColor);
+    if (shared) walk.applyRealtimeState(state);
+    if (target.maxY < PLAYER.eyeHeight) walk.command("lookDown");
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({
+      menu: null, target: expect.objectContaining({ label })
+    }));
+    container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyE" }));
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ menu: null }));
+    if (kind === "photoTripod") {
+      expect(onCapture).toHaveBeenCalledTimes(1);
+      expect(command).not.toHaveBeenCalled();
+    } else if (shared) expect(command).toHaveBeenCalledWith({ action: "WATER", assetId: kind });
+    else expect(onInteract).toHaveBeenCalledWith(target, expect.objectContaining({ id: "water" }));
   } finally {
     walk.dispose();
   }
@@ -1174,6 +1668,45 @@ test("first person, local and remote avatars share the fit of a rotated, scaled 
   } finally { players.dispose(); walk.dispose(); }
 });
 
+test("only my seat share hides the held prop in both camera modes", () => {
+  const { walk, scene } = setup([], "lounge");
+  const sofa = createInitialRoom("lounge").items.find(item => item.kind === "sofa");
+  const seat = { assetId: sofa.id, slot: 0 };
+  const actor = { memberId: "1", avatarColor: "#536bd6", position: { x: 0, y: 0, z: 8 }, yaw: 0,
+    locomotion: "idle", seat, heldItemId: "cookie", emote: null, pose: "relaxed" };
+  const item = { id: "cookie", kind: "cookie", remaining: 0.25 };
+  let state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", participants: [actor], items: [item], assets: {} };
+  const connection = { ready: () => true, command: jest.fn(), move: jest.fn() };
+  const update = (...screenShares) => {
+    state = { ...state, type: "ROOM_STATE", screenShares };
+    walk.applyRealtimeState(state);
+  };
+  const seatShare = { assetId: sofa.id, seatSlot: seat.slot, presenterMemberId: actor.memberId, status: "PREPARING" };
+  try {
+    walk.update("firstPerson", actor.avatarColor);
+    walk.setRealtime({ connection, store: { getState: () => state, serverNow: () => 1000 } });
+    walk.applyRealtimeState(state);
+    const prop = scene.getObjectByName("walk-prop");
+    expect(prop.visible).toBe(true);
+
+    update({ ...seatShare, presenterMemberId: "2" });
+    expect(prop.visible).toBe(true);
+    update({ ...seatShare, assetId: "projector", seatSlot: undefined });
+    expect(prop.visible).toBe(true);
+
+    update(seatShare);
+    expect(prop.visible).toBe(false);
+    walk.update("thirdPerson", actor.avatarColor);
+    update({ ...seatShare, status: "LIVE" });
+    expect(prop.visible).toBe(false);
+
+    update();
+    expect(scene.getObjectByName("walk-prop")).toBe(prop);
+    expect(prop.visible).toBe(true);
+    expect(prop.userData.remaining).toBe(0.25);
+  } finally { walk.dispose(); }
+});
+
 test("F shares the occupied seat and stops only that seat's own screen while E still stands", () => {
   const original = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
   Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getDisplayMedia: jest.fn() } });
@@ -1272,6 +1805,7 @@ test("rapid shared direction clicks move at walking speed and end at idle", () =
 test("shared input retains throttled paths, pauses during recovery and resets the path at a snapshot", () => {
   const { walk, container } = setup();
   let ready = true, send = false;
+  const onLocalMove = jest.fn();
   const sent = [];
   const move = jest.fn((payload) => { if (send) sent.push(JSON.parse(JSON.stringify(payload))); return send; });
   const actor = { memberId: "1", avatarColor: "#536bd6", position: { ...PLAYER.spawn, y: 0 }, yaw: 0,
@@ -1279,10 +1813,12 @@ test("shared input retains throttled paths, pauses during recovery and resets th
   const state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", participants: [actor], items: [], assets: {} };
   try {
     walk.update("firstPerson", "#536bd6");
-    walk.setRealtime({ connection: { move, ready: () => ready }, store: { getState: () => state, serverNow: () => 1000 } });
+    walk.setRealtime({ onLocalMove, connection: { move, ready: () => ready }, store: { getState: () => state, serverNow: () => 1000 } });
     walk.applyRealtimeState(state);
     container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW" }));
     advance(100); advance(150); advance(200);
+    expect(sent).toHaveLength(0);
+    expect(onLocalMove.mock.calls.at(-1)[0].z).toBeCloseTo(walk.camera.position.z);
     send = true; advance(250);
     expect(sent.at(-1).path.length).toBeGreaterThan(3);
     const beforePause = walk.camera.position.z;
@@ -1467,8 +2003,12 @@ test.each(["locked", "hover"])("empty-hand selection and left click use the late
   const status = { roomPlay: true };
   let receivePlay;
   const press = (key, code) => container.dispatchEvent(new KeyboardEvent("keydown", { key, code }));
-  const down = (pointerType = "mouse") => walk.onDown({ currentTarget: canvas, button: 0, pointerType, pointerId: 1, clientX: 100, clientY: 100 });
-  const click = () => owner ? container.dispatchEvent(new MouseEvent("mousedown", { button: 0 })) : down();
+  const pressScene = (pointerType = "mouse") => {
+    const pointer = { currentTarget: canvas, button: 0, pointerType, pointerId: 1, clientX: 100, clientY: 100 };
+    walk.onDown(pointer);
+    walk.onUp({ ...pointer, type: "pointerup" });
+  };
+  const click = () => owner ? container.dispatchEvent(new MouseEvent("mousedown", { button: 0 })) : pressScene();
   const settle = async () => { await Promise.resolve(); await Promise.resolve(); };
   try {
     walk.update("firstPerson", "#536bd6", true, { playing: true });
@@ -1477,7 +2017,7 @@ test.each(["locked", "hover"])("empty-hand selection and left click use the late
       subscribePlay: listener => { receivePlay = listener; } } });
     walk.applyRealtimeState(state);
     expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ playAction: "PUNCH" }));
-    down();
+    pressScene();
     expect(command).not.toHaveBeenCalled();
     press("2", "Digit2");
     expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ playAction: "THROW_SNOWBALL" }));
@@ -1496,7 +2036,7 @@ test.each(["locked", "hover"])("empty-hand selection and left click use the late
     receivePlay({ actorId: "1", kind: "SNOWBALL_THROW" });
     press("1", "Digit1");
     press("q", "KeyQ");
-    down();
+    pressScene();
     expect(command).toHaveBeenCalledTimes(1);
     advance(519);
     click();
@@ -1523,7 +2063,7 @@ test.each(["locked", "hover"])("empty-hand selection and left click use the late
     move.mockReturnValueOnce(false);
     walk.command("play");
     expect(command).toHaveBeenCalledTimes(2);
-    down("touch");
+    pressScene("touch");
     walk.setInputBlocked(true);
     click();
     walk.command("play");
@@ -1658,13 +2198,17 @@ test("sharing restores mouse look only after the presenter returns to the room",
   }
 });
 
-test.each(["firstPerson", "thirdPerson"])("Q releases %s mouse look and the next scene click immediately resumes it", (view) => {
+test.each(["firstPerson", "thirdPerson"])("Q keeps %s in cursor mode until a scene click resumes mouse look", (view) => {
   const onPointerLockChange = jest.fn();
   const { walk, container } = setup([], "climbing", { onPointerLockChange });
   const canvas = container.appendChild(document.createElement("canvas"));
   canvas.setPointerCapture = jest.fn();
   canvas.hasPointerCapture = () => false;
   const command = jest.fn().mockResolvedValue(undefined);
+  const mouse = { currentTarget: canvas, button: 0, pointerType: "mouse", pointerId: 1, clientX: 100, clientY: 100 };
+  const mouseMotion = new MouseEvent("mousemove", { bubbles: true });
+  Object.defineProperty(mouseMotion, "movementX", { value: 35 });
+  const direction = () => walk.camera.getWorldDirection(new THREE.Vector3());
   const actor = { memberId: "1", position: { x: 0, y: 0, z: 8 }, yaw: 0, seat: null, heldItemId: "cookie" };
   const state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", participants: [actor],
     items: [{ id: "cookie", kind: "cookie", remaining: 1 }], assets: {} };
@@ -1677,9 +2221,11 @@ test.each(["firstPerson", "thirdPerson"])("Q releases %s mouse look and the next
   document.exitPointerLock = () => changeOwner(null);
   container.requestPointerLock = jest.fn(() => changeOwner(container));
   try {
-    walk.update(view, "#536bd6");
+    walk.update(view, "#536bd6", true, { playing: true });
     walk.setRealtime({ connection: { command, move: jest.fn() }, store: { getState: () => state, serverNow: () => 1000 } });
     walk.applyRealtimeState(state);
+    walk.command("resumeMouseLook");
+    expect(container.requestPointerLock).not.toHaveBeenCalled();
     walk.command("lockPointer");
     expect(owner).toBe(container);
 
@@ -1687,11 +2233,26 @@ test.each(["firstPerson", "thirdPerson"])("Q releases %s mouse look and the next
     expect(owner).toBeNull();
     expect(onPointerLockChange).toHaveBeenLastCalledWith("free");
 
-    walk.onDown({ currentTarget: canvas, button: 0, pointerType: "mouse", pointerId: 1, clientX: 100, clientY: 100 });
+    walk.setInputBlocked(true);
+    walk.setInputBlocked(false);
+    walk.command("resumeMouseLook");
+    window.dispatchEvent(new Event("focus"));
+    const releasedDirection = direction();
+    canvas.dispatchEvent(mouseMotion);
+    walk.onDown(mouse);
+    walk.onMove({ ...mouse, clientX: 140, clientY: 125 });
+    walk.onUp({ ...mouse, type: "pointerup", clientX: 140, clientY: 125 });
+    expect(direction()).toEqual(releasedDirection);
+    expect(container.requestPointerLock).toHaveBeenCalledTimes(1);
+
+    walk.onDown(mouse);
+    walk.onUp({ ...mouse, type: "pointerup" });
     expect(command).not.toHaveBeenCalled();
     expect(container.requestPointerLock).toHaveBeenCalledTimes(2);
     expect(owner).toBe(container);
     expect(onPointerLockChange).toHaveBeenLastCalledWith("locked");
+    canvas.dispatchEvent(mouseMotion);
+    expect(direction()).not.toEqual(releasedDirection);
 
     container.dispatchEvent(new MouseEvent("mousedown", { button: 0, bubbles: true }));
     expect(command).toHaveBeenCalledWith({ action: "CONSUME", itemId: "cookie" });

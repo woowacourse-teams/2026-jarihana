@@ -165,6 +165,15 @@ test("camera starts wider, zooms beyond both old limits and resets repeatedly", 
 
 const groupContext = { id: 42, name: "주말 보드게임", backHref: "/groups/42", membersHref: "/groups/42/members", memberCount: 8 };
 
+test("a signed-out clubhouse visitor can walk without a realtime connection", () => {
+  render(<SpaceStudioPage groupContext={groupContext} canEdit={false} clubhouse={{ mode: "use", presentation: "immersive" }} />);
+
+  expect(sceneProps.view).toBe("firstPerson");
+  expect(sceneProps.interactive).toBe(true);
+  expect(sceneProps.realtime).toBeNull();
+  expect(screen.getByRole("button", { name: "이동 조이스틱" })).toBeVisible();
+});
+
 test("a group save waits for the server, prevents duplicate saves and never writes browser storage", async () => {
   let resolveSave;
   const onSave = jest.fn(() => new Promise((resolve) => { resolveSave = resolve; }));
@@ -794,6 +803,23 @@ test("first and third person modes keep editor panels out of the walking view", 
   expect(screen.getByRole("complementary", { name: "배경과 조명 설정" })).toBeInTheDocument();
   click("실행 취소");
   expect(sceneProps.room.atmosphere.ambient).toBe(DEFAULT_ATMOSPHERE.ambient);
+});
+
+test("the shared visit guide pauses the standalone studio once its scene is ready", () => {
+  sessionStorage.removeItem("clubhouse-control-guide-seen");
+  render(<SpaceStudioPage />);
+  press("완료");
+  expect(screen.queryByRole("dialog", { name: "키보드로 이동" })).not.toBeInTheDocument();
+
+  act(() => sceneProps.onStatusChange("ready"));
+
+  const guide = screen.getByRole("dialog", { name: "키보드로 이동" });
+  expect(sceneProps.walkInputBlocked).toBe(true);
+  expect(sceneProps.walkGuideOpen).toBe(true);
+  fireEvent.keyDown(within(guide).getByRole("button", { name: "다음" }), { key: "Escape" });
+  expect(sceneProps.walkInputBlocked).toBe(false);
+  expect(sceneProps.walkGuideOpen).toBe(false);
+  expect(sessionStorage.getItem("clubhouse-control-guide-seen")).toBe("true");
 });
 
 test("the studio visit uses the shared joystick and jump controls and clears walking commands on return", () => {

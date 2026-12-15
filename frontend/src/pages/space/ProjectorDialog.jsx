@@ -1,17 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { createScreenShare } from "../../features/group-space/realtime/screenShare.js";
-import { screenSharesOf } from "../../features/group-space/realtime/protocol.js";
 import { Button, Modal } from "../../shared/ui/index.js";
-
-const emptySubscription = () => () => {};
-
-export function useScreenShare(runtime) {
-  const controller = useMemo(() => createScreenShare(runtime), [runtime]);
-  useEffect(() => controller.observe(), [controller]);
-  const media = useSyncExternalStore(controller.subscribe, controller.getState);
-  const shares = useSyncExternalStore(runtime?.store?.subscribe ?? emptySubscription, () => screenSharesOf(runtime?.store?.getState()));
-  return { controller, media, shares };
-}
 
 export function ScreenShareList({ shares, participants, onSelect, onClose }) {
   return <Modal open title="공유 중인 화면" closeAction="space_projector_close" onClose={onClose}>
@@ -52,7 +39,7 @@ export function ProjectorDialog({ assetId, memberId, connected, canPresent, shar
       {playing && <Button data-ph-capture-attribute-action="space_screen_share_view" onClick={onClose}>{laptop ? "맥북 화면 보기" : "스크린 보기"}</Button>}
       {phase !== "idle" && <Button variant="secondary" data-ph-capture-attribute-action="space_screen_share_stop" onClick={() => controller.stop(share?.shareId)}>
         {phase === "presenting" ? "발표 종료" : phase === "watching" ? "시청 종료" : "취소"}</Button>}
-      {!laptop && <Button variant="secondary" data-ph-capture-attribute-action="space_projector_info" onClick={() => { onClose(); onInfo(); }}>모임 정보 보기</Button>}
+      {!laptop && onInfo && <Button variant="secondary" data-ph-capture-attribute-action="space_projector_info" onClick={() => { onClose(); onInfo(); }}>모임 정보 보기</Button>}
     </div>
   </Modal>;
 }

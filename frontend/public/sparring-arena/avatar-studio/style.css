@@ -14,11 +14,7 @@ h2, h3, p { margin: 0; }
 
 .studio-workbench { display: grid; grid-template-columns: minmax(260px, .78fr) minmax(0, 1.25fr); grid-template-rows: auto 1fr auto auto; overflow: hidden; border: var(--border-thin) solid var(--color-line-strong); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: 0 3px 0 var(--color-line); }
 #part-editor { display: contents; }
-.part-tabs { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-3); border-bottom: var(--border-thin) solid var(--color-line-strong); background: linear-gradient(var(--color-surface), var(--color-surface-sunken)); }
-.part-tabs button { flex: 0 0 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); min-height: 68px; padding: var(--space-1); border: var(--border-thin) solid var(--color-line-strong); border-radius: var(--radius-md); background: var(--color-surface); box-shadow: 0 2px 0 var(--color-line); color: var(--color-text-muted); font-size: var(--text-caption); line-height: 1.2; white-space: nowrap; }
-.part-tabs svg { display: block; width: 30px; height: 30px; }
-.part-tabs button:hover { color: var(--color-ink); border-color: var(--color-brand-ink); }
-.part-tabs button[aria-selected=true] { color: var(--color-brand-ink); border-color: var(--color-brand-ink); background: var(--color-brand-soft); box-shadow: 0 2px 0 var(--color-brand-ink), inset 0 0 0 1px var(--color-brand-ink); font-weight: var(--font-weight-bold); }
+.part-navigation { grid-column: 1 / -1; grid-row: 1; padding-inline: var(--space-3); }
 
 .stage-panel { grid-column: 1; grid-row: 2 / 5; min-width: 0; border-right: var(--border-thin) solid var(--color-line); background: radial-gradient(ellipse at 50% 35%, var(--color-surface), var(--color-surface-sunken)); }
 .stage-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-4) var(--space-5) 0; }
@@ -37,7 +33,8 @@ h2, h3, p { margin: 0; }
 .rotation input { flex: 1; min-width: 0; height: var(--touch-target); accent-color: var(--color-brand-ink); }
 .rotation span { min-width: 3em; text-align: right; font-variant-numeric: tabular-nums; }
 
-.part-panel { grid-column: 2; grid-row: 2; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-5); min-width: 0; padding: var(--space-4); }
+.part-clothes, .part-panel { grid-column: 2; grid-row: 2; min-width: 0; }
+.part-panel { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-5); min-width: 0; padding: var(--space-4); }
 @media (min-width: 1101px) {
   .part-panel--split { grid-template-columns: minmax(0, 1fr) minmax(12rem, 36%); }
 }
@@ -69,8 +66,6 @@ h2, h3, p { margin: 0; }
 .preview-only #preview { height: 280px; }
 .preview-only .stage-panel { border: 0; background: transparent; }
 @media (max-width: 900px) {
-  .part-tabs { gap: var(--space-1); justify-content: flex-start; overflow-x: auto; }
-  .part-tabs button { flex-basis: 54px; }
   .part-panel { padding: var(--space-4); }
   .part-option img { height: 62px; }
   .edit-history { padding: var(--space-3) var(--space-4); gap: var(--space-1); }
@@ -78,13 +73,11 @@ h2, h3, p { margin: 0; }
 }
 @media (max-width: 700px) {
   .studio-workbench { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr auto auto; }
-  .part-tabs { justify-content: flex-start; overflow-x: auto; padding: var(--space-3); overscroll-behavior-x: contain; }
-  .part-tabs button { flex-basis: 58px; }
   .stage-panel { grid-column: 1; grid-row: 2; border-right: 0; border-bottom: var(--border-thin) solid var(--color-line); }
   .stage-heading { padding: var(--space-3) var(--space-4) 0; }
   #preview { height: 220px; }
   .stage-controls { padding: 0 var(--space-4) var(--space-3); }
-  .part-panel { grid-column: 1; grid-row: 3; padding: var(--space-4); }
+  .part-clothes, .part-panel { grid-column: 1; grid-row: 3; padding: var(--space-4); }
   .part-options { gap: var(--space-1); }
   .part-option { padding: var(--space-2) var(--space-1); gap: var(--space-1); }
   .part-option img { height: 54px; }

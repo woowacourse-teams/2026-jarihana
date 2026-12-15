@@ -6,6 +6,8 @@ import { pickRoomItem } from "./roomPicking";
 import { createRoomLighting } from "./roomLighting";
 import { getRoomLayout, PLAYER } from "./roomLayout";
 import { fitSeatedAvatar } from "./seatedAvatar.js";
+import { AVATAR_PRESETS } from "../../../public/sparring-arena/src/avatar-appearance.js";
+import { createRoomStore } from "../../features/group-space/realtime/roomStore.js";
 
 jest.mock("three", () => {
   const actual = jest.requireActual("three");
@@ -59,7 +61,7 @@ jest.mock("./roomRendering", () => ({ createRoomRendering: jest.fn((renderer, sc
   render: jest.fn((camera) => renderer.render(scene, camera)), prepareFlight: jest.fn(), resize: jest.fn(), dispose: jest.fn()
 })) }));
 jest.mock("./christmas/christmasWorld", () => ({ createChristmasWorld: () => ({
-  setState() {}, attachScreen() {}, targets: () => [], animate() {}, effectsActive: () => false,
+  setState() {}, targets: () => [], animate() {}, effectsActive: () => false,
   nearbyHighlights: () => [], letterAt() {}, setTarget() {}, dispose() {}
 }) }));
 jest.mock("./roomPicking", () => ({ pickRoomItem: jest.fn() }));
@@ -137,6 +139,74 @@ test("a seat share opens a laptop on the selected lap and releases its video whe
   expect(scene.getObjectByName("propLaptop")).toBeUndefined();
   expect(video.cancelVideoFrameCallback).toHaveBeenCalled();
   expect(disposeTexture).toHaveBeenCalledTimes(1);
+});
+
+test("an observer sees just the shared laptop while another player shares from a seat", () => {
+  const { room } = setup();
+  const sofa = { id: "sofa", kind: "sofa", x: 0, z: -2, rotation: 0 };
+  runtime.update({ ...room, items: [sofa] }, null, "perspective", 0.7);
+  const scene = THREE.WebGLRenderer.mock.results.at(-1).value.render.mock.calls.at(-1)[0];
+  const frames = [];
+  window.requestAnimationFrame.mockImplementation(callback => { frames.push(callback); return frames.length; });
+  jest.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+  jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  const store = createRoomStore({ now: () => 1000 });
+  runtime.setRealtime({ store, connection: { layoutMatches: () => true, ready: () => true } });
+  const seat = { assetId: sofa.id, slot: 0 };
+  const share = { shareId: "share", assetId: sofa.id, seatSlot: seat.slot, presenterMemberId: "presenter" };
+  const actor = { memberId: "presenter", displayName: "", avatarColor: "#536bd6", seat,
+    position: { x: 0, y: 0, z: -2 }, yaw: 0, heldItemId: null, locomotion: "idle", pose: "relaxed",
+    emote: { kind: "wave", expiresAt: 2000 } };
+  const video = shareVideo();
+  let seq = 0;
+  const update = (handheld, screenShare, stream) => {
+    const screenShares = screenShare ? [screenShare] : [];
+    const avatarAppearance = { ...AVATAR_PRESETS[0].appearance, handheld };
+    store.apply({ type: seq ? "ROOM_STATE" : "ROOM_SNAPSHOT", roomEpoch: "room", connectionGeneration: "viewer",
+      layoutRevision: 1, controlSeq: ++seq, frameSeq: seq, serverTime: 1000 + seq, selfId: "viewer",
+      participants: [{ ...actor, avatarAppearance }], assets: {}, items: [], screenShares });
+    runtime.setScreenProjection(screenShares.map(entry => ({ ...entry, video: stream })));
+    frames.splice(0).forEach(callback => callback(1000 + seq));
+  };
+  const visibleAccessories = () => {
+    const matrix = new THREE.Matrix4();
+    let count = 0;
+    scene.traverse(object => {
+      if (object.userData.avatarMaterial !== "itemScreen") return;
+      for (let index = 0; index < object.count; index++) {
+        object.getMatrixAt(index, matrix);
+        if (matrix.determinant() > 0) count++;
+      }
+    });
+    return count;
+  };
+  const laptops = () => scene.children.filter(object => object.name === "propLaptop");
+
+  update("laptop");
+  expect(visibleAccessories()).toBe(1);
+  expect(laptops()).toHaveLength(0);
+
+  update("laptop", { ...share, status: "PREPARING" });
+  expect(visibleAccessories()).toBe(0);
+  expect(laptops()).toHaveLength(1);
+
+  const live = { ...share, status: "LIVE" };
+  update("laptop", live);
+  expect(visibleAccessories()).toBe(0);
+  expect(laptops()).toHaveLength(1);
+  update("laptop", live, video);
+  expect(visibleAccessories()).toBe(0);
+  expect(laptops()).toHaveLength(1);
+  expect(laptops()[0].getObjectByName("presentation-screen").children).toHaveLength(1);
+
+  update("phone", live, video);
+  expect(visibleAccessories()).toBe(0);
+  expect(laptops()).toHaveLength(1);
+
+  const { disposeObject } = require("./roomModels");
+  disposeObject.withImplementation(jest.requireActual("./roomModels").disposeObject, () => update("phone"));
+  expect(visibleAccessories()).toBeGreaterThan(0);
+  expect(laptops()).toHaveLength(0);
 });
 
 test("a shared sofa holds two independent screens beside a running wall projector", () => {
