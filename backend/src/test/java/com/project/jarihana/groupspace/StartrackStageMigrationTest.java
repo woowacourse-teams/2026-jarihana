@@ -132,9 +132,9 @@ class StartrackStageMigrationTest {
                        IS NOT DISTINCT FROM (resized.geometry_schema_version, resized.spawn, resized.default_room)
                    AND source.geometry->'compactStage' IS NULL
                    AND resized.geometry->'compactStage' = 'true'::jsonb
-                   AND resized.geometry#>'{building,height}' = '5.25'::jsonb
+                   AND resized.geometry#>'{building,height}' = '6.65'::jsonb
                    AND (SELECT abs(max((area#>>'{walkSurface,maxZ}')::numeric)
-                                     - min((area#>>'{walkSurface,minZ}')::numeric) - 8.2) < 0.001 FROM stage)
+                                     - min((area#>>'{walkSurface,minZ}')::numeric) - 10.5) < 0.001 FROM stage)
                    AND NOT EXISTS (SELECT FROM stage
                        WHERE NOT resized.geometry->'facilityPlacement' @>
                            jsonb_build_array((area - 'walkSurface') || ((area->'walkSurface') - 'shape' - 'height')))
@@ -142,7 +142,7 @@ class StartrackStageMigrationTest {
                        SELECT FROM jsonb_array_elements(resized.geometry->'facilityWalk') AS entries(area)
                        WHERE abs(((area->>'minX')::numeric + (area->>'maxX')::numeric) / 2
                                  - ((resized.geometry#>>'{grandstandCamera,x}')::numeric + 0.55)) < 0.001
-                         AND abs((area->>'maxZ')::numeric - (area->>'minZ')::numeric - 7.5) < 0.001
+                         AND abs((area->>'maxZ')::numeric - (area->>'minZ')::numeric - 9.75) < 0.001
                          AND resized.geometry->'facilityPlacement' @> jsonb_build_array(area)
                    )
                 FROM source, resized

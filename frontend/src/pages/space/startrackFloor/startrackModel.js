@@ -39,11 +39,12 @@ export function createStartrackModel(compactStage = false) {
     }
     return rail;
   });
-  const cabinetWidth = compactStage ? 7.26 : pantryCabinetWidth;
+  const cabinetWidth = compactStage ? 9.438 : pantryCabinetWidth;
+  const screenWidth = compactStage ? 9.75 : pantryCabinetWidth + 0.24;
   const facilityWalk = stagePlan.facilityWalk.map(area => area.id === "screen-plinth" ? {
     ...area,
-    ...(compactStage ? { stageMounted: true, walkSurface: { ...area.walkSurface, halfWidth: 4.1 } } : {}),
-    obstacle: { ...area.obstacle, width: cabinetWidth + 0.24 }
+    ...(compactStage ? { stageMounted: true, walkSurface: { ...area.walkSurface, halfWidth: 5.25 } } : {}),
+    obstacle: { ...area.obstacle, width: screenWidth }
   } : area);
   const geometry = { building: stagePlan.building, walls: [], handrails, facilityWalk };
   const shell = createClubhouseArchitecture(geometry, {

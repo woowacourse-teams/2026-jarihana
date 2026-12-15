@@ -320,14 +320,21 @@ test("the resized 13th-floor stage fits a wider 16:9 screen without feet", () =>
       const ray = new THREE.Raycaster(new THREE.Vector3(x, frame.max.y, z), new THREE.Vector3(0, 1, 0));
       expect(ray.intersectObject(ceiling)[0].distance).toBeGreaterThan(0.3);
     }
-    expect(geometry.building.height).toBeCloseTo(5.25);
+    expect(geometry.building.height).toBeCloseTo(6.65);
     expect(geometry.compactStage).toBe(true);
+    const stageStrips = geometry.facilityWalk.map(area => area.walkSurface)
+      .filter(surface => surface && Math.abs(surface.height - 0.22) < 0.0001);
+    expect(stageStrips.every(surface => surface.maxZ - surface.minZ > 0.001)).toBe(true);
     expect(screen.z / screen.y).toBeCloseTo(16 / 9);
-    expect(frame.max.z - frame.min.z).toBeCloseTo(7.5);
-    expect(deck.max.z - deck.min.z).toBeCloseTo(8.2);
+    expect(frame.max.z - frame.min.z).toBeCloseTo(9.75);
+    expect(deck.max.z - deck.min.z).toBeCloseTo(10.5);
+    expect(frame.min.z - deck.min.z).toBeGreaterThan(0.3);
+    expect(deck.max.z - frame.max.z).toBeGreaterThan(0.3);
     expect(frame.min.z).toBeLessThan(kitchen.min.z);
     expect(frame.max.z).toBeGreaterThan(kitchen.max.z);
-    expect(kitchen.max.z - kitchen.min.z).toBeCloseTo(7.26);
+    expect(kitchen.max.z - kitchen.min.z).toBeCloseTo(9.438);
+    const island = bounds(root, "capsule-island-steel-top");
+    expect(island.min.x - kitchen.max.x).toBeGreaterThan(2);
   } finally {
     if (root) disposeObject(root);
     canvas.mockRestore();

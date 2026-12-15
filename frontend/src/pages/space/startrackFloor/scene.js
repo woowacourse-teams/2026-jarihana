@@ -17,7 +17,7 @@ const vector = () => new THREE.Vector3();
 const yardDoorRightX = planPoint(1219, 1253).x;
 
 export function createStartrackFloor(includeBlueprint = false, winterYard = false, compactStage = false) {
-  const ceilingHeight = compactStage ? 5.25 : openCeilingHeight;
+  const ceilingHeight = compactStage ? 6.65 : openCeilingHeight;
   const { root, interiors, seats, lowerWalkables, floorSurfaces, floorContacts } = createFloorModel(winterYard, ceilingHeight);
   interiors.userData.walkthroughOnly = true;
   const base = createStartrackModel(compactStage);
@@ -174,7 +174,7 @@ function floorGeometry({ root, base, stage, screen, seating, seats, lowerWalkabl
   const deck = boundsOf(stageDeck);
   // The rounded lip is low enough to step up to from the presentation aisle.
   const { min, max } = deck;
-  for (let z = min.z; z < max.z; z += 0.25) {
+  for (let z = min.z; max.z - z > 0.000001; z += 0.25) {
     let first, last;
     const endZ = Math.min(z + 0.25, max.z);
     for (let x = min.x; x <= max.x; x += 0.05) {
