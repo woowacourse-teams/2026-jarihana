@@ -1,3 +1,29 @@
+html:has(.group-clubhouse--expanded, .space-studio--overlay[data-standalone]) { scrollbar-gutter: auto; }
+body:has(.group-clubhouse--expanded, .group-clubhouse[data-camera-flight], .space-studio--overlay[data-standalone]) { overflow: hidden; }
+.app-shell:has(.group-clubhouse--expanded, .space-studio--overlay[data-standalone]) > :is(.app-footer, .app-scroll-top),
+.app-shell:has(.group-clubhouse--expanded, .space-studio--overlay[data-standalone]) .app-feedback-button { visibility: hidden; }
+
+:is(.group-clubhouse--expanded, .space-studio--overlay[data-standalone]) {
+  --clubhouse-hud-top: calc(var(--header-height, 0px) + max(12px, env(safe-area-inset-top)));
+  --clubhouse-hud-left: max(12px, env(safe-area-inset-left));
+  --clubhouse-hud-right: max(12px, env(safe-area-inset-right));
+  --clubhouse-hud-bottom: max(12px, env(safe-area-inset-bottom));
+  --clubhouse-action-size: 48px;
+  --clubhouse-tool-gap: 8px;
+  --clubhouse-menu-top: calc(var(--clubhouse-hud-top) + var(--clubhouse-action-size) + 24px);
+}
+@media (pointer: coarse) {
+  .app-shell:has(.group-clubhouse--expanded[data-mode="use"], .space-studio--clubhouse-play[data-standalone]) { --header-height: 0px; }
+  .app-shell:has(.group-clubhouse--expanded[data-mode="use"], .space-studio--clubhouse-play[data-standalone]) > .app-header {
+    height: 0; visibility: hidden;
+  }
+  :is(.group-clubhouse--expanded[data-mode="use"], .space-studio--clubhouse-play[data-standalone]) {
+    --clubhouse-action-size: 44px;
+    --clubhouse-tool-gap: 5px;
+    --clubhouse-menu-top: calc(var(--clubhouse-hud-top) + var(--clubhouse-action-size) + var(--clubhouse-tool-gap));
+  }
+}
+
 .space-studio.space-studio--overlay,
 .group-clubhouse,
 .ui-dialog:is(.clubhouse-content-dialog, .clubhouse-play-help-dialog, .screen-share-settings),
@@ -25,12 +51,9 @@ body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo)) 
 
 /* Blur each outer surface once; nested controls keep the shared glass backdrop. */
 .space-studio--overlay :is(
-  .space-studio__brand,
-  .space-studio__context,
   .space-studio__hud-toggle,
   .space-studio__menu-toggle,
   .space-studio__editor-menu-toggle,
-  .space-studio__camera-toggle,
   .space-studio__view-toggle,
   .space-studio__view-content,
   .space-studio__panel,
@@ -45,21 +68,8 @@ body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo)) 
   .space-studio__interaction-feedback
 ),
 .space-studio--overlay .space-studio__interaction-choices > button,
-.space-studio--overlay :is(
-  .space-studio__rail > button,
-  .space-studio__rail-link
-),
-.space-studio--overlay:not(.space-studio--clubhouse) :is(
-  .space-studio__mode-bar,
-  .space-studio__floors,
-  .space-studio__studio-lens,
-  .space-studio__camera .space-icon-button,
-  .space-studio__history .space-icon-button,
-  .space-studio__walk-dock,
-  .space-studio__walk-zone
-),
+.space-studio--overlay .space-studio__rail > button,
 .space-studio--clubhouse[data-mode="decorate"] .space-studio__history,
-.space-studio__clubhouse-toolbar > .group-detail-web__navigation,
 .space-studio--clubhouse .space-studio__walk-dock > div,
 .clubhouse-play-hud__intro-card,
 .group-clubhouse__expand,
