@@ -2,7 +2,7 @@ apiVersion: 1
 
 providers:
   - name: realtime-presence
-    orgId: $REALTIME_PRESENCE_ORG_ID
+    orgId: 1
     folder: 아지트 운영
     type: file
     allowUiUpdates: false

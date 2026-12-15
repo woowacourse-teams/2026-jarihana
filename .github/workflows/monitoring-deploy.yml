@@ -80,9 +80,7 @@ jobs:
           MONITORING_BIND_ADDRESS: ${{ vars.MONITORING_BIND_ADDRESS }}
           GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-          REALTIME_PRESENCE_ORG_ID: ${{ vars.REALTIME_PRESENCE_ORG_ID }}
           REALTIME_PRESENCE_URL: ${{ vars.REALTIME_PRESENCE_URL }}
-          REALTIME_PRESENCE_TOKEN: ${{ secrets.REALTIME_PRESENCE_TOKEN }}
         run: |
           for name in HOST_ID MONITORING_BIND_ADDRESS GRAFANA_ADMIN_PASSWORD SLACK_WEBHOOK_URL; do
             if [[ -z "${!name}" ]]; then
@@ -91,13 +89,10 @@ jobs:
             fi
           done
 
-          if [[ -n "$REALTIME_PRESENCE_ORG_ID$REALTIME_PRESENCE_URL$REALTIME_PRESENCE_TOKEN" ]]; then
-            if [[ ! "$REALTIME_PRESENCE_ORG_ID" =~ ^([2-9]|[1-9][0-9]+)$ ||
-                  ! "$REALTIME_PRESENCE_URL" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?/internal/room-presence$ ||
-                  ! "$REALTIME_PRESENCE_TOKEN" =~ ^[a-fA-F0-9]{64}$ ]]; then
-              echo "::error::Configure the operator Grafana org, private realtime URL, and 64-hex presence token together."
-              exit 1
-            fi
+          if [[ -n "$REALTIME_PRESENCE_URL" &&
+                ! "$REALTIME_PRESENCE_URL" =~ ^http://[A-Za-z0-9.-]+:8080/internal/room-presence$ ]]; then
+            echo "::error::Set REALTIME_PRESENCE_URL to the private realtime EC2 address on TCP 8080."
+            exit 1
           fi
 
           compose=(docker compose --env-file /dev/null --project-name jarihana-monitoring --file docker-compose.yml)
