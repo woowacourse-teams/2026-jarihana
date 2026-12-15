@@ -48,6 +48,44 @@ test("the room's discoveries open boxes while only the viewer's discoveries remo
   expect(runtime.targets().filter(target => target.christmasKind === "gift")).toHaveLength(2);
 });
 
+test("the tree sign and wrapped presents are visible without adding hunt targets", async () => {
+  const scene = new THREE.Scene();
+  GLTFLoader.mockImplementationOnce(() => ({
+    loadAsync: async () => ({
+      scene: new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1), new THREE.MeshBasicMaterial())
+    })
+  }));
+  createTreeDecorations.mockImplementationOnce(() => ({ setDecorations: () => new Map(), dispose: jest.fn() }));
+  const ready = Promise.withResolvers();
+  runtime = createChristmasWorld(scene, {
+    ...configuration,
+    treeSign: { x: -3.6, y: 0, z: 19.1, rotation: .52 },
+    treeGifts: [{ x: -9.2, y: 0, z: 17.1, rotation: .42, height: 1.02 }]
+  }, ready.resolve);
+  runtime.setState({ myGiftIds: [], ornaments: [] });
+  await ready.promise;
+
+  expect(context.fillText).toHaveBeenCalledWith("트리 꾸미기", 512, 238, 896);
+  expect(context.fillText).toHaveBeenCalledWith("편지를 써서 걸 수도 있어요", 512, 388, 896);
+  const sign = scene.getObjectByName("christmas-tree-sign");
+  expect(sign.position.toArray()).toEqual([-3.6, 0, 19.1]);
+  scene.updateMatrixWorld(true);
+  const rayOrigin = sign.localToWorld(new THREE.Vector3(1.29, 1.65, 2));
+  const rayDirection = sign.localToWorld(new THREE.Vector3(1.29, 1.65, 0)).sub(rayOrigin).normalize();
+  const [signHit] = new THREE.Raycaster(rayOrigin, rayDirection).intersectObject(sign, true);
+  expect(signHit.object.name).toBe("christmas-tree-sign-face");
+  const present = scene.getObjectByName("christmas-tree-present");
+  const bounds = new THREE.Box3().setFromObject(present);
+  expect(bounds.min.y).toBeCloseTo(0);
+  expect(bounds.max.y).toBeCloseTo(1.02);
+  expect(runtime.targets().filter(({ christmasKind }) => christmasKind === "gift").map(({ christmasId }) => christmasId))
+    .toEqual(["gift-1", "gift-2"]);
+
+  runtime.setState(undefined, true);
+  expect(context.fillText).toHaveBeenCalledWith("편지를 써서 거는 트리예요", 512, 388, 896);
+  expect(runtime.targets()).toEqual([]);
+});
+
 test("shares five draws per gift while keeping all twelve boxes and independent lid pivots", () => {
   const scene = new THREE.Scene();
   runtime = createChristmasWorld(scene, configuration, jest.fn());

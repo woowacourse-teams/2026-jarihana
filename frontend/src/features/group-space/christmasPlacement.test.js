@@ -33,6 +33,17 @@ test("map coordinates can add a notice board to an existing event", () => {
   expect(placement.wantedSighting).toBe("연못 건너 숲에서 봤대요.");
 });
 
+test("entrance decorations are separate from hunt placements", () => {
+  const treeSign = { x: -3.6, z: 19.1, rotation: .52 };
+  const treeGift = { x: -9.2, z: 17.1, height: 1.02 };
+  const placement = christmasPlacement(blueprint({ treeSign, treeGifts: [treeGift] }));
+
+  expect(placement.treeSign).toEqual({ ...treeSign, y: 0 });
+  expect(placement.treeGifts).toEqual([{ ...treeGift, y: 0, rotation: 0 }]);
+  expect(placement.gifts.map(({ id }) => id)).toEqual(gifts.map(({ id }) => id));
+  expect(christmasPlacement(blueprint()).treeGifts).toEqual([]);
+});
+
 test("an unfinished map stays inactive", () => {
   expect(christmasPlacement(blueprint({ gifts: gifts.slice(1) }))).toBeNull();
   expect(christmasPlacement(blueprint({ gifts: [...gifts.slice(1), gifts[1]] }))).toBeNull();

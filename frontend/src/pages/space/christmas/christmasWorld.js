@@ -7,6 +7,7 @@ import { models } from "./tree/tree-assets";
 import { makeSlots, createTreeDecorations } from "./tree/tree-ornaments";
 import { createTreeSnowGlow } from "./tree/tree-snow-glow";
 import { createChristmasNoticeBoard, NOTICE_BOARD_SIZE } from "./christmasNoticeBoard";
+import { createChristmasTreeSign } from "./christmasTreeSign";
 import { createChristmasGiftGlow } from "./christmasGiftGlow";
 import { highlightRadius, indexProximityHighlights } from "../proximityHighlights.js";
 import { drawSnowmanDetails } from "./christmasSnowmanDetails";
@@ -285,6 +286,8 @@ export function createChristmasWorld(scene, configuration, onReady, { compact = 
     customHighlight: true
   };
   if (noticeBoard) group.add(noticeBoard.group);
+  const treeSign = configuration.treeSign && createChristmasTreeSign(configuration.treeSign);
+  if (treeSign) group.add(treeSign.group);
   const huntModels = new Map();
   const giftTargets = configuration.gifts.map(placement => ({ ...interaction("gift", placement, .65, .75), customHighlight: true }));
   const snowmanTargets = configuration.snowmen.map(placement => ({ ...interaction("snowman", placement, 1.15, 1.65), customHighlight: true }));
@@ -424,6 +427,24 @@ export function createChristmasWorld(scene, configuration, onReady, { compact = 
     disposeObject(placeholder);
     tree.add(model);
     updateDecorations();
+    if (configuration.treeGifts?.length) {
+      const source = library.gift;
+      const bounds = new THREE.Box3().setFromObject(source);
+      const center = bounds.getCenter(new THREE.Vector3());
+      for (const { x, y, z, rotation, height } of configuration.treeGifts) {
+        const gift = new THREE.Group();
+        gift.name = "christmas-tree-present";
+        gift.position.set(x, y, z);
+        gift.rotation.y = rotation;
+        const model = source.clone(true);
+        const scale = height / (bounds.max.y - bounds.min.y);
+        model.scale.multiplyScalar(scale);
+        model.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
+        gift.add(model);
+        group.add(gift);
+      }
+      source.removeFromParent();
+    }
     onReady();
   }).catch(() => { if (!disposed) onReady(); });
 
@@ -488,6 +509,7 @@ export function createChristmasWorld(scene, configuration, onReady, { compact = 
   }
   function setState(next, guest = false, sharedGiftIds = []) {
     readOnly = guest;
+    treeSign?.update(readOnly);
     state = readOnly ? undefined : next;
     if (readOnly && giftGlow) giftGlow.group.visible = false;
     foundGiftIds = new Set(state?.myGiftIds ?? []);
