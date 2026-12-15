@@ -46,7 +46,7 @@ function nameLabel(name) {
   return sprite;
 }
 
-export function createRemotePlayers(scene, render, getRoom = () => null, prepareAvatarMaterial = () => {}, getFirstPersonCamera = () => null, setLocalSnowPose = () => {}) {
+export function createRemotePlayers(scene, render, getRoom = () => null, prepareAvatarMaterial = () => {}, getFirstPersonCamera = () => null, setLocalSnowPose = () => {}, placeAvatarVideo = () => {}) {
   const layer = new THREE.Group();
   layer.name = "room-realtime-participants";
   scene.add(layer);
@@ -62,6 +62,7 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
   }
   let unsubscribePlay;
   const headTop = new THREE.Vector3();
+  const headCenter = new THREE.Vector3();
   let previousState;
   let characters;
   let avatarCapacity = 0;
@@ -74,7 +75,12 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
   let animateUntil = 0;
   let disposed = false;
   const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-  function remove(map, id) { const entry = map.get(id); if (entry) disposeObject(entry.model); map.delete(id); }
+  function remove(map, id) {
+    const entry = map.get(id);
+    if (map === players) placeAvatarVideo(id, null);
+    if (entry) disposeObject(entry.model);
+    map.delete(id);
+  }
   function updateSpeech(memberId, player) {
     const message = speechMessages.find((entry) => String(entry.memberId) === memberId);
     if (message?.content === player.speech?.content && message?.memberName === player.speech?.memberName) return;
@@ -219,9 +225,11 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
             held: entry.held, lift: amount, consume: eating.lift, greeting, time: serverNow, motion, snowPose: pose,
           }, entry.bubble ? headTop : null);
         if (entry.prop) placeAvatarProp(entry.prop, hands, entry.held, entry.model.scale.x);
+        placeAvatarVideo(actor.memberId, entry.model, characters.headPosition(headCenter), layer);
       } else {
         animateMascot(entry.model, locomotion, serverNow, motion, pose);
         if (entry.prop) poseMascotGrip(entry.model, entry.held, Boolean(actor.seat), amount, eating.lift);
+        placeAvatarVideo(actor.memberId, entry.model);
       }
       if (entry.bubble) {
         placeSpeechAboveHead(entry.bubble, actor.avatarAppearance ? headTop : null);
@@ -355,6 +363,7 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
       clearPlay();
       cancelAnimationFrame(frame);
       characters?.dispose();
+      for (const id of players.keys()) placeAvatarVideo(id, null);
       disposeObject(layer);
       players.clear();
       objects.clear();

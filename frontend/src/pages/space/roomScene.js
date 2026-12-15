@@ -6,6 +6,7 @@ import { createRoomRendering } from "./roomRendering";
 import { highlightRadius, indexProximityHighlights, selectProximityHighlight } from "./proximityHighlights.js";
 import { createRoomFrameQuality, TOUCH_RENDER_PIXELS } from "./roomFrameQuality";
 import { createProjectorSurface } from "./projectorSurface.js";
+import { createAvatarVideos } from "./avatarVideoSurface.js";
 import { createDetailAsset } from "./detailAssets.js";
 import { applyAssetAppearance } from "./assetAppearance";
 import { assetScale, transformAttachedItems } from "./assetCustomization";
@@ -173,6 +174,13 @@ export function createRoomScene(container, callbacks) {
   const objects = new Map();
   const crewBenches = [];
   const displays = new Map();
+  const avatarVideos = createAvatarVideos(render);
+
+  function setNearbyVideos(videos) {
+    avatarVideos.set(videos);
+    remotePlayers.refresh();
+    walkthrough.refreshInteractions();
+  }
 
   function removeLaptop(display) {
     if (!display.laptop) return;
@@ -283,7 +291,7 @@ export function createRoomScene(container, callbacks) {
   const appliedAssets = new Map();
   const appliedAssetObjects = new Map();
   const remotePlayers = createRemotePlayers(scene, () => renderMoving(), () => room, updateLighting.applyMaterial,
-    () => view === "firstPerson" ? walkthrough.camera : null, pose => walkthrough.setSnowPose(pose));
+    () => view === "firstPerson" ? walkthrough.camera : null, pose => walkthrough.setSnowPose(pose), avatarVideos.place);
   const gardenChanges = new Set();
   const paintedPetals = new Map();
   let waterDrops;
@@ -334,6 +342,7 @@ export function createRoomScene(container, callbacks) {
     getInteractionTargets: () => [...interactionTargets, ...remotePlayers.targets()],
     getChristmasLetterAt: (ray) => christmasWorld?.letterAt(ray),
     onCapture: capturePhoto,
+    placeAvatarVideo: (model, head, space) => avatarVideos.place(realtime?.store.getState().selfId, model, head, space),
     onInteractionChange: (interaction) => {
       walkMenuOpen = Boolean(interaction.menu);
       christmasWorld?.setTarget(interaction.target);
@@ -451,6 +460,7 @@ export function createRoomScene(container, callbacks) {
       !displays.size && !christmasWorld.effectsActive() && !document.hidden && canvasOnScreen
       ? [shell, objectLayer] : undefined;
     try {
+      avatarVideos.beginFrame();
       rendering.render(activeCamera, room?.atmosphere || DEFAULT_ATMOSPHERE,
         { ...options, continuousGlow: Boolean(shell?.userData.startrackLighting), highlight, stillRoots });
     } finally {
@@ -702,11 +712,13 @@ export function createRoomScene(container, callbacks) {
 
   function capturePhoto() {
     if (disposed || preparing || !room) return;
-    renderFrame(performance.now());
     const photo = document.createElement("canvas");
     const ratio = Math.min(1, 1600 / Math.max(renderer.domElement.width, renderer.domElement.height));
     photo.width = Math.round(renderer.domElement.width * ratio); photo.height = Math.round(renderer.domElement.height * ratio);
-    photo.getContext("2d").drawImage(renderer.domElement, 0, 0, photo.width, photo.height);
+    avatarVideos.withoutVideos(() => {
+      renderFrame(performance.now());
+      photo.getContext("2d").drawImage(renderer.domElement, 0, 0, photo.width, photo.height);
+    });
     photo.toBlob((blob) => {
       if (blob && !disposed) callbacks.onCapture?.(new File([blob], `jarihana-${Date.now()}.jpg`, { type: "image/jpeg" }));
     }, "image/jpeg", 0.9);
@@ -1693,7 +1705,7 @@ export function createRoomScene(container, callbacks) {
       remotePlayers.refresh();
       walkthrough.refreshInteractions();
     },
-    setRealtime, capturePhoto, setScreenProjection, setChristmasEvent,
+    setRealtime, capturePhoto, setScreenProjection, setNearbyVideos, setChristmasEvent,
     requestVisitPointerLock: walkthrough.requestVisitPointerLock,
     setWalkInputBlocked: walkthrough.setInputBlocked,
     setEffectsMuted: walkthrough.setEffectsMuted,
@@ -1706,6 +1718,7 @@ export function createRoomScene(container, callbacks) {
       stopAmbientTimers();
       christmasWorld?.dispose();
       setScreenProjection([]);
+      avatarVideos.dispose();
       preparationGeneration += 1;
       cancelAnimationFrame(animationFrame);
       cancelAnimationFrame(templateFrame);

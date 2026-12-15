@@ -13,3 +13,4 @@
 | 0003 | [초대 이벤트와 사용자 식별](0003-invitation-events-and-user-identity.md) | 채택 |
 | 0004 | [채팅을 모달로 열고 이벤트와 이력을 함께 관리한다](0004-chat-event-recovery.md) | 채택, 로컬 구현. 운영 적용 대기 |
 | 0005 | [같은 브라우저의 오목 관전 탭을 함께 퇴장시킨다](0005-gomoku-observation-tab-leave.md) | 채택, 로컬 구현 / 운영 적용 대기 |
+| 0006 | [아지트에서 브라우저가 거리를 계산하고 통화 트랙 구독을 유지한다](0006-nearby-media-subscriptions.md) | 채택, 로컬 검증 / 운영 적용 대기 |

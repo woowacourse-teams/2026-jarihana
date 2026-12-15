@@ -4,6 +4,7 @@ services:
       LIVEKIT_URL: wss://${LIVEKIT_PUBLIC_HOST:?Set the LiveKit HTTPS hostname}
       LIVEKIT_API_URL: http://livekit:7880
       LIVEKIT_API_KEY: jarihana-realtime
+      LIVEKIT_NEARBY_MEDIA_ENABLED: ${LIVEKIT_NEARBY_MEDIA_ENABLED:-false}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?Set the LiveKit API secret}
 
   livekit:

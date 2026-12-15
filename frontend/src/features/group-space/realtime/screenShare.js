@@ -1,4 +1,5 @@
 import { RoomConnectionError, screenSharesOf } from "./protocol.js";
+import { clearMediaElement, createMediaElement } from "./mediaElements.js";
 
 function stillSeated(state, assetId, seatSlot) {
   const seat = state.participants.find(actor => actor.memberId === state.selfId)?.seat;
@@ -51,8 +52,8 @@ export function createScreenShare(runtime, loadSdk = () => import("livekit-clien
       else viewers.set(session.shareId, { assetId: session.assetId, shareId: session.shareId, phase: "idle", error });
     }
     session.capture?.getTracks().forEach(track => track.stop());
-    if (session.video) session.video.srcObject = null;
-    if (session.audio) session.audio.srcObject = null;
+    clearMediaElement(session.video);
+    clearMediaElement(session.audio);
     if (session.presenting && releaseReservation) release(session.shareId);
     if (session.room) void session.room.disconnect().catch(() => {});
     notify();
@@ -73,12 +74,8 @@ export function createScreenShare(runtime, loadSdk = () => import("livekit-clien
   }
   function showTrack(session, track) {
     if (!active(session)) return;
-    if (session.video) session.video.srcObject = null;
-    const video = document.createElement("video");
-    video.muted = true;
-    video.playsInline = true;
-    video.autoplay = true;
-    video.srcObject = new MediaStream([track]);
+    clearMediaElement(session.video);
+    const video = createMediaElement(track);
     session.video = video;
     video.play().catch(() => {
       if (active(session) && session.video === video) close(session, { error: "영상을 재생할 수 없어요. 다시 시도해 주세요." });
@@ -125,9 +122,8 @@ export function createScreenShare(runtime, loadSdk = () => import("livekit-clien
         if (!active(session) || session.presenting) return;
         if (publication.source === session.source && track.kind === "video") showTrack(session, track.mediaStreamTrack);
         if (publication.source === session.audioSource && track.kind === "audio") {
-          if (session.audio) session.audio.srcObject = null;
-          session.audio = document.createElement("audio");
-          session.audio.srcObject = new MediaStream([track.mediaStreamTrack]);
+          clearMediaElement(session.audio);
+          session.audio = createMediaElement(track.mediaStreamTrack);
           void playSessionAudio(session);
         }
       });

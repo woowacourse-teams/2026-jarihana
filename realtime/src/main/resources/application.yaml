@@ -41,3 +41,4 @@ livekit:
   api-key: ${LIVEKIT_API_KEY:}
   api-secret: ${LIVEKIT_API_SECRET:}
   screen-share-audio-enabled: ${LIVEKIT_SCREEN_SHARE_AUDIO_ENABLED:false}
+  nearby-media-enabled: ${LIVEKIT_NEARBY_MEDIA_ENABLED:false}

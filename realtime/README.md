@@ -4,6 +4,8 @@ Java 21 / Spring Boot 기반 독립 애플리케이션이다. 개발과 운영�
 
 구조를 선택한 이유와 트레이드오프는 [아키텍처·결정 이력](docs/clubhouse-realtime-architecture.md), 서버 경계는 [인프라 ADR 0007](../infra/docs/adr/0007-clubhouse-realtime-service.md), 배포는 [인프라 ADR 0008](../infra/docs/adr/0008-shared-realtime-deployment.md)에 기록한다. [인프라 ADR 0009](../infra/docs/adr/0009-projector-livekit-direction.md)의 발표 스크린은 로컬 LiveKit 설정을 활성화하면 사용할 수 있다. realtime은 발표자 점유와 발표·시청 권한을 확인하고 LiveKit 웹훅으로 방의 공유 상태를 갱신한다. 영상은 LiveKit과 브라우저 사이에서 전송한다. [로컬 실행 방법](../infra/realtime/README.md#같은-컴퓨터에서-발표-스크린-실행하기)
 
+아지트 근거리 통화는 기존 LiveKit을 사용한다. [세션과 미디어 경로](docs/clubhouse-realtime-architecture.md#근거리-대화) · [WebSocket 계약](docs/clubhouse-realtime-contract-v1.md#가까운-아바타의-카메라와-마이크) · [거리 판정 부하 비교](docs/nearby-media-load.md) · [로컬 검증과 기능 플래그](../infra/realtime/README.md#근거리-대화-검증)
+
 ```sh
 cd realtime
 ./gradlew test bootJar
@@ -24,6 +26,7 @@ REALTIME_ENABLED=false java -jar build/libs/jarihana-realtime-0.0.1-SNAPSHOT.jar
 | `REALTIME_DEV_DB_PASSWORD`, `REALTIME_PROD_DB_PASSWORD` | 각 DB 계정의 비밀번호 |
 | `REALTIME_ALLOWED_ORIGINS` | 기본 `http://localhost:5173`. 개발·운영 origin을 쉼표로 구분한다. |
 | `REALTIME_LEASE_VALIDITY` | DB 알림 연결 장애 중 기존 접속을 유지하는 한도. 기본 60초 |
+| `LIVEKIT_NEARBY_MEDIA_ENABLED` | 기본 `false`. 기존 LiveKit 설정이 준비되면 `true`로 가까운 게스트·모임원 간 카메라·마이크를 지원한다. |
 
 Spring 설정 `realtime.*`로 제한값을 조절할 수 있다. 기본 제한은 방 128개, 방당 24명, 방당 물건 256개, 연결 1,024개, 방 입력 256개(정리 작업 예약 64개), 연결 송신 256 KiB/256개, 메시지 8 KiB/초당 60개다. 인증 5초, heartbeat 30초, 비정상 연결 종료 후 상태 보존 5초, 송신 지연 5초가 기본값이다. 명시적인 퇴장이나 다른 아지트로 이동할 때는 클라이언트가 `close(1000, "LEAVE")`를 보내며 서버는 좌석 해제·든 물건 내려놓기·제작 취소를 즉시 처리한다. 이전 연결의 늦은 LEAVE는 현재 generation을 바꾸지 않는다.
 

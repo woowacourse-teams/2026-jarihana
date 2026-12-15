@@ -88,6 +88,38 @@ class ScreenShareMediaTest {
         verifyNoInteractions(rooms);
     }
 
+    @Test
+    void nearbyGrantsUseSessionIdentityAndOnlyCameraAndMicrophoneInAnEpochScopedRoom() {
+        var enabled = new ScreenShareMedia("ws://localhost:7880", "", KEY, SECRET, false, true);
+        var grant = enabled.nearbyGrant(RealtimeEnvironment.DEV, "3", SHARE, "session-id");
+        Claims claims = claims(grant);
+        assertThat(claims.getSubject()).isEqualTo("session-id");
+        assertThat(claims.getExpiration().toInstant()).isBetween(Instant.now().plusSeconds(55), Instant.now().plusSeconds(61));
+        assertThat(claims.get("video")).isEqualTo(Map.of("room", "jarihana.nearby.dev.3." + SHARE,
+                "roomJoin", true, "canPublish", true, "canSubscribe", true, "canPublishData", false,
+                "canPublishSources", List.of("camera", "microphone")));
+        assertThat(media.nearbyEnabled()).isFalse();
+        assertThatThrownBy(() -> media.nearbyGrant(RealtimeEnvironment.DEV, "3", SHARE, "session-id"))
+                .hasMessage("NEARBY_MEDIA_UNAVAILABLE");
+        assertThat(ScreenShareMedia.parseRoom("jarihana.nearby.dev.3." + SHARE)).isNull();
+        assertThat(ScreenShareMedia.parseNearbyRoom(ROOM)).isNull();
+    }
+
+    @Test
+    void signedCameraAndMicrophoneEventsRouteOnlyToNearbyRoomAndIncludeTrackIdentity() throws Exception {
+        RoomRegistry rooms = mock(RoomRegistry.class);
+        var controller = new LiveKitWebhookController(media, rooms);
+        for (String source : List.of("CAMERA", "MICROPHONE")) {
+            String body = event("jarihana.nearby.dev.3." + SHARE, source).replace("\"source\":", "\"sid\":\"track-id\",\"source\":");
+            assertThat(controller.receive(request(body, signature(body))).getStatusCode().value()).isEqualTo(204);
+            verify(rooms).nearbyMediaEvent(RealtimeEnvironment.DEV, "3", SHARE, "42", "track_published", "track-id", source);
+        }
+        RoomRegistry other = mock(RoomRegistry.class);
+        String body = event("jarihana.nearby.dev.3." + SHARE, "SCREEN_SHARE");
+        new LiveKitWebhookController(media, other).receive(request(body, signature(body)));
+        verifyNoInteractions(other);
+    }
+
     private static Claims claims(Map<String, Object> data) {
         return Jwts.parser().requireIssuer(KEY).verifyWith(SIGNING_KEY).build()
                 .parseSignedClaims((String) data.get("token")).getPayload();

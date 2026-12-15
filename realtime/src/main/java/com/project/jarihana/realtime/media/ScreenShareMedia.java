@@ -23,6 +23,7 @@ import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import retrofit2.Call;
 import retrofit2.Callback;
@@ -37,16 +38,24 @@ public class ScreenShareMedia {
     private final String apiKey;
     private final String secret;
     private final boolean screenShareAudioEnabled;
+    private final boolean nearbyMediaEnabled;
     private final RoomServiceClient service;
     private final WebhookReceiver receiver;
 
+    public ScreenShareMedia(String url, String apiUrl, String apiKey, String secret, boolean screenShareAudioEnabled) {
+        this(url, apiUrl, apiKey, secret, screenShareAudioEnabled, false);
+    }
+
+    @Autowired
     public ScreenShareMedia(@Value("${livekit.url}") String url, @Value("${livekit.api-url}") String apiUrl,
             @Value("${livekit.api-key}") String apiKey, @Value("${livekit.api-secret}") String secret,
-            @Value("${livekit.screen-share-audio-enabled:false}") boolean screenShareAudioEnabled) {
+            @Value("${livekit.screen-share-audio-enabled:false}") boolean screenShareAudioEnabled,
+            @Value("${livekit.nearby-media-enabled:false}") boolean nearbyMediaEnabled) {
         this.url = url;
         this.apiKey = apiKey;
         this.secret = secret;
         this.screenShareAudioEnabled = screenShareAudioEnabled;
+        this.nearbyMediaEnabled = nearbyMediaEnabled;
         if (url.isBlank() && apiUrl.isBlank() && apiKey.isBlank() && secret.isBlank()) {
             service = null;
             receiver = null;
@@ -72,11 +81,7 @@ public class ScreenShareMedia {
     public Map<String, Object> grant(RealtimeEnvironment env, String roomId, String shareId,
             String memberId, boolean presenter) {
         if (service == null) throw new RuleViolation("SCREEN_SHARE_UNAVAILABLE");
-        var token = new AccessToken(apiKey, secret);
-        token.setIdentity(memberId);
-        token.setTtl(Duration.ofSeconds(60).toMillis());
-        token.addGrants(new RoomJoin(true), new RoomName(roomName(env, roomId, shareId)),
-                new CanPublish(presenter), new CanSubscribe(!presenter), new CanPublishData(false));
+        var token = token(roomName(env, roomId, shareId), memberId, presenter, !presenter);
         if (presenter) token.addGrants(new CanPublishSources(screenShareAudioEnabled
                 ? List.of("screen_share", "screen_share_audio") : List.of("screen_share")));
         return Map.of("shareId", shareId, "livekitUrl", url, "token", token.toJwt());
@@ -84,6 +89,41 @@ public class ScreenShareMedia {
 
     public void close(RealtimeEnvironment env, String roomId, String shareId) {
         if (service != null) submit(service.deleteRoom(roomName(env, roomId, shareId)), "delete room", 1);
+    }
+
+    public boolean nearbyEnabled() { return nearbyMediaEnabled && service != null; }
+
+    public Map<String, Object> nearbyGrant(RealtimeEnvironment env, String roomId, String epoch, String sessionId) {
+        if (!nearbyEnabled()) throw new RuleViolation("NEARBY_MEDIA_UNAVAILABLE");
+        var token = token(nearbyRoomName(env, roomId, epoch), sessionId, true, true);
+        token.addGrants(new CanPublishSources(List.of("camera", "microphone")));
+        return Map.of("sessionId", sessionId, "livekitUrl", url, "token", token.toJwt());
+    }
+
+    public void removeNearby(RealtimeEnvironment env, String roomId, String epoch, String sessionId) {
+        if (service != null) submit(service.removeParticipant(nearbyRoomName(env, roomId, epoch), sessionId),
+                "remove nearby participant", 1);
+    }
+
+    public void closeNearby(RealtimeEnvironment env, String roomId, String epoch) {
+        if (service != null) submit(service.deleteRoom(nearbyRoomName(env, roomId, epoch)), "delete nearby room", 1);
+    }
+
+    static String nearbyRoomName(RealtimeEnvironment env, String roomId, String epoch) {
+        return "jarihana.nearby." + env.name().toLowerCase(Locale.ROOT) + "." + roomId + "." + epoch;
+    }
+
+    static Address parseNearbyRoom(String name) {
+        return name.startsWith("jarihana.nearby.") ? parseRoom(name.replaceFirst("jarihana\\.nearby\\.", "jarihana.")) : null;
+    }
+
+    private AccessToken token(String roomName, String identity, boolean publish, boolean subscribe) {
+        var token = new AccessToken(apiKey, secret);
+        token.setIdentity(identity);
+        token.setTtl(Duration.ofSeconds(60).toMillis());
+        token.addGrants(new RoomJoin(true), new RoomName(roomName), new CanPublish(publish),
+                new CanSubscribe(subscribe), new CanPublishData(false));
+        return token;
     }
 
     public void remove(RealtimeEnvironment env, String roomId, String shareId, String memberId) {
