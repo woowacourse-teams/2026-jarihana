@@ -4,7 +4,7 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { TOUCH_RENDER_PIXELS } from "./roomFrameQuality.js";
-import { createRoomStillFrame } from "./roomStillFrame.js";
+import { createRoomStillFrame, roomTurnLayout } from "./roomStillFrame.js";
 import { createRoomSilhouette } from "./roomSilhouette.js";
 
 // Optical glow is limited to HDR emitters; the room itself remains sharp.
@@ -45,10 +45,10 @@ export function createRoomRendering(renderer, scene, camera, backdropScene, back
   const composerSize = new THREE.Vector2(1, 1);
 
   let silhouette, highlighted;
-  let stillFrame, staticRoots;
+  let stillFrame, staticRoots, turn;
   const renderBeauty = beauty.render.bind(beauty);
   beauty.render = (activeRenderer, outputBuffer, sceneBuffer) => {
-    if (staticRoots) stillFrame.render(activeRenderer, scene, beauty.camera, sceneBuffer, staticRoots);
+    if (staticRoots) stillFrame.render(activeRenderer, scene, beauty.camera, sceneBuffer, staticRoots, turn);
     else renderBeauty(activeRenderer, outputBuffer, sceneBuffer);
     renderHighlight(beauty.camera, sceneBuffer);
   };
@@ -142,11 +142,14 @@ export function createRoomRendering(renderer, scene, camera, backdropScene, back
         renderer.shadowMap.needsUpdate = shadowUpdate || warmShadows;
       }
     },
-    render(activeCamera, atmosphere, { moving = false, flying = false, preview = false, continuousGlow = false, highlight, stillRoots, walking } = {}) {
+    render(activeCamera, atmosphere, { moving = false, flying = false, preview = false, continuousGlow = false, highlight, stillRoots, walking, looking } = {}) {
       // A resolved depth texture cannot preserve subpixel MSAA coverage.
       // Keep the additional HDR color and depth storage within the mobile pixel budget.
-      const cacheable = walking && stillRoots && !samples && backdrop && !moving && !flying && !preview &&
+      const stable = walking && stillRoots && !samples && backdrop && !flying && !preview &&
         !renderer.shadowMap.needsUpdate && displaySize.x * displaySize.y <= TOUCH_RENDER_PIXELS;
+      turn = stable && moving && looking && continuousGlow &&
+        roomTurnLayout(activeCamera, displaySize.x, displaySize.y, renderer.capabilities?.maxTextureSize);
+      const cacheable = stable && (!moving || turn);
       if (!cacheable) stillFrame?.invalidate();
       if (!walking && stillFrame) {
         stillFrame.dispose();

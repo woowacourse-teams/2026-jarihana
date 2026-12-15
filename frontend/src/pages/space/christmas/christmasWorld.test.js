@@ -86,6 +86,17 @@ test("the tree sign and wrapped presents are visible without adding hunt targets
   expect(runtime.targets()).toEqual([]);
 });
 
+test("only fixed hunt models join the still room while the tree and snow keep animating", () => {
+  const scene = new THREE.Scene();
+  runtime = createChristmasWorld(scene, configuration, jest.fn());
+  expect(runtime.huntProps.getObjectByName("gift-1")).toBe(scene.getObjectByName("gift-1"));
+  expect(runtime.huntProps.getObjectByName("christmas-snowmen")).toBeDefined();
+  expect(runtime.huntProps.getObjectByName("christmas-tree")).toBeUndefined();
+  expect(runtime.huntProps.getObjectByName("christmas-snow")).toBeUndefined();
+  runtime.playFirework("gift-1");
+  expect(runtime.effectsActive()).toBe(true);
+});
+
 test("shares five draws per gift while keeping all twelve boxes and independent lid pivots", () => {
   const scene = new THREE.Scene();
   runtime = createChristmasWorld(scene, configuration, jest.fn());

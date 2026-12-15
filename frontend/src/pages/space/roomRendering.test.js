@@ -272,3 +272,28 @@ test.each([0, 4])("keeps the still view within the pixel budget and preserves mu
   expect(release).toHaveBeenCalledTimes(maxSamples ? 0 : 1);
   runtime.dispose();
 });
+
+test.each([[0, 4096, true], [4, 4096, false], [0, 2048, false]])(
+  "only reuses a first-person turn if coverage is supported (samples %i, texture limit %i)",
+  (maxSamples, maxTextureSize, supported) => {
+    const renderer = { capabilities: { maxSamples, maxTextureSize }, shadowMap: {}, getDrawingBufferSize: size => size.set(1478, 860) };
+    const camera = new THREE.PerspectiveCamera(62, 1478 / 860);
+    const runtime = createRoomRendering(renderer, new THREE.Scene(), camera, new THREE.Scene(), camera);
+    const { writeBuffer } = EffectComposer.mock.results.at(-1).value;
+    const options = { walking: true, stillRoots: [new THREE.Group()], continuousGlow: true, moving: true, looking: true };
+    runtime.resize(1478, 860);
+    for (const state of [{ looking: false }, { flying: true }, { preview: true }, { walking: false }, { stillRoots: undefined }]) {
+      runtime.render(camera, {}, { ...options, ...state });
+      expect(writeBuffer.depthTexture).toBeNull();
+    }
+    renderer.shadowMap.needsUpdate = true;
+    runtime.render(camera, {}, options);
+    expect(writeBuffer.depthTexture).toBeNull();
+    renderer.shadowMap.needsUpdate = false;
+    runtime.render(camera, {}, options);
+    expect(Boolean(writeBuffer.depthTexture)).toBe(supported);
+    runtime.render(camera, {}, { preview: true });
+    expect(writeBuffer.depthTexture).toBeNull();
+    runtime.dispose();
+  }
+);

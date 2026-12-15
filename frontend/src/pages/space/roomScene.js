@@ -245,14 +245,15 @@ export function createRoomScene(container, callbacks) {
   let christmasYard, wallOcclusion;
   // The renderer has updated both camera and yard transforms before building the draw list.
   scene.onBeforeRender = (_renderer, _scene, camera) => {
-    const walking = camera === walkthrough.camera && Boolean(shell);
+    const walking = (camera === walkthrough.camera || camera.userData.roomOverscan) && Boolean(shell);
     if (walking) {
-      wallOcclusion ??= createWallOcclusion(shell, objectLayer);
+      wallOcclusion ??= createWallOcclusion(shell, objectLayer, christmasWorld?.huntProps);
       wallOcclusion.update(camera);
       // Occluded scenery can still cast visible shadows.
       if (!renderer.shadowMap.needsUpdate) wallOcclusion.hideParts();
     }
-    christmasYard?.userData.updateForest?.(camera, renderer.domElement.height, walking ? wallOcclusion : undefined);
+    christmasYard?.userData.updateForest?.(camera, renderer.domElement.height * (camera.userData.roomOverscan ?? 1),
+      walking ? wallOcclusion : undefined);
   };
   scene.onAfterRender = () => wallOcclusion?.restore();
   let signs = [];
@@ -311,6 +312,7 @@ export function createRoomScene(container, callbacks) {
   const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   let settleTimer;
   let motionFramePending = false;
+  let turning = false;
   let sceneChanged = true;
   let lastChange;
   let renderWidth;
@@ -354,7 +356,7 @@ export function createRoomScene(container, callbacks) {
     },
     onInteract: interactWithTarget,
     onSeatScreenShare: callbacks.onSelect,
-    render: (moving) => moving ? renderMoving() : render()
+    render: (moving) => moving ? renderMoving(true) : render()
   });
 
   const cameraControls = createRoomCameraControls(camera, renderer.domElement, {
@@ -454,11 +456,10 @@ export function createRoomScene(container, callbacks) {
     sky.frame(horizonCamera, presentedFrontage, pixelRatio, reduceMotion?.matches || document.hidden ? undefined : time);
     skyOrb.frame(horizonCamera, sky.mesh.position);
     updateSignScroll(activeCamera, time);
-    // Only reuse frames scheduled by ambient animation. All scene changes and
-    // controls use render(), including asynchronous asset loads and remote updates.
-    const stillRoots = options.walking && christmasWorld && shell && time - lastChange > STILL_FRAME_DELAY_MS &&
+    // A look around can reuse solid surfaces. Asset loads and scene updates always invalidate them.
+    const stillRoots = options.walking && christmasWorld && shell && (options.looking || time - lastChange > STILL_FRAME_DELAY_MS) &&
       !displays.size && !christmasWorld.effectsActive() && !document.hidden && canvasOnScreen
-      ? [shell, objectLayer] : undefined;
+      ? [shell, objectLayer, christmasWorld.huntProps] : undefined;
     try {
       avatarVideos.beginFrame();
       rendering.render(activeCamera, room?.atmosphere || DEFAULT_ATMOSPHERE,
@@ -522,6 +523,7 @@ export function createRoomScene(container, callbacks) {
   }
 
   function renderFrame(time) {
+    const looking = turning && !sceneChanged && !walkthrough.isMoving();
     if (sceneChanged || flight || motionFramePending || walkthrough.isMoving()) lastChange = time;
     sceneChanged = false;
     const motionRequested = motionFramePending;
@@ -553,7 +555,7 @@ export function createRoomScene(container, callbacks) {
       if (previewKeys.size) movePreview(time);
       const continuousMotion = walkthrough.isMoving() || cameraControls.isDragging() || previewKeys.size > 0;
       renderFrom(walkthrough.active() ? walkthrough.camera : activePreviewCamera(), {
-        walking: walkthrough.active(),
+        walking: walkthrough.active(), looking,
         moving: continuousMotion || motionRequested || settleTimer !== undefined,
         preview: view === "front"
       }, time);
@@ -588,6 +590,7 @@ export function createRoomScene(container, callbacks) {
     window.clearTimeout(christmasTimer);
     christmasWorld?.dispose();
     christmasWorld = undefined;
+    wallOcclusion = undefined;
     if (room) rebuildInteractionTargets();
     if (!key) { walkthrough.refreshInteractions(); render(); return; }
     import("./christmas/christmasWorld").then(({ createChristmasWorld }) => {
@@ -598,6 +601,7 @@ export function createRoomScene(container, callbacks) {
         renderer.shadowMap.needsUpdate = true;
         render();
       }, { compact });
+      wallOcclusion = undefined;
       christmasWorld.setState(christmasEvent.state, christmasEvent.readOnly, christmasEvent.sharedGiftIds);
       rebuildInteractionTargets();
       walkthrough.refreshInteractions();
@@ -606,16 +610,19 @@ export function createRoomScene(container, callbacks) {
     }).catch(() => { if (!disposed && generation === christmasGeneration) callbacks.onError?.(); });
   }
 
-  function renderMoving() {
+  function renderMoving(localMotion = false) {
+    turning = localMotion && view === "firstPerson" && !walkthrough.isMoving();
     motionFramePending ||= !walkthrough.isMoving();
     window.clearTimeout(settleTimer);
     settleTimer = window.setTimeout(() => {
       settleTimer = undefined;
+      turning = false;
       // A moving avatar can reuse the environment's shadows until it stops.
       if (walkthrough.active()) renderer.shadowMap.needsUpdate = true;
       if (!cameraControls.isDragging()) render();
     }, 140);
-    render();
+    if (turning) scheduleFrame();
+    else render();
   }
 
   function updateCamera(schedule = true) {
