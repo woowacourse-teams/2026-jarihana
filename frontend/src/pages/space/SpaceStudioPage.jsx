@@ -16,12 +16,12 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { Link } from "react-router";
 import {
   Eye, EyeOff, Menu, ChevronDown, Camera, Search, Armchair, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpFromLine, BookOpen, Box,
-  Check, ChevronRight, Dices, ExternalLink, Flower2, Grid2X2, House, Image, LampFloor, Lightbulb, LightbulbOff, List, Maximize,
+  Check, ChevronRight, CircleAlert, Dices, ExternalLink, Flower2, Grid2X2, House, Image, LampFloor, Lightbulb, LightbulbOff, List, Maximize,
   LayoutDashboard, Minus, MousePointer2, Music, Plus, Redo2, RotateCcw, RotateCw, Save, Users,
   Sofa, Sun, Trash2, Undo2, UserRound, Utensils, X
 } from "lucide-react";
 
-import ClubhousePlayHud from "./ClubhousePlayHud.jsx";
+import ClubhousePlayHud, { IntroHelp } from "./ClubhousePlayHud.jsx";
 import { WalkJoystick } from "./WalkJoystick.jsx";
 import { AssetInspector } from "./AssetInspector.jsx";
 import { surfaceFootprint, transformAttachedItems } from "./assetCustomization";
@@ -201,7 +201,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const canEdit = !webPreview && editPermission && (!clubhouse || clubhouse.mode === "decorate");
   const playMode = Boolean(clubhouse && !webPreview && !canEdit);
   const Root = clubhouse ? "section" : "main";
-  const sharedRequested = Boolean(groupContext && !webPreview && !canEdit);
+  const sharedRequested = Boolean(groupContext && memberId && !webPreview && !canEdit);
   const { runtime: roomRealtime, status: realtimeStatus, messages: roomMessages } = useRoomRealtime({ groupId: groupContext?.id, memberId, enabled: sharedRequested,
     layoutRevision, onLayoutChange, onCatalogChange });
   const shared = sharedRequested && realtimeStatus.error?.code !== "REALTIME_DISABLED";
@@ -262,16 +262,11 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const [floorView, setFloorView] = useState("all");
   const [studioView, setView] = useState("perspective");
   const viewBeforeExterior = useRef("perspective");
-  const [playView, setPlayView] = useState("firstPerson");
+  const playView = clubhouse?.playView ?? "firstPerson";
   const architectureStyle = roomArchitectureStyle(history.present);
   const hasGrandstand = architectureStyle === "startrack";
   const availableStudioView = studioView === "grandstand" && !hasGrandstand ? "perspective" : studioView;
   const view = playMode ? playView : availableStudioView;
-  const [previousPreview, setPreviousPreview] = useState(webPreview);
-  if (previousPreview !== webPreview) {
-    setPreviousPreview(webPreview);
-    if (webPreview) setPlayView("firstPerson");
-  }
   const [zoom, setZoom] = useState(DEFAULT_ROOM_ZOOM);
   const [cameraReset, setCameraReset] = useState(0);
   const [studioWideAngle, setStudioWideAngle] = useState(0);
@@ -501,7 +496,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
 
   function changeView(nextView) {
     commitAtmosphereGesture();
-    if (playMode) setPlayView(nextView);
+    if (playMode) clubhouse.onPlayViewChange(nextView);
     else setView(nextView);
     setWalkCommand(null);
   }
@@ -1157,8 +1152,10 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
         {openProjector && (!projector.settings || share || !canPresent) && <ProjectorDialog assetId={openProjector.id} memberId={String(memberId)} connected={realtimeStatus.status === "connected"} canPresent={canPresent}
           share={share} media={dialogMedia} controller={controller} onClose={() => setProjector(null)}
           onInfo={openProjector === stageScreen ? undefined : () => clubhouse.onOpenFeature("info", openProjector)} />}
-        {!openProjector && media.error && <div className="room-canvas__connection-notice" role="alert">{media.error}{" "}
-          <button type="button" data-ph-capture-attribute-action="space_notice_dismiss" onClick={controller.clearError}>닫기</button>
+        {!openProjector && media.error && <div className="room-canvas__connection-notice" role="alert">
+          <CircleAlert size={18} aria-hidden="true" />
+          <span>{media.error}</span>
+          <IconButton label="화면 공유 알림 닫기" action="space_notice_dismiss" onClick={controller.clearError}><X size={17} /></IconButton>
         </div>}
         {media.audioBlocked && <div className="room-canvas__connection-notice">
           <button type="button" data-ph-capture-attribute-action="space_screen_share_audio_play" onClick={controller.playAudio}>발표 소리 재생</button>
@@ -1187,6 +1184,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
           avatarAppearance={clubhouse?.avatarAppearance} activityExhibit={clubhouse?.activityExhibit} speechMessages={speechMessages} roomChatEnabled={roomChatEnabled} greetingMembers={clubhouse?.greetingMembers} cameraFlight={clubhouse?.cameraFlight}
           generalLighting={generalLighting} onTemplateTransition={setTemplateSwitching} />
 
+        {playMode && sceneReady && !clubhouse.cameraFlight && !clubhouse.orientationBlocked && !walkInputBlocked && <IntroHelp />}
         {playMode && !clubhouse.cameraFlight && <ClubhousePlayHud key={`${groupContext?.id}:${memberId}`}
           view={playView} onViewChange={changeView} onOpenFeature={clubhouse.onOpenFeature}
           canChat={clubhouse.canChat} unreadCount={clubhouse.unreadCount}
@@ -1196,7 +1194,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
           musicMuted={clubhouse.muted} onToggleMusicMuted={clubhouse.toggleMuted}
           effectsMuted={effectsMuted} onToggleEffectsMuted={() => setEffectsMuted(muted => !muted)}
           generalLighting={generalLighting} onToggleLighting={canToggleLighting ? toggleGeneralLighting : undefined}
-          inputBlocked={Boolean(clubhouse.inputBlocked || clubhouse.orientationBlocked || capturedPhoto || openProjector || media.phase === "selecting" || christmas.dialog)} onOverlayChange={setPlayOverlayOpen} ready={sceneReady} />}
+          inputBlocked={Boolean(clubhouse.inputBlocked || clubhouse.orientationBlocked || capturedPhoto || openProjector || media.local?.phase === "selecting" || christmas.dialog)} onOverlayChange={setPlayOverlayOpen} />}
 
         <div className="space-studio__scene-ui" id="space-hud-scene" hidden={hudHidden || webPreview || playMode}>
         {clubhouse && canEdit && <section className="space-studio__view-tools" aria-label="View 도구">
@@ -1499,7 +1497,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
 
       {walking ? <footer className="space-studio__walk-dock" hidden={hudHidden || webPreview || walkInputBlocked || Boolean(clubhouse?.cameraFlight)}>
         {!playMode && <div className="space-studio__walk-help"><strong>우리 공간을 걸어 보세요</strong>
-          <p>WASD 이동 · Shift + WASD 달리기 · Space 점프 · Q로 마우스 선택 · 빈 곳 클릭으로 다시 둘러보기 · 터치는 드래그</p>
+          <p>WASD 이동 · Shift + WASD 달리기 · Space 점프 · Q로 커서 표시 · 빈 곳 클릭으로 다시 둘러보기 · 터치는 드래그</p>
           <small>가구를 바라보고 E · 숫자키로 자세나 행동 선택 · R로 소품 내려놓기</small>
         </div>}
         {playMode ? <div className="clubhouse-walk-controls" role="toolbar" aria-label="걷기 조작">

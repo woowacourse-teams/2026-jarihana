@@ -27,7 +27,7 @@ function options() {
   const room = createInitialRoom();
   room.items.push({ id: "activity-frame", kind: "memory", title: "첫 모임", note: "기록", photo: "", link: "https://example.com/groups/42?tab=activities&activity=12", ...findOpenPosition("memory", room.items, room, "building"), rotation: 0 });
   expect(validateRoom(room)).toEqual(room);
-  return { initialRoom: room, groupContext, onSave: jest.fn(), canEdit: true,
+  return { initialRoom: room, groupContext, memberId: "1", onSave: jest.fn(), canEdit: true,
     clubhouse: { mode: "use", onModeChange: jest.fn(), onOpenFeature: jest.fn(),
       overlay: <aside aria-label="모임 패널">패널 내용</aside> } };
 }
@@ -466,6 +466,7 @@ test("use mode opens the shared feature while blocking all furniture edits", () 
 
 test("shared visits show the saved layout while editing retains the draft", () => {
   const props = options();
+  props.clubhouse.onPlayViewChange = jest.fn();
   const { rerender } = render(<SpaceStudioPage {...props} />);
   fireEvent.click(screen.getByRole("button", { name: "메뉴 펼치기" }));
   expect(within(screen.getByRole("navigation", { name: "아지트 메뉴" })).getByRole("button", { name: "활동 기록" })).toBeVisible();
@@ -473,6 +474,9 @@ test("shared visits show the saved layout while editing retains the draft", () =
   fireEvent.click(screen.getByRole("button", { name: "시점 설정" }));
   expect(screen.queryByRole("navigation", { name: "아지트 메뉴" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "3인칭" }));
+  expect(props.clubhouse.onPlayViewChange).toHaveBeenCalledWith("thirdPerson");
+  props.clubhouse = { ...props.clubhouse, playView: "thirdPerson" };
+  rerender(<SpaceStudioPage {...props} />);
   expect(screen.queryByRole("navigation", { name: "꾸미기 도구" })).not.toBeInTheDocument();
   expect(sceneProps.focusBuilding).toBe(false);
   act(() => sceneProps.onZoomChange(DEFAULT_ROOM_ZOOM / 2));
@@ -694,7 +698,19 @@ test("visiting from the web hero keeps the canvas and hands control to first per
 });
 
 
-test("only an explicitly disabled realtime service restores standalone interactions", () => {
+test("a signed-out guest can walk locally without waiting for a room connection", () => {
+  const props = options();
+  const { rerender } = render(<SpaceStudioPage {...props} memberId={undefined} canEdit={false} />);
+  expect(sceneProps).toMatchObject({
+    view: "firstPerson", interactive: true, editable: false, realtime: null, roomChatEnabled: false
+  });
+  expect(props.onSave).not.toHaveBeenCalled();
+
+  rerender(<SpaceStudioPage {...props} memberId="2" canEdit={false} />);
+  expect(sceneProps.realtime).toMatchObject({ connection: mockRuntime.connection, canShareScreen: false });
+});
+
+test("a signed-in visitor only gets standalone interactions when realtime is explicitly disabled", () => {
   const props = options();
   mockRealtimeStatus = { status: "error", error: { code: "REALTIME_DISABLED", message: "disabled" } };
   const { rerender } = render(<SpaceStudioPage {...props} canEdit={false} />);

@@ -76,6 +76,7 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
   const [lensOpen, setLensOpen] = useState(false);
   const [backdrop, setBackdrop] = useState(null);
   const [mode, setMode] = useState("use");
+  const [playView, setPlayView] = useState("firstPerson");
   const [contentDialog, setContentDialog] = useState(null);
   const [pinnedIds, setPinnedIds] = useState([]);
   const [displayRecord, setDisplayRecord] = useState(null);
@@ -139,6 +140,7 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
     if (next) {
       webScroll.current = window.scrollY;
       setMode("use");
+      setPlayView("firstPerson");
     } else {
       releaseLandscape();
     }
@@ -218,7 +220,7 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
   }
 
   const clubhouse = {
-    mode, canDecorate, onModeChange: changeMode, onOpenFeature: openFeature, activityExhibit: exhibit,
+    mode, playView, onPlayViewChange: setPlayView, canDecorate, onModeChange: changeMode, onOpenFeature: openFeature, activityExhibit: exhibit,
     inputBlocked: Boolean(chatOpen || contentDialog || musicOpen || orientationBlocked), orientationBlocked, unreadCount, muted, toggleMuted,
     onActivityLinksChange: updateActivityLinks, canChat: isMember, canShareScreen: isMember,
     presentation: expanded ? "immersive" : "web", previewExterior, previewWideAngle, cameraFlight, visitPointerLockRef, onBackdropChange: updateBackdrop,

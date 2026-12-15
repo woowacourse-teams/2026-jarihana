@@ -7,16 +7,44 @@
 .clubhouse-play-hud,
 .space-studio__scene-ui > .clubhouse-play-hud { pointer-events: none; }
 
-.clubhouse-play-hud__intro-card {
+/* Keep the canvas full-bleed. Only the top-center hints and notices use normal flow. */
+.space-studio--clubhouse-play.space-studio--overlay .space-studio__stage {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 2px;
+  gap: 8px;
+  padding-top: var(--clubhouse-hud-top);
+}
+.space-studio--clubhouse-play .space-studio__stage > :is(
+  .space-studio__look-mode, .christmas-progress, .room-connection-toast[data-visible="true"], .room-canvas__connection-notice
+) {
+  position: relative;
+  inset: auto;
+  transform: none;
+  flex-shrink: 0;
+}
+.space-studio--clubhouse-play .christmas-progress { order: -2; }
+.space-studio--clubhouse-play .space-studio__look-mode { order: -1; }
+@media (max-width: 700px) {
+  .space-studio--clubhouse-play.space-studio--overlay .space-studio__stage {
+    padding-top: calc(var(--clubhouse-hud-top) + var(--clubhouse-action-size) + var(--clubhouse-tool-gap));
+  }
+}
+
+.clubhouse-play-hud__intro-card {
+  position: relative;
+  z-index: 7;
+  max-width: calc(100% - 144px);
+  padding: 8px 12px;
   border: 1px solid var(--studio-line);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--studio-panel);
   box-shadow: var(--studio-shadow);
-  color: var(--studio-ink);
+  color: var(--studio-muted);
+  font-size: 13px;
+  text-align: center;
+  word-break: keep-all;
+  pointer-events: none;
 }
 
 .space-studio--clubhouse-play .clubhouse-play-hud .clubhouse-play-hud__decorate {
@@ -178,18 +206,6 @@
   font-weight: 800;
 }
 
-.clubhouse-play-hud__intro {
-  position: absolute;
-  top: calc(var(--clubhouse-hud-top) + 63px);
-  left: 50%;
-  width: max-content;
-  max-width: calc(100% - 24px);
-  transform: translateX(-50%);
-  text-align: center;
-}
-
-.clubhouse-play-hud__intro-card { flex-direction: column; gap: 4px; padding: 8px 12px; font-size: 13px; }
-.clubhouse-play-hud__intro-card span { color: var(--studio-muted); }
 .clubhouse-play-hud__touch-copy { display: none; }
 
 .clubhouse-play-help { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px 16px; margin: 0; }

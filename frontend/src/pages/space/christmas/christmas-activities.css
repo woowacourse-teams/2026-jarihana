@@ -88,12 +88,6 @@
 }
 .christmas-progress__poster[data-found="false"] img { filter: brightness(0) sepia(1) opacity(.75); }
 
-@media (min-width: 601px) {
-  .room-connection-toast[data-visible="true"] ~ .christmas-progress {
-    top: calc(var(--clubhouse-hud-top, .75rem) + 3.5rem);
-  }
-}
-
 @media (max-width: 420px) {
   .christmas-progress { gap: .2rem; }
   .christmas-progress__tile { padding-inline: .3rem; gap: .25rem; }
