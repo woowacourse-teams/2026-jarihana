@@ -1,6 +1,8 @@
 import { capabilitiesFor } from "../../features/group-space/furnitureCatalog.js";
 import { commonFunctionForItem } from "./commonFunctionAssets";
 
+export const STARTRACK_STAGE_SCREEN = Object.freeze({ id: "startrack-stage-screen", kind: "projectScreen" });
+
 export const ROOM_LIGHT_SWITCH_ID = "room-general-light-switch";
 export const ROOM_LIGHT_TOGGLE_ACTION = "space_general_lighting_toggle";
 

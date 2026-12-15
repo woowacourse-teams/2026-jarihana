@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { createRoomBox } from "../roomBoxGeometry";
 import {
   buildingBounds, centerOf, coworkLounge, coworkPantryDoorCount, coworkPantryEnd,
   coworkPantryOffset, coworkPantryOffsetZ, coworkPantryStart, coworkPantryTallStart,
@@ -7,23 +7,19 @@ import {
   openCeilingHeight, pairingBooths, rooms
 } from "./floorPlan";
 
-const oak = "#cfaa75", oakEdge = "#ae885b", stone = "#c6c5bd";
+const oak = "#cfaa75", oakEdge = "#ae885b";
 const steel = "#a5afae", darkSteel = "#55615e", black = "#363c3b";
-const brick = "#ad624a", joint = "#91533f", green = "#737f54";
+const green = "#737f54";
 
-export function addWorkspaces({ root, interiors, color, p, box, block, partition, skin, round, material, beanbag, addSeat }) {
-  const seatGeometry = new RoundedBoxGeometry(0.56, 0.085, 0.53, 3, 0.035);
-  const chairBackGeometry = new RoundedBoxGeometry(0.53, 0.27, 0.065, 3, 0.030);
-  const stoolBackGeometry = new RoundedBoxGeometry(0.53, 0.37, 0.065, 3, 0.030);
-  const cushionGeometry = new RoundedBoxGeometry(0.84, 0.17, 1.66, 3, 0.045);
-  const upholsteredBackGeometry = new RoundedBoxGeometry(0.20, 0.63, 1.66, 3, 0.045);
+export function addWorkspaces({ root, interiors, color, p, box, block, round, material, beanbag, addSeat, brickFace, brickBlock, place }) {
+  const seatGeometry = createRoomBox(0.56, 0.085, 0.53, 3, 0.035);
+  const chairBackGeometry = createRoomBox(0.53, 0.27, 0.065, 3, 0.030);
+  const stoolBackGeometry = createRoomBox(0.53, 0.37, 0.065, 3, 0.030);
+  const cushionGeometry = createRoomBox(0.84, 0.17, 1.66, 3, 0.045);
+  const upholsteredBackGeometry = createRoomBox(0.20, 0.63, 1.66, 3, 0.045);
   function finishedPart(name, geometry, tint, x, y, z, yaw = 0) {
-    const mesh = new THREE.Mesh(geometry, material(tint));
-    mesh.name = name;
-    mesh.position.set(x, y, z);
-    mesh.rotation.y = yaw;
-    mesh.castShadow = mesh.receiveShadow = true;
-    root.add(mesh);
+    geometry.name = name;
+    place(geometry, tint, x, y, z, 1, 1, 1, yaw);
   }
 
   // Seating orientation is the direction of the chair back in plan.
@@ -71,8 +67,7 @@ export function addWorkspaces({ root, interiors, color, p, box, block, partition
   function brickLiftCore() {
     const { minX: wallX, minZ, maxZ } = rooms.entrance;
     const boothX = p(pairingBooths.dividers[0], 0).x;
-    const cutaway = 1.30, course = 0.135, length = 0.43;
-    const finish = [brick, "#a95d45", "#b1684e"];
+    const cutaway = 1.30;
     const cabinet = { z: minZ + 3.12, width: 0.66, bottom: 0.45, top: 1.52 };
     const door = { z: maxZ - 1.80, width: 1.02, bottom: 0, top: 2.20 };
     const upper = new Map();
@@ -91,36 +86,26 @@ export function addWorkspaces({ root, interiors, color, p, box, block, partition
       upper.get(tint).push(pose.matrix.clone());
     }
 
-    function cladding(start, end, place, openings) {
-      for (let row = 0, bottom = 0; bottom < openCeilingHeight; row++, bottom = row * course) {
-        const top = Math.min(bottom + course, openCeilingHeight);
-        const cuts = [bottom, top, ...openings.flatMap(opening => [opening.bottom, opening.top])
-          .filter(y => y > bottom && y < top)].sort((a, b) => a - b);
-        for (let band = 1; band < cuts.length; band++) {
-          const low = cuts[band - 1], high = cuts[band];
-          const edges = [start, ...openings.filter(opening => opening.bottom < high && opening.top > low)
-            .flatMap(opening => [opening.z - opening.width / 2, opening.z + opening.width / 2]), end];
-          for (let span = 0; span < edges.length; span += 2) {
-            const left = edges[span], right = edges[span + 1];
-            place(joint, left, right, low, high, 0.040);
-            const brickTop = Math.min(high, top - 0.007);
-            const offset = start - (row % 2) * length / 2;
-            for (let i = Math.floor((left - offset) / length); offset + i * length < right; i++) {
-              const a = Math.max(left, offset + i * length + 0.0035);
-              const b = Math.min(right, offset + (i + 1) * length - 0.0035);
-              if (b > a && brickTop > low) place(finish[(row + i * 2) % finish.length], a, b, low, brickTop, 0.052);
-            }
-          }
-        }
+    // Keep the same panel coordinates above and below the cutaway and around openings.
+    const cuts = [...new Set([0, cutaway, openCeilingHeight, cabinet.bottom, cabinet.top, door.bottom, door.top])]
+      .sort((a, b) => a - b);
+    for (let i = 1; i < cuts.length; i++) {
+      const bottom = cuts[i - 1], top = cuts[i];
+      const edges = [minZ, ...[cabinet, door].filter(opening => opening.bottom < top && opening.top > bottom)
+        .flatMap(opening => [opening.z - opening.width / 2, opening.z + opening.width / 2]), maxZ + 0.052];
+      for (let j = 0; j < edges.length; j += 2) {
+        const start = edges[j], end = edges[j + 1];
+        brickFace(bottom < cutaway ? root : interiors, wallX - 0.052, (start + end) / 2,
+          end - start, top - bottom, bottom, -Math.PI / 2, start - minZ);
       }
+    }
+    const corner = wallX - 0.052;
+    for (const [group, bottom, top] of [[root, 0, cutaway], [interiors, cutaway, openCeilingHeight]]) {
+      brickFace(group, (corner + boothX) / 2, maxZ + 0.052, boothX - corner, top - bottom, bottom, 0, maxZ + 0.052 - minZ);
     }
 
     const west = (tint, start, end, bottom, top, depth) =>
       part(tint, wallX - depth / 2, (start + end) / 2, depth, end - start, bottom, top);
-    cladding(minZ, maxZ, west, [cabinet, door]);
-    cladding(wallX - 0.052, boothX, (tint, start, end, bottom, top, depth) =>
-      part(tint, (start + end) / 2, maxZ + depth / 2, end - start, depth, bottom, top), []);
-
     // Fit the frames in the cladding openings and leave the white faces recessed.
     for (const opening of [cabinet, door]) {
       const { z, width, bottom, top } = opening;
@@ -172,7 +157,7 @@ export function addWorkspaces({ root, interiors, color, p, box, block, partition
     const boothTable = new THREE.ExtrudeGeometry(tableProfile, {
       depth: 0.081, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 2, curveSegments: 16
     }).rotateX(-Math.PI / 2);
-    const fascia = material(brick), mortar = material(joint);
+    const fascia = material(color.brick);
     const stainless = new THREE.MeshStandardMaterial({ color: "#939b9c", roughness: 0.38, metalness: 0.80 });
     const stainlessEdge = new THREE.MeshStandardMaterial({ color: "#c0c7c7", roughness: 0.30, metalness: 0.75 });
     const diffuser = new THREE.MeshStandardMaterial({
@@ -188,30 +173,15 @@ export function addWorkspaces({ root, interiors, color, p, box, block, partition
       interiors.add(mesh);
     }
 
-    partition(brick, firstEdge, lastEdge, back, rearWallEnd, ceilingHeight);
-    for (const edge of dividers) {
-      partition(brick, edge, edge + dividerWidth, rearWallEnd, front, ceilingHeight);
-    }
     const rearA = p(firstEdge, rearWallEnd), rearB = p(lastEdge, rearWallEnd);
-    const sideEnd = p(firstEdge, front - 1);
-    const brickCourse = 0.135, brickLength = 0.43;
-    for (let i = 1; i * brickCourse < ceilingHeight - 0.04; i++) {
-      const h = i * brickCourse;
-      box(joint, (rearA.x + rearB.x) / 2, rearA.z + 0.009, rearB.x - rearA.x, 0.012, 0.007, h);
-      for (let x = rearA.x + (i % 2 ? brickLength / 2 : brickLength); x < rearB.x; x += brickLength) {
-        box(joint, x, rearA.z + 0.009, 0.007, 0.012, brickCourse - 0.007, h - brickCourse + 0.007);
-      }
-      for (const edge of dividers) {
-        const sideLeft = p(edge, rearWallEnd).x, sideRight = p(edge + dividerWidth, rearWallEnd).x;
-        for (const x of [sideLeft - 0.006, sideRight + 0.006]) {
-          box(joint, x, (rearA.z + sideEnd.z) / 2, 0.012, sideEnd.z - rearA.z, 0.007, h);
-          for (let z = rearA.z + (i % 2 ? brickLength / 2 : brickLength); z < sideEnd.z; z += brickLength) {
-            box(joint, x, z, 0.012, 0.007, brickCourse - 0.007, h - brickCourse + 0.007);
-          }
-        }
-        box(joint, (sideLeft + sideRight) / 2, p(edge, front).z + 0.003,
-          sideRight - sideLeft, 0.006, 0.007, h);
-      }
+    const backZ = p(firstEdge, back).z;
+    brickBlock(root, (rearA.x + rearB.x) / 2, (backZ + rearA.z) / 2,
+      rearB.x - rearA.x, rearA.z - backZ, ceilingHeight);
+    const frontZ = p(firstEdge, front).z;
+    for (const edge of dividers) {
+      const left = p(edge, rearWallEnd).x, right = p(edge + dividerWidth, rearWallEnd).x;
+      brickBlock(root, (left + right) / 2, (rearA.z + frontZ) / 2,
+        right - left, frontZ - rearA.z, ceilingHeight);
     }
     const seatDepth = 1.66, seatCenter = (rearWallEnd + front) / 2;
     for (let i = 0; i < dividers.length - 1; i++) {
@@ -232,18 +202,9 @@ export function addWorkspaces({ root, interiors, color, p, box, block, partition
       box(darkSteel, x, z - 0.33, 0.10, 0.10, 0.77);
       const fasciaBottom = soffitBottom + panelThickness;
       ceilingPart("booth-brick-fascia", fascia, left, right, front - 9, front, fasciaBottom, ceilingHeight - fasciaBottom);
-      for (let y = fasciaBottom + 0.135; y < ceilingHeight - 0.04; y += 0.135) {
-        ceilingPart("booth-fascia-joint", mortar, left, right, front, front + 0.12, y, 0.007);
-        const course = Math.round((y - fasciaBottom) / brickCourse);
-        const a = p(left, front), b = p(right, front);
-        for (let x = a.x + (course % 2 ? brickLength / 2 : brickLength); x < b.x; x += brickLength) {
-          const seam = new THREE.Mesh(panelGeometry, mortar);
-          seam.name = "booth-fascia-vertical-joint";
-          seam.scale.set(0.007, brickCourse - 0.007, 0.006);
-          seam.position.set(x, y - (brickCourse - 0.007) / 2, a.z + 0.003);
-          interiors.add(seam);
-        }
-      }
+      const a = p(left, front), b = p(right, front);
+      brickFace(interiors, (a.x + b.x) / 2, a.z + 0.002, b.x - a.x,
+        ceilingHeight - fasciaBottom, fasciaBottom, 0, a.x - rearA.x);
       ceilingPart("booth-stainless-ceiling", stainless, left, right, rearWallEnd, front, soffitBottom, panelThickness);
       ceilingPart("booth-stainless-edge", stainlessEdge, left, right, front - 0.8, front + 0.5, soffitBottom, panelThickness);
       for (const offset of [-0.27, 0, 0.27]) {
@@ -255,6 +216,7 @@ export function addWorkspaces({ root, interiors, color, p, box, block, partition
 
         const lens = new THREE.Mesh(downlightGeometry, diffuser);
         lens.name = "booth-downlight-lens";
+        lens.userData.roomGeneralBulb = true;
         lens.scale.set(0.113, 0.007, 0.113);
         lens.position.set(x, soffitBottom - 0.011, z + offset);
         interiors.add(lens);
@@ -376,7 +338,6 @@ export function addWorkspaces({ root, interiors, color, p, box, block, partition
       block(tint, left, right, near, far, height, bottom, focusDesks.offsetZ);
     }
 
-    skin(rooms.focus, stone, 0.003);
     const divider = centerOf(focusDivider);
     box(color.concrete, divider.x, divider.z, focusDivider.maxX - focusDivider.minX,
       focusDivider.maxZ - focusDivider.minZ, 1.13);
@@ -389,15 +350,14 @@ export function addWorkspaces({ root, interiors, color, p, box, block, partition
     }
     for (const [left, right] of rows) {
       const bay = (right - left) / 3;
-      deskBlock(brick, left + 4, right - 4, 1034, back, 0.67);
+      const brickStart = focusDeskPoint(left + 4, 1034), brickEnd = focusDeskPoint(right - 4, back);
+      brickBlock(root, (brickStart.x + brickEnd.x) / 2, (brickStart.z + brickEnd.z) / 2,
+        brickEnd.x - brickStart.x, brickEnd.z - brickStart.z, 0.67);
       deskBlock("#575748", left + 6, right - 6, 1035, back - 3, 0.055, 0.68);
       deskBlock(oak, left + 4, right - 4, 1020, 1035, 0.16, 0.42);
       for (let x = left + 25; x < right - 15; x += 35) {
         const seat = focusDeskPoint(x, 1027.5);
         addSeat(seat.x, seat.z, 0.58, 0);
-      }
-      for (let y = 0.12; y < 0.65; y += 0.16) {
-        deskBlock(joint, left + 5, right - 5, 1033.8, 1034.2, 0.016, y);
       }
       // A planted bench runs behind the desks, on the team-table side.
       for (let x = left + 16; x < right - 10; x += 22) {
@@ -407,9 +367,9 @@ export function addWorkspaces({ root, interiors, color, p, box, block, partition
           round("#829876", pt.x + Math.sin(angle) * 0.39, pt.z + Math.cos(angle) * 0.15, 0.43, 0.44, 0.31, 0.93);
         }
       }
-      deskBlock("#babbb4", left, right, back, back + 4.0, 1.12);
+      deskBlock(color.concrete, left, right, back, back + 4.0, 1.12);
       for (const fin of focusDeskDividers(left, right)) {
-        deskBlock("#c4c5bf", fin, fin + 3.1, back, front, 2.43);
+        deskBlock(color.concrete, fin, fin + 3.1, back, front, 2.43);
         deskBlock("#a5a79d", fin, fin + 3.1, front - 1.1, front, 2.43);
       }
       for (let i = 0; i < 3; i++) {
@@ -465,7 +425,6 @@ export function addWorkspaces({ root, interiors, color, p, box, block, partition
     }
   }
 
-  skin(rooms.cowork, "#c9c5ba", 0.003);
   brickLiftCore();
   brickBooths();
   curvedLounge();

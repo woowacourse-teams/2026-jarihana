@@ -38,11 +38,11 @@
   max-width: calc(100% - 2rem);
   padding: .5rem .75rem;
   border-radius: .75rem;
-  color: #363341;
-  background: rgba(255, 253, 249, .95);
+  color: var(--christmas-hud-text, #363341);
+  background: var(--christmas-hud-surface, rgba(255, 253, 249, .95));
   font-size: .75rem;
 }
-.room-canvas__shared-tools button, .room-canvas__connection-notice button {
+.room-canvas__shared-tools button {
   padding: .5rem .65rem;
   border: 1px solid #d8d3e0;
   border-radius: .5rem;
@@ -51,7 +51,14 @@
   cursor: pointer;
 }
 .room-canvas__shared-tools:has(.room-canvas__play-slots) { width: max-content; }
-.room-canvas__play-slots { display: inline-flex; gap: 2px; }
+.room-canvas__shared-tools button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  touch-action: manipulation;
+}
+.room-canvas__play-slots { display: inline-flex; gap: 4px; }
 .room-canvas__play-slots button { min-width: 5.2rem; }
 .room-canvas__play-slots button[aria-pressed="true"] {
   border-color: var(--studio-accent);
@@ -59,25 +66,135 @@
   color: var(--studio-ink);
   font-weight: 700;
 }
-@media (hover: none), (pointer: coarse) {
-  .room-canvas__shared-tools:has(.room-canvas__play-slots) { gap: 4px; padding: 2px 4px; }
-  .room-canvas__shared-tools:has(.room-canvas__play-slots) > span,
-  .room-canvas__play-slots kbd, .room-canvas__mouse-hint { display: none; }
-  .room-canvas__shared-tools:has(.room-canvas__play-slots) button { min-height: 44px; }
-  .room-canvas__play-slots button { min-width: 4rem; }
+.space-studio .room-canvas__primary-action {
+  position: absolute;
+  z-index: 5;
+  right: var(--clubhouse-hud-right, 1rem);
+  justify-content: center;
+  bottom: var(--clubhouse-hud-bottom, 1rem);
+  touch-action: none;
+}
+.room-canvas__primary-action small { font: inherit; font-weight: 500; }
+.room-canvas__primary-action:disabled { opacity: .55; }
+.room-canvas__touch-actions { display: none; }
+@media (pointer: coarse) {
+  .room-canvas__shared-tools {
+    z-index: 6;
+    bottom: var(--clubhouse-hud-bottom, 12px);
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    pointer-events: none;
+  }
+  .room-canvas__shared-tools button,
+  .space-studio .room-canvas__primary-action.space-studio__interaction-prompt {
+    min-width: var(--touch-target, 44px);
+    min-height: var(--touch-target, 44px);
+    padding: 0;
+    border-radius: var(--radius-pill, 999px);
+    pointer-events: auto;
+  }
+  .room-canvas__shared-tools .room-canvas__play-slots,
+  .room-canvas__shared-tools .room-canvas__desktop-greet,
+  .space-studio .room-canvas__primary-action--desktop { display: none; }
+  .room-canvas__touch-actions {
+    position: absolute;
+    z-index: 5;
+    display: flex;
+    align-items: end;
+    gap: 8px;
+    right: calc(var(--clubhouse-hud-right, 12px) + var(--clubhouse-jump-size, 52px) + 8px);
+    bottom: var(--clubhouse-hud-bottom, 12px);
+    pointer-events: none;
+  }
+  .room-canvas__touch-action {
+    display: grid;
+    place-items: center;
+    width: var(--touch-target, 44px);
+    height: var(--touch-target, 44px);
+    padding: 0;
+    border: 1px solid var(--christmas-hud-line, rgb(246 252 250 / 55%));
+    border-radius: 50%;
+    background: var(--christmas-hud-surface, rgb(22 43 46 / 76%));
+    color: var(--christmas-hud-text, #f5fcf8);
+    touch-action: none;
+    pointer-events: auto;
+  }
+  .room-canvas__touch-action--snowball {
+    width: 54px;
+    height: 54px;
+    color: #e8f8ff;
+    background: #143e52dc;
+    border-color: #b0e1f2bd;
+  }
+  .room-canvas__touch-action--snowball[aria-pressed="true"] {
+    color: #103449;
+    background: #c5edff;
+    border-color: #fff;
+    box-shadow: 0 0 0 2px #5fbbdf;
+  }
+  .room-canvas__reticle[data-snowball="true"][data-aimed="false"] {
+    width: 12px;
+    height: 12px;
+    border: 1.5px solid #e3f8ff;
+    background: transparent;
+  }
+  .room-canvas__touch-action:disabled { opacity: .55; }
+  .space-studio--clubhouse-play .room-canvas:focus-visible::after,
+  .room-canvas__desktop-label,
+  .space-studio .room-canvas__play-interaction kbd { display: none; }
+  .space-studio .room-canvas__primary-action {
+    bottom: calc(var(--clubhouse-hud-bottom, 12px) + var(--clubhouse-jump-size, 52px) + 8px);
+  }
+  .space-studio--clubhouse .space-studio__interaction.room-canvas__play-interaction {
+    top: calc(50% + 14px);
+    bottom: auto;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: min(65%, 28rem);
+  }
+  .space-studio .room-canvas__play-interaction :is(.space-studio__interaction-prompt, .space-studio__interaction-choices > button) {
+    min-height: var(--touch-target, 44px);
+    padding: 4px 10px;
+    touch-action: manipulation;
+  }
+  .room-canvas__play-interaction .space-studio__interaction-choices {
+    flex-wrap: wrap;
+    max-height: max(44px, calc(50dvh - 74px));
+    overflow: auto;
+    pointer-events: auto;
+  }
 }
 .room-canvas__connection-notice {
   position: absolute;
-  z-index: 5;
-  top: 5rem;
-  left: 1rem;
-  right: 1rem;
-  padding: .75rem;
-  border-radius: .75rem;
-  background: #fff8e7;
-  color: #514531;
-  font-size: .875rem;
+  z-index: 9;
+  top: calc(var(--clubhouse-hud-top, 12px) + 56px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: min(420px, calc(100% - 144px));
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--christmas-hud-line, var(--studio-line));
+  border-radius: 12px;
+  background: var(--christmas-hud-surface, var(--studio-panel));
+  color: var(--christmas-hud-text, var(--studio-ink));
+  box-shadow: var(--christmas-hud-shadow, var(--studio-shadow));
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
+.room-canvas__connection-notice[role="alert"] { padding: 0 0 0 12px; }
+.room-canvas__connection-notice > svg { flex: none; color: var(--christmas-hud-gold, #a34332); }
+.room-canvas__connection-notice > span { padding-block: 8px; text-wrap: balance; }
+.space-studio .room-canvas__connection-notice button { background: transparent; border: 0; box-shadow: none; color: inherit; }
+.room-canvas__connection-notice button:hover { background: var(--christmas-hud-raised, var(--studio-accent-soft)); }
 .room-photo-preview { display: block; width: 100%; max-height: 65vh; object-fit: contain; border-radius: .75rem; }
 .room-photo-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
 

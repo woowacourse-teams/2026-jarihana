@@ -3,43 +3,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useBeforeUnload, useBlocker, useLocation, useNavigate } from "react-router";
 import { AVATAR_BASIC_APPEARANCE, avatarAppearanceKey } from "../../../public/sparring-arena/src/avatar-appearance.js";
 import { useAuth } from "../../features/auth/index.js";
-import { AvatarWorkbenchPreview } from "./AvatarWorkbenchPreview.jsx";
-import { GameWardrobe } from "./signup/GameWardrobe.jsx";
+import { AvatarWorkbench } from "./AvatarWorkbench.jsx";
 import { deleteMyAvatar, saveMyAvatar } from "../../features/avatar/api.js";
 import { useMyAvatar } from "../../features/avatar/hooks.js";
 import { Button, Modal } from "../../shared/ui/index.js";
 import { AccountLayout } from "./AccountLayout.jsx";
-import "./signup/game-signup.css";
-import "./avatar.css";
-
-function AvatarEditor({ appearance, pending, onChange, onRenderer, children }) {
-  const [renderer, setRenderer] = useState(null);
-
-  function connect(view) {
-    setRenderer(view);
-    onRenderer(view);
-  }
-
-  return (
-    <section className="sg-shell avatar-workbench" aria-label="아바타 파츠 편집기" aria-busy={pending} data-ph-private>
-      <div className="sg-world">
-        <header className="sg-world-head">
-          <Link className="sg-exit" to="/my" data-ph-capture-attribute-action="avatar_back_to_my">← 마이페이지</Link>
-          <div className="sg-intro">
-            <h1 className="sg-greeting">내 아바타</h1>
-          </div>
-        </header>
-        <AvatarWorkbenchPreview appearance={appearance} onRenderer={connect} />
-      </div>
-      <div className="sg-studio">
-        <div className="sg-wardrobe">
-          <GameWardrobe appearance={appearance} renderer={renderer} onChange={onChange} keepHistoryVisible />
-        </div>
-        {children}
-      </div>
-    </section>
-  );
-}
 
 function AvatarWorkspace({ initial, queryKey, memberId, onAccountChanged, accountChanged }) {
   const client = useQueryClient();
@@ -54,6 +22,10 @@ function AvatarWorkspace({ initial, queryKey, memberId, onAccountChanged, accoun
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const dirty = avatarAppearanceKey(draft) !== avatarAppearanceKey(saved.appearance);
+  const savedStatus = saved.customized ? "저장된 아바타" : "기본 아바타";
+  let status = notice || savedStatus;
+  if (dirty) status = "아직 저장하지 않은 모습이에요.";
+  if (pending) status = "처리하고 있어요…";
   const blocker = useBlocker(({ currentLocation, nextLocation }) =>
     (dirty || pending) && currentLocation.pathname !== nextLocation.pathname);
   useBeforeUnload((event) => { if (dirty || pending) { event.preventDefault(); event.returnValue = ""; } });
@@ -102,21 +74,33 @@ function AvatarWorkspace({ initial, queryKey, memberId, onAccountChanged, accoun
   }
   return (
     <>
-      <AvatarEditor key={generation} appearance={draft} pending={pending} onChange={value => { setDraft(value); setNotice(""); }} onRenderer={view => setReady(Boolean(view))}>
-        <div className="sg-command avatar-workspace-bar">
-          <div className="sg-save-note">
-            {accountChanged ? <p role="alert">로그인 계정이 바뀌었어요. 현재 계정에서 아바타를 다시 편집해 주세요.</p> : null}
-            {error && !deleteOpen ? <p role="alert">{error}</p> : null}
-            <span role="status">{pending ? "처리하고 있어요…" : dirty ? "아직 저장하지 않은 모습이에요." : notice || (saved.customized ? "저장된 아바타" : "기본 아바타")}</span>
+      <section className="sg-shell avatar-workbench" aria-label="아바타 파츠 편집기" aria-busy={pending} data-ph-private>
+        <AvatarWorkbench
+          key={generation}
+          appearance={draft}
+          onChange={value => { setDraft(value); setNotice(""); }}
+          onRenderer={view => setReady(Boolean(view))}
+          header={
+            <>
+              <Link className="sg-exit" to="/my" data-ph-capture-attribute-action="avatar_back_to_my">← 마이페이지</Link>
+              <div className="sg-intro">
+                <h1 className="sg-greeting">내 아바타</h1>
+              </div>
+            </>
+          }
+        >
+          <div className="sg-command avatar-workspace-bar">
+            <div className="sg-save-note">
+              {accountChanged ? <p role="alert">로그인 계정이 바뀌었어요. 현재 계정에서 아바타를 다시 편집해 주세요.</p> : null}
+              {error && !deleteOpen ? <p role="alert">{error}</p> : null}
+              <span role="status">{status}</span>
+            </div>
+            <Button variant="tertiary" data-ph-capture-attribute-action="avatar_delete_open" disabled={!saved.customized || pending} onClick={() => { setError(""); setDeleteOpen(true); }}>아바타 삭제</Button>
+            <Button className="sg-enter" data-ph-capture-attribute-action="avatar_save" disabled={!ready || (saved.customized && !dirty)} pending={pending} onClick={save}>저장하기</Button>
           </div>
-          <Button className="sg-enter" data-ph-capture-attribute-action="avatar_save" disabled={!ready || (saved.customized && !dirty)} pending={pending} onClick={save}>저장하기</Button>
-        </div>
-        <div className="avatar-delete-area">
-          <p>삭제하면 머리와 안경이 없는 기본 모습으로 돌아가요.</p>
-          <Button variant="tertiary" data-ph-capture-attribute-action="avatar_delete_open" disabled={!saved.customized || pending} onClick={() => { setError(""); setDeleteOpen(true); }}>아바타 삭제</Button>
-        </div>
-      </AvatarEditor>
-      <Modal open={deleteOpen} onClose={() => setDeleteOpen(false)} dismissible={!pending} closeAction="avatar_delete_close" title="아바타를 삭제할까요?" description="저장된 파츠 조합과 편집 중인 모습이 사라지고 기본 아바타로 돌아가요.">
+        </AvatarWorkbench>
+      </section>
+      <Modal open={deleteOpen} onClose={() => setDeleteOpen(false)} dismissible={!pending} closeAction="avatar_delete_close" title="아바타를 삭제할까요?" description="저장한 모습과 편집 중인 모습이 사라지고 머리와 안경이 없는 기본 아바타로 돌아가요.">
         {error ? <p role="alert">{error}</p> : null}
         <div className="ui-dialog__actions">
           <Button variant="secondary" data-ph-capture-attribute-action="avatar_delete_cancel" disabled={pending} onClick={() => setDeleteOpen(false)}>취소</Button>

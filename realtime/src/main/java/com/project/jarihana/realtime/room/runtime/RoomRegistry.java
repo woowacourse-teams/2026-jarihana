@@ -91,6 +91,7 @@ public final class RoomRegistry {
                     .filter(room -> room.getKey().environment() == environment && room.getValue().hasConnectedPlayers()).count());
         }
         scheduler.scheduleAtFixedRate(this::tickSafely, 50, 50, TimeUnit.MILLISECONDS);
+        scheduler.scheduleAtFixedRate(this::publishMovementSafely, 25, 25, TimeUnit.MILLISECONDS);
     }
 
     private static ExecutorService pool(String name, int threads, int queued) {
@@ -130,7 +131,9 @@ public final class RoomRegistry {
                 if (!(seatFlag instanceof Boolean seatRefs)) throw new RuleViolation("INVALID_MESSAGE");
                 Object chatFlag = message.getOrDefault("roomChat", false);
                 if (!(chatFlag instanceof Boolean roomChat)) throw new RuleViolation("INVALID_MESSAGE");
-                if (!peer.beginAuth(seatRefs, roomChat)) throw new RuleViolation("ALREADY_AUTHENTICATED");
+                Object mediaFlag = message.getOrDefault("nearbyMediaRoster", false);
+                if (!(mediaFlag instanceof Boolean nearbyMedia)) throw new RuleViolation("INVALID_MESSAGE");
+                if (!peer.beginAuth(seatRefs, roomChat, nearbyMedia)) throw new RuleViolation("ALREADY_AUTHENTICATED");
                 Object raw = message.get("token");
                 if (!(raw instanceof String token) || token.length() > 4096) throw new RuleViolation("INVALID_TOKEN");
                 submit(() -> authenticate(peer, token), () -> reject(peer, "OVERLOADED"));
@@ -222,6 +225,12 @@ public final class RoomRegistry {
         return created;
     }
 
+    private void publishMovementSafely() {
+        if (stopped) return;
+        try { rooms.values().forEach(RoomRuntime::publishMovement); }
+        catch (RuntimeException error) { log.error("Realtime movement publishing failed", error); }
+    }
+
     private void tickSafely() {
         try { tick(); }
         catch (RuntimeException error) { log.error("Realtime maintenance failed", error); }
@@ -286,6 +295,13 @@ public final class RoomRegistry {
     public void christmasDiscovery(RealtimeEnvironment environment, String roomId, String targetId) {
         RoomRuntime room = rooms.get(new RoomKey(environment, roomId));
         if (room != null) room.christmasDiscovery(targetId);
+    }
+
+    public void nearbyMediaEvent(RealtimeEnvironment environment, String roomId, String epoch, String sessionId,
+            String event, String trackId, String source) {
+        RoomRuntime room = rooms.get(new RoomKey(environment, roomId));
+        if (room != null && !room.isClosed()) room.nearbyMediaEvent(epoch, sessionId, event, trackId, source);
+        else if (event.equals("participant_joined")) media.removeNearby(environment, roomId, epoch, sessionId);
     }
 
     public void layoutChanged(RealtimeEnvironment environment, String roomId) {

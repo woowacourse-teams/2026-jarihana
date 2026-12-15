@@ -1,4 +1,5 @@
 import { expect, test } from "playwright/test";
+import seeds from "../fixtures/clubhouse-seeds.cjs";
 import { group, installApiFixture } from "./api-fixture.js";
 
 const chatRoom = {
@@ -29,6 +30,11 @@ async function expectHudLabelsToFit(buttons) {
 test("a leader can walk, open chat and panels, and return to the same view from decorating", async ({ page }) => {
   test.setTimeout(150_000);
   await installApiFixture(page);
+  const lounge = seeds.blueprint("lounge");
+  const savedSpace = { ...lounge, room: lounge.defaultRoom, revision: 1, canEdit: true, updatedAt: chatRoom.updatedAt };
+  await page.route(`**/api/groups/${group.id}/space`, (route) => route.fulfill({
+    json: { success: true, data: savedSpace, error: null }
+  }));
   await page.route("**/api/chats?*", (route) => route.fulfill({
     json: { success: true, data: { items: [chatRoom], nextCursor: null, hasNext: false }, error: null }
   }));
@@ -47,6 +53,8 @@ test("a leader can walk, open chat and panels, and return to the same view from 
   await expect(visit).toBeVisible({ timeout: 90_000 });
   const detailHeaderBackground = await header.evaluate((element) => getComputedStyle(element).backgroundColor);
   await visit.click();
+  await page.getByRole("dialog").getByRole("button", { name: "건너뛰기" }).click();
+  await page.getByRole("button", { name: "클릭해서 둘러보기" }).click();
   const firstPerson = page.getByRole("button", { name: "1인칭", exact: true });
   const thirdPerson = page.getByRole("button", { name: "3인칭", exact: true });
   const settings = page.getByRole("button", { name: "시점 설정", exact: true });
@@ -65,9 +73,17 @@ test("a leader can walk, open chat and panels, and return to the same view from 
   await expect.poll(headerBlur).toBe("none");
   await expect(header).toHaveCSS("background-color", detailHeaderBackground);
   expect(await canvas.boundingBox()).toEqual(immersiveCanvasBox);
-  await page.getByRole("button", { name: "마우스로 둘러보기" }).click();
+  await page.getByRole("button", { name: "클릭해서 둘러보기" }).click();
   await expect.poll(headerBlur).toMatch(/blur\(12px\)/);
-  await page.keyboard.press("Escape");
+  await expect(page.locator(".space-studio__look-mode")).toHaveText("Q를 누르면 커서가 나타나요");
+  await page.keyboard.press("q");
+  await expect(page.getByRole("button", { name: "클릭해서 둘러보기" })).toBeVisible();
+  const { x, y, width, height } = immersiveCanvasBox;
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + width / 2 + 80, y + height / 2 + 40, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.getByRole("button", { name: "클릭해서 둘러보기" })).toBeVisible();
   await expect(header).toHaveCSS("background-color", detailHeaderBackground);
   await expect(firstPerson).toBeHidden();
   await expect(music).toBeVisible();
@@ -95,7 +111,8 @@ test("a leader can walk, open chat and panels, and return to the same view from 
   expect(editBox.x - backBox.x - backBox.width).toBe(8);
   expect(playSettingsBox.width).toBe(playMenuBox.width);
   expect(playSettingsBox.height).toBe(playMenuBox.height);
-  await expect(page.getByRole("button", { name: "인사", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "인사", exact: true })).toHaveAttribute("aria-keyshortcuts", "H");
+  await expect(page.getByRole("button", { name: "손 흔들기", exact: true })).toHaveCount(0);
   await expect(page.locator(".room-canvas__reticle")).toBeVisible();
   await settings.click();
   await expect(firstPerson).toHaveAttribute("aria-pressed", "true");
@@ -202,49 +219,98 @@ test("a leader can walk, open chat and panels, and return to the same view from 
   await expect(thirdPerson).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("navigation", { name: "꾸미기 도구" })).toHaveCount(0);
   await page.getByRole("button", { name: "웹 상세로 돌아가기" }).click();
-  await expect(page.getByRole("button", { name: "놀러가기" })).toBeVisible();
+  await expect(visit).toBeVisible();
+  await visit.click();
+  await expect(page.locator(".room-canvas__reticle")).toBeVisible();
 });
 
 test.describe("touch devices", () => {
   test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
 
-  test("visiting requires landscape even when the browser cannot lock rotation", async ({ page }) => {
+  test("iPhone Safari enters immediately in portrait, stays fixed and follows rotation", async ({ page }) => {
     test.setTimeout(150_000);
     await page.addInitScript(() => {
+      Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (iPhone) Version/26.5 Mobile/15E148 Safari/604.1" });
+      Object.defineProperty(document, "fullscreenEnabled", { value: false });
       Object.defineProperty(screen.orientation, "lock", { value: undefined });
+      sessionStorage.setItem("clubhouse-control-guide-seen", "true");
     });
     await installApiFixture(page);
     await page.goto(`/groups/${group.id}`);
     const visit = page.getByRole("button", { name: "놀러가기" });
-    const rotationGuide = page.getByRole("dialog", { name: "휴대폰을 가로로 돌려 주세요" });
-    const frontage = page.locator(".group-clubhouse__frontage");
+    const rotationHint = page.getByText("회전 잠금을 풀고 휴대폰을 가로로 돌려 보세요");
+    const clubhouse = page.locator(".group-clubhouse");
     const settings = page.getByRole("button", { name: "시점 설정", exact: true });
     const firstPerson = page.getByRole("button", { name: "1인칭", exact: true });
     const thirdPerson = page.getByRole("button", { name: "3인칭", exact: true });
     await expect(visit).toBeVisible({ timeout: 90_000 });
-    await expect(rotationGuide).toHaveCount(0);
+    await expect(visit).toHaveAccessibleDescription("");
+    await expect(rotationHint).toHaveCount(0);
+    await page.evaluate(() => window.scrollTo(0, 68));
+    const scrollBeforeRotation = await page.evaluate(() => window.scrollY);
     await visit.tap();
-    await expect(rotationGuide).toBeVisible();
-    await expect(rotationGuide.locator("button")).toBeFocused();
-    await expect(frontage).toHaveAttribute("inert", "");
+    await expect(clubhouse).toHaveAttribute("data-clubhouse-rotated", "true");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(rotationHint).toBeVisible();
+    await expect(rotationHint).toHaveCSS("pointer-events", "none");
+    await expect(settings).toBeVisible();
 
     await page.setViewportSize({ width: 844, height: 390 });
-    await expect(rotationGuide).toHaveCount(0);
+    await expect(rotationHint).toHaveCount(0);
+    await expect(settings).toBeVisible();
+    await expect(visit).toBeHidden();
+    await expect(clubhouse).not.toHaveAttribute("data-clubhouse-rotated", "true");
     await settings.tap();
     await expect(firstPerson).toHaveAttribute("aria-pressed", "true", { timeout: 90_000 });
     await thirdPerson.tap();
     await expect(thirdPerson).toBeHidden();
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(rotationGuide).toBeVisible();
-    await expect(frontage).toHaveAttribute("inert", "");
+    await expect(clubhouse).toHaveAttribute("data-clubhouse-rotated", "true");
     await page.setViewportSize({ width: 844, height: 390 });
     await settings.tap();
     await expect(thirdPerson).toHaveAttribute("aria-pressed", "true");
-
+    await settings.tap();
     await page.setViewportSize({ width: 390, height: 844 });
-    await rotationGuide.getByRole("button", { name: "모임 상세로 돌아가기" }).tap();
-    await expect(rotationGuide).toHaveCount(0);
-    await expect(visit).toBeVisible();
+    await expect(clubhouse).toHaveAttribute("data-clubhouse-rotated", "true");
+    await page.getByRole("button", { name: "웹 상세로 돌아가기" }).tap();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrollBeforeRotation);
+    await visit.tap();
+    await expect(settings).toBeVisible();
+    await expect(rotationHint).toBeVisible();
+    await expect(rotationHint).toHaveCount(0);
+    await page.getByRole("button", { name: "웹 상세로 돌아가기" }).tap();
+    await page.setViewportSize({ width: 750, height: 292 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(visit).toBeInViewport({ ratio: 1 });
+    await expect(settings).toBeHidden();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => window.scrollTo(0, 72));
+    const detailScroll = await page.evaluate(() => window.scrollY);
+    await visit.tap();
+    await expect(clubhouse).toHaveAttribute("data-clubhouse-rotated", "true");
+    await expect(settings).toBeVisible();
+    await expect(clubhouse).toHaveCSS("touch-action", "none");
+    await page.setViewportSize({ width: 844, height: 280 });
+    await expect(clubhouse).not.toHaveAttribute("data-clubhouse-rotated", "true");
+    await expect(page.getByText(/위로 쓸어/)).toHaveCount(0);
+    for (const root of ["html", "body"]) {
+      await expect(page.locator(root)).toHaveCSS("overflow-y", "hidden");
+      await expect(page.locator(root)).toHaveCSS("overscroll-behavior-y", "none");
+    }
+    await expect(clubhouse).toHaveCSS("height", "280px");
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(clubhouse).toHaveCSS("height", "390px");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(clubhouse).toHaveAttribute("data-clubhouse-rotated", "true");
+    await page.getByRole("button", { name: "웹 상세로 돌아가기" }).tap();
+    await expect(page.locator("html")).not.toHaveCSS("overflow-y", "hidden");
+    await expect(page.locator("body")).not.toHaveCSS("overflow-y", "hidden");
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(detailScroll);
+
+    await page.goto(`/groups/${group.id}/space`);
+    await expect(clubhouse).toHaveAttribute("data-clubhouse-rotated", "true");
+    await expect(settings).toBeVisible({ timeout: 90_000 });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 });

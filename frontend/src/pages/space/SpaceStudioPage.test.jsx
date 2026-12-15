@@ -20,15 +20,39 @@ jest.mock("./RoomCanvas", () => ({ RoomCanvas: (props) => { sceneProps = props; 
 jest.mock("./roomPhoto", () => ({ prepareRoomPhoto: jest.fn() }));
 
 beforeEach(() => { localStorage.clear(); jest.restoreAllMocks(); prepareRoomPhoto.mockReset(); mockOpenMusic.mockReset(); });
-function click(name) { fireEvent.click(screen.getByRole("button", { name, exact: true })); }
+function press(name) { fireEvent.click(screen.getByRole("button", { name, exact: true })); }
+const editorCategories = new Set(["공통 기능", "가구", "벽과 바닥", "분위기", "추억 소품", "내 자리"]);
+const viewControls = new Set(["위에서 보기", "입체로 보기", "관람석 정면", "1층 메인 공간", "2층 라운지",
+  "중층 라운지", "전체 보기", "공간 전체 보기", "확대", "축소", "시점 초기화"]);
+function openEditorMenu() {
+  const toggle = screen.queryByRole("button", { name: "메뉴 펼치기" });
+  if (toggle) fireEvent.click(toggle);
+}
+function openViewTools() {
+  const toggle = screen.queryByRole("button", { name: "시점 도구 펼치기" });
+  if (toggle) fireEvent.click(toggle);
+}
+function click(name) {
+  if (editorCategories.has(name)) openEditorMenu();
+  if (viewControls.has(name)) openViewTools();
+  if (name === "1인칭" || name === "3인칭") {
+    const done = screen.queryByRole("button", { name: "완료", exact: true });
+    if (done) fireEvent.click(done);
+    const settings = screen.queryByRole("button", { name: "시점 설정", exact: true });
+    if (settings?.getAttribute("aria-expanded") === "false") fireEvent.click(settings);
+    if (!settings) openViewTools();
+  }
+  press(name);
+}
 function openFurniture() {
+  openEditorMenu();
   if (screen.getByRole("button", { name: "가구", exact: true }).getAttribute("aria-pressed") !== "true") click("가구");
 }
 function selectSofa() { act(() => sceneProps.onSelect("sofa")); }
 
 test("the edge menus leave the scene open until a category or furniture is selected", () => {
   render(<SpaceStudioPage />);
-  expect(screen.getByRole("navigation", { name: "공간 메뉴" })).toBeInTheDocument();
+  expect(screen.queryByRole("navigation", { name: "꾸미기 도구" })).not.toBeInTheDocument();
   expect(screen.queryByLabelText("꾸미기 항목")).not.toBeInTheDocument();
   expect(screen.queryByRole("toolbar", { name: "선택한 가구 조작" })).not.toBeInTheDocument();
   click("가구");
@@ -37,25 +61,24 @@ test("the edge menus leave the scene open until a category or furniture is selec
   expect(screen.queryByLabelText("꾸미기 항목")).not.toBeInTheDocument();
 });
 
-test("menu and camera controls collapse independently without replacing the scene", () => {
+test("the studio uses the clubhouse editor menu and view tools without replacing the scene", () => {
   render(<SpaceStudioPage />);
   const scene = screen.getByTestId("room-scene");
-  click("메뉴 접기");
-  expect(screen.getByRole("button", { name: "메뉴 펼치기" })).toHaveAttribute("aria-expanded", "false");
-  expect(screen.queryByRole("navigation", { name: "공간 메뉴" })).not.toBeInTheDocument();
-  expect(screen.getByRole("toolbar", { name: "시점 조절" })).toBeVisible();
-  click("시점 도구 접기");
-  expect(screen.getByRole("button", { name: "시점 도구 펼치기" })).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByRole("navigation", { name: "꾸미기 도구" })).not.toBeInTheDocument();
   expect(screen.queryByRole("toolbar", { name: "시점 조절" })).not.toBeInTheDocument();
-  click("UI 접기");
+  press("메뉴 펼치기");
+  expect(screen.getByRole("navigation", { name: "꾸미기 도구" })).toBeVisible();
+  press("시점 도구 펼치기");
+  expect(screen.queryByRole("navigation", { name: "꾸미기 도구" })).not.toBeInTheDocument();
+  expect(screen.getByRole("toolbar", { name: "시점 조절" })).toBeVisible();
+  press("시점 도구 접기");
+  expect(screen.queryByRole("toolbar", { name: "시점 조절" })).not.toBeInTheDocument();
+  press("UI 접기");
   expect(screen.getByRole("button", { name: "UI 펼치기" })).toHaveFocus();
   expect(screen.queryByRole("button", { name: "메뉴 펼치기" })).not.toBeInTheDocument();
-  click("UI 펼치기");
+  press("UI 펼치기");
   expect(screen.getByRole("button", { name: "메뉴 펼치기" })).toBeVisible();
   expect(screen.getByRole("button", { name: "시점 도구 펼치기" })).toBeVisible();
-  click("메뉴 펼치기"); click("시점 도구 펼치기");
-  expect(screen.getByRole("navigation", { name: "공간 메뉴" })).toBeVisible();
-  expect(screen.getByRole("toolbar", { name: "시점 조절" })).toBeVisible();
   expect(screen.getByTestId("room-scene")).toBe(scene);
 });
 
@@ -87,7 +110,7 @@ test("hiding the UI preserves camera, selection and furniture edits for save and
   expect(JSON.parse(localStorage.getItem(STORAGE_KEY)).items).toEqual(edited.items);
 });
 
-test("a hidden form remains mounted with its draft and escape restores tools before exiting walking", () => {
+test("a hidden form remains mounted with its draft and Escape restores the editor tools", () => {
   render(<SpaceStudioPage />);
   click("내 자리");
   const name = screen.getByRole("textbox", { name: "공간 이름" });
@@ -99,14 +122,6 @@ test("a hidden form remains mounted with its draft and escape restores tools bef
   expect(screen.getByRole("textbox", { name: "공간 이름" })).toBe(name);
   expect(name).toHaveValue("우리만의 공중섬");
   expect(screen.getByRole("button", { name: "UI 접기" })).toHaveFocus();
-  click("1인칭");
-  const room = sceneProps.room;
-  click("UI 접기");
-  expect(screen.queryByRole("toolbar", { name: "걷기 조작" })).not.toBeInTheDocument();
-  fireEvent.keyDown(screen.getByTestId("room-scene"), { key: "Escape" });
-  expect(sceneProps.view).toBe("firstPerson");
-  expect(sceneProps.room).toBe(room);
-  expect(screen.getByRole("toolbar", { name: "걷기 조작" })).toBeVisible();
 });
 
 test("opening a feature from the scene preserves the mounted clubhouse panel and its draft", () => {
@@ -125,6 +140,7 @@ test("opening a feature from the scene preserves the mounted clubhouse panel and
 test("camera starts wider, zooms beyond both old limits and resets repeatedly", () => {
   render(<SpaceStudioPage />);
   expect(sceneProps.zoom).toBe(0.7);
+  openViewTools();
   const zoomOut = screen.getByRole("button", { name: "축소", exact: true });
   const zoomIn = screen.getByRole("button", { name: "확대", exact: true });
   for (let i = 0; i < 30; i += 1) fireEvent.click(zoomOut);
@@ -148,6 +164,15 @@ test("camera starts wider, zooms beyond both old limits and resets repeatedly", 
 });
 
 const groupContext = { id: 42, name: "주말 보드게임", backHref: "/groups/42", membersHref: "/groups/42/members", memberCount: 8 };
+
+test("a signed-out clubhouse visitor can walk without a realtime connection", () => {
+  render(<SpaceStudioPage groupContext={groupContext} canEdit={false} clubhouse={{ mode: "use", presentation: "immersive" }} />);
+
+  expect(sceneProps.view).toBe("firstPerson");
+  expect(sceneProps.interactive).toBe(true);
+  expect(sceneProps.realtime).toBeNull();
+  expect(screen.getByRole("button", { name: "이동 조이스틱" })).toBeVisible();
+});
 
 test("a group save waits for the server, prevents duplicate saves and never writes browser storage", async () => {
   let resolveSave;
@@ -221,7 +246,7 @@ test("movement, undo, redo and cancel restore the expected layout", () => {
   expect(sceneProps.room.items.find((item) => item.id === "sofa").x).toBeGreaterThan(start);
   click("취소");
   expect(sceneProps.room.items.find((item) => item.id === "sofa").x).toBe(start);
-  expect(screen.getByRole("button", { name: "실행 취소" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "실행 취소", exact: true })?.disabled ?? true).toBe(true);
 });
 
 test("adds, deletes and restores furniture with undo", () => {
@@ -303,7 +328,7 @@ test("explicit template replacement loads the selected default and marks only th
   const load = jest.fn().mockResolvedValue(next);
   const save = jest.fn(async draft => draft);
   render(<SpaceStudioPage initialRoom={room} onLoadBlueprint={load} onSave={save} />);
-  click("아지트");
+  click("건물 변경");
   click("클라이밍");
   await act(async () => click("이 아지트로 꾸미기"));
   expect(load).toHaveBeenCalledWith("climbing");
@@ -326,7 +351,7 @@ test("save waits for the requested blueprint and the replacement scene before ac
   const load = jest.fn(() => new Promise(resolve => { finishLoading = resolve; }));
   const save = jest.fn(async draft => draft);
   render(<SpaceStudioPage initialRoom={createInitialRoom()} onLoadBlueprint={load} onSave={save} />);
-  click("아지트");
+  click("건물 변경");
   click("스타트렉");
   click("이 아지트로 꾸미기");
   expect(load).toHaveBeenCalledWith("startrack");
@@ -354,7 +379,7 @@ test("the grandstand photo view keeps the Star Track draft intact when returning
   click("1인칭");
   expect(sceneProps.view).toBe("firstPerson");
   click("꾸미기");
-  expect(sceneProps.view).toBe("perspective");
+  expect(sceneProps.view).toBe("grandstand");
   expect(sceneProps.room).toBe(draft);
 });
 
@@ -416,7 +441,7 @@ test("a blocked Christmas front yard previews the crew bench until it is dropped
   expect(preview.z).toBeGreaterThan(frontYard.minZ);
   expect(preview.z).toBeLessThan(frontYard.maxZ);
   expect(sceneProps.selectedId).toBe(preview.id);
-  expect(screen.getByRole("button", { name: "실행 취소", exact: true })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "실행 취소", exact: true })?.disabled ?? true).toBe(true);
   await act(async () => click("저장"));
   expect(onSave.mock.calls[0][0].items).toEqual(initialRoom.items);
   expect(sceneProps.room.items.some(item => item.placementPreview)).toBe(false);
@@ -462,7 +487,7 @@ test("the map grandstand cannot be selected or dragged and the garden bench stay
 
 test("the template transition shows progress and blocks edits until the new scene is drawn", () => {
   render(<SpaceStudioPage />);
-  click("아지트");
+  click("건물 변경");
   expect(sceneProps.onThumbnails).toBeUndefined();
   click("클라이밍");
   click("이 아지트로 꾸미기");
@@ -488,7 +513,7 @@ test("chooses a hobby layout explicitly, keeps records, and undoes the entire la
   click("추억 액자 추가");
   fireEvent.change(screen.getByLabelText("추억 이름"), { target: { value: "함께한 하루" } });
   const before = sceneProps.room;
-  click("아지트");
+  click("건물 변경");
   click("클라이밍");
   expect(sceneProps.room).toEqual(before);
   click("이 아지트로 꾸미기");
@@ -508,7 +533,7 @@ test("hobby customization, upcoming note and all new controls keep action identi
       expect(element.getAttribute("data-ph-capture-attribute-action")).toMatch(/^[a-z][a-z_]+$/);
     }
   }
-  click("아지트");
+  click("건물 변경");
   checkActions();
   click("맛집 · 다이닝");
   click("이 아지트로 꾸미기");
@@ -519,7 +544,7 @@ test("hobby customization, upcoming note and all new controls keep action identi
   expect(sceneProps.room.food).toBe("ramen");
   click("저장");
   expect(JSON.parse(localStorage.getItem(STORAGE_KEY)).notice).toBe("다음에 먹을 메뉴를 골라요");
-  click("아지트");
+  click("건물 변경");
   click("클라이밍");
   click("이 아지트로 꾸미기");
   click("내 자리");
@@ -560,7 +585,7 @@ test("a prepared photo preserves edits made while it loads and survives reload",
   expect(sceneProps.room.coverPhoto).toBe("data:image/jpeg;base64,YWJj");
 });
 
-test.each(["취소", "가구", "아지트"])("pending photo cannot overwrite the room after %s", async (action) => {
+test.each(["취소", "가구", "건물 변경"])("pending photo cannot overwrite the room after %s", async (action) => {
   let resolvePhoto;
   prepareRoomPhoto.mockImplementation(() => new Promise((resolve) => { resolvePhoto = resolve; }));
   render(<SpaceStudioPage />);
@@ -600,7 +625,7 @@ test("slider previews stay live and a whole drag is one undo step", () => {
   fireEvent.blur(ambient);
   click("실행 취소");
   expect(sceneProps.room.atmosphere).toEqual(DEFAULT_ATMOSPHERE);
-  expect(screen.getByRole("button", { name: "실행 취소" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "실행 취소", exact: true })?.disabled ?? true).toBe(true);
   click("다시 실행");
   expect(sceneProps.room.atmosphere.ambient).toBe(45);
 });
@@ -683,14 +708,14 @@ test("cancel clears an in-progress gesture and a late blur cannot restore it", (
   click("취소");
   fireEvent.blur(slider);
   expect(sceneProps.room.atmosphere).toEqual(DEFAULT_ATMOSPHERE);
-  expect(screen.getByRole("button", { name: "실행 취소" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "실행 취소", exact: true })?.disabled ?? true).toBe(true);
 });
 
 test("switching templates commits a pending adjustment without undoing it prematurely", () => {
   render(<SpaceStudioPage />);
   click("분위기");
   fireEvent.change(screen.getByRole("slider", { name: "햇빛 밝기" }), { target: { value: "55" } });
-  click("아지트");
+  click("건물 변경");
   click("맛집 · 다이닝");
   click("이 아지트로 꾸미기");
   expect(sceneProps.room).toMatchObject({ template: "dining", atmosphere: TEMPLATE_ATMOSPHERES.dining });
@@ -734,7 +759,7 @@ test.each([
   expect(code).toHaveAttribute("aria-invalid", "false");
   click("실행 취소");
   expect(sceneProps.room.atmosphere).toEqual(before);
-  expect(screen.getByRole("button", { name: "실행 취소" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "실행 취소", exact: true })?.disabled ?? true).toBe(true);
 });
 
 test("atmosphere editing reserves the history controls and hides furniture manipulation", () => {
@@ -744,7 +769,9 @@ test("atmosphere editing reserves the history controls and hides furniture manip
   click("분위기");
   expect(screen.queryByRole("toolbar", { name: "선택한 가구 조작" })).not.toBeInTheDocument();
   expect(screen.getByRole("region", { name: "공간 배치" })).toHaveClass("space-studio__stage--atmosphere");
-  expect(screen.getByRole("toolbar", { name: "편집 이력" })).toBeInTheDocument();
+  expect(screen.queryByRole("toolbar", { name: "편집 이력" })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole("slider", { name: "공간 밝기" }), { target: { value: "70" } });
+  expect(screen.getByRole("toolbar", { name: "편집 이력" })).toBeVisible();
 });
 
 test("first and third person modes keep editor panels out of the walking view", () => {
@@ -755,8 +782,10 @@ test("first and third person modes keep editor panels out of the walking view", 
   click("3인칭");
   expect(sceneProps.view).toBe("thirdPerson");
   expect(sceneProps.room).toEqual(room);
-  expect(screen.getByRole("button", { name: "3인칭", exact: true })).toHaveAttribute("aria-pressed", "true");
-  expect(screen.queryByRole("navigation", { name: "꾸미기 종류" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "메뉴 펼치기", exact: true })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "시점 설정", exact: true })).toHaveAttribute("aria-expanded", "false");
+  expect(screen.getByRole("button", { name: "조작 도움말", exact: true })).toBeVisible();
+  expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
   expect(screen.queryByRole("complementary", { name: "배경과 조명 설정" })).not.toBeInTheDocument();
   expect(screen.queryByRole("toolbar", { name: "편집 이력" })).not.toBeInTheDocument();
   expect(screen.queryByRole("toolbar", { name: "선택한 가구 조작" })).not.toBeInTheDocument();
@@ -769,25 +798,37 @@ test("first and third person modes keep editor panels out of the walking view", 
   expect(screen.getByText("휴게실", { exact: true })).toBeInTheDocument();
   click("1인칭");
   expect(sceneProps.view).toBe("firstPerson");
-  act(() => sceneProps.onExitWalk());
+  click("꾸미기");
   expect(sceneProps.view).toBe("perspective");
   expect(screen.getByRole("complementary", { name: "배경과 조명 설정" })).toBeInTheDocument();
   click("실행 취소");
   expect(sceneProps.room.atmosphere.ambient).toBe(DEFAULT_ATMOSPHERE.ambient);
 });
 
-test("walking buttons issue separate commands and camera reset stays in walking mode", () => {
+test("the shared visit guide pauses the standalone studio once its scene is ready", () => {
+  sessionStorage.removeItem("clubhouse-control-guide-seen");
+  render(<SpaceStudioPage />);
+  press("완료");
+  expect(screen.queryByRole("dialog", { name: "키보드로 이동" })).not.toBeInTheDocument();
+
+  act(() => sceneProps.onStatusChange("ready"));
+
+  const guide = screen.getByRole("dialog", { name: "키보드로 이동" });
+  expect(sceneProps.walkInputBlocked).toBe(true);
+  expect(sceneProps.walkGuideOpen).toBe(true);
+  fireEvent.keyDown(within(guide).getByRole("button", { name: "다음" }), { key: "Escape" });
+  expect(sceneProps.walkInputBlocked).toBe(false);
+  expect(sceneProps.walkGuideOpen).toBe(false);
+  expect(sessionStorage.getItem("clubhouse-control-guide-seen")).toBe("true");
+});
+
+test("the studio visit uses the shared joystick and jump controls and clears walking commands on return", () => {
   render(<SpaceStudioPage />);
   click("3인칭");
-  const commands = [
-    ["앞으로 걷기", "forward"], ["뒤로 걷기", "backward"], ["왼쪽으로 걷기", "left"], ["오른쪽으로 걷기", "right"],
-    ["왼쪽 바라보기", "turnLeft"], ["오른쪽 바라보기", "turnRight"], ["위 바라보기", "lookUp"], ["아래 바라보기", "lookDown"],
-    ["시점 초기화", "reset"]
-  ];
-  commands.forEach(([label, action], index) => {
-    click(label);
-    expect(sceneProps.walkCommand).toEqual({ id: index + 1, action });
-  });
+  click("이동 조이스틱");
+  expect(sceneProps.walkCommand).toEqual({ id: 1, action: "forward" });
+  click("점프");
+  expect(sceneProps.walkCommand).toEqual({ id: 2, action: "jump" });
   expect(sceneProps.view).toBe("thirdPerson");
   click("꾸미기");
   expect(sceneProps.view).toBe("perspective");
@@ -797,7 +838,7 @@ test("walking buttons issue separate commands and camera reset stays in walking 
 
 test("the band rehearsal template can be selected before walking through it", () => {
   render(<SpaceStudioPage />);
-  click("아지트");
+  click("건물 변경");
   click("밴드");
   expect(screen.getByRole("button", { name: "밴드", exact: true })).toHaveAttribute("aria-pressed", "true");
   click("이 아지트로 꾸미기");
@@ -839,7 +880,8 @@ test("default clubhouse floor views place furniture on the second floor and rest
 
 test("climbing floor views place and save furniture on the mezzanine", () => {
   const { unmount, container } = render(<SpaceStudioPage />);
-  click("아지트"); click("클라이밍"); click("이 아지트로 꾸미기");
+  click("건물 변경"); click("클라이밍"); click("이 아지트로 꾸미기");
+  openViewTools();
   expect(screen.getByText("층고 12.4m · 468m²")).toBeInTheDocument();
   expect(sceneProps.floorView).toBe("all");
   click("중층 라운지");
@@ -862,7 +904,7 @@ test("climbing floor views place and save furniture on the mezzanine", () => {
 
 test("floor isolation follows selected furniture and walking restores the selected floor", () => {
   render(<SpaceStudioPage />);
-  click("아지트"); click("클라이밍"); click("이 아지트로 꾸미기");
+  click("건물 변경"); click("클라이밍"); click("이 아지트로 꾸미기");
   click("중층 라운지");
   const ground = sceneProps.room.items.find((item) => item.level !== 1 && item.z < 5);
   act(() => sceneProps.onSelect(ground.id));
@@ -875,7 +917,7 @@ test("floor isolation follows selected furniture and walking restores the select
   click("1층 메인 공간");
   expect(sceneProps.selectedId).toBeNull();
   act(() => sceneProps.onSelect(ground.id));
-  click("중층에 놓기");
+  openFurniture(); click("중층에 놓기");
   expect(sceneProps.selectedId).toBeNull();
   expect(sceneProps.floorView).toBe("mezzanine");
   click("1인칭");
@@ -893,7 +935,7 @@ test("floor isolation follows selected furniture and walking restores the select
 
 test("template changes, undo and cancel reset the active placement floor", () => {
   render(<SpaceStudioPage />);
-  click("아지트"); click("클라이밍"); click("이 아지트로 꾸미기");
+  click("건물 변경"); click("클라이밍"); click("이 아지트로 꾸미기");
   click("중층 라운지");
   click("실행 취소");
   expect(sceneProps.room.template).toBe("lounge");
@@ -902,8 +944,9 @@ test("template changes, undo and cancel reset the active placement floor", () =>
   openFurniture();
   expect(screen.getByRole("button", { name: /^(실내|1층)에 놓기$/ })).toHaveAttribute("aria-pressed", "true");
   click("다시 실행"); click("중층 라운지");
-  click("아지트"); click("밴드"); click("이 아지트로 꾸미기");
+  click("건물 변경"); click("밴드"); click("이 아지트로 꾸미기");
   expect(sceneProps.floorView).toBe("all");
+  openViewTools();
   expect(screen.getByRole("navigation", { name: "꾸밀 층 보기" })).toBeInTheDocument();
   click("중층 라운지");
   expect(sceneProps.floorView).toBe("mezzanine");
@@ -917,8 +960,9 @@ test("template changes, undo and cancel reset the active placement floor", () =>
 
 test("boardgame applies its library layout and evening atmosphere, with editable upper-floor assets", () => {
   const { unmount } = render(<SpaceStudioPage />);
-  click("아지트"); click("보드게임"); click("이 아지트로 꾸미기");
+  click("건물 변경"); click("보드게임"); click("이 아지트로 꾸미기");
   expect(sceneProps.room.template).toBe("boardgame");
+  openViewTools();
   expect(screen.getByText("층고 9.4m · 440m²")).toBeInTheDocument();
   expect(sceneProps.room.atmosphere).toEqual(TEMPLATE_ATMOSPHERES.boardgame);
   click("중층 라운지"); openFurniture(); click("초록 친구 추가");
@@ -933,7 +977,7 @@ test("boardgame applies its library layout and evening atmosphere, with editable
 
 test("whole-site view leaves floor isolation and shows the building and entrance without moving furniture", () => {
   render(<SpaceStudioPage />);
-  click("아지트"); click("보드게임"); click("이 아지트로 꾸미기");
+  click("건물 변경"); click("보드게임"); click("이 아지트로 꾸미기");
   const items = sceneProps.room.items;
   click("중층 라운지"); click("공간 전체 보기");
   expect(sceneProps.floorView).toBe("all");
@@ -945,7 +989,7 @@ test("whole-site view leaves floor isolation and shows the building and entrance
 
 test("selecting outdoor furniture fits the island and exits upper-floor isolation", () => {
   render(<SpaceStudioPage />);
-  click("아지트"); click("보드게임"); click("이 아지트로 꾸미기");
+  click("건물 변경"); click("보드게임"); click("이 아지트로 꾸미기");
   click("중층 라운지");
   const outdoor = sceneProps.room.items.find((item) => item.z > 5);
   act(() => sceneProps.onSelect(outdoor.id));
@@ -1017,7 +1061,7 @@ test.each([
   ["사진", "photo", "photoBackdrop"]
 ])("%s preset opens its facilities, loft and music console through the actual chooser", (label, template, facility) => {
   render(<SpaceStudioPage />);
-  click("아지트"); click(label); click("이 아지트로 꾸미기");
+  click("건물 변경"); click(label); click("이 아지트로 꾸미기");
   expect(sceneProps.room.template).toBe(template);
   expect(sceneProps.room.items.some((item) => item.kind === facility)).toBe(true);
   expect(sceneProps.room.items.some((item) => item.kind === "musicConsole")).toBe(true);
@@ -1093,7 +1137,7 @@ test("ordinary setting notices expire, newer notices restart the timer, and erro
   jest.useFakeTimers();
   try {
     render(<SpaceStudioPage />);
-    click("아지트"); click("클라이밍"); click("이 아지트로 꾸미기");
+    click("건물 변경"); click("클라이밍"); click("이 아지트로 꾸미기");
     expect(screen.getByRole("status")).toHaveTextContent("아지트를 바꿨어요");
     expect(screen.queryByRole("button", { name: "알림 닫기" })).not.toBeInTheDocument();
     act(() => jest.advanceTimersByTime(2500));

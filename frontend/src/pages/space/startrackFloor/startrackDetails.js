@@ -76,7 +76,7 @@ function chairShell(material) {
 }
 
 function addStageProps(stage, bounds) {
-  const { walkSurface: deck, obstacle } = bounds;
+  const { walkSurface: deck, obstacle, stageMounted } = bounds;
   const frameZ = obstacle.z - deck.minZ;
   const panel = stage.getObjectByName("presentation-screen");
   panel.material.map?.dispose();
@@ -111,13 +111,15 @@ function addStageProps(stage, bounds) {
   const table = createReferenceFurnishing("cafeTable", { color: "#f4f3ee" });
   table.name = "stage-presenter-table";
   table.scale.set(0.80, 1, 0.80);
-  table.position.set(deck.halfWidth * 0.70, deck.height, frameZ + 0.72);
+  table.position.set(stageMounted ? deck.halfWidth + 0.85 : deck.halfWidth * 0.70,
+    stageMounted ? 0 : deck.height, frameZ + 0.72);
   stage.add(table);
   const chair = chairShell(ivory);
   chair.rotation.y = 0.50;
-  chair.position.set(table.position.x - 0.42, deck.height, table.position.z - 0.26);
+  chair.position.set(table.position.x + (stageMounted ? 0.64 : -0.42), table.position.y, table.position.z - 0.26);
   stage.add(chair);
 
+  if (stageMounted) return;
   // Two confidence displays sit on the floor, angled inward toward the presenter.
   for (const side of [-1, 1]) {
     const monitor = new THREE.Group();

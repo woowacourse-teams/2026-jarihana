@@ -13,10 +13,11 @@ import { createStartrackPlanterBench } from "./startrackPlanterBench";
 import { createClubhouseArchitecture } from "./clubhouseArchitecture";
 import * as THREE from "three";
 import { furnitureType } from "../../features/group-space/furnitureCatalog.js";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { createRoomBox } from "./roomBoxGeometry";
 import { CLIMBING, BOARDGAME, geometryVersion, getRoomLayout, roomArchitectureStyle, ROOM_BLUEPRINT } from "./roomLayout";
 import { createBoardgameFurniture, createBoardgameShell, createBoardgameFacility } from "./boardgameModels";
 import { createBuildingContext } from "./roomBuilding";
+import { createClearWindowMaterial } from "./roomGlazing";
 import { CLIMBING_WALL_INNER_FACE } from "./themeArchitecture";
 import { AVATAR_PALETTE } from "../../../public/sparring-arena/src/avatar-appearance.js";
 
@@ -78,15 +79,17 @@ function modelKit(name) {
   };
   const box = (w, h, d, color, x, y, z, radius = 0.06, parent = group) =>
     mesh(
-      new RoundedBoxGeometry(w, h, d, 2, Math.min(radius, w / 2, h / 2, d / 2)),
+      createRoomBox(w, h, d, 2, Math.min(radius, w / 2, h / 2, d / 2)),
       color,
       x,
       y,
       z,
       parent
     );
+  let unitSphere;
   const sphere = (sx, sy, sz, color, x, y, z, parent = group) => {
-    const item = mesh(new THREE.SphereGeometry(1, 16, 12), color, x, y, z, parent);
+    unitSphere ??= new THREE.SphereGeometry(1, 16, 12);
+    const item = mesh(unitSphere, color, x, y, z, parent);
     item.scale.set(sx, sy, sz);
     return item;
   };
@@ -380,7 +383,7 @@ function createMusicConsole() {
   return kit.group;
 }
 
-export function createFurniture(kind, { color, food = "pizza", accentColor, matColor, variant = 0, suspension, panelBacking = 0, plankScaleY = 1, plankDefinition, render } = {}) {
+export function createFurniture(kind, { color, food = "pizza", accentColor, matColor, variant = 0, suspension, panelBacking = 0, plankScaleY = 1, plankDefinition, render, compact } = {}) {
   if (kind === STARTRACK_CREW_BENCH) {
     const group = new THREE.Group();
     group.name = kind;
@@ -388,8 +391,11 @@ export function createFurniture(kind, { color, food = "pizza", accentColor, matC
     addStartrackCrewPlanks(group, plank, scaleY => createStartrackPlank(modelKit("startrackPlank"), plank, scaleY, color));
     if (render) {
       addStartrackCrewLights(group);
-      import("./startrackCrewAvatar/populate")
-        .then(({ populateStartrackCrew }) => populateStartrackCrew(group, startrackCrewPositions(plank), render))
+      const figures = new THREE.Group();
+      figures.name = "startrack-crew-figures";
+      group.add(figures);
+      import("./startrackCrewAvatar/populate").then(({ populateStartrackCrew }) =>
+        populateStartrackCrew(figures, startrackCrewPositions(plank), compact ? 0.5 : 1, render))
         .catch(error => console.error("Failed to load the Startrack crew exhibit", error));
     }
     return group;
@@ -490,11 +496,10 @@ function addWindow(kit, x, y, z, width, height, bays, side = false) {
   if (side) frame.rotation.y = Math.PI / 2;
   kit.group.add(frame);
   const span = width / bays;
+  const pane = new THREE.BoxGeometry(span, height, 0.035);
+  const material = createClearWindowMaterial(THREE.FrontSide);
   for (let bay = 0; bay < bays; bay += 1) {
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(span, height, 0.035),
-      new THREE.MeshStandardMaterial({
-        color: bay % 2 ? "#b1d0d0" : "#c1dcdb", roughness: 0.26, emissive: "#b5d6dc", emissiveIntensity: 0.15
-      }));
+    const glass = new THREE.Mesh(pane, material);
     glass.position.x = -width / 2 + (bay + 0.5) * span;
     glass.userData.roomWindow = true;
     frame.add(glass);
@@ -988,10 +993,12 @@ function addClimbingLowerFacade(kit) {
   const window = modelKit("climbing-lower-window");
   window.group.position.set(6.9, 2.17, 0.03);
   facade.group.add(window.group);
+  const glass = createClearWindowMaterial();
   for (let row = 0; row < 2; row += 1) for (let col = 0; col < 3; col += 1) {
-    const pane = window.mesh(new THREE.PlaneGeometry(0.72, 0.96), (row + col) % 2 ? "#68867b" : "#87988a", -0.77 + col * 0.77, -0.51 + row * 1.02, 0);
-    pane.material.roughness = 0.28;
-    pane.material.metalness = 0.18;
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.96), glass);
+    pane.position.set(-0.77 + col * 0.77, -0.51 + row * 1.02, 0);
+    pane.userData.roomWindow = true;
+    window.group.add(pane);
   }
   for (const x of [-1.15, -0.385, 0.385, 1.15]) window.box(0.05, 2.1, 0.09, "#4d5d55", x, 0, 0.025, 0.006);
   for (const y of [-1.04, 0, 1.04]) window.box(2.35, 0.05, 0.09, "#4d5d55", 0, y, 0.025, 0.006);
@@ -1087,20 +1094,15 @@ function addClimbingWindow(kit) {
   facade.group.position.set(CLIMBING_WINDOW.x, CLIMBING_WINDOW.y, z);
   kit.group.add(facade.group);
   const frame = "#4c5b54";
+  const material = createClearWindowMaterial();
   for (let row = 0; row < 3; row += 1) for (let col = 0; col < 4; col += 1) {
     const x = -2.1 + col * 1.4;
     const y = -1.38 + row * 1.38;
-    const glass = facade.mesh(new THREE.PlaneGeometry(1.33, 1.31), ["#73988b", "#849e91", "#688d81", "#9aab91"][(row + col) % 4], x, y, 0);
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.33, 1.31), material);
+    glass.position.set(x, y, 0);
     glass.name = "industrial-window-pane";
     glass.userData.roomWindow = true;
-    glass.castShadow = false;
-    glass.material.side = THREE.DoubleSide;
-    glass.material.roughness = 0.27;
-    glass.material.metalness = 0.2;
-    const reflection = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 1.2), new THREE.MeshBasicMaterial({ color: "#d8e5ce", transparent: true, opacity: 0.09, depthWrite: false }));
-    reflection.position.set(x - 0.18, y, 0.012);
-    reflection.rotation.z = -0.24;
-    facade.group.add(reflection);
+    facade.group.add(glass);
   }
   for (const x of [-2.8, -1.4, 0, 1.4, 2.8]) facade.box(0.065, 4.23, 0.12, frame, x, 0, 0.04, 0.008);
   for (const y of [-2.1, -0.69, 0.69, 2.1]) facade.box(5.7, 0.065, 0.12, frame, 0, y, 0.04, 0.008);
@@ -1492,6 +1494,10 @@ export function createMascot({ color = "#5369dc", pose = "standing", held = null
     kit.sphere(0.092, 0.105, 0.09, skin, side * 0.03, -0.37, 0.04, arm);
   }
   kit.sphere(0.37, 0.35, 0.32, skin, 0, 1.24 + lift, 0.01);
+  const faceCenter = new THREE.Object3D();
+  faceCenter.name = "mascot-face-center";
+  faceCenter.position.set(0, 1.24 + lift, 0.01);
+  kit.group.add(faceCenter);
   for (const side of [-1, 1]) kit.sphere(0.078, 0.105, 0.069, skin, side * 0.36, 1.21 + lift, 0.02);
   const hairCap = kit.sphere(0.385, 0.27, 0.315, hair, 0, 1.42 + lift, -0.04);
   const crown = new THREE.Object3D();
@@ -1589,7 +1595,7 @@ export function animateMascot(model, locomotion, time, blended, snowPose) {
 export function disposeObject(group) {
   const exhibits = [];
   group.traverse(object => {
-    if (object.name === STARTRACK_CREW_BENCH) object.userData.exhibitDisposed = true;
+    if (object.name === "startrack-crew-figures") object.userData.exhibitDisposed = true;
     if (object.userData.releaseExhibit) exhibits.push(object);
   });
   for (const avatar of exhibits) avatar.userData.releaseExhibit();
@@ -1598,6 +1604,7 @@ export function disposeObject(group) {
   const materials = new Set();
   const textures = new Set();
   group.traverse((object) => {
+    if (object.userData.startrackLighting) textures.add(object.userData.startrackLighting);
     if (object.isLight) object.dispose();
     if (object.isInstancedMesh) object.dispose();
     if (object.geometry) geometries.add(object.geometry);

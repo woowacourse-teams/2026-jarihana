@@ -101,7 +101,7 @@ public final class RoomState {
         double elapsedSeconds = Math.max(0, now - previous.updatedAt()) / 1000.0;
         double available = Math.min(MAX_MOVE_DISTANCE_METERS,
                 previous.remaining() + MOVE_METERS_PER_SECOND * elapsedSeconds);
-        double horizontal = MovementPath.distance(layout, actor.position(), point, motion.equals("jumping"), payload);
+        double horizontal = Math.hypot(point.x() - actor.position().x(), point.z() - actor.position().z());
         if (horizontal > available + 0.000001) {
             throw new RuleViolation("INVALID_MOVEMENT", "SPEED_LIMIT");
         }

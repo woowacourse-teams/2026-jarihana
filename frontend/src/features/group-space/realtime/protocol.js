@@ -40,6 +40,10 @@ export function screenSharesOf(state) {
   return state?.screenShares ?? (state?.screenShare ? [state.screenShare] : noShares);
 }
 
+export function hasSeatScreenShare(state, memberId) {
+  return screenSharesOf(state).some(share => share.presenterMemberId === memberId && share.seatSlot !== undefined);
+}
+
 export function projectorReservation(state) {
   const shares = screenSharesOf(state);
   return shares.find(share => share.seatSlot === undefined) ?? shares.find(share => share.presenterMemberId === state?.selfId);
@@ -47,7 +51,8 @@ export function projectorReservation(state) {
 
 const state = z.object({ ...context, type: z.enum(["ROOM_SNAPSHOT", "ROOM_STATE"]), selfId: id,
   screenShare: screenShare.nullish(), screenShares: z.array(screenShare).max(200).optional(),
-  catalogGeneration: z.number().int().nonnegative().optional(), roomChat: z.boolean().optional(),
+  catalogGeneration: z.number().int().nonnegative().optional(), roomChat: z.boolean().optional(), speedOnlyMovement: z.boolean().optional(),
+  nearbyMedia: z.boolean().optional(),
   roomPlay: z.boolean().optional(), playEvents: z.array(roomPlayEvent).max(200).optional(), snowballReturn: z.boolean().optional(),
   christmasDiscovery: z.string().regex(/^(gift|snowman)-[a-z0-9-]{1,40}$/).optional(),
   participants: z.array(participant).max(200), items: z.array(item).max(2000),
@@ -60,9 +65,13 @@ const error = z.object({ type: z.literal("ERROR"), code: z.string(), message: z.
 const control = z.object({ type: z.enum(["PONG", "ROOM_CLOSED"]), code: z.string().optional(), message: z.string().optional() }).passthrough();
 const chat = z.object({ ...context, type: z.literal("ROOM_CHAT"), messageId: id, senderId: id,
   displayName: z.string().max(200), text: z.string().min(1).max(ROOM_CHAT_MAX_LENGTH), commandId: id.optional() });
-const serverMessage = z.union([state, frame, result, error, control, chat]);
+const nearbyMedia = z.object({ ...context, type: z.literal("NEARBY_MEDIA"), mediaSeq: z.number().int().nonnegative(),
+  peers: z.array(z.object({ memberId: id, sessionId: id, publishing: z.boolean() })).max(200).optional() });
+const serverMessage = z.union([state, frame, result, error, control, chat, nearbyMedia]);
 
 const MESSAGES = {
+  NEARBY_MEDIA_UNAVAILABLE: "주변 영상·음성 대화를 사용할 수 없어요. 잠시 뒤 다시 시도해 주세요.",
+  NEARBY_MEDIA_FORBIDDEN: "현재 아지트에서 영상·음성 대화를 사용할 수 없어요.",
   SCREEN_SHARE_BUSY: "내가 이미 공유 중이거나 발표 스크린을 다른 사람이 사용 중이에요.", SCREEN_SHARE_FORBIDDEN: "화면 공유를 사용할 권한이 없어요.",
   SCREEN_SHARE_NOT_FOUND: "이 발표는 이미 끝났어요.", SCREEN_SHARE_NOT_LIVE: "발표자가 화면을 준비하고 있어요.",
   SCREEN_SHARE_UNAVAILABLE: "화면 공유 서버를 사용할 수 없어요. 잠시 뒤 다시 시도해 주세요.",

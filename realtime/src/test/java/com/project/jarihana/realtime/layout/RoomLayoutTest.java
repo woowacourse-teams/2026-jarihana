@@ -7,6 +7,7 @@ import com.project.jarihana.realtime.room.domain.Vec3;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
@@ -47,6 +48,30 @@ class RoomLayoutTest {
         double centerZ = (mezzanine.path("minZ").asDouble() + mezzanine.path("maxZ").asDouble()) / 2;
         assertThat(layout.pathAllowed(new Vec3(centerX, 0, centerZ), new Vec3(centerX, from.y(), centerZ), false)).isFalse();
         assertThat(layout.pathAllowed(new Vec3(centerX, from.y(), centerZ), new Vec3(centerX, 0, centerZ), false)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"11:lounge", "17:startrack"})
+    void blueprintsWithoutTheThirteenthFloorScreenDoNotRegisterAStageProjector(String blueprintKey) {
+        var blueprint = TestBlueprints.runtime(blueprintKey);
+        var layout = catalog.read(1, 1, blueprint.defaultRoom(), blueprint, TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);
+        assertThat(layout.assets()).doesNotContainKey("startrack-stage-screen");
+    }
+
+    @Test
+    void stageScreenUsesThePublishedFrameEvenIfAnItemReusesItsId() {
+        var blueprint = TestBlueprints.runtime("19:startrack");
+        var document = (ObjectNode) blueprint.defaultRoom().deepCopy();
+        document.withArray("items").addObject().put("id", "startrack-stage-screen").put("kind", "table").put("x", -8).put("z", 8);
+        var layout = catalog.read(1, 1, document, blueprint, TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);
+        var stageScreen = layout.asset("startrack-stage-screen", "screenShare");
+        assertThat(stageScreen.position().x()).isBetween(-27.335, -27.334);
+        assertThat(stageScreen.position().y()).isZero();
+        assertThat(stageScreen.position().z()).isBetween(-3.602, -3.601);
+        assertThat(stageScreen.width()).isBetween(0.14, 0.15);
+        assertThat(stageScreen.depth()).isBetween(8.39, 8.41);
+        assertThat(stageScreen.obstacle()).isFalse();
+        assertThat(stageScreen.reachable(new Vec3(-28.9, -3.8, -3.6))).isFalse();
     }
 
     @Test
@@ -263,6 +288,58 @@ class RoomLayoutTest {
     }
 
     @Test
+    void furnitureAndFixedTabletopsKeepTheirFloorCollisionAndSupportStandingAboveIt() {
+        var blueprint = TestBlueprints.runtime("11:lounge");
+        var geometry = (ObjectNode) blueprint.geometry().deepCopy();
+        geometry.withArray("facilityWalk").add(mapper.readTree("""
+                {"minX":1,"maxX":2,"minZ":1,"maxZ":2,"topHeight":0.767}
+                """));
+        var room = (ObjectNode) blueprint.defaultRoom().deepCopy();
+        room.putArray("items").addObject().put("id", "table").put("kind", "table").put("x", -2).put("z", 2);
+        var layout = catalog.read(1, 1, room, new BlueprintRuntime(geometry, blueprint.spawn(), room),
+                TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);
+        assertThat(layout.valid(new Vec3(-2, 0, 2), false)).isFalse();
+        assertThat(layout.valid(new Vec3(-2, .9, 2), false)).isTrue();
+        assertThat(layout.floorAt(new Vec3(-2, 1, 2))).isEqualTo(.9);
+        assertThat(layout.valid(new Vec3(1.5, 0, 1.5), false)).isFalse();
+        assertThat(layout.valid(new Vec3(1.5, .767, 1.5), false)).isTrue();
+        assertThat(layout.floorAt(new Vec3(1.5, .9, 1.5))).isEqualTo(.767);
+    }
+
+    @Test
+    void catalogTopsAndHalfRingFurnitureUseTheirPublishedFootprints() {
+        var blueprint = TestBlueprints.runtime("11:lounge");
+        var geometry = (ObjectNode) blueprint.geometry().deepCopy();
+        geometry.withArray("facilityWalk").add(mapper.readTree("""
+                {"minX":0,"maxX":3,"minZ":0,"maxZ":6,"topHeight":0.53,
+                 "radial":{"x":0,"z":3,"outerRadius":3,"innerRadius":2}}
+                """));
+        var room = (ObjectNode) blueprint.defaultRoom().deepCopy();
+        var items = room.putArray("items");
+        items.addObject().put("id", "record-player").put("kind", "musicConsole").put("x", -3).put("z", 2);
+        items.addObject().put("id", "planter").put("kind", "startrackPlanterBench").put("x", -4).put("z", -2);
+        var furniture = (ObjectNode) TestBlueprints.FURNITURE.deepCopy();
+        ((ObjectNode) furniture.path("musicConsole").path("interaction")).put("topHeight", .925);
+        ((ObjectNode) furniture.path("startrackPlanterBench").path("interaction")).put("topHeight", .49).put("roundTop", true);
+        var layout = catalog.read(1, 1, room, new BlueprintRuntime(geometry, blueprint.spawn(), room),
+                furniture, TestBlueprints.PORTABLE_ITEMS);
+
+        assertThat(layout.valid(new Vec3(-3, 0, 2), false)).isFalse();
+        assertThat(layout.valid(new Vec3(-3, .925, 2), false)).isTrue();
+        assertThat(layout.valid(new Vec3(-4, 0, -.65), false)).isFalse();
+        assertThat(layout.floorAt(new Vec3(-4, .6, -.65))).isEqualTo(.49);
+        assertThat(layout.floorAt(new Vec3(-4, .49, -.2))).isEqualTo(.49);
+        assertThat(layout.floorAt(new Vec3(-4, .49, 0))).isZero();
+        assertThat(layout.valid(new Vec3(-2.3, 0, -.3), false)).isTrue();
+        assertThat(layout.valid(new Vec3(1, 0, 3), false)).isTrue();
+        assertThat(layout.valid(new Vec3(2.5, 0, 3), false)).isFalse();
+        assertThat(layout.valid(new Vec3(2.5, .53, 3), false)).isTrue();
+        assertThat(layout.valid(new Vec3(3.2, .6, 3), true)).isTrue();
+        assertThat(layout.floorAt(new Vec3(3.2, .53, 3))).isEqualTo(.53);
+        assertThat(layout.floorAt(new Vec3(3.35, .53, 3))).isZero();
+    }
+
+    @Test
     void lowerLibraryIsConnectedOnlyByItsStaircase() {
         JsonNode geometry = mapper.readTree("""
                 {"building":{"minX":-10,"maxX":10,"minZ":-10,"maxZ":10},
@@ -312,6 +389,8 @@ class RoomLayoutTest {
         assertThat(layout.valid(new Vec3(1, 4.05, 1), false)).isFalse();
         assertThat(layout.valid(new Vec3(1, 0, 1), false)).isTrue();
         assertThat(layout.valid(new Vec3(4.5, 3.8, 1), false)).isFalse();
+        assertThat(layout.valid(new Vec3(3.8, 3.8, 1), false)).isFalse();
+        assertThat(layout.valid(new Vec3(3.6, 3.8, 1), false)).isTrue();
         assertThat(layout.valid(new Vec3(4.5, 0, 1), false)).isTrue();
         assertThat(layout.valid(new Vec3(6.5, 3.8, 1), false)).isTrue();
         assertThat(layout.valid(new Vec3(6.5, 0, 1), false)).isFalse();
@@ -534,4 +613,30 @@ class RoomLayoutTest {
         assertThat(layout.assets().get("p").blocks(new Vec3(3, 0, 0))).isTrue();
         assertThat(layout.assets().get("c").position().y()).isEqualTo(3.7);
     }
+    @ParameterizedTest
+    @CsvSource({"0.8,true", "0.7,false", ",false"})
+    void newPlatformKindsUseTheirCatalogStepHeight(Double maxStepHeight, boolean canCross) {
+        var mapper = JsonMapper.builder().build();
+        var geometry = mapper.readTree("""
+                {"building":{"minX":-4,"maxX":4,"minZ":-4,"maxZ":4}}
+                """);
+        var room = mapper.readTree("""
+                {"version":11,"items":[{"id":"ledge","kind":"gardenLedge","x":0,"z":0}]}
+                """);
+        var catalog = mapper.createObjectNode();
+        var ledge = catalog.putObject("gardenLedge");
+        ledge.put("width", 2).put("depth", 2).put("walkableHeight", 0.8);
+        var interaction = ledge.putObject("interaction");
+        interaction.putArray("capabilities");
+        if (maxStepHeight != null) interaction.put("maxStepHeight", maxStepHeight.doubleValue());
+        var below = new Vec3(0, 0, 1.1);
+        var above = new Vec3(0, 0.8, 0.9);
+        var layout = new LayoutCatalog().read(1, 1, room, new BlueprintRuntime(geometry, below, room),
+                catalog, mapper.createObjectNode());
+
+        assertThat(layout.pathAllowed(below, above, false)).isFalse();
+        assertThat(layout.pathAllowed(below, above, true)).isEqualTo(canCross);
+        assertThat(layout.pathAllowed(above, below, false)).isEqualTo(canCross);
+    }
+
 }

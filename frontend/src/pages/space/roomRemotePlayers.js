@@ -1,6 +1,7 @@
 import { createLocomotionBlend, sampleLocomotion } from "./locomotionBlend.js";
 import * as THREE from "three";
 import { portableDefinition } from "../../features/group-space/furnitureCatalog.js";
+import { hasSeatScreenShare } from "../../features/group-space/realtime/protocol.js";
 import { createWalkingCharacters } from "../../../public/sparring-arena/src/walking-characters.js";
 import { drawClubhouseAvatar, placeAvatarProp } from "./clubhouseAvatar.js";
 import { placeSpeechAboveHead } from "./roomSpeech.js";
@@ -12,6 +13,7 @@ import { createCupLift, cupLiftAmount, isCup } from "./cupLift.js";
 import { fitSeatedAvatar } from "./seatedAvatar.js";
 import { consumptionFrame, detectHeldConsumption } from "./heldConsumption.js";
 import { usableSurfaceAnchor } from "./roomCapabilities.js";
+import { highlightRadius, indexProximityHighlights } from "./proximityHighlights.js";
 import { createRoomPlayEffects, projectilePosition } from "./roomPlayEffects.js";
 import { attackGesture, impactGesture, samplePlayerGestures } from "./snowAvatarPose.js";
 
@@ -45,7 +47,7 @@ function nameLabel(name) {
   return sprite;
 }
 
-export function createRemotePlayers(scene, render, getRoom = () => null, prepareAvatarMaterial = () => {}, getFirstPersonCamera = () => null, setLocalSnowPose = () => {}) {
+export function createRemotePlayers(scene, render, getRoom = () => null, prepareAvatarMaterial = () => {}, getFirstPersonCamera = () => null, setLocalSnowPose = () => {}, placeAvatarVideo = () => {}) {
   const layer = new THREE.Group();
   layer.name = "room-realtime-participants";
   scene.add(layer);
@@ -61,18 +63,25 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
   }
   let unsubscribePlay;
   const headTop = new THREE.Vector3();
+  const headCenter = new THREE.Vector3();
   let previousState;
   let characters;
   let avatarCapacity = 0;
   let drawnAvatars = 0;
   let store;
+  let portableHighlightSettings, indexedItems, indexedRoom, nearbyItems;
   let speechMessages = [];
   let makeSpeech;
   let frame = 0;
   let animateUntil = 0;
   let disposed = false;
   const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-  function remove(map, id) { const entry = map.get(id); if (entry) disposeObject(entry.model); map.delete(id); }
+  function remove(map, id) {
+    const entry = map.get(id);
+    if (map === players) placeAvatarVideo(id, null);
+    if (entry) disposeObject(entry.model);
+    map.delete(id);
+  }
   function updateSpeech(memberId, player) {
     const message = speechMessages.find((entry) => String(entry.memberId) === memberId);
     if (message?.content === player.speech?.content && message?.memberName === player.speech?.memberName) return;
@@ -110,11 +119,12 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
         consumptions.delete(actor.memberId);
         consumption = null;
       }
-      const held = consumption?.item.kind ?? itemMap.get(actor.heldItemId)?.kind ?? null;
+      const sharingFromSeat = hasSeatScreenShare(state, actor.memberId);
+      const held = sharingFromSeat ? null : consumption?.item.kind ?? itemMap.get(actor.heldItemId)?.kind ?? null;
       const greeting = actor.emote?.expiresAt > store.serverNow();
       const heldRemaining = itemMap.get(actor.heldItemId)?.remaining ?? 1;
       const personalized = Boolean(actor.avatarAppearance);
-      const appearance = JSON.stringify([actor.avatarColor, actor.avatarAppearance, actor.displayName, Boolean(actor.seat), held, !personalized && greeting]);
+      const appearance = JSON.stringify([actor.avatarColor, actor.avatarAppearance, actor.displayName, Boolean(actor.seat), held, sharingFromSeat, !personalized && greeting]);
       if (players.get(actor.memberId)?.appearance === appearance) continue;
       const previous = players.get(actor.memberId);
       const cupLift = previous?.held === held && previous.seated === Boolean(actor.seat) ? previous.cupLift : createCupLift();
@@ -137,7 +147,7 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
         if (liquid) liquid.position.y = 0.04 + heldRemaining * 0.112;
         (personalized ? model : model.getObjectByName("mascot-held-anchor")).add(prop);
       }
-      const player = { model, appearance, prop, held, label, seated: Boolean(actor.seat), cupLift, locomotionBlend: previous?.locomotionBlend ?? createLocomotionBlend() };
+      const player = { model, appearance, prop, held, sharingFromSeat, label, seated: Boolean(actor.seat), cupLift, locomotionBlend: previous?.locomotionBlend ?? createLocomotionBlend() };
       updateSpeech(actor.memberId, player);
       layer.add(model); players.set(actor.memberId, player);
     }
@@ -161,6 +171,7 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
       const grip = model.getObjectByName("first-person-grip");
       if (grip) grip.visible = false;
       layer.add(model); objects.set(item.id, { model, kind: item.kind });
+      indexedItems = undefined;
     }
     animateUntil = performance.now() + 250;
     if (!frame) frame = requestAnimationFrame(animate);
@@ -213,12 +224,15 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
         const hands = drawClubhouseAvatar(characters, avatarIndex++, actor.avatarAppearance,
           entry.model.position, entry.model.scale.x, entry.model.rotation.y, {
             seated: Boolean(actor.seat), locomotion, stride: moving ? Math.sin(phase) : 0,
-            held: entry.held, lift: amount, consume: eating.lift, greeting, time: serverNow, motion, snowPose: pose,
+            held: entry.held, sharingFromSeat: entry.sharingFromSeat, lift: entry.sharingFromSeat ? 0 : amount,
+            consume: eating.lift, greeting, time: serverNow, motion, snowPose: pose,
           }, entry.bubble ? headTop : null);
         if (entry.prop) placeAvatarProp(entry.prop, hands, entry.held, entry.model.scale.x);
+        placeAvatarVideo(actor.memberId, entry.model, characters.headPosition(headCenter), layer);
       } else {
         animateMascot(entry.model, locomotion, serverNow, motion, pose);
         if (entry.prop) poseMascotGrip(entry.model, entry.held, Boolean(actor.seat), amount, eating.lift);
+        placeAvatarVideo(actor.memberId, entry.model);
       }
       if (entry.bubble) {
         placeSpeechAboveHead(entry.bubble, actor.avatarAppearance ? headTop : null);
@@ -260,6 +274,21 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
     render();
     if (active && !frame) frame = requestAnimationFrame(animate);
   }
+  function pickupTarget(item, room, layout) {
+    if ((item.location !== "WORLD" && item.location !== "SURFACE") || !portableDefinition(item.kind)) return undefined;
+    const placement = sharedItemPlacement(item, room);
+    if (!placement) return undefined;
+    const { furniture, position } = placement;
+    const mezzanine = layout?.mezzanine?.height;
+    return {
+      id: `shared-${item.id}`, itemId: item.id, x: position.x, z: position.z,
+      floor: (furniture ? furniture.level === 1 : position.y >= mezzanine - 0.2) ? mezzanine ?? 0 : layout?.groundElevation ?? 0,
+      minY: position.y - 0.1, maxY: position.y + 0.35,
+      width: 0.45, depth: 0.45, label: "물건 집기", action: "space_item_pick_up", sharedItem: true,
+      customHighlight: Boolean(portableHighlightSettings && highlightRadius(portableHighlightSettings, `portable:${item.kind}`))
+    };
+  }
+
   return {
     setSpeech(messages, factory) {
       speechMessages = messages;
@@ -299,22 +328,37 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
       refresh();
     },
     refresh,
+    setProximityHighlights(settings) {
+      portableHighlightSettings = settings && Object.keys(settings).some(key =>
+        key.startsWith("portable:") && highlightRadius(settings, key)) ? settings : undefined;
+      indexedItems = indexedRoom = nearbyItems = undefined;
+      return Boolean(portableHighlightSettings);
+    },
+    nearbyHighlights(position) {
+      if (!layer.visible || !portableHighlightSettings || !store) return undefined;
+      const items = store.getState().items;
+      const room = getRoom();
+      if (items !== indexedItems || room !== indexedRoom) {
+        const layout = room && getRoomLayout(room);
+        const candidates = [];
+        for (const item of items) {
+          const object = objects.get(item.id)?.model;
+          const radius = highlightRadius(portableHighlightSettings, `portable:${item.kind}`);
+          if (!object || !radius) continue;
+          const target = pickupTarget(item, room, layout);
+          if (target) candidates.push({ id: target.id, x: target.x, y: target.floor, z: target.z, radius, object });
+        }
+        nearbyItems = indexProximityHighlights(candidates);
+        indexedItems = items;
+        indexedRoom = room;
+      }
+      return nearbyItems?.(position);
+    },
     targets() {
       if (!store) return [];
       const room = getRoom();
       const layout = room && getRoomLayout(room);
-      const mezzanine = layout?.mezzanine?.height;
-      return store.getState().items.filter((item) => ["WORLD", "SURFACE"].includes(item.location) && portableDefinition(item.kind)).flatMap((item) => {
-        const placement = sharedItemPlacement(item, room);
-        if (!placement) return [];
-        const { furniture, position } = placement;
-        return [{
-          id: `shared-${item.id}`, itemId: item.id, x: position.x, z: position.z,
-          floor: (furniture ? furniture.level === 1 : position.y >= mezzanine - 0.2) ? mezzanine ?? 0 : layout?.groundElevation ?? 0,
-          minY: position.y - 0.1, maxY: position.y + 0.35,
-          width: 0.45, depth: 0.45, label: "물건 집기", action: "space_item_pick_up", sharedItem: true
-        }];
-      });
+      return store.getState().items.map(item => pickupTarget(item, room, layout)).filter(Boolean);
     },
     dispose() {
       disposed = true;
@@ -322,6 +366,7 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
       clearPlay();
       cancelAnimationFrame(frame);
       characters?.dispose();
+      for (const id of players.keys()) placeAvatarVideo(id, null);
       disposeObject(layer);
       players.clear();
       objects.clear();

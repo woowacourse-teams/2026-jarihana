@@ -35,6 +35,8 @@ const [, switchVersion, switchDefinition] = interactionMigration.match(
 const [, crewBenchKind, crewBenchVersion, crewBenchDefinition] = sql("startrack_crew_bench_exhibit.sql").match(
   /SELECT '([^']+)', MAX\(display_order\) \+ 1, (\d+), true,\s*'([^']+)'::jsonb/
 );
+const grandstandMigration = sql("connect_startrack_grandstand_landings.sql");
+const catalogTops = startrackSeed("catalog_tops", grandstandMigration);
 const furnitureCatalog = [
   ...JSON.parse(sql("space_furniture_catalog.sql").split("$catalog$")[1]),
   { kind: "room-general-light-switch", minRoomVersion: Number(switchVersion), placeable: false, ...JSON.parse(switchDefinition) },
@@ -47,7 +49,10 @@ const furnitureCatalog = [
   ...item,
   ...(grandstandKinds.has(item.kind) && { placeable: false }),
   ...(furnitureInteractions[item.kind] && { interaction: furnitureInteractions[item.kind] }),
-  ...(Object.hasOwn(plankSteps, item.kind) && { interaction: { ...item.interaction, maxStepHeight: plankSteps[item.kind] } })
+  ...(Object.hasOwn(plankSteps, item.kind) && { interaction: { ...item.interaction, maxStepHeight: plankSteps[item.kind] } }),
+  ...(catalogTops[item.kind] && { interaction: {
+    capabilities: [], ...(furnitureInteractions[item.kind] ?? item.interaction), ...catalogTops[item.kind]
+  } })
 }));
 const portableItems = JSON.parse(sql("space_portable_item_catalog.sql").split("$portable_items$")[1]);
 const spaceCatalog = { interactionCatalogVersion: 1, items: furnitureCatalog, portableCatalogVersion: 1, portableItems };
@@ -108,6 +113,38 @@ startrackRooms.set(19, startrackSeed("floor_room", floorMigration));
 for (const [, template, version, geometry] of sql("versioned_space_blueprints.sql")
   .matchAll(/\('(\w+)', (\d+), 1, '(.+?)'::jsonb\)/g)) {
   geometries.set(template + ":" + version, JSON.parse(geometry.replaceAll("''", "'")));
+}
+
+const tiers = startrackSeed("tiers", grandstandMigration);
+const stairEdges = startrackSeed("stair_edges", grandstandMigration);
+const fixtureTops = startrackSeed("fixture_tops", grandstandMigration);
+const jump = JSON.parse(grandstandMigration.match(/'(\{"maxStepHeight":.+?\})'::jsonb/)[1]);
+
+function connectGrandstand(geometry) {
+  const facilityWalk = geometry.facilityWalk.map(area => {
+    const surface = area.walkSurface;
+    if (area.level !== 1) return area;
+    const tabletop = !surface && fixtureTops.find(top => area.minX === top.minX && area.minZ === top.minZ);
+    if (tabletop) return { ...area, topHeight: tabletop.height };
+    return surface?.shape === "rect" && surface.maxX < -34 && tiers.some(tier => tier.height === surface.height)
+      ? { ...area, walkSurface: { ...surface, ...jump } }
+      : area;
+  });
+  for (const tier of tiers) {
+    for (const edge of stairEdges) facilityWalk.push({ level: 1, walkSurface: { shape: "rect", ...tier, ...edge, ...jump } });
+  }
+  return { ...geometry, facilityWalk };
+}
+const replacedFurniture = startrackSeed("replaced_furniture", grandstandMigration);
+const fixedFurnitureTops = Object.values(startrackSeed("fixed_furniture_tops", grandstandMigration)).flat();
+
+for (const [key, geometry] of geometries) {
+  if (/^startrack(-christmas)?:/.test(key) && geometry.grandstandCamera && geometry.seatAnchors?.["floor-seat-156"]) {
+    const connected = connectGrandstand(geometry);
+    const remaining = connected.facilityWalk.filter(area => !replacedFurniture.some(replaced =>
+      Object.entries(replaced).every(([key, value]) => area[key] === value)));
+    geometries.set(key, { ...connected, facilityWalk: [...remaining, ...fixedFurnitureTops] });
+  }
 }
 
 const latestBlueprintVersion = { lounge: 12, startrack: 19 };

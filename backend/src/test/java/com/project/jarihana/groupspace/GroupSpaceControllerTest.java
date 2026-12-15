@@ -311,7 +311,7 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
     @DisplayName("13층 스타트렉을 기본 도면으로 저장하고 고정 좌석 규칙을 함께 제공한다")
     void savesAndRestoresStartrack() {
         var response = given().get("/group-spaces/blueprints/startrack/default").then().statusCode(200)
-                .body("data.blueprintRef.version", equalTo(19))
+                .body("data.blueprintRef.version", equalTo(20))
                 .body("data.defaultRoom.version", equalTo(11))
                 .body("data.spawn.y", equalTo(0))
                 .body("data.geometry.mezzanine.height", equalTo(0))
@@ -331,14 +331,14 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
         save(leader, ROOM, 0).then().statusCode(200);
         ObjectNode replacement = mapper.createObjectNode().put("expectedRevision", 1).put("replaceLayout", true);
         replacement.set("room", room);
-        replacement.putObject("blueprintRef").put("templateKey", "startrack").put("version", 18);
-        request(leader).body(replacement.toString()).put(path()).then().statusCode(409);
         replacement.putObject("blueprintRef").put("templateKey", "startrack").put("version", 19);
+        request(leader).body(replacement.toString()).put(path()).then().statusCode(409);
+        replacement.putObject("blueprintRef").put("templateKey", "startrack").put("version", 20);
         request(leader).body(replacement.toString()).put(path()).then().statusCode(200)
-                .body("data.blueprintRef.version", equalTo(19))
+                .body("data.blueprintRef.version", equalTo(20))
                 .body("data.blueprintRef.templateKey", equalTo("startrack"));
         var restored = request(member).get(path()).then().statusCode(200)
-                .body("data.blueprintRef.version", equalTo(19))
+                .body("data.blueprintRef.version", equalTo(20))
                 .extract().asString();
         assertThat(mapper.readTree(restored).path("data").path("room").path("items"))
                 .isEqualTo(room.path("items"));
@@ -359,7 +359,7 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
         }
         ObjectNode edit = mapper.createObjectNode().put("expectedRevision", 0);
         edit.set("room", room);
-        edit.putObject("blueprintRef").put("templateKey", "startrack").put("version", 19);
+        edit.putObject("blueprintRef").put("templateKey", "startrack").put("version", 20);
         request(leader).body(edit.toString()).put(path()).then().statusCode(200);
         items.addObject().put("id", "over-budget").put("kind", "memory")
                 .put("x", 0).put("z", 0).put("rotation", 0);
@@ -493,7 +493,7 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
         save(leader, ROOM, 0).then().statusCode(200);
         save(leader, empty.toString(), 1).then().statusCode(400);
         save(leader, room.toString(), 1).then().statusCode(200)
-                .body("data.blueprintRef.version", equalTo(19))
+                .body("data.blueprintRef.version", equalTo(20))
                 .body("data.geometry.fixedItems.find { it.kind == 'startrackFloorSeat' }.kind", equalTo("startrackFloorSeat"));
     }
 

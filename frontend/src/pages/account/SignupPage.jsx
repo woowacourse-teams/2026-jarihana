@@ -6,12 +6,9 @@ import { getSignupAvatar } from "../../features/avatar/api.js";
 import { memberSignupFormSchema, useSignupMember } from "../../features/member/index.js";
 import { Button, ErrorState, Skeleton } from "../../shared/ui/index.js";
 import { AccountLayout } from "./AccountLayout.jsx";
-import { AvatarWorkbenchPreview } from "./AvatarWorkbenchPreview.jsx";
+import { AvatarWorkbench } from "./AvatarWorkbench.jsx";
 import { resolveSignupAvatarPreset } from "./crewAvatarPresets.js";
 import { loadAvatarPreview } from "./signup/GameAvatarStage.jsx";
-import { GameWardrobe } from "./signup/GameWardrobe.jsx";
-import "./signup/game-signup.css";
-import "./avatar.css";
 
 const RETURN_PREFIXES = ["/invitations/", "/notifications/open/", "/games/", "/sparring/", "/events/"];
 const starter = AVATAR_PRESETS.find((preset) => preset.id === "mint").appearance;
@@ -52,13 +49,12 @@ function GameDialogue({ line, ready }) {
 }
 
 export function SignupPage() {
-  const { login, status, sessionVersion } = useAuth();
+  const { avatarUrl, login, status, sessionVersion } = useAuth();
   const signup = useSignupMember();
   const [name, setName] = useState("");
   const [composing, setComposing] = useState(false);
   const [greetingName, setGreetingName] = useState("");
   const [avatarDraft, setAvatarDraft] = useState(null);
-  const [renderer, setRenderer] = useState(null);
   const [ready, setReady] = useState(false);
   const [entering, setEntering] = useState(null);
   const [nameError, setNameError] = useState("");
@@ -99,13 +95,13 @@ export function SignupPage() {
       .catch(() => ({ appearance: null }))
       .then(({ appearance: look }) => {
         if (request.signal.aborted) return;
-        const preset = resolveSignupAvatarPreset(look);
+        const preset = resolveSignupAvatarPreset(look, avatarUrl);
         setAvatarDraft({ appearance: preset?.appearance ?? starter, personalPreset: preset, sessionVersion });
       });
     // Start the download during the lookup. The stage handles load failures and retry.
     void loadAvatarPreview().catch(() => {});
     return () => request.abort();
-  }, [status, sessionVersion]);
+  }, [status, sessionVersion, avatarUrl]);
 
   useEffect(() => {
     if (!entering) return;
@@ -167,91 +163,83 @@ export function SignupPage() {
       ? `반가워, ${greetingName}! 첫 모험을 떠나볼까?`
       : "";
 
+  const header = (
+    <>
+      <a className="sg-exit" href="/groups" data-ph-capture-attribute-action="signup_exit">
+        <ArrowLeft size={15} aria-hidden="true" />
+        나가기
+      </a>
+      <div className="sg-intro">
+        <h1
+          data-ph-private
+          className="sg-greeting"
+          aria-label={validName ? `안녕! 나는 ${validName}${ending}` : "안녕! 나는…"}
+        >
+          <span className="sg-hello">안녕! 나는</span>{" "}
+          <span className="sg-identity">
+            <label className="sg-name-field" style={{ "--sg-name-length": Math.min(name.length, 4) }}>
+              <input
+                id="game-character-name"
+                ref={input}
+                aria-label="닉네임"
+                aria-invalid={Boolean(nameError)}
+                aria-describedby={nameError ? "sg-name-error sg-name-hint" : "sg-name-hint"}
+                autoComplete="nickname"
+                required
+                placeholder="닉네임 입력"
+                value={name}
+                readOnly={busy}
+                data-ph-capture-attribute-action="signup_name_input"
+                onCompositionStart={() => setComposing(true)}
+                onCompositionEnd={() => setComposing(false)}
+                onKeyDown={(event) => {
+                  if (
+                    event.key === "Enter" &&
+                    (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
+                  )
+                    event.preventDefault();
+                }}
+                onChange={(event) => {
+                  setName(event.target.value);
+                  setNameError("");
+                }}
+              />
+              <Pencil className="sg-name-pencil" size={17} aria-hidden="true" />
+            </label>
+            <span className="sg-ending" aria-hidden="true">
+              {ending}
+            </span>
+          </span>
+        </h1>
+        <p className="sg-hint" id="sg-name-hint">
+          한글 2~4자 · 가입 후에는 이름을 바꿀 수 없어요.
+        </p>
+        {nameError && (
+          <p id="sg-name-error" role="alert" className="sg-error">
+            {nameError}
+          </p>
+        )}
+      </div>
+    </>
+  );
+
   return (
     <article className="game-avatar-workspace signup-game" data-ready={ready} data-entering={Boolean(entering)}>
       <form className="sg-shell avatar-workbench" data-ph-capture-attribute-action="signup_submit" onSubmit={join} noValidate>
-        <div className="sg-world">
-          <header className="sg-world-head">
-            <a className="sg-exit" href="/groups" data-ph-capture-attribute-action="signup_exit">
-              <ArrowLeft size={15} aria-hidden="true" />
-              나가기
-            </a>
-            <div className="sg-intro">
-              <h1
-                data-ph-private
-                className="sg-greeting"
-                aria-label={validName ? `안녕! 나는 ${validName}${ending}` : "안녕! 나는…"}
-              >
-                <span className="sg-hello">안녕! 나는</span>{" "}
-                <span className="sg-identity">
-                  <label className="sg-name-field" style={{ "--sg-name-length": Math.min(name.length, 4) }}>
-                    <input
-                      id="game-character-name"
-                      ref={input}
-                      aria-label="닉네임"
-                      aria-invalid={Boolean(nameError)}
-                      aria-describedby={nameError ? "sg-name-error sg-name-hint" : "sg-name-hint"}
-                      autoComplete="nickname"
-                      required
-                      placeholder="닉네임 입력"
-                      value={name}
-                      readOnly={busy}
-                      data-ph-capture-attribute-action="signup_name_input"
-                      onCompositionStart={() => setComposing(true)}
-                      onCompositionEnd={() => setComposing(false)}
-                      onKeyDown={(event) => {
-                        if (
-                          event.key === "Enter" &&
-                          (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
-                        )
-                          event.preventDefault();
-                      }}
-                      onChange={(event) => {
-                        setName(event.target.value);
-                        setNameError("");
-                      }}
-                    />
-                    <Pencil className="sg-name-pencil" size={17} aria-hidden="true" />
-                  </label>
-                  <span className="sg-ending" aria-hidden="true">
-                    {ending}
-                  </span>
-                </span>
-              </h1>
-              <p className="sg-hint" id="sg-name-hint">
-                한글 2~4자 · 가입 후에는 이름을 바꿀 수 없어요.
-              </p>
-              {nameError && (
-                <p id="sg-name-error" role="alert" className="sg-error">
-                  {nameError}
-                </p>
-              )}
+        <AvatarWorkbench
+          appearance={appearance}
+          personalPreset={personalPreset}
+          onChange={updateAppearance}
+          disabled={busy}
+          entering={Boolean(entering)}
+          onReady={notifyReady}
+          header={header}
+          dialogue={line && (
+            <div className="sg-dialog">
+              <GameDialogue key={line} line={line} ready={ready} />
             </div>
-          </header>
-          <AvatarWorkbenchPreview
-            appearance={appearance}
-            entering={Boolean(entering)}
-            onReady={notifyReady}
-            onRenderer={setRenderer}
-          >
-            {line && (
-              <div className="sg-dialog">
-                <GameDialogue key={line} line={line} ready={ready} />
-              </div>
-            )}
-          </AvatarWorkbenchPreview>
-        </div>
-        <div className="sg-studio">
-          <div className="sg-wardrobe">
-            <GameWardrobe
-              appearance={appearance}
-              personalPreset={personalPreset}
-              renderer={renderer}
-              disabled={busy}
-              onChange={updateAppearance}
-              keepHistoryVisible
-            />
-          </div>
+          )}
+        >
           <div className="sg-command">
             <p className="sg-save-note">
               {submitError ? (
@@ -274,7 +262,7 @@ export function SignupPage() {
               )}
             </button>
           </div>
-        </div>
+        </AvatarWorkbench>
       </form>
     </article>
   );

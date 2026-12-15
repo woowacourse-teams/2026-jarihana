@@ -6,7 +6,10 @@ const INTERPOLATION_DELAY_MS = 150;
 
 export function createRoomStore({ now = () => performance.now() } = {}) {
   let state = EMPTY;
-  let status = Object.freeze({ status: "idle", error: null, layoutRevision: null, roomChat: false, roomPlay: false });
+  let status = Object.freeze({ status: "idle", error: null, layoutRevision: null, roomChat: false, roomPlay: false, speedOnlyMovement: false, nearbyMedia: false });
+  let nearbyMedia = null;
+  let mediaSeq = -1;
+  const nearbyMediaListeners = new Set();
   let chat = [];
   const chatListeners = new Set();
   const playListeners = new Set();
@@ -31,9 +34,13 @@ export function createRoomStore({ now = () => performance.now() } = {}) {
     const revision = state.layoutRevision ?? null;
     const roomChat = capabilities.roomChat === true;
     const roomPlay = capabilities.roomPlay === true;
+    const speedOnlyMovement = capabilities.speedOnlyMovement === true;
+    const supportsNearbyMedia = capabilities.nearbyMedia === true;
     if (status.status === next && status.error === error && status.layoutRevision === revision &&
-      status.roomChat === roomChat && status.roomPlay === roomPlay) return;
-    status = Object.freeze({ status: next, error, layoutRevision: revision, roomChat, roomPlay });
+      status.roomChat === roomChat && status.roomPlay === roomPlay && status.speedOnlyMovement === speedOnlyMovement &&
+      status.nearbyMedia === supportsNearbyMedia) return;
+    if (next !== "connected") nearbyMedia = null;
+    status = Object.freeze({ status: next, error, layoutRevision: revision, roomChat, roomPlay, speedOnlyMovement, nearbyMedia: supportsNearbyMedia });
     statusListeners.forEach((listener) => listener());
   }
   function notify() { listeners.forEach((listener) => listener(state)); }
@@ -46,6 +53,10 @@ export function createRoomStore({ now = () => performance.now() } = {}) {
   }
   function apply(message) {
     const snapshot = message.type === "ROOM_SNAPSHOT";
+    if (snapshot) {
+      nearbyMedia = null;
+      if (message.roomEpoch !== state.roomEpoch || message.connectionGeneration !== state.connectionGeneration) mediaSeq = -1;
+    }
     let newPlayEvents;
     let newChristmasDiscovery;
     const resetClock = clockTime === null || (snapshot && message.roomEpoch !== state.roomEpoch);
@@ -99,7 +110,21 @@ export function createRoomStore({ now = () => performance.now() } = {}) {
       position: Object.fromEntries(["x", "y", "z"].map((axis) => [axis, before.position[axis] + (after.position[axis] - before.position[axis]) * alpha])) };
   }
   return {
-    getState: () => state, getStatus: () => status, getChat: () => chat, serverNow,
+    getState: () => state, getStatus: () => status, getChat: () => chat, getNearbyMedia: () => nearbyMedia, serverNow,
+    getParticipant: memberId => samples.get(memberId)?.at(-1),
+    subscribeNearbyMedia(listener) { nearbyMediaListeners.add(listener); return () => nearbyMediaListeners.delete(listener); },
+    receiveNearbyMedia(message, receivedAt = Date.now()) {
+      if (!status.nearbyMedia || status.status !== "connected" || message.roomId !== state.roomId ||
+        message.roomEpoch !== state.roomEpoch || message.connectionGeneration !== state.connectionGeneration ||
+        message.mediaSeq <= mediaSeq || message.layoutRevision < state.layoutRevision || message.controlSeq < state.controlSeq) return "stale";
+      if (message.layoutRevision > state.layoutRevision || message.controlSeq > state.controlSeq) return "resync";
+      // A heartbeat can only renew a complete, uninterrupted roster.
+      if (!message.peers && (!nearbyMedia || message.mediaSeq !== mediaSeq + 1)) return "resync";
+      mediaSeq = message.mediaSeq;
+      nearbyMedia = { peers: message.peers ?? nearbyMedia.peers, mediaSeq, receivedAt };
+      nearbyMediaListeners.forEach(listener => listener());
+      return "applied";
+    },
     subscribeChat(listener) { chatListeners.add(listener); return () => chatListeners.delete(listener); },
     subscribePlay(listener) { playListeners.add(listener); return () => playListeners.delete(listener); },
     subscribeChristmasDiscovery(listener) {
@@ -120,6 +145,7 @@ export function createRoomStore({ now = () => performance.now() } = {}) {
     setStatus, apply, interpolate, refresh: notify,
     clear(next = "idle") {
       state = EMPTY; samples.clear(); clockTime = null; clockOffset = 0;
+      nearbyMedia = null; mediaSeq = -1;
       if (chat.length) {
         chat = [];
         chatListeners.forEach((listener) => listener());

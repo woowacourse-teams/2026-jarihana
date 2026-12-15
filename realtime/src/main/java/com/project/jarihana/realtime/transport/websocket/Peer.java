@@ -28,6 +28,7 @@ public final class Peer {
     private volatile Identity identity;
     private volatile boolean seatRefs;
     private volatile boolean roomChat;
+    private volatile boolean nearbyMedia;
     private long nextChatAt;
     private volatile String joinedDisplayName;
 
@@ -44,12 +45,18 @@ public final class Peer {
     public void markSeen(long now) { lastSeen = now; }
 
     public boolean beginAuth(boolean seatRefs, boolean roomChat) {
+        return beginAuth(seatRefs, roomChat, false);
+    }
+
+    public boolean beginAuth(boolean seatRefs, boolean roomChat, boolean nearbyMedia) {
         if (!authenticating.compareAndSet(false, true)) return false;
         this.seatRefs = seatRefs;
         this.roomChat = roomChat;
+        this.nearbyMedia = nearbyMedia;
         return true;
     }
     public boolean supportsRoomChat() { return roomChat; }
+    public boolean supportsNearbyMedia() { return nearbyMedia; }
     public boolean allowChat(long now) {
         if (now < nextChatAt) return false;
         nextChatAt = now + 500;

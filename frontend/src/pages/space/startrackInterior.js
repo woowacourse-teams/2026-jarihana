@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { createRoomBox } from "./roomBoxGeometry";
 import { curveCenterAt, curveProfile } from "../../features/group-space/curveProfile";
 import { createSurfaceMaterial } from "./architecturalMaterials";
 import { createReferenceFurnishing } from "./referenceFurnishings";
@@ -84,7 +84,7 @@ export function createStartrackBench(kit, color) {
   ]) {
     const metal = kit.material(tint, 0.49);
     metal.metalness = 0.38;
-    const batch = fixedInstances(kit.group, name, new RoundedBoxGeometry(width, height, depth, 1, 0.007),
+    const batch = fixedInstances(kit.group, name, createRoomBox(width, height, depth, 1, 0.007),
       metal, section.supports.map(x => [x, y, section.centerAt(x)]));
     if (swept) {
       const matrix = new THREE.Matrix4();
@@ -246,7 +246,7 @@ function addScreen(root, bounds, box) {
   const display = new THREE.Group();
   display.name = "startrack-presentation";
   const facility = bounds.walkSurface ? bounds : legacyScreenFacility(bounds);
-  const { walkSurface: deck, obstacle, freestanding = true } = facility;
+  const { walkSurface: deck, obstacle, freestanding = true, stageMounted = false } = facility;
   const halfSpan = deck.halfWidth, arcStart = deck.arcStartZ - deck.minZ;
   display.position.set(deck.x, 0, deck.minZ);
   root.add(display);
@@ -268,9 +268,9 @@ function addScreen(root, bounds, box) {
   const { width, depth } = obstacle;
   const frameX = obstacle.x - deck.x, frameZ = freestanding ? obstacle.z - deck.minZ : 0.19;
   const activeWidth = width - 0.08, activeHeight = activeWidth * 9 / 16;
-  const height = activeHeight + 0.08, centerY = deck.height + 0.07 + height / 2;
+  const height = activeHeight + 0.08, centerY = deck.height + (stageMounted ? 0 : 0.07) + height / 2;
   const mount = freestanding ? display : root.getObjectByName("startrack-back-wall-construction");
-  if (freestanding) {
+  if (freestanding && !stageMounted) {
     for (const x of [-0.36, 0.36]) box("display-foot", 0.24, 0.07, 0.48, "#52585c", frameX + width * x, deck.height + 0.035, frameZ, display);
   }
   const frame = box("display-frame", width, height, depth, "#333a3e", frameX, centerY, frameZ, mount);
@@ -279,6 +279,7 @@ function addScreen(root, bounds, box) {
     new THREE.MeshBasicMaterial({ color: slide ? "#ffffff" : "#1c302e", map: slide, toneMapped: false }));
   pixels.name = "presentation-screen";
   pixels.position.z = depth / 2 + 0.001;
+  pixels.userData.projectionFrame = { width: activeWidth, height: activeHeight, y: 0, z: 0.006 };
   frame.add(pixels);
   if (freestanding) return display.position.z + frameZ + 0.2;
 }
@@ -319,44 +320,28 @@ function addWindowDetails(root, layout, box) {
 }
 
 function finishWindowMaterials(root) {
-  // A high pane catches more sky. Below the blinds the view stays transparent at eye level.
   const height = 64, width = 64;
-  const sky = new Uint8Array(height * 4), cloth = new Uint8Array(width * height * 4);
+  const cloth = new Uint8Array(width * height * 4);
   for (let y = 0; y < height; y++) {
     const v = y / (height - 1);
-    const reflection = Math.round(93 + 152 * THREE.MathUtils.smoothstep(v, 0.05, 1));
-    sky.set([reflection, reflection, reflection, 255], y * 4);
     for (let x = 0; x < width; x++) {
       const weave = (x % 2 + y % 3) * 1.45;
       const shade = 244 - 31 * v ** 5 - weave;
       cloth.set([shade, shade, shade, 255], (y * width + x) * 4);
     }
   }
-  const skyMap = new THREE.DataTexture(sky, 1, height);
   const fabricMap = new THREE.DataTexture(cloth, width, height);
   fabricMap.colorSpace = THREE.SRGBColorSpace;
-  for (const map of [skyMap, fabricMap]) {
-    map.minFilter = THREE.LinearFilter;
-    map.magFilter = THREE.LinearFilter;
-    map.needsUpdate = true;
-  }
+  fabricMap.minFilter = THREE.LinearFilter;
+  fabricMap.magFilter = THREE.LinearFilter;
+  fabricMap.needsUpdate = true;
   const fabric = new THREE.MeshStandardMaterial({
     color: "#e7e8df", map: fabricMap, emissiveMap: fabricMap, roughness: 0.95
   });
   fabric.userData.skyReflectance = 0.4;
   root.traverse(object => {
     if (object.userData.roomWindow) {
-      const { geometry, material } = object;
-      geometry.computeBoundingBox();
-      const { min, max } = geometry.boundingBox;
-      const { position, uv } = geometry.attributes;
-      for (let i = 0; i < position.count; i++) uv.setY(i, (position.getY(i) - min.y) / (max.y - min.y));
-      uv.needsUpdate = true;
-      material.color.set("#b7dbe8");
-      const panoramic = material.userData.panoramic === true;
-      material.opacity = panoramic ? 0.19 : 0.44;
-      material.alphaMap = skyMap;
-      material.userData.skyReflectance = panoramic ? 0.36 : 0.94;
+      object.material.userData.skyReflectance = 0.32;
     } else if (object.name === "roller-blind" || object.name === "clerestory-blind") {
       object.material = fabric;
     }
@@ -453,7 +438,6 @@ function addBleacherWindows(root, bounds, building, box) {
   root.add(band);
   const sill = 0.22, head = building.height - 0.27;
   const material = createClearWindowMaterial();
-  material.userData.panoramic = true;
   const glass = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.08, head - sill), material);
   glass.name = "bleacher-panoramic-glass";
   glass.position.set(0, (head + sill) / 2, 0.044);
@@ -623,7 +607,7 @@ function addGuardRail(root, { id, points }, steel, sharedPosts, box) {
 const avWorktopFinish = "#f1eee7";
 
 function roundedAvPart(parent, name, size, position, color, radius, roughness = 0.55) {
-  const part = new THREE.Mesh(new RoundedBoxGeometry(...size, 3, radius),
+  const part = new THREE.Mesh(createRoomBox(...size, 3, radius),
     new THREE.MeshStandardMaterial({ color, roughness }));
   part.name = name;
   part.position.set(...position);

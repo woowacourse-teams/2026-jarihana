@@ -13,7 +13,7 @@ function noise(x, y, seed = 0) {
     THREE.MathUtils.lerp(hash(ix, iy + 1, seed), hash(ix + 1, iy + 1, seed), u), v);
 }
 function texture(data, size, color = false) {
-  const map = new THREE.DataTexture(data, size, size);
+  const map = new THREE.DataTexture(data, size, size, color ? THREE.RGBAFormat : THREE.RGFormat);
   if (color) map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.generateMipmaps = true;
@@ -24,23 +24,15 @@ function texture(data, size, color = false) {
   return map;
 }
 
-const surfaceData = new Map();
+const surfaceTextures = new Map();
 // Jest reloads modules per test file, so full-size pixels would be regenerated in every file.
 // Production builds replace NODE_ENV and keep 512px textures.
 const SURFACE_TEXTURE_SIZE = process.env.NODE_ENV === "test" ? 64 : 512;
 
-export function createSurfaceMaterial(kind, color, width = 4, depth = 4, patternScale = 1, onReady, profile = {}) {
+function createSurfaceTextures(kind, plankWidth, plankLength, tileSize, seed) {
   const size = SURFACE_TEXTURE_SIZE;
-  const plankWidth = profile.plankWidth || (kind === "walnut" ? 0.2 : 0.25);
-  const plankLength = profile.plankLength || (kind === "walnut" ? 2.2 : 2.8);
-  const tileSize = profile.tileSize || 1;
-  const seed = profile.seed || 0;
-  const cacheKey = `${kind}:${plankWidth}:${plankLength}:${tileSize}:${seed}`;
-  const cached = surfaceData.get(cacheKey);
-  const albedo = cached?.albedo || new Uint8Array(size * size * 4);
-  const relief = cached?.relief || new Uint8Array(albedo.length);
-  const roughness = cached?.roughness || new Uint8Array(albedo.length);
-  if (!cached) {
+  const albedo = new Uint8Array(size * size * 4);
+  const detail = new Uint8Array(size * size * 2);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const u = x / size, v = y / size;
     const fine = hash(x, y, 12);
@@ -134,33 +126,46 @@ export function createSurfaceMaterial(kind, color, width = 4, depth = 4, pattern
     const i = (y * size + x) * 4;
     const gray = Math.min(255, Math.round(value * 255));
     albedo.set([gray, gray, gray, 255], i);
-    relief.set([height * 255, height * 255, height * 255, 255], i);
-    roughness.set([rough * 255, rough * 255, rough * 255, 255], i);
+    // MeshStandardMaterial samples bump height from red and roughness from green.
+    detail[i / 2] = height * 255;
+    detail[i / 2 + 1] = rough * 255;
   }
-  surfaceData.set(cacheKey, { albedo, relief, roughness });
+  return { color: texture(albedo, size, true), detail: texture(detail, size) };
+}
+
+export function createSurfaceMaterial(kind, color, width = 4, depth = 4, patternScale = 1, onReady, profile = {}) {
+  const plankWidth = profile.plankWidth || (kind === "walnut" ? 0.2 : 0.25);
+  const plankLength = profile.plankLength || (kind === "walnut" ? 2.2 : 2.8);
+  const tileSize = profile.tileSize || 1;
+  const seed = profile.seed || 0;
+  const cacheKey = `${kind}:${plankWidth}:${plankLength}:${tileSize}:${seed}`;
+  if (!surfaceTextures.has(cacheKey)) {
+    surfaceTextures.set(cacheKey, createSurfaceTextures(kind, plankWidth, plankLength, tileSize, seed));
   }
-  const map = texture(albedo, size, true), bumpMap = texture(relief, size), roughnessMap = texture(roughness, size);
+  // Clones have independent UV transforms but share the immutable source and its GPU storage.
+  const source = surfaceTextures.get(cacheKey);
+  const map = source.color.clone(), bumpMap = source.detail.clone();
   const wood = kind === "oak" || kind === "walnut";
   const repeatWidth = kind === "castConcrete" ? 4.8 : wood ? plankLength * 2 : kind === "stone" ? tileSize * 4 : 4;
   const repeatDepth = kind === "castConcrete" ? 2.4 : wood ? plankWidth * 16 : kind === "stone" ? tileSize * 4 : 4;
-  for (const channel of [map, bumpMap, roughnessMap]) {
+  for (const channel of [map, bumpMap]) {
     channel.repeat.set(width / (repeatWidth * patternScale), depth / (repeatDepth * patternScale));
     if (wood && profile.direction === 1) {
       channel.rotation = Math.PI / 2;
       channel.repeat.set(depth / (repeatWidth * patternScale), width / (repeatDepth * patternScale));
     }
   }
-  const material = new THREE.MeshStandardMaterial({ color, map, bumpMap, roughnessMap, roughness: 1,
+  const material = new THREE.MeshStandardMaterial({ color, map, bumpMap, roughnessMap: bumpMap, roughness: 1,
     bumpScale: kind === "brick" ? 0.008 : kind === "acoustic" || kind === "woodpanel" ? 0.006 : 0.0015, metalness: 0 });
   material.name = `pbr-${kind}`;
   material.userData.surfaceProfile = { ...profile, repeatWidth, repeatDepth };
   return material;
 }
 
-const woodGrainPixels = new Map();
+const woodGrainTextures = new Map();
 
 export function createWoodGrain(size = 256) {
-  if (!woodGrainPixels.has(size)) {
+  if (!woodGrainTextures.has(size)) {
     const pixels = new Uint8Array(size * size * 4);
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
       const u = x / size, v = y / size;
@@ -170,7 +175,7 @@ export function createWoodGrain(size = 256) {
       const value = 222 + ring * 8 - pore * 13 + noise(u * 7, v * 23, 5) * 17;
       pixels.set([value, value - 2, value - 5, 255], (y * size + x) * 4);
     }
-    woodGrainPixels.set(size, pixels);
+    woodGrainTextures.set(size, texture(pixels, size, true));
   }
-  return texture(woodGrainPixels.get(size), size, true);
+  return woodGrainTextures.get(size).clone();
 }

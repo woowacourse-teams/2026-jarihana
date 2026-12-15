@@ -1,8 +1,10 @@
 import * as THREE from "three";
+import { createClearWindowMaterial } from "../roomGlazing";
 import {
-  atrium, enclosedCeilingAreas, entranceCeilingHeight, entranceFrameHead, entrancePortals, entranceSouth,
-  galaxyDoor, libraryElevation, libraryLounge, libraryWindowBayEnd, mechanicalDoor, northFacade, openCeilingHeight, originalWestX,
-  planPoint as point, publicPartitions, restroomEntrances, restroomNorth, restroomSouth, restroomWalls, restroomY, windowFrameDepth
+  atrium, eastLiftCoreOutside, enclosedCeilingAreas, entranceCeilingHeight, entranceFrameHead, entrancePortals, entranceSouth,
+  galaxyDoor, libraryLounge, libraryWindowBayEnd, mechanicalDoor, northFacade, openCeilingHeight, originalWestX,
+  planPoint as point, publicPartitions, restroomCorridorCenter, restroomEntrances, restroomNorth, restroomSouth,
+  restroomWalls, restroomY, windowFrameDepth
 } from "./floorPlan";
 import { tileMap } from "./surfaceMaps";
 
@@ -16,39 +18,41 @@ const palette = {
 };
 
 export function createFacadeGlass() {
-  return new THREE.MeshStandardMaterial({
-    color: "#f6f6f3", roughness: 0.15, metalness: 0.10,
-    transparent: true, opacity: 0.18, depthWrite: false
-  });
+  const glass = createClearWindowMaterial(THREE.FrontSide);
+  glass.userData.skyReflectance = 0.32;
+  return glass;
 }
 
-export function addConcreteFloor(group, surfaces, bounds, occlusion) {
+export function addConcreteFloor(group, surfaces, plinth) {
   const map = tileMap();
+  const material = new THREE.MeshStandardMaterial({
+    color: "#b7b7b0", map, bumpMap: map, bumpScale: 0.007, roughness: 0.63
+  });
+  // Project the same tile grid over the slabs and the rotated presentation deck.
   const repeatMetres = 1.20;
-  for (const { minX, maxX, minZ, maxZ, top, tint } of surfaces) {
-    const width = maxX - minX;
-    const depth = maxZ - minZ;
-    const geometry = new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2);
-    const { position, uv } = geometry.attributes;
-    const aoMap = top > libraryElevation ? occlusion : null;
-    const aoUV = aoMap && new THREE.BufferAttribute(new Float32Array(uv.count * 2), 2);
+  const point = new THREE.Vector3();
+  function alignTiles(mesh) {
+    const { position, uv } = mesh.geometry.attributes;
     for (let i = 0; i < uv.count; i++) {
-      const x = position.getX(i) + (minX + maxX) / 2;
-      const z = position.getZ(i) + (minZ + maxZ) / 2;
-      uv.setXY(i, x / repeatMetres, z / repeatMetres);
-      aoUV?.setXY(i, (x - bounds.minX) / (bounds.maxX - bounds.minX), (z - bounds.minZ) / (bounds.maxZ - bounds.minZ));
+      point.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
+      uv.setXY(i, point.x / repeatMetres, point.z / repeatMetres);
     }
-    if (aoUV) geometry.setAttribute("uv1", aoUV);
-    const floor = new THREE.Mesh(geometry,
-      new THREE.MeshStandardMaterial({ color: tint, map, bumpMap: map, bumpScale: 0.007, roughness: 0.63, aoMap, aoMapIntensity: 0.8 }));
-    floor.position.set((minX + maxX) / 2, top + 0.001, (minZ + maxZ) / 2);
+  }
+  for (const { minX, maxX, minZ, maxZ, top } of surfaces) {
+    const geometry = new THREE.PlaneGeometry(maxX - minX, maxZ - minZ).rotateX(-Math.PI / 2);
+    const floor = new THREE.Mesh(geometry, material);
+    floor.position.set((minX + maxX) / 2, top, (minZ + maxZ) / 2);
     floor.receiveShadow = true;
     group.add(floor);
+    floor.updateMatrixWorld();
+    alignTiles(floor);
   }
+  plinth.material[0] = material;
+  alignTiles(plinth);
 }
 
 export function addLibrary({
-  root, color, p, box, block, round, beanbag, material, addSeat,
+  root, color, p, box, block, round, beanbag, material, addSeat, brickBlock,
   lowerElevation, lowerWalkables = []
 }) {
   const bookColors = ["#c3baa8", "#a65e48", "#777c62", "#d2c39e", "#59686d", "#9b8a7d"];
@@ -159,10 +163,7 @@ export function addLibrary({
   const brickDepth = 2.8;
   const readingNook = p(244, 299);
   lowerBox("#9a5440", readingNook.x, maxZ - brickDepth / 2 - 0.30, 8.3, brickDepth, 0.015);
-  lowerBox("#a05b45", readingNook.x, maxZ - 0.27, 8.3, 0.19, 2.68);
-  for (let course = 1; course < 17; course++) {
-    lowerBox("#884c3a", readingNook.x, maxZ - 0.37, 8.29, 0.010, 0.012, course * 0.155);
-  }
+  brickBlock(root, readingNook.x, maxZ - 0.27, 8.3, 0.19, 2.68, lowerElevation);
   occupies(readingNook.x, maxZ - 0.27, 8.3, 0.19);
 
   const seatShape = new THREE.SphereGeometry(0.5, 20, 12);
@@ -193,13 +194,9 @@ export function addLibrary({
         x, Math.min(wall, x + 14.7), z, Math.min(floorEnd, z + 7.25), 0.021);
     }
   }
-  block("#795342", wall, wall + wallThickness, start, end, 3.02);
-  for (let row = 0; row < 28; row++) {
-    for (let z = start, tile = 0; z < end; z += 18.8, tile++) {
-      block(palette.brick[(row * 2 + tile * 3) % palette.brick.length],
-        wall - 1.5, wall + 1, z, Math.min(end, z + 18.4), 0.103, row * 0.108);
-    }
-  }
+  const wallStart = p(wall, start), wallEnd = p(wall + wallThickness, end);
+  brickBlock(root, (wallStart.x + wallEnd.x) / 2, (wallStart.z + wallEnd.z) / 2,
+    wallEnd.x - wallStart.x, wallEnd.z - wallStart.z, 3.02);
   for (const [px, py, size, yaw] of [
     [1174, 128, 1.12, 1.4], [1168, 183, 1.40, 1.23], [1148, 239, 1.51, 1.57], [1124, 295, 1.32, 1.89]
   ]) {
@@ -258,7 +255,7 @@ export function addLibrary({
   root.add(mural);
 }
 
-export function createInteriorEnvelope(bounds, color) {
+export function createInteriorEnvelope(bounds, color, wallMaterial, floorContacts = [], ceilingHeight = openCeilingHeight) {
   const group = new THREE.Group();
   group.name = "interior-walls-and-ceiling";
   const cube = new THREE.BoxGeometry(1, 1, 1);
@@ -269,7 +266,7 @@ export function createInteriorEnvelope(bounds, color) {
   const pipes = [];
   const diffusers = [];
   const lightColor = "#fff2dd";
-  material.set(lightColor, new THREE.MeshBasicMaterial({ color: lightColor, toneMapped: false }));
+  material.set(lightColor, new THREE.MeshStandardMaterial({ color: "#aaa69c", emissive: lightColor }));
   material.set(palette.frame, new THREE.MeshStandardMaterial({ color: palette.frame, metalness: 0.30, roughness: 0.36 }));
   material.set("window", createFacadeGlass());
 
@@ -291,7 +288,7 @@ export function createInteriorEnvelope(bounds, color) {
   const centerZ = (minZ + maxZ) / 2;
   const width = maxX - minX;
   const depth = maxZ - minZ;
-  box(palette.ceiling, centerX, centerZ, width, depth, 0.24, openCeilingHeight);
+  box(palette.ceiling, centerX, centerZ, width, depth, 0.24, ceilingHeight);
 
   // Window bays alternate concrete columns, aluminum mullions and white roller blinds.
   function windowRow(start, end, fixed, acrossX, gridStart = start) {
@@ -305,16 +302,16 @@ export function createInteriorEnvelope(bounds, color) {
       box(tint, acrossX ? middle : fixed, acrossX ? fixed : middle,
         acrossX ? right - left : thickness, acrossX ? thickness : right - left, height, bottom);
     }
-    const windowHead = openCeilingHeight - 0.53;
+    const windowHead = ceilingHeight - 0.53;
     const blindTop = windowHead - 0.10;
     section((start + end) / 2, end - start, 0.24, 0.49, windowHead + 0.04, color.concrete);
     if (start > gridStart) {
-      section(start + 0.037, 0.074, windowFrameDepth, openCeilingHeight - 0.59, 0.59, palette.frame);
+      section(start + 0.037, 0.074, windowFrameDepth, ceilingHeight - 0.59, 0.59, palette.frame);
     }
     for (let bay = 0; bay < count; bay++) {
       const edge = gridStart + bay * pitch;
       const mid = edge + pitch / 2;
-      section(edge, 0.074, windowFrameDepth, openCeilingHeight - 0.59, 0.59, palette.frame);
+      section(edge, 0.074, windowFrameDepth, ceilingHeight - 0.59, 0.59, palette.frame);
       section(mid, pitch, 0.09, 0.065, 0.62, palette.frame);
       section(mid, pitch, windowFrameDepth, 0.065, 1.40, palette.frame);
       section(mid, pitch - 0.09, 0.035, windowHead - 0.68, 0.68, "window");
@@ -330,12 +327,12 @@ export function createInteriorEnvelope(bounds, color) {
   windowRow(minX, point(1166, 1253).x, maxZ, true, originalWestX);
   windowRow(point(1219, 1253).x, maxX, maxZ, true);
   windowRow(minZ, maxZ, minX, false);
-  block(color.concrete, 1968, northFacade, 1973, 1253, openCeilingHeight - 0.6, 0.6);
+  block(color.concrete, 1968, northFacade, 1973, 1253, ceilingHeight - 0.6, 0.6);
 
   // Exposed service runs sit above the linear fixtures seen through the public spaces.
-  const lightRailBase = openCeilingHeight - 0.57;
-  const pipeCenter = openCeilingHeight - 0.25;
-  const ductBase = openCeilingHeight - 0.33;
+  const lightRailBase = ceilingHeight - 0.57;
+  const pipeCenter = ceilingHeight - 0.25;
+  const ductBase = ceilingHeight - 0.33;
   const clearance = 0.22;
   function exposedSpans(acrossX, offset, breadth, start, end) {
     let spans = [[start, end]];
@@ -376,7 +373,7 @@ export function createInteriorEnvelope(bounds, color) {
       servicePipe(x + offset, pipeCenter, centerZ, 0.12, depth - 0.45);
       for (let z = minZ + 3.5; z < maxZ; z += 6.3) {
         servicePipe(x + offset, pipeCenter, z, 0.145, 0.105);
-        serviceBox("#6e7373", x + offset, z, 0.042, 0.040, 0.22, openCeilingHeight - 0.22);
+        serviceBox("#6e7373", x + offset, z, 0.042, 0.040, 0.22, ceilingHeight - 0.22);
       }
     }
   }
@@ -386,7 +383,7 @@ export function createInteriorEnvelope(bounds, color) {
     servicePipe(centerX, pipeCenter - 0.03, z + 2.17, 0.14, width - 0.6, true);
     for (let x = originalWestX + 2.4; x < maxX - 1.2; x += 3.20) {
       serviceBox("#a1a4a2", x, z + 1.56, 0.034, 0.76, 0.315, ductBase - 0.012, true);
-      serviceBox("#666c6c", x, z + 1.23, 0.042, 0.047, 0.18, openCeilingHeight - 0.16);
+      serviceBox("#666c6c", x, z + 1.23, 0.042, 0.047, 0.18, ceilingHeight - 0.16);
     }
     const ductZ = z + 1.56;
     if (ductZ <= maxZ - 0.5) {
@@ -430,72 +427,122 @@ export function createInteriorEnvelope(bounds, color) {
 
   // The lifts and restroom use dropped gypsum ceilings in the reference photos.
   block("#e4e2d9", 1032, 472, 1192, 796, 0.20, entranceCeilingHeight);
-  block(color.concrete, 652, 472, 1032, 796, openCeilingHeight - 1.30, 1.30);
-  block(color.concrete, 1192, 472, 1596, 796, openCeilingHeight - 1.30, 1.30);
+  block(color.concrete, 652, 472, 1032, 796, ceilingHeight - 1.30, 1.30);
+  block(color.concrete, 1192, 472, 1596, 796, ceilingHeight - 1.30, 1.30);
   for (const [x1, y1, x2, y2, bottom, finish] of publicPartitions) {
-    block(color[finish], x1, y1, x2, y2, openCeilingHeight - bottom, bottom);
+    block(color[finish], x1, y1, x2, y2, ceilingHeight - bottom, bottom);
   }
   for (const { y, hallLeft, hallRight, frameLeft, frameRight } of entrancePortals) {
     const z = point(hallLeft, y).z;
     const header = (left, right, bottom) => {
       if (right <= left) return;
       const start = point(left, y).x, end = point(right, y).x;
-      box(color.plaster, (start + end) / 2, z, end - start, 0.20, openCeilingHeight - bottom, bottom);
+      box(color.concrete, (start + end) / 2, z, end - start, 0.20, ceilingHeight - bottom, bottom);
     };
     header(frameLeft, frameRight, entranceFrameHead);
-    header(hallLeft, frameLeft, entranceCeilingHeight);
+    header(hallLeft - (frameLeft > hallLeft ? 1 : 0), frameLeft, entranceCeilingHeight);
     header(frameRight, hallRight, entranceCeilingHeight);
   }
   for (const [x1, x2] of [[1034, 1038], [1186, 1190]]) {
     block(lightColor, x1, 477, x2, 792, 0.025, entranceCeilingHeight - 0.015);
-  }
-  for (let z = 506; z < 792; z += 53) {
-    const lamp = point(1111, z);
-    lights.push(new THREE.Vector3(lamp.x, entranceCeilingHeight - 0.11, lamp.z));
-  }
-  block("#e1dfd6", 1677, restroomNorth, 1973, restroomSouth, 0.17, 2.73);
-  const restroomCorridorCeiling = 2.75;
-  const soffitThickness = 0.17;
-  block("#e1dfd6", 1596, restroomNorth, 1677, restroomSouth, soffitThickness, restroomCorridorCeiling);
-  // Each entry fascia meets the ceiling at its own opening.
-  for (const [left, right, y, tint, bottom] of [
-    [1190, 1596, entranceSouth, color.concrete, 1.48],
-    [1596, 1677, restroomSouth, color.plaster, restroomCorridorCeiling]
-  ]) {
-    const a = point(left, y), b = point(right, y);
-    box(tint, (a.x + b.x) / 2, a.z, b.x - a.x, 0.20, openCeilingHeight - bottom, bottom);
-  }
-  for (let py = 472; py + 6 < entranceSouth; py += 46) {
-    const z = restroomY(py);
-    block(lightColor, 1633, z, 1637, restroomY(py + 5), 0.025, 2.725);
-    block(lightColor, 1818, z, 1824, restroomY(py + 6), 0.025, 2.705);
-    for (const x of [1640, 1822]) {
-      const lamp = point(x, z);
-      lights.push(new THREE.Vector3(lamp.x, 2.62, lamp.z));
+    for (let z = 506; z < 792; z += 53) {
+      const lamp = point((x1 + x2) / 2, z);
+      lights.push(new THREE.Vector3(lamp.x, entranceCeilingHeight - 0.11, lamp.z));
     }
   }
+  block("#e1dfd6", 1677, restroomNorth, 1973, restroomSouth, 0.17, 2.73);
+  const halfWall = 0.10;
+  const restroomCorridorCeiling = 2.75;
+  const soffitThickness = 0.17;
+  // Keep the soffit and the wall above it flush with the gallery face of the lift partition.
+  block("#e1dfd6", 1596, restroomNorth, 1677, entranceSouth, soffitThickness, restroomCorridorCeiling);
+  const headerStart = point(eastLiftCoreOutside, entranceSouth);
+  const headerEndX = point(1677, entranceSouth).x - halfWall;
+  box(color.plaster, (headerStart.x + headerEndX) / 2, headerStart.z - halfWall,
+    headerEndX - headerStart.x, halfWall * 2, ceilingHeight - restroomCorridorCeiling, restroomCorridorCeiling);
+  const liftCoreFace = point(1190, entranceSouth);
+  const liftCoreEndX = point(1596, entranceSouth).x;
+  box(color.concrete, (liftCoreFace.x + liftCoreEndX) / 2, liftCoreFace.z,
+    liftCoreEndX - liftCoreFace.x, 0.20, ceilingHeight - 1.48, 1.48);
+  function downlight(px, py, ceiling) {
+    const { x, z } = point(px, restroomY(py));
+    box(lightColor, x, z, 0.22, 0.16, 0.025, ceiling - 0.025);
+    lights.push(new THREE.Vector3(x, ceiling - 0.11, z));
+  }
+  for (let py = 475; py + 3 < entranceSouth; py += 46) {
+    downlight(restroomCorridorCenter, py, restroomCorridorCeiling);
+    downlight(1821, py, 2.73);
+  }
+  // Bridge the unlit vestibules between the corridor and the sinks.
+  for (const py of [514, 740]) {
+    downlight(1711, py, 2.73);
+    downlight(1766, py, 2.73);
+  }
+  downlight(1766, 590, 2.73);
+  for (const x of [1877, 1933]) {
+    downlight(x, 558, 2.73);
+    downlight(x, 710, 2.73);
+  }
 
-  // Close the cutaway walls when looking at the restroom from the corridor.
-  for (const [x1, y1, x2, y2, bottom, tint = color.plaster] of [
-    ...restroomWalls, ...restroomEntrances.map(([start, end]) => [1677, start, 1677, end, 2.16])
-  ]) {
+  // Fit the jambs, headers and return walls to the same finished edges.
+  const wallWidth = halfWall * 2;
+  function restroomWall(tint, x, z, width, depth) {
+    box(tint, x, z, width, depth, ceilingHeight, 0);
+    floorContacts.push({ x, z, width, depth, yaw: 0 });
+  }
+  for (const [x1, y1, x2, y2, , tint = color.plaster] of restroomWalls) {
     const a = point(x1, y1), b = point(x2, y2);
-    box(tint, (a.x + b.x) / 2, (a.z + b.z) / 2,
-      b.x - a.x || 0.20, b.z - a.z || 0.20, openCeilingHeight - bottom, bottom);
+    if (x1 === x2) {
+      const startZ = a.z - (y1 === restroomNorth ? 0 : halfWall);
+      const endZ = b.z + (y2 === restroomSouth ? -halfWall : halfWall);
+      restroomWall(tint, a.x, (startZ + endZ) / 2, wallWidth, endZ - startZ);
+    } else {
+      // The end wall turns the outside corner. The interior returns meet the back of the jambs.
+      const startX = a.x + (y1 === restroomSouth ? -halfWall : halfWall);
+      restroomWall(tint, (startX + b.x) / 2, a.z, b.x - startX, wallWidth);
+    }
+  }
+  const restroomDoorHead = 2.16;
+  for (const [start, end] of restroomEntrances) {
+    const a = point(1677, start), b = point(1677, end);
+    box(color.plaster, a.x, (a.z + b.z) / 2, wallWidth, b.z - a.z - wallWidth,
+      ceilingHeight - restroomDoorHead, restroomDoorHead);
   }
 
   // Full heights for enclosed spaces are used only at eye level.
   for (const [x1, y1, x2, y2] of [
-    [1217, northFacade, 1222, 366], [1219, 362, 1491, 369], [1540, 362, 1677, 369],
-    [mechanicalDoor.fixed - 3, northFacade, mechanicalDoor.fixed + 3, mechanicalDoor.start],
-    [1781, restroomSouth, 1787, galaxyDoor.start], [1781, galaxyDoor.end, 1787, 1176],
-    [1781, 1221, 1787, 1253], [1784, 1035, 1973, 1041]
-  ]) block(color.plaster, x1, y1, x2, y2, openCeilingHeight - 1.23, 1.23);
+    [1219, northFacade, 1219, 365], [1219, 365, 1491, 365],
+    [1784, restroomSouth, 1784, galaxyDoor.start], [1784, galaxyDoor.end, 1784, 1176],
+    [1784, 1221, 1784, 1253], [1784, 1038, 1973, 1038]
+  ]) {
+    const a = point(x1, y1), b = point(x2, y2);
+    box(color.plaster, (a.x + b.x) / 2, (a.z + b.z) / 2,
+      b.x - a.x || 0.20, b.z - a.z || 0.20, ceilingHeight - 1.25, 1.25);
+  }
+
+  // Meet the lower partitions flush at the service-room corner.
+  const corner = point(mechanicalDoor.fixed, 365);
+  const left = point(1540, 365).x;
+  const north = point(0, northFacade).z, south = point(0, restroomNorth).z;
+  box(color.plaster, (left + corner.x) / 2, corner.z, corner.x - left, 0.20, ceilingHeight - 1.25, 1.25);
+  box(color.plaster, corner.x, (north + south) / 2, 0.20, south - north, ceilingHeight - 1.25, 1.25);
+
+  // The doorway crosses a change of plan scale. Size both leaves in metres on the corridor face.
+  const faceX = corner.x - 0.10;
+  const halfWidth = mechanicalDoor.width / 2;
+  const middle = point(mechanicalDoor.fixed, mechanicalDoor.start).z + halfWidth;
+  box(palette.steel, faceX - 0.045, middle, 0.09, mechanicalDoor.width, 0.10, 2.25);
+  for (const side of [-1, 1]) {
+    box(palette.steel, faceX - 0.045, middle + side * (halfWidth - 0.025), 0.09, 0.05, 2.25, 0);
+    box(mechanicalDoor.tint, faceX - 0.022, middle + side * (halfWidth - 0.04) / 2, 0.044, halfWidth - 0.06, 2.22, 0.025);
+    box(palette.steel, faceX - 0.07, middle + side * 0.13, 0.06, 0.15, 0.045, 1.02);
+  }
+  box("#777973", faceX - 0.017, middle, 0.034, 0.02, 2.22, 0.025);
+  box(palette.steel, faceX - 0.056, middle + halfWidth - 0.24, 0.024, 0.25, 0.06, 2.12);
 
   // The diagram supplies the doors of the rooms without interior photos.
-  for (const { fixed, start, end, acrossX, tint, doubleLeaf } of [
+  for (const { fixed, start, end, acrossX, tint } of [
     { fixed: 365, start: 1491, end: 1540, acrossX: true, tint: "#d3cfc5" },
-    mechanicalDoor,
     galaxyDoor,
     { fixed: 1784, start: 1176, end: 1221, acrossX: false, tint: "#cbc7be" }
   ]) {
@@ -504,29 +551,21 @@ export function createInteriorEnvelope(bounds, color) {
       if (acrossX) block(color, begin, low, finish, high, height, bottom);
       else block(color, low, begin, high, finish, height, bottom);
     }
-    part(color.plaster, start, end, 7, openCeilingHeight - 2.35, 2.35);
+    part(color.plaster, start, end, 7, ceilingHeight - 2.35, 2.35);
     part(palette.steel, start, end, 6, 0.10, 2.25);
     part(palette.steel, start, start + 2, 6, 2.25, 0);
     part(palette.steel, end - 2, end, 6, 2.25, 0);
-    if (doubleLeaf) {
-      const middle = (start + end) / 2;
-      part(tint, start + 2, middle - 0.55, 2, 2.22, 0.025);
-      part(tint, middle + 0.55, end - 2, 2, 2.22, 0.025);
-      part("#777973", middle - 0.55, middle + 0.55, 1.4, 2.22, 0.025);
-      for (const side of [-1, 1]) {
-        const handle = middle + side * 5;
-        part(palette.steel, handle - 2.8, handle + 2.8, 5, 0.045, 1.02);
-      }
-      part(palette.steel, end - 17, end - 5, 4, 0.055, 2.15);
-    } else {
-      part(tint, start + 2, end - 2, 2, 2.22, 0.025);
-      part(palette.steel, end - 9, end - 6, 5, 0.07, 1.02);
-    }
+    part(tint, start + 2, end - 2, 2, 2.22, 0.025);
+    part(palette.steel, end - 9, end - 6, 5, 0.07, 1.02);
   }
 
   for (const [tint, matrices] of batches) {
-    const surface = material.get(tint) ?? new THREE.MeshStandardMaterial({ color: tint, roughness: 0.88 });
+    const surface = material.get(tint) ??
+      (tint === color.concrete || tint === color.plaster ? wallMaterial?.(tint) : undefined) ??
+      new THREE.MeshStandardMaterial({ color: tint, roughness: 0.88 });
     const mesh = new THREE.InstancedMesh(cube, surface, matrices.length);
+    if (tint === color.concrete || tint === color.plaster) mesh.userData.wallBoxes = true;
+    if (tint === lightColor) mesh.userData.roomGeneralBulb = true;
     matrices.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
     mesh.receiveShadow = true;
     group.add(mesh);

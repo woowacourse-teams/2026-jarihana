@@ -1,4 +1,6 @@
+import { Camera, Coffee, Cookie, Crosshair, Hand, MonitorPlay, Send, Snowflake } from "lucide-react";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { Mouse, MousePointerClick } from "lucide-react";
 import { isFixedMapItem } from "./roomState";
 import { activeSpeechMessages } from "./clubhouseInteractions";
 import "./room-canvas-play.css";
@@ -6,13 +8,22 @@ import "./room-canvas-play.css";
 const PREVIEW_CONTROLS = "화면을 클릭한 뒤 W/S로 전진·후진, A/D로 좌우 이동, Q/E로 하강·상승할 수 있어요. 마우스 드래그로 방향을 돌리고 Home 키로 처음 구도로 돌아갈 수 있어요.";
 const PLAY_FEATURE_LABELS = { dashboard: "공지 보기", activities: "활동 사진 보기", music: "재생목록 보기" };
 const PLAY_TOOLS = [
-  { action: "PUNCH", label: "맨손", shortcut: "1", capture: "space_play_select_hand" },
-  { action: "THROW_SNOWBALL", label: "눈덩이", shortcut: "2", capture: "space_play_select_snowball" },
+  { action: "PUNCH", label: "맨손", Icon: Crosshair, shortcut: "1", capture: "space_play_select_hand" },
+  { action: "THROW_SNOWBALL", label: "눈덩이", Icon: Snowflake, shortcut: "2", capture: "space_play_select_snowball" },
 ];
+
+function TouchAction({ action, label, icon: Icon, capture, disabled, pressed, onAction }) {
+  const snowball = action === "toggleSnowball";
+  return <button type="button" className={`room-canvas__touch-action${snowball ? " room-canvas__touch-action--snowball" : ""}`}
+    aria-label={label} title={label} aria-pressed={pressed} disabled={disabled} data-ph-capture-attribute-action={capture}
+    onClick={() => onAction(action)}>
+    <Icon size={snowball ? 23 : 18} aria-hidden="true" />
+  </button>;
+}
 
 export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, onMove, onInvalid, view, zoom, onThumbnails, onTemplateTransition, onZoomChange, cameraReset = 0,
   visitPointerLockRef, walkMovementRef, walkCommand, onExitWalk, onWalkPosition, floorView = "all", editable = true, focusBuilding = false, interactive = true, speechMessages, greetingMembers, cameraFlight, activityExhibit, outdoorLight, generalLighting = true, previewExterior = true, previewWideAngle = 0,
-  avatarAppearance, playMode = false, walkInputBlocked = false, effectsMuted = false, roomChatEnabled = false, preserveWalkPose = false, studioWideAngle = 0, studioCameraTurn, onStatusChange, realtime, onCapture, onSharedLighting, projection, presentingScreen = false, onOpenPresentation, christmasEvent, onChristmasInteraction }) {
+  avatarAppearance, playMode = false, walkInputBlocked = false, walkGuideOpen = false, effectsMuted = false, roomChatEnabled = false, preserveWalkPose = false, studioWideAngle = 0, studioCameraTurn, onStatusChange, realtime, onCapture, onSharedLighting, projection, nearbyVideos, presentingScreen = false, onOpenPresentation, christmasEvent, onChristmasInteraction }) {
   const host = useRef(null);
   const scene = useRef(null);
   const interactionMenu = useRef(null);
@@ -35,12 +46,19 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
   const wasWalkInputBlocked = useRef(walkInputBlocked);
   const hasMouseLook = lookMode === "locked" || lookMode === "hover";
   const menu = interaction?.menu;
-  const choices = menu?.choices || interaction?.poseChoices;
+  const contextTarget = interaction?.target?.primaryChoice && interaction.target.choices?.length ? interaction.target : null;
+  const choices = menu?.choices || interaction?.poseChoices || contextTarget?.choices;
   const exterior = view === "exterior";
   const preview = view === "front";
   const walking = interactive && (view === "firstPerson" || view === "thirdPerson");
   const walkingReady = walking && status === "ready" && !walkInputBlocked;
   const playAction = playMode && interaction?.playAction && realtime?.connection.ready() ? interaction.playAction : null;
+  const primaryAction = interaction?.camera ? { command: "capture", label: "사진 찍기", Icon: Camera, capture: "space_camera_capture" }
+    : interaction?.consumable ? { command: "consume", label: interaction.held === "cookie" ? "쿠키 먹기" : "마시기",
+      Icon: interaction.held === "cookie" ? Cookie : Coffee, capture: "space_item_consume" }
+    : playAction === "PUNCH" ? { command: "play", label: "때리기", Icon: Crosshair, capture: "space_play_punch" }
+    : playAction === "THROW_SNOWBALL" ? { command: "play", label: "눈 던지기", Icon: Snowflake, capture: "space_play_throw_snowball" }
+    : null;
   const seatScreen = realtime?.canShareScreen && interaction?.seatScreen && realtime.connection.ready() ? interaction.seatScreen : null;
   const secondaryInteraction = seatScreen ? {
     command: seatScreen,
@@ -53,7 +71,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
   useImperativeHandle(visitPointerLockRef, () => () => {
     if (status === "ready") scene.current?.requestVisitPointerLock();
   }, [status]);
-  useImperativeHandle(walkMovementRef, () => (forward, sideways) => scene.current?.setWalkStick(forward, sideways), []);
+  useImperativeHandle(walkMovementRef, () => (forward, sideways, running) => scene.current?.setWalkStick(forward, sideways, running), []);
 
   useLayoutEffect(() => { callbacks.current = { onSelect, onMove, onInvalid, onExitWalk, onWalkPosition, onZoomChange, onTemplateTransition, editable, focusBuilding, interactive, previewExterior, signName, playMode, walkInputBlocked, preserveWalkPose, onCapture, onSharedLighting, onChristmasInteraction }; },
     [onSelect, onMove, onInvalid, onExitWalk, onWalkPosition, onZoomChange, onTemplateTransition, editable, focusBuilding, interactive, previewExterior, signName, playMode, walkInputBlocked, preserveWalkPose, onCapture, onSharedLighting, onChristmasInteraction]);
@@ -111,8 +129,12 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
     scene.current?.command(action);
   }
 
+  function touchCommand(action) {
+    scene.current?.command(action);
+  }
+
   function chooseInteraction(selection) {
-    scene.current?.chooseWalkInteraction?.(selection);
+    scene.current?.chooseWalkInteraction?.(selection, menu ? undefined : contextTarget?.id);
     host.current?.focus({ preventScroll: true });
   }
 
@@ -145,6 +167,13 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
   useEffect(() => { if (status === "ready") scene.current?.setRealtime?.(realtime); }, [realtime, status]);
   useLayoutEffect(() => { if (status === "ready") scene.current?.setEffectsMuted?.(effectsMuted); }, [effectsMuted, status]);
   useEffect(() => { if (status === "ready") scene.current?.setScreenProjection?.(projection); }, [projection, status]);
+  useEffect(() => {
+    if (status !== "ready") return;
+    const selfId = realtime?.store?.getState().selfId;
+    const visible = view === "firstPerson" && selfId
+      ? nearbyVideos?.filter(entry => entry.memberId !== selfId) : nearbyVideos;
+    scene.current?.setNearbyVideos?.(visible);
+  }, [nearbyVideos, realtime, status, view]);
 
   useEffect(() => {
     if (status !== "ready" || !studioCameraTurn || lastStudioTurn.current === studioCameraTurn.id) return;
@@ -175,8 +204,11 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
     wasPresentingScreen.current = presentingScreen;
     wasWalkInputBlocked.current = walkInputBlocked;
     if (!playMode || !walkingReady || (!inputRestored && !presentationChanged)) return undefined;
-    // A backdrop can close on mouse down, before the browser finishes moving focus.
-    const frame = requestAnimationFrame(() => scene.current?.command("resumeMouseLook"));
+    // Wait for focus to settle. A dialog can return it to the button that opened it.
+    const frame = requestAnimationFrame(() => {
+      if (!presentationChanged && document.activeElement !== document.body && document.activeElement !== host.current) return;
+      scene.current?.command("resumeMouseLook");
+    });
     return () => cancelAnimationFrame(frame);
   }, [playMode, presentingScreen, walkInputBlocked, walkingReady]);
 
@@ -253,7 +285,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
         role={interactive ? "application" : "img"} tabIndex={interactive ? 0 : cameraFlight && view === "firstPerson" ? -1 : undefined}
         aria-roledescription={!interactive ? "3D 공간 미리보기" : walking || !editable ? "3D 공간 둘러보기" : "3D 공간 편집기"}
         title={preview && interactive ? PREVIEW_CONTROLS : undefined}
-        aria-label={!interactive ? "모임 아지트 미리보기." : preview ? `모임 아지트 미리보기. ${PREVIEW_CONTROLS}` : walking ? `모임 공간 둘러보기. WASD로 이동, Shift와 함께 누르면 달리기, Space로 점프하세요. E로 앉기, 일어서기 또는 가까운 물건 사용, 숫자키로 자세나 행동 선택, R로 소품 내려놓기. 손에 든 음식이나 음료는 마우스 왼쪽 클릭으로 먹거나 마시고, 카메라는 사진을 찍어요. Q로 마우스 선택 모드로 전환하고, 화면의 빈 곳을 클릭해 다시 둘러봐요. ${roomChatEnabled ? "Enter로 아지트 대화를 열어요." : "Enter로도 시선 조작을 시작할 수 있어요."} 터치 화면에서는 드래그하고 행동 버튼을 누르세요.` :
+        aria-label={!interactive ? "모임 아지트 미리보기." : preview ? `모임 아지트 미리보기. ${PREVIEW_CONTROLS}` : walking ? `모임 공간 둘러보기. WASD로 이동, Shift와 함께 누르면 달리기, Space로 점프하세요. E로 앉기, 일어서기 또는 가까운 물건 사용, 숫자키로 자세나 행동 선택, R로 소품 내려놓기. 손에 든 음식이나 음료는 마우스 왼쪽 클릭으로 먹거나 마시고, 카메라는 사진을 찍어요. Q를 누르면 커서가 나타나요. 빈 곳을 클릭하면 다시 둘러볼 수 있어요. ${roomChatEnabled ? "Enter로 아지트 대화를 열어요." : "Enter로도 시선 조작을 시작할 수 있어요."} 터치 화면에서는 드래그하고 행동 버튼을 누르세요.` :
           editable ? "모임 공간. 빈 공간 드래그로 회전, 우클릭 또는 Shift와 드래그로 화면 이동, 휠로 확대·축소하세요. 가구는 드래그하거나 목록에서 선택한 뒤 방향키로 이동하세요. Escape는 선택 해제입니다." : "모임 공간 둘러보기. 드래그로 회전, 우클릭 또는 Shift와 드래그로 화면 이동, 휠로 확대·축소하세요. 추억 액자를 눌러 읽거나 1인칭과 3인칭으로 걸어 보세요."}
         data-ph-capture-attribute-action={interactive ? walking ? "space_walk_look" : "space_object_select" : undefined}
         onKeyDown={interactive && !preview ? (event) => {
@@ -270,18 +302,23 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
           if (offset && selected) { event.preventDefault(); onMove(selected.id, selected.x + offset[0], selected.z + offset[1]); }
         } : undefined} />
       {walkingReady && playMode && view === "firstPerson" && !menu && (
-        <span className="room-canvas__reticle" data-aimed={Boolean(interaction?.target)} aria-hidden="true" />
+        <span className="room-canvas__reticle" data-aimed={Boolean(interaction?.target)}
+          data-snowball={Boolean(interaction?.snowballSelected && (playAction || interaction?.canPracticeSnowball))} aria-hidden="true" />
       )}
       {walkingReady && playMode && interaction?.feedback && interaction.feedbackKind === "snowball-return" && (
         <div className="room-canvas__snowball-return" aria-hidden="true" />
       )}
-      {walkingReady && !menu && !christmasEvent && (
+      {walkingReady && !menu && (
         <div className="space-studio__look-mode">
-          {hasMouseLook ? <span role="status"><kbd>Q</kbd> 마우스 선택</span> : lookMode === "drag" && !playMode ? (
+          {hasMouseLook ? (
+            <span role="status"><Mouse size={17} aria-hidden="true" /><span><kbd>Q</kbd>를 누르면 커서가 나타나요</span></span>
+          ) : lookMode === "drag" && !playMode ? (
             <span role="status">드래그로 시선 조작</span>
           ) : (
             <button type="button" data-ph-capture-attribute-action="space_walk_lock_pointer"
-              onClick={() => scene.current?.command("lockPointer")}>{playMode ? "마우스로 둘러보기" : "시선 조작 시작"}</button>
+              onClick={() => scene.current?.command("lockPointer")}>
+              <MousePointerClick size={17} aria-hidden="true" />{playMode ? "클릭해서 둘러보기" : "시선 조작 시작"}
+            </button>
           )}
         </div>
       )}
@@ -292,78 +329,96 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
               <button type="button" className="space-studio__interaction-prompt" aria-keyshortcuts="E"
                 data-ph-capture-attribute-action={interaction.target.action || "space_walk_interact"}
                 onKeyDown={interactionKey} onClick={() => interactionCommand("interact")}>
-                <kbd>E</kbd>{(playMode && PLAY_FEATURE_LABELS[interaction.target.feature]) || interaction.target.label}
+                <kbd aria-hidden="true">E</kbd>{(playMode && PLAY_FEATURE_LABELS[interaction.target.feature]) || interaction.target.label}
               </button>
               {secondaryInteraction && (
                 <button type="button" className="space-studio__interaction-prompt" aria-keyshortcuts="F"
                   data-ph-capture-attribute-action={secondaryInteraction.action}
                   onKeyDown={interactionKey} onClick={() => interactionCommand(secondaryInteraction.command)}>
-                  <kbd>F</kbd>{secondaryInteraction.label}
+                  <kbd aria-hidden="true">F</kbd>{secondaryInteraction.label}
                 </button>
               )}
             </div>
           )}
-          {!menu && (interaction.consumable || interaction.camera) && (
-            <button type="button" className="space-studio__interaction-prompt space-studio__held-action"
-              disabled={interaction.pending}
-              data-ph-capture-attribute-action={interaction.camera ? "space_camera_capture" : "space_item_consume"}
-              onKeyDown={interactionKey} onClick={() => interactionCommand(interaction.camera ? "capture" : "consume")}>
-              <svg viewBox="0 0 20 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                <rect x="3" y="1" width="14" height="22" rx="7" />
-                <path d="M10 2v9H4V8a6 6 0 0 1 6-6Z" fill="currentColor" stroke="none" />
-                <path d="M3 11h14M10 1v10" />
-              </svg>
-              <small>좌클릭</small> · {interaction.camera ? "사진 찍기" : interaction.held === "cookie" ? "쿠키 먹기" : "마시기"}
-            </button>
-          )}
           {choices && (
             <div className={menu ? "space-studio__interaction-menu" : "space-studio__interaction-poses"} role="group"
-              aria-label={menu?.target.label || "앉은 자세"} ref={menu ? interactionMenu : undefined}>
+              aria-label={menu?.target.label || contextTarget?.name || "앉은 자세"} ref={menu ? interactionMenu : undefined}>
               <div className="space-studio__interaction-choices">
                 {choices.map((choice, index) => (
                   <button type="button" key={choice.id} data-ph-capture-attribute-action={choice.action}
                     aria-keyshortcuts={index < 9 ? String(index + 1) : undefined} onKeyDown={interactionKey} onClick={() => chooseInteraction(choice.id)}>
-                    {index < 9 && <kbd>{index + 1}</kbd>}
+                    {index < 9 && <kbd aria-hidden="true">{index + 1}</kbd>}
                     {choice.color && <span className="space-studio__flower-swatch" style={{ background: choice.color }} aria-hidden="true" />}
                     <span>{choice.label}</span>
                   </button>
                 ))}
                 {menu && <button type="button" data-ph-capture-attribute-action="space_walk_interact_cancel"
-                  aria-keyshortcuts="E Escape" onKeyDown={interactionKey} onClick={() => interactionCommand("interact")}><kbd>E</kbd>닫기</button>}
+                  aria-keyshortcuts="E Escape" onKeyDown={interactionKey} onClick={() => interactionCommand("interact")}><kbd aria-hidden="true">E</kbd>닫기</button>}
               </div>
             </div>
           )}
           {interaction.held && (
             <button type="button" className="space-studio__interaction-prompt" aria-keyshortcuts="R"
               data-ph-capture-attribute-action="space_item_put_away" onKeyDown={interactionKey} onClick={() => interactionCommand("putAway")}>
-              <kbd>R</kbd>내려놓기
+              <kbd aria-hidden="true">R</kbd>내려놓기
             </button>
           )}
           {interaction.feedback && <span className="space-studio__interaction-feedback" role="status">{interaction.feedback}</span>}
         </div>
       )}
-      {walkingReady && realtime && <div className="room-canvas__shared-tools">
-        <span>함께 있는 아지트</span>
-        {onOpenPresentation && <button type="button" data-ph-capture-attribute-action="space_projector_open" onClick={onOpenPresentation}>공유 중인 화면</button>}
-        <button type="button" data-ph-capture-attribute-action="space_member_greet" onClick={() => interactionCommand("greet")}>인사 H</button>
-        {playAction && <>
+      {walkingReady && !menu && primaryAction && (
+        <button type="button" className={`space-studio__interaction-prompt room-canvas__primary-action${primaryAction.command === "play" ? " room-canvas__primary-action--desktop" : ""}`}
+          aria-label={primaryAction.label} title={primaryAction.label}
+          disabled={interaction.pending || (primaryAction.command === "play" && interaction.playRecovering)}
+          data-ph-capture-attribute-action={primaryAction.capture}
+          onPointerDown={(event) => {
+            if (event.button !== 0) return;
+            event.preventDefault();
+            interactionCommand(primaryAction.command);
+          }}
+          onClick={(event) => { if (event.detail === 0) interactionCommand(primaryAction.command); }}>
+          <primaryAction.Icon size={20} aria-hidden="true" />
+          <span className="room-canvas__desktop-label"><small>좌클릭</small> · {primaryAction.label}</span>
+        </button>
+      )}
+      {(walkingReady || (walking && status === "ready" && walkGuideOpen)) && playMode && !menu && (
+        <div className="room-canvas__touch-actions" data-guide-target="touch-actions" role="group" aria-label="터치 행동" inert={walkGuideOpen}>
+          <TouchAction action="greet" label="손 흔들기" icon={Hand} capture="space_member_greet" onAction={touchCommand}
+            disabled={Boolean(interaction?.pending || (!realtime && interaction?.held) || (realtime && !realtime.connection?.ready?.()))} />
+          {(playAction || interaction?.canPracticeSnowball) && <TouchAction action="toggleSnowball" label="눈덩이 모드"
+            icon={Snowflake} capture="space_play_select_snowball" pressed={interaction.snowballSelected}
+            disabled={interaction.pending} onAction={touchCommand} />}
+        </div>
+      )}
+      {walkingReady && realtime && <div className="room-canvas__shared-tools" role="group" aria-label="아지트 행동">
+        {onOpenPresentation && <button type="button" className="room-canvas__shared-action" aria-label="공유 중인 화면" title="공유 중인 화면"
+          data-ph-capture-attribute-action="space_projector_open" onClick={onOpenPresentation}>
+          <MonitorPlay size={18} aria-hidden="true" /><span className="room-canvas__desktop-label">공유 중인 화면</span>
+        </button>}
+        <button type="button" className="room-canvas__shared-action room-canvas__desktop-greet" aria-label="인사" aria-keyshortcuts="H" title="인사"
+          data-ph-capture-attribute-action="space_member_greet" onClick={() => interactionCommand("greet")}>
+          <Hand size={18} aria-hidden="true" /><kbd className="room-canvas__desktop-label" aria-hidden="true">H</kbd>
+        </button>
+        {playAction && (
           <div className="room-canvas__play-slots" role="group" aria-label="놀이 도구">
-            {PLAY_TOOLS.map(({ action, label, shortcut, capture }) => <button type="button" key={action}
-              aria-pressed={playAction === action} aria-keyshortcuts={shortcut} aria-label={label}
+            {PLAY_TOOLS.map(({ action, label, Icon, shortcut, capture }) => <button type="button" key={action}
+              aria-pressed={playAction === action} aria-keyshortcuts={shortcut} aria-label={label} title={label}
               data-ph-capture-attribute-action={capture} onClick={(event) => {
                 interactionCommand({ type: "selectPlayAction", value: action });
                 if (event.detail && (event.nativeEvent.pointerType === "mouse" ||
                   (!event.nativeEvent.pointerType && window.matchMedia?.("(pointer: fine)")?.matches))) {
-                  scene.current?.command("lockPointer");
+                  scene.current?.command("resumeMouseLook");
                 }
               }}>
-              {playAction === action && <span aria-hidden="true">✓ </span>}<kbd aria-hidden="true">{shortcut} </kbd>{label}
+              <Icon size={18} aria-hidden="true" />
+              <span className="room-canvas__desktop-label"><kbd aria-hidden="true">{shortcut}</kbd> {label}</span>
             </button>)}
           </div>
-          <button type="button" disabled={interaction.pending || interaction.playRecovering} data-ph-capture-attribute-action={playAction === "PUNCH" ? "space_play_punch" : "space_play_throw_snowball"}
-            onClick={() => interactionCommand("play")}><span className="room-canvas__mouse-hint">좌클릭 · </span>{playAction === "PUNCH" ? "때리기" : "눈 던지기"}</button>
-        </>}
-        {interaction?.throwable && <button type="button" data-ph-capture-attribute-action="space_item_throw" onClick={() => interactionCommand("throw")}>던지기 G</button>}
+        )}
+        {interaction?.throwable && <button type="button" className="room-canvas__shared-action" aria-label="소품 던지기" aria-keyshortcuts="G" title="소품 던지기"
+          data-ph-capture-attribute-action="space_item_throw" onClick={() => interactionCommand("throw")}>
+          <Send size={18} aria-hidden="true" /><span className="room-canvas__desktop-label">던지기 G</span>
+        </button>}
       </div>}
       {status === "loading" && <div className="space-studio__scene-state" role="status">우리 공간을 펼치는 중…</div>}
       {status === "error" && (

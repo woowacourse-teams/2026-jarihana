@@ -7,13 +7,32 @@ import java.util.List;
 import java.util.Map;
 import tools.jackson.databind.JsonNode;
 
-public record RoomLayout(long revision, long catalogGeneration, Map<String, RoomAsset> assets, JsonNode geometry, Vec3 arrival,
-        JsonNode itemRules) {
+public final class RoomLayout {
+    private final long revision;
+    private final long catalogGeneration;
+    private final Map<String, RoomAsset> assets;
+    private final JsonNode geometry;
+    private final Vec3 arrival;
+    private final JsonNode itemRules;
+    private final FacilityCollisionGrid facilityGrid;
 
-    public RoomLayout {
-        assets = Map.copyOf(assets);
-        geometry.path("facilityWalk").forEach(FacilityWalkSurface::validate);
+    public RoomLayout(long revision, long catalogGeneration, Map<String, RoomAsset> assets, JsonNode geometry, Vec3 arrival,
+            JsonNode itemRules) {
+        this.revision = revision;
+        this.catalogGeneration = catalogGeneration;
+        this.assets = Map.copyOf(assets);
+        this.geometry = geometry;
+        this.arrival = arrival;
+        this.itemRules = itemRules;
+        this.facilityGrid = new FacilityCollisionGrid(geometry.path("facilityWalk"));
     }
+
+    public long revision() { return revision; }
+    public long catalogGeneration() { return catalogGeneration; }
+    public Map<String, RoomAsset> assets() { return assets; }
+    public JsonNode geometry() { return geometry; }
+    public Vec3 arrival() { return arrival; }
+    public JsonNode itemRules() { return itemRules; }
 
     public boolean itemCapability(String kind, String capability) { return itemRules.path(kind).path(capability).asBoolean(false); }
     public String emptyKind(String kind) {
@@ -44,28 +63,46 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
         boolean upper = inside(mezzanine, point.x(), point.z()) && point.y() >= mezzanine.path("height").asDouble() - 0.2;
         double base = upper ? mezzanine.path("height").asDouble() : ground;
         double platform = 0;
-        for (JsonNode area : geometry.path("facilityWalk")) {
+        for (JsonNode area : facilityGrid.surfaces()) {
             if (area.path("level").asInt(0) != (upper ? 1 : 0)) continue;
-            platform = Math.max(platform, FacilityWalkSurface.heightAt(area.path("walkSurface"), point));
-        }
-        for (RoomAsset asset : assets.values()) {
-            if (asset.platformHeight() <= 0 || Math.abs(asset.position().y() - base) > 0.1) continue;
-            if (asset.footprint().intersects(point, 0)) {
-                platform = Math.max(platform, asset.platformHeight() * asset.scaleY());
+            double topHeight = area.path("topHeight").asDouble(0);
+            if (topHeight > 0) {
+                double top = base + topHeight;
+                if (point.y() >= top - 0.000001 && FacilityWalkSurface.overlapsTop(area, point, tabletopMargin(point, top))) {
+                    platform = Math.max(platform, topHeight);
+                }
+            } else {
+                platform = Math.max(platform, FacilityWalkSurface.heightAt(area.path("walkSurface"), point));
             }
         }
+        for (RoomAsset asset : assets.values()) {
+            double height = 0;
+            double margin = 0;
+            if (asset.platformHeight() > 0 && Math.abs(asset.position().y() - base) <= 0.1) {
+                height = asset.platformHeight() * asset.scaleY();
+            } else if (asset.tabletopHeight() > 0 && point.y() >= asset.tabletopY() - 0.000001) {
+                height = asset.tabletopY() - base;
+                margin = tabletopMargin(point, asset.tabletopY());
+            }
+            if (height > platform && asset.footprint().intersects(point, margin)) platform = height;
+        }
         return base + platform;
+    }
+
+    private static double tabletopMargin(Vec3 point, double top) {
+        return Math.abs(point.y() - top) <= 0.000001 ? FacilityCollisionGrid.COLLISION_MARGIN : 0;
     }
 
     public boolean valid(Vec3 point, boolean jumping) {
         double floor = floorAt(point);
         if (point.y() < floor - 0.05 || point.y() > floor + (jumping ? 1.2 : 0.05)) return false;
         Vec3 ground = new Vec3(point.x(), floor, point.z());
-        return insideStructure(ground, floor) && assets.values().stream().noneMatch(asset -> asset.blocks(ground));
+        return insideStructure(ground, floor, point.y()) &&
+                assets.values().stream().noneMatch(asset -> asset.blocks(asset.tabletopHeight() > 0 ? point : ground));
     }
 
     public boolean permitsSnowball(Vec3 point, double floor, double radius) {
-        if (!insideStructure(point, floor)) return false;
+        if (!insideStructure(point, floor, point.y())) return false;
         for (RoomAsset asset : assets.values()) {
             if (asset.obstacle() && point.y() + radius >= asset.position().y() &&
                     point.y() - radius <= asset.position().y() + asset.height() * asset.scaleY() &&
@@ -74,7 +111,7 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
         return true;
     }
 
-    private boolean insideStructure(Vec3 point, double floor) {
+    private boolean insideStructure(Vec3 point, double floor, double feet) {
         JsonNode mezzanine = geometry.path("mezzanine");
         boolean elevated = !mezzanine.isMissingNode() && (floor >= mezzanine.path("height").asDouble() - 0.2 ||
                 inside(geometry.path("stairs"), point.x(), point.z()));
@@ -116,14 +153,10 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
         }
         boolean upperFloor = floor >= mezzanine.path("height").asDouble(Double.MAX_VALUE) - 0.2;
         double ground = geometry.path("groundElevation").asDouble(0);
-        for (JsonNode area : geometry.path("facilityWalk")) {
-            if (area.path("level").asInt(0) == 1 ? !upperFloor : elevated && floor - ground >= 2.5) continue;
-            if (area.has("walkSurface")) {
-                if (area.has("obstacle") && overlaps(area.path("obstacle"), point)) return false;
-                continue;
-            }
-            if (overlapsArea(area, point)) return false;
-        }
+        double base = upperFloor ? mezzanine.path("height").asDouble() : ground;
+        boolean aboveGround = elevated && floor - ground >= 2.5;
+        if (blockedByFacility(facilityGrid.near(point), point, upperFloor, aboveGround, base, feet)
+                || blockedByFacility(facilityGrid.unindexed(), point, upperFloor, aboveGround, base, feet)) return false;
         for (JsonNode rail : geometry.path("handrails")) {
             var points = rail.path("points");
             for (int index = 1; index < points.size(); index++) {
@@ -131,6 +164,19 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
             }
         }
         return true;
+    }
+
+    private static boolean blockedByFacility(List<JsonNode> candidates, Vec3 point, boolean upperFloor, boolean aboveGround, double base, double feet) {
+        for (JsonNode area : candidates) {
+            if (area.path("level").asInt(0) == 1 ? !upperFloor : aboveGround) continue;
+            if (area.has("topHeight")) {
+                if (feet < base + area.path("topHeight").asDouble() - 0.000001 &&
+                        FacilityWalkSurface.overlapsTop(area, point, FacilityCollisionGrid.COLLISION_MARGIN)) return true;
+                continue;
+            }
+            if (area.has("walkSurface") ? overlaps(area.path("obstacle"), point) : overlapsArea(area, point)) return true;
+        }
+        return false;
     }
 
     public Vec3 safe(Vec3 preferred) {
@@ -196,6 +242,17 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
     }
 
     private boolean supportsStep(Vec3 ground, double requiredStep) {
+        JsonNode mezzanine = geometry.path("mezzanine");
+        double upperHeight = mezzanine.path("height").asDouble();
+        boolean upper = inside(mezzanine, ground.x(), ground.z()) && ground.y() >= upperHeight - 0.2;
+        double base = upper ? upperHeight : geometry.path("groundElevation").asDouble(0);
+        for (JsonNode area : facilityGrid.surfaces()) {
+            JsonNode surface = area.path("walkSurface");
+            if (area.path("level").asInt(0) != (upper ? 1 : 0)
+                    || surface.path("maxStepHeight").asDouble(0) + 0.000001 < requiredStep) continue;
+            double height = FacilityWalkSurface.heightAt(surface, ground);
+            if (height > 0 && Math.abs(base + height - ground.y()) <= 0.000001) return true;
+        }
         for (RoomAsset asset : assets.values()) {
             if (asset.maxStepHeight() + 0.000001 < requiredStep) continue;
             double top = asset.position().y() + asset.platformHeight() * asset.scaleY();
@@ -221,12 +278,12 @@ public record RoomLayout(long revision, long catalogGeneration, Map<String, Room
     }
 
     private static boolean overlaps(JsonNode box, Vec3 point) {
-        return Math.abs(point.x() - box.path("x").asDouble()) < box.path("width").asDouble() / 2 + 0.3 &&
-                Math.abs(point.z() - box.path("z").asDouble()) < box.path("depth").asDouble() / 2 + 0.3;
+        return Math.abs(point.x() - box.path("x").asDouble()) < box.path("width").asDouble() / 2 + FacilityCollisionGrid.COLLISION_MARGIN &&
+                Math.abs(point.z() - box.path("z").asDouble()) < box.path("depth").asDouble() / 2 + FacilityCollisionGrid.COLLISION_MARGIN;
     }
 
     private static boolean overlapsArea(JsonNode area, Vec3 point) {
-        return point.x() + 0.3 > area.path("minX").asDouble() && point.x() - 0.3 < area.path("maxX").asDouble() &&
-                point.z() + 0.3 > area.path("minZ").asDouble() && point.z() - 0.3 < area.path("maxZ").asDouble();
+        return point.x() + FacilityCollisionGrid.COLLISION_MARGIN > area.path("minX").asDouble() && point.x() - FacilityCollisionGrid.COLLISION_MARGIN < area.path("maxX").asDouble() &&
+                point.z() + FacilityCollisionGrid.COLLISION_MARGIN > area.path("minZ").asDouble() && point.z() - FacilityCollisionGrid.COLLISION_MARGIN < area.path("maxZ").asDouble();
     }
 }

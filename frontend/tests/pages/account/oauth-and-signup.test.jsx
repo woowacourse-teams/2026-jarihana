@@ -240,6 +240,27 @@ describe("SignupPage", () => {
     expect(mutateAsync).toHaveBeenCalledWith({ crewName: "도담", appearance: crewAppearance });
   });
 
+  it.each([
+    ["91529675", "네오", "코치 네오 · 둥근 5:5 가르마"],
+    ["46308949", "브라운", "코치 브라운"]
+  ])("selects and submits the coach preset for GitHub ID %s", async (githubId, nickname, presetName) => {
+    const avatarUrl = `https://avatars.githubusercontent.com/u/${githubId}`;
+    useAuth.mockReturnValue({ ...useAuth(), avatarUrl });
+    const mutateAsync = jest.fn().mockResolvedValue({});
+    useSignupMember.mockReturnValue({ mutateAsync, isPending: false });
+    const user = userEvent.setup();
+    renderRoute("/signup", <SignupPage />);
+
+    const card = await screen.findByRole("button", { name: presetName, exact: true });
+    expect(card).toHaveAttribute("aria-pressed", "true");
+    expect(card).toHaveAccessibleDescription("나를 위해 만든 캐릭터");
+    await user.type(screen.getByRole("textbox", { name: "닉네임" }), nickname);
+    await join(user);
+
+    const { appearance } = crewAvatars.find(({ name }) => name === presetName);
+    expect(mutateAsync).toHaveBeenCalledWith({ crewName: nickname, appearance });
+  });
+
   it("selects the current named crew preset for the older version of its shirt text", async () => {
     const { name, appearance } = crewAvatars.find(preset => preset.name === "크루 비비빙");
     getSignupAvatar.mockResolvedValueOnce({ appearance: {

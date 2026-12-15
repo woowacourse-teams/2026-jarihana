@@ -44,6 +44,7 @@ AWS 경로를 준비한 뒤 GitHub **Settings → Secrets and variables → Acti
 | Variable | `LIVEKIT_PUBLIC_IP` | realtime EC2의 공인 IPv4 |
 | Secret | `LIVEKIT_API_SECRET` | `openssl rand -hex 32`로 생성한 64자리 16진수 키 |
 | Variable | `REALTIME_LIVEKIT_ENABLED` | 위 설정을 마친 뒤 `true` |
+| Variable | `LIVEKIT_NEARBY_MEDIA_ENABLED` | 게스트를 포함한 근거리 웹캠·마이크 대화에 `true`. 기본값은 `false`이며 개발·운영 공용 설정이다. |
 
 값을 등록한 뒤 `develop`의 **Realtime Deploy**를 실행한다. 이 배포는 개발·운영이 공유하는 realtime 컨테이너를 교체한다. CloudFront 배포 상태가 완료되면 화면 공유를 쓸 환경에 백엔드 Flyway V52가 적용되었는지 확인한다. 두 개의 다른 외부 네트워크에서 발표·시청을 검증하면서 브라우저가 CloudFront를 통해 시그널링하고 EC2의 TCP `443`을 미디어 연결에 사용하는지 확인한다. 같은 조건에서 기존 realtime의 CPU·메모리·네트워크 사용량도 확인한다.
 
@@ -69,14 +70,14 @@ Grafana의 **Jarihana → 자리하나 · 아지트 실시간**에서 개발·�
 
 ### 아지트 방별 현재 접속 현황
 
-Grafana의 운영자 조직에서 **아지트 운영 → 자리하나 · 아지트 방별 접속 현황**을 열면 환경과 방 ID별 접속 인원 및 닉네임을 15초마다 조회한다. 방 ID는 모임 주소의 `/groups/{id}`에 해당한다. 예를 들어 크리스마스 아지트는 `prod`와 방 ID `40`으로 찾는다. 접속자가 0명인 방은 표에 표시되지 않는다.
+Grafana의 기본 조직에서 **아지트 운영 → 자리하나 · 아지트 방별 접속 현황**을 열면 환경과 방 ID별 접속 인원 및 닉네임을 15초마다 조회한다. 방 ID는 모임 주소의 `/groups/{id}`에 해당한다. 예를 들어 크리스마스 아지트는 `prod`와 방 ID `40`으로 찾는다. 접속자가 0명인 방은 표에 표시되지 않는다.
 
 조회는 공용 realtime 서버의 메모리에서 현재 연결을 읽는다. Grafana의 별도 데이터 소스가 Prometheus 즉시 조회 응답 형식을 사용하며, Alloy 수집 설정과 Prometheus 서버 설정은 그대로 사용한다. 닉네임은 기존 Prometheus나 Loki에 전송하지 않는다.
 
-1. Grafana 서버 관리 화면에서 조회 권한이 있는 운영자만 포함하는 별도 조직을 만든다. 조직 ID를 저장소 변수 `REALTIME_PRESENCE_ORG_ID`에 넣는다. 기본 조직은 이 조회에 사용하지 않는다.
-2. realtime EC2의 TCP `8080` 인바운드에 모니터링 EC2 보안 그룹을 추가하고, 저장소 변수 `REALTIME_PRESENCE_URL`에 `http://<realtime EC2 사설 주소>:8080/internal/room-presence`를 넣는다. CloudFront에 이 경로를 등록하지 않는다.
-3. 64자리 16진수 난수를 저장소 시크릿 `REALTIME_PRESENCE_TOKEN`에 등록하고 **Realtime Deploy**, **Monitoring Deploy**를 실행한다. 두 워크플로가 같은 시크릿을 사용한다. 시크릿이 없으면 realtime은 조회를 비활성화한다.
-4. 운영자 조직에서 방을 열고 대시보드에 인원과 닉네임이 나타나는지 확인한다. 해당 방에서 나간 뒤 새로 고치면 인원이 줄고, 마지막 참가자가 나가면 행이 사라져야 한다.
+1. realtime EC2의 TCP `8080` 인바운드에 모니터링 EC2 보안 그룹을 추가한다. CloudFront에 조회 경로를 등록하지 않는다.
+2. 저장소 변수 `REALTIME_PRESENCE_URL`에 `http://<realtime EC2 사설 주소>:8080/internal/room-presence`를 넣는다. realtime은 기존 저장소 변수 `MONITORING_BIND_ADDRESS`와 요청의 실제 연결 IP가 일치할 때만 응답한다.
+3. **Realtime Deploy**, **Monitoring Deploy**를 실행한다. Grafana 기본 조직에 접근할 수 있는 사용자는 대시보드와 데이터 소스를 사용할 수 있다.
+4. 아지트에 입장한 뒤 대시보드에 인원과 닉네임이 나타나는지 확인한다. 해당 방에서 나간 뒤 새로 고치면 인원이 줄고, 마지막 참가자가 나가면 행이 사라져야 한다.
 
 ## PostgreSQL 연결
 
@@ -139,6 +140,36 @@ DB의 좌석과 상판 칸 수는 `seat_anchor_count`와 `surface_anchor_count` 
 2026-12-07에 PostgreSQL 17, Spring API·realtime, LiveKit 1.13.10을 띄우고 Chromium의 두 계정으로 자동 시청을 검증했다. A가 빨간 탭을 공유한 뒤 입장한 B에게서 빨간 영상 프레임을 읽었다. 이어서 B가 파란 탭을 공유하자 방에 있던 A에게 파란 영상 프레임이 도착했다. 두 시청자 모두 스크린을 조작하지 않았고, 각 발표를 끝내자 수신 영상도 정리됐다.
 
 로컬 설정은 `127.0.0.1`을 미디어 후보로 사용한다. LiveKit 1.13.10에서 TCP 7880과 UDP 7882는 루프백에 바인딩하고, ICE/TCP 대체 리스너는 모든 인터페이스의 7881에 바인딩한다. 기업망·VPN 등 외부 네트워크의 TURN/TLS 경유는 도메인과 인증서가 있는 환경에서 따로 검증한다.
+
+### 근거리 대화 검증
+
+프론트엔드 의존성과 Playwright Chromium, LiveKit 1.13.10을 준비한다. 저장소 루트에서 실행한다.
+실행 파일은 `PATH` 또는 `LIVEKIT_SERVER`로 지정한다.
+
+```sh
+node infra/realtime/verify-nearby-media.mjs
+```
+
+[검증 스크립트](verify-nearby-media.mjs)는 로컬 LiveKit(28370, 28372)과 가상 장치를 사용한다.
+Spring의 명단과 위치 입력은 대역으로 제공하고 세 브라우저 모두 실제 프론트 통화 제어기를 실행한다.
+
+1. B와 C 모두 A의 트랙을 요청한다. A 쪽에서 처음 가까워진 B에게만 두 트랙이 도착하는지 확인한다.
+2. A가 에코 제거를 껐다 켤 때 같은 마이크 트랙의 실제 설정만 바뀌고 잡음 억제와 자동 음량 조절은 유지되는지 확인한다.
+3. 20m와 20.25m 사이에서 위치를 바꿔 C가 처음 수신하고 B가 멈췄다가 20m에서 복귀하는지 확인한다.
+   거리 밖에서는 두 트랙의 수신을 끈다. 영상은 분리하고 음소거한 오디오 요소 하나만 일시 정지 상태로 남긴다.
+   이탈 후 1.8초를 기다리고 0.6초간 오디오·비디오 수신 바이트 증가를 검사한다.
+4. 명단 갱신을 멈추면 A의 허용 목록이 비워지고 B의 트랙도 분리돼야 한다. 갱신 복구 뒤 B의 재생,
+   C의 새 세션에 대한 최초 접근 제한, 방 재접속과 추가 구독 요청이 없는지 확인한다.
+
+실제 아지트에서는 위 로컬 Spring 실행 전에 `export LIVEKIT_NEARBY_MEDIA_ENABLED=true`를 설정한다.
+세 계정으로 같은 아지트에 들어가 한 명이 웹캠과 마이크를 켠다. 나머지 두 명이 번갈아 20m 이내로 접근하고
+20m를 넘어 멀어지며 영상과 목소리가 사라지고 기존 발표 화면은 그대로인지 확인한다.
+
+**배포와 중지** · 공용 EC2에서는 기존 `REALTIME_LIVEKIT_ENABLED=true` 설정이 필요하다.
+`LIVEKIT_NEARBY_MEDIA_ENABLED`는 기본 `false`이며 개발과 운영에 함께 적용된다. 켜기 전에
+[최초 접근 후 수신 권한이 남는 범위](../../frontend/docs/adr/0006-nearby-media-subscriptions.md)를 확인한다.
+대화만 중지할 때는 이 변수를 `false`로 되돌리고 realtime을 재배포한다. 화면 공유용 LiveKit 설정은 유지한다.
+컨테이너 교체 시 기존 연결이 끊길 수 있다. 재입장 후 통화 버튼이 사라지고 이동과 화면 공유는 작동하는지 확인한다.
 
 ### 두 브라우저로 발표와 시청 자동 검증
 

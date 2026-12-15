@@ -72,7 +72,7 @@ export function createRoomGreeters(room, members, seated = false, prepareMateria
     group.userData.memberIds = placedMembers.map(({ memberId }) => memberId);
     const customized = placedMembers.filter(({ memberId }) => appearances.get(memberId));
     if (customized.length) {
-      const avatars = createWalkingCharacters(group, customized.length, { lightweight: true, prepareMaterial });
+      const avatars = createWalkingCharacters(group, customized.length, { lightweight: true, fixedPose: true, prepareMaterial });
       avatarBatches.push(avatars);
       const position = new THREE.Vector3();
       customized.forEach(({ memberId, x, y = 0, z, scale, rotation = 0 }, index) => {

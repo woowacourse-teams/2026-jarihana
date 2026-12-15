@@ -8,6 +8,7 @@ import { addStartrackCrewLights } from "./startrackCrewExhibit";
 import { createBuildingContext } from "./roomBuilding";
 import { getRoomLayout } from "./roomLayout";
 import { getIslandLayout } from "./islandLayout";
+import { createFacadeGlass } from "./startrackFloor/buildingDetails";
 
 function setup() {
   const scene = new THREE.Scene();
@@ -272,12 +273,26 @@ test.each(["lounge", "climbing", "boardgame", "dining", "band", "study", "photo"
     expect(windows.every(({ material }) => material.color.b > material.color.r)).toBe(true);
     rig.update(DEFAULT_ATMOSPHERE, shell);
     windows.forEach(({ material }, index) => {
+      expect(material).toMatchObject({ transparent: true, depthWrite: false, forceSinglePass: true });
+      expect(material.opacity).toBeLessThan(0.05);
       expect(material.color).toEqual(originals[index].color);
       expect(material.emissive).toEqual(originals[index].emissive);
       expect(material.emissiveIntensity).toBe(originals[index].intensity);
     });
     expect(windows.filter((object) => object.name === "building-window-glass").every((object) => !object.castShadow)).toBe(true);
   } finally { disposeObject(shell); rig.dispose(); }
+});
+
+test("13F facade panes blend only the near face and reflect more at grazing angles", () => {
+  const glass = createFacadeGlass();
+  try {
+    expect(glass).toMatchObject({ side: THREE.FrontSide, transparent: true, depthWrite: false });
+    expect(glass.opacity).toBeLessThan(0.05);
+    const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
+    glass.onBeforeCompile(shader);
+    expect(shader.fragmentShader).toContain("abs(dot(normal, geometryViewDir))");
+    expect(shader.fragmentShader).toContain("diffuseColor.a +=");
+  } finally { glass.dispose(); }
 });
 
 test("plaza sky reflections and window light follow local conditions independently of the ceiling switch", () => {
@@ -296,9 +311,8 @@ test("plaza sky reflections and window light follow local conditions independent
     expect(sunshine.every(value => value > 0)).toBe(true);
     expect(strip.emissiveIntensity).toBe(0);
     expect(window.transparent && !window.depthWrite).toBe(true);
-    expect(window.opacity).toBeLessThan(0.5);
-    const skyAlpha = window.alphaMap.image.data;
-    expect(skyAlpha[1]).toBeLessThan(skyAlpha[skyAlpha.length - 3]);
+    expect(window.opacity).toBeLessThan(0.05);
+    expect(window.alphaMap).toBeNull();
     const shaderFor = name => {
       const shader = { uniforms: {}, fragmentShader: "#include <lights_fragment_end>" };
       shell.getObjectByName(name).material.onBeforeCompile(shader);
@@ -330,36 +344,50 @@ test("plaza sky reflections and window light follow local conditions independent
   } finally { disposeObject(shell); rig.dispose(); }
 });
 
-test("Startrack 13F fill follows facade daylight and its floor occlusion follows the shadow toggle", () => {
+test("Startrack 13F reuses its baked lighting across daylight, lamp and shadow changes", () => {
   const rig = setup();
   const floor = new THREE.Group();
   floor.name = "startrack-floor-13";
   const material = rig.bulb.material;
-  const occlusion = new THREE.Texture();
-  occlusion.userData.startrackFloorOcclusion = true;
-  material.aoMap = occlusion;
+  const lighting = new THREE.Texture();
+  floor.userData.startrackLighting = lighting;
+  rig.bulb.userData.roomGeneralBulb = true;
+  delete rig.bulb.userData.roomBulb;
   floor.add(rig.bulb);
   rig.scene.add(floor);
   const building = { minX: -40, maxX: 40, minZ: -24, maxZ: 14, height: 4.65 };
-  const illuminate = (phase, shadows, generalLighting = true) => rig.update({
-    ...DEFAULT_ATMOSPHERE, shadows, outdoorLight: { phase, weather: "clear" }
+  const illuminate = (phase, shadows, generalLighting = true, lamps = 100) => rig.update({
+    ...DEFAULT_ATMOSPHERE, shadows, lamps, outdoorLight: { phase, weather: "clear" }
   }, rig.scene, false, "startrack", { building, generalLighting });
   try {
     illuminate("day", true, false);
     const shader = { uniforms: {}, fragmentShader: "#include <lights_fragment_end>" };
     material.onBeforeCompile(shader);
-    const { startrackDaylight, roomFill } = shader.uniforms;
+    const { startrackDaylight, startrackLighting, startrackShadows, roomFill } = shader.uniforms;
+    expect(startrackLighting.value).toBe(lighting);
     expect(startrackDaylight.value).toBe(1);
     expect(roomFill.value.r).toBe(0);
-    expect(material.aoMapIntensity).toBe(0.8);
+    expect(material.emissiveIntensity).toBe(0);
+    expect(startrackShadows.value).toBe(1);
+    illuminate("day", true);
+    const dayFill = roomFill.value.r;
     illuminate("night", false);
+    expect(dayFill).toBeGreaterThan(roomFill.value.r * 0.8);
+    expect(dayFill).toBeLessThan(roomFill.value.r);
     expect(startrackDaylight.value).toBe(0);
-    expect(roomFill.value.r).toBeGreaterThan(0);
-    expect(material.aoMapIntensity).toBe(0);
+    expect(roomFill.value).toEqual(new THREE.Color("#fff1de").multiplyScalar(2.85));
+    expect(startrackShadows.value).toBe(0);
+    const fullEmission = material.emissiveIntensity;
+    expect(fullEmission).toBeGreaterThan(0);
+    illuminate("night", true, true, 50);
+    expect(roomFill.value.r).toBeCloseTo(2.85 / 2);
+    expect(material.emissiveIntensity).toBeCloseTo(fullEmission / 2);
+    expect(startrackLighting.value).toBe(lighting);
     floor.removeFromParent();
     illuminate("day", true);
+    expect(startrackLighting.value).toBeNull();
     expect(startrackDaylight.value).toBe(-1);
-  } finally { occlusion.dispose(); rig.dispose(); }
+  } finally { disposeObject(floor); rig.dispose(); }
 });
 
 test("neon keeps its colored emission while lamp controls dim both the tube and its spill", () => {

@@ -41,11 +41,12 @@ function capsule(width, length, height) {
   return geometry;
 }
 
-export function addStartrackPantry(stage, { walkSurface: deck, obstacle: screen }) {
+export function addStartrackPantry(stage, { walkSurface: deck, obstacle: screen }, cabinetWidth = pantryCabinetWidth) {
   const pantry = new THREE.Group();
   pantry.name = "startrack-rear-kitchenette";
   pantry.position.x = screen.x - deck.x;
   pantry.rotation.y = Math.PI / 2;
+  pantry.scale.z = cabinetWidth / pantryCabinetWidth;
   stage.add(pantry);
 
   const cabinets = new THREE.Group();

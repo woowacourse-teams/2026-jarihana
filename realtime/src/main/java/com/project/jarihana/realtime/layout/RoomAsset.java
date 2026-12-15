@@ -7,8 +7,12 @@ import java.util.Set;
 public record RoomAsset(String id, String kind, Vec3 position, double rotation, double scaleX, double scaleY,
         double scaleZ, double width, double depth, double height, Set<String> capabilities,
         int seatCount, List<Vec3> seatPositions, List<String> supplies, List<String> products, int storageCapacity,
-        boolean obstacle, double platformHeight, double maxStepHeight, int surfaceSlots, double interactionFloor,
+        boolean obstacle, double platformHeight, double maxStepHeight, double tabletopHeight, int surfaceSlots,
+        double interactionFloor, boolean seatOnWalkSurface,
         long productionMs, long cooldownMs, AssetFootprint footprint) {
+    // The Startrack grandstand rises 0.84 per row. Allow sitting from the row below.
+    private static final double WALK_SURFACE_SEAT_REACH_BELOW = 0.85;
+
     public RoomAsset {
         capabilities = Set.copyOf(capabilities);
         seatPositions = List.copyOf(seatPositions);
@@ -41,7 +45,10 @@ public record RoomAsset(String id, String kind, Vec3 position, double rotation, 
     public boolean seatReachable(Vec3 point, int slot) {
         boolean atLowPlatform = platformHeight > 0 && platformHeight * scaleY <= 0.5
                 && Math.abs(point.y() - position.y()) <= 0.01;
-        if (slot < 0 || slot >= seatCount || (!atLowPlatform && Math.abs(point.y() - interactionFloor) > 0.4)) return false;
+        double heightDifference = interactionFloor - point.y();
+        boolean belowWalkSurfaceSeat = seatOnWalkSurface && heightDifference > 0
+                && heightDifference <= WALK_SURFACE_SEAT_REACH_BELOW;
+        if (slot < 0 || slot >= seatCount || (!atLowPlatform && !belowWalkSurfaceSeat && Math.abs(heightDifference) > 0.4)) return false;
         if (seatPositions.isEmpty()) return withinReach(point);
         Vec3 seat = world(seatPositions.get(slot));
         return Math.hypot(seat.x() - point.x(), seat.z() - point.z()) <= 2.2;
@@ -62,14 +69,17 @@ public record RoomAsset(String id, String kind, Vec3 position, double rotation, 
         return Math.hypot(dx, dz) <= 2.3;
     }
 
+    public double tabletopY() { return position.y() + tabletopHeight * scaleY; }
+
     public boolean blocks(Vec3 point) {
         if (!obstacle || platformHeight > 0) return false;
-        if (footprint.rise() != 0) {
-            return point.y() + 1.7 > position.y() + 0.05 && point.y() < position.y() + height * scaleY - 0.05
+        double top = tabletopHeight > 0 ? tabletopY() - 0.000001 : position.y() + height * scaleY - 0.05;
+        if (footprint.round() || footprint.rise() != 0) {
+            return point.y() + 1.7 > position.y() + 0.05 && point.y() < top
                     && footprint.intersects(point, 0.3);
         }
         Vec3 local = local(point);
-        return point.y() + 1.7 > position.y() + 0.05 && point.y() < position.y() + height * scaleY - 0.05 &&
+        return point.y() + 1.7 > position.y() + 0.05 && point.y() < top &&
                 Math.abs(local.x()) < width / 2 + 0.3 / scaleX &&
                 Math.abs(local.z()) < depth / 2 + 0.3 / scaleZ;
     }

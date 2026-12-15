@@ -2,15 +2,17 @@ import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { SavePass } from "three/addons/postprocessing/SavePass.js";
-import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { TOUCH_RENDER_PIXELS } from "./roomFrameQuality.js";
+import { createRoomStillFrame } from "./roomStillFrame.js";
+import { createRoomSilhouette } from "./roomSilhouette.js";
 
 // Optical glow is limited to HDR emitters; the room itself remains sharp.
-export function createRoomRendering(renderer, scene, camera, backdropScene, backdropCamera) {
+export function createRoomRendering(renderer, scene, camera, backdropScene, backdropCamera, { compact = false } = {}) {
   // Default framebuffer antialiasing does not apply to these offscreen scene passes.
-  const samples = Math.min(renderer.capabilities?.maxSamples ?? 0, 2);
-  const sceneTarget = { type: THREE.HalfFloatType, samples };
+  const samples = compact ? 0 : Math.min(renderer.capabilities?.maxSamples ?? 0, 2);
+  // Highlight depth tests use the multisample buffer directly. Postprocessing only samples color.
+  const sceneTarget = { type: THREE.HalfFloatType, samples, resolveDepthBuffer: false };
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, sceneTarget));
   const beauty = new RenderPass(scene, camera);
   const backdrop = backdropScene && new RenderPass(backdropScene, backdropCamera);
@@ -22,32 +24,59 @@ export function createRoomRendering(renderer, scene, camera, backdropScene, back
   const glowStrength = 0.075;
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), glowStrength, 0.15, 4.2);
   const output = new OutputPass();
-  // Preserve coverage before bloom, whose fullscreen passes overwrite alpha.
-  const coverage = new SavePass();
-  const restoreAlpha = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, tBeauty: { value: null },
-      tBloom: { value: null }, bloomEnabled: { value: 1 } },
-    vertexShader: `varying vec2 vUv;
-      void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform sampler2D tDiffuse, tBeauty, tBloom;
-      uniform float bloomEnabled; varying vec2 vUv;
-      void main() {
-        vec4 color = texture2D(tDiffuse, vUv);
-        float coverage = texture2D(tBeauty, vUv).a;
-        vec3 glow = texture2D(tBloom, vUv).rgb * bloomEnabled;
-        float halo = clamp(max(glow.r, max(glow.g, glow.b)), 0.0, 1.0);
-        gl_FragColor = vec4(color.rgb, max(coverage, halo));
-      }`
-  });
-  // ShaderPass clones texture uniforms; render-target textures must retain identity.
-  restoreAlpha.uniforms.tBeauty.value = coverage.renderTarget.texture;
-  restoreAlpha.uniforms.tBloom.value = bloom.renderTargetsHorizontal[0].texture;
-  const passes = [backdrop, beauty, coverage, bloom, output, restoreAlpha].filter(Boolean);
+  // Sample the finished halo while tone mapping. This skips the full-size HDR
+  // blend and, with multisampling, a second resolve of the same scene.
+  bloom.blendMaterial.visible = false;
+  output.uniforms.roomGlow = { value: null };
+  output.material.fragmentShader = output.material.fragmentShader
+    .replace("uniform sampler2D tDiffuse;", "uniform sampler2D tDiffuse, roomGlow;")
+    .replace("gl_FragColor = texture2D( tDiffuse, vUv );", `
+      vec4 scene = texture2D(tDiffuse, vUv);
+      vec3 glow = texture2D(roomGlow, vUv).rgb;
+      float halo = clamp(max(glow.r, max(glow.g, glow.b)), 0.0, 1.0);
+      gl_FragColor = vec4(scene.rgb + glow, max(scene.a, halo));`);
+  // All scene passes write in place and output always draws directly to the canvas.
+  output.needsSwap = false;
+  const passes = [backdrop, beauty, bloom, output].filter(Boolean);
   for (const pass of passes) composer.addPass(pass);
   const flightTarget = new THREE.WebGLRenderTarget(1, 1, sceneTarget);
   const flightSize = new THREE.Vector2();
+  const displaySize = new THREE.Vector2(1, 1);
+  const composerSize = new THREE.Vector2(1, 1);
 
-  function renderLayers(activeCamera, target) {
+  let silhouette, highlighted;
+  let stillFrame, staticRoots;
+  const renderBeauty = beauty.render.bind(beauty);
+  beauty.render = (activeRenderer, outputBuffer, sceneBuffer) => {
+    if (staticRoots) stillFrame.render(activeRenderer, scene, beauty.camera, sceneBuffer, staticRoots);
+    else renderBeauty(activeRenderer, outputBuffer, sceneBuffer);
+    renderHighlight(beauty.camera, sceneBuffer);
+  };
+
+  function renderHighlight(activeCamera, target) {
+    if (!highlighted) return;
+    silhouette ??= createRoomSilhouette();
+    silhouette.render(renderer, target, activeCamera, highlighted.object);
+  }
+
+  function resizeComposer(size) {
+    if (composerSize.equals(size)) return;
+    composerSize.copy(size);
+    composer.setSize(size.x, size.y);
+  }
+
+  function motionTarget(width, height) {
+    // The next scene pass clears its input. Walking at native size can reuse it.
+    const target = composer.readBuffer;
+    if (target.width === width && target.height === height) {
+      flightTarget.setSize(1, 1);
+      return target;
+    }
+    flightTarget.setSize(width, height);
+    return flightTarget;
+  }
+
+  function renderLayers(activeCamera, target, showHighlight = false) {
     const previousTarget = renderer.getRenderTarget();
     const autoClear = renderer.autoClear;
     renderer.autoClear = false;
@@ -59,6 +88,7 @@ export function createRoomRendering(renderer, scene, camera, backdropScene, back
         renderer.clearDepth();
       }
       renderer.render(scene, activeCamera);
+      if (showHighlight) renderHighlight(activeCamera, target);
     } finally {
       renderer.setRenderTarget(previousTarget);
       renderer.autoClear = autoClear;
@@ -66,7 +96,11 @@ export function createRoomRendering(renderer, scene, camera, backdropScene, back
   }
 
   return {
-    resize(w, h) { composer.setSize(w, h); },
+    resize(w, h) {
+      stillFrame?.invalidate();
+      displaySize.set(w, h);
+      resizeComposer(displaySize);
+    },
     compile(activeCamera) {
       const previousTarget = renderer.getRenderTarget();
       try {
@@ -94,41 +128,72 @@ export function createRoomRendering(renderer, scene, camera, backdropScene, back
       }
     },
     prepareFlight(activeCamera, width, height, { warmShadows = false } = {}) {
-      flightTarget.setSize(width, height);
+      const target = motionTarget(width, height);
       // Reserve the full-size HDR target in idle time while warming shaders over one pixel.
-      flightTarget.viewport.set(0, 0, 1, 1);
+      target.viewport.set(0, 0, 1, 1);
       const shadowUpdate = renderer.shadowMap.needsUpdate;
       renderer.shadowMap.needsUpdate = warmShadows;
       try {
         // Submit an offscreen frame so shaders, geometry and textures are ready for the first visible move.
-        renderLayers(activeCamera, flightTarget);
+        renderLayers(activeCamera, target);
       } finally {
-        flightTarget.viewport.set(0, 0, width, height);
+        target.viewport.set(0, 0, width, height);
         // A shadow warmup used a different presentation. Restore the map on the next frame.
         renderer.shadowMap.needsUpdate = shadowUpdate || warmShadows;
       }
     },
-    render(activeCamera, atmosphere, { moving = false, flying = false, preview = false } = {}) {
-      if (flying || (moving && !preview)) {
+    render(activeCamera, atmosphere, { moving = false, flying = false, preview = false, continuousGlow = false, highlight, stillRoots, walking } = {}) {
+      // A resolved depth texture cannot preserve subpixel MSAA coverage.
+      // Keep the additional HDR color and depth storage within the mobile pixel budget.
+      const cacheable = walking && stillRoots && !samples && backdrop && !moving && !flying && !preview &&
+        !renderer.shadowMap.needsUpdate && displaySize.x * displaySize.y <= TOUCH_RENDER_PIXELS;
+      if (!cacheable) stillFrame?.invalidate();
+      if (!walking && stillFrame) {
+        stillFrame.dispose();
+        stillFrame = undefined;
+        composer.writeBuffer.dispose();
+        composer.writeBuffer.depthTexture = null;
+      }
+      if (!highlight) silhouette?.clear();
+      if (!continuousGlow && (flying || (moving && !preview))) {
         // Keep motion on the warmed linear material path; direct screen rendering needs different shaders.
         renderer.getDrawingBufferSize(flightSize);
-        flightTarget.setSize(flightSize.x, flightSize.y);
-        renderLayers(activeCamera, flightTarget);
+        const target = motionTarget(flightSize.x, flightSize.y);
+        highlighted = highlight;
+        try {
+          renderLayers(activeCamera, target, true);
+        } finally {
+          highlighted = undefined;
+        }
+        output.uniforms.roomGlow.value = null;
         output.renderToScreen = true;
-        output.render(renderer, null, flightTarget);
+        output.render(renderer, null, target);
         return;
       }
+      if (preview) flightTarget.setSize(1, 1);
       beauty.camera = activeCamera;
-      // Keep the preview on its existing framebuffer and shader path during an orbit.
-      const showGlow = !moving;
-      coverage.enabled = restoreAlpha.enabled = showGlow;
+      // Startrack keeps the same effects while walking. Adaptive resolution still limits the cost.
+      resizeComposer(continuousGlow && moving && !preview ? renderer.getDrawingBufferSize(flightSize) : displaySize);
+      const showGlow = continuousGlow || !moving;
       bloom.enabled = showGlow && atmosphere.lamps > 0;
+      output.uniforms.roomGlow.value = bloom.enabled ? bloom.renderTargetsHorizontal[0].texture : null;
       bloom.strength = glowStrength * Math.min(1, atmosphere.lamps / 100);
-      restoreAlpha.uniforms.bloomEnabled.value = bloom.enabled ? 1 : 0;
-      composer.render();
+      if (cacheable) {
+        stillFrame ??= createRoomStillFrame(composer.writeBuffer);
+        staticRoots = stillRoots;
+      }
+      highlighted = highlight;
+      try {
+        composer.render();
+      } finally {
+        staticRoots = undefined;
+        highlighted = undefined;
+      }
     },
     dispose() {
       flightTarget.dispose();
+      stillFrame?.dispose();
+      silhouette?.dispose();
       for (const pass of passes) pass.dispose();
       composer.dispose();
     }

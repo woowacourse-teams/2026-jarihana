@@ -61,6 +61,7 @@ export const routeRegistry = Object.freeze([
   { access: "public", page: "GroupDetailPage", path: "/groups/:groupId" },
   { access: "public", page: "GroupDetailPage", path: "/groups/:groupId/space" },
   { access: "public", page: "SpaceStudioPage", path: "/space/studio" },
+  { access: "public", page: "SpaceStudioPage", path: "/studio", redirectTo: "/space/studio" },
   {
     access: "public",
     page: "AnnouncementDetailPage",

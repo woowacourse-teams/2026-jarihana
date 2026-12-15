@@ -1,6 +1,6 @@
 import { createFloatingIsland } from "./floatingIsland";
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { createRoomBox } from "./roomBoxGeometry";
 import { addClubhouseExterior, addClubhouseSign, getClubhouseExteriorPalette } from "./clubhouseExterior";
 import { addClubhouseTerrace } from "./clubhouseTerrace";
 import { getIslandLayout } from "./islandLayout";
@@ -16,7 +16,7 @@ function buildingKit(name, rounded = true) {
   };
   const box = (name, width, height, depth, color, x, y, z, parent = group) => {
     const geometry = rounded
-      ? new RoundedBoxGeometry(width, height, depth, 1, Math.min(0.018, width / 3, height / 3, depth / 3))
+      ? createRoomBox(width, height, depth, 1, Math.min(0.018, width / 3, height / 3, depth / 3))
       : new THREE.BoxGeometry(width, height, depth);
     const mesh = new THREE.Mesh(geometry, material(color));
     mesh.name = name;

@@ -1,3 +1,4 @@
+import { alignRestroomBounds } from "./startrackFloor/walkBounds";
 import { TEMPLATE_SURFACES } from "./surfaceCatalog";
 import { getIslandLayout } from "./islandLayout";
 import { CURRENT_LAYOUTS } from "./themeLayouts";
@@ -346,6 +347,10 @@ export function getRoomLayout(template = "lounge", version = 11) {
     clearPaths: layout.clearPaths.map((path) => ({ ...path, maxZ: Math.min(path.maxZ, island?.entrance.maxZ || ENTRANCE.maxZ) }))
   };
 }
+export function hasStartrackStageScreen(room) {
+  return roomArchitectureStyle(room) === "startrack" && geometryVersion(room) >= 19;
+}
+
 export function christmasFrontYard({ building, yard }) {
   return { minX: building.minX, maxX: building.maxX, minZ: building.maxZ,
     maxZ: Math.min(yard.maxZ, building.maxZ + 16) };
@@ -365,7 +370,15 @@ export function contains(area, bounds) {
   return bounds.minX >= area.minX && bounds.maxX <= area.maxX && bounds.minZ >= area.minZ && bounds.maxZ <= area.maxZ;
 }
 export function facilityBounds(template, placement = false, version = 9) {
-  if (template?.[ROOM_BLUEPRINT]) return template[ROOM_BLUEPRINT].geometry[placement ? "facilityPlacement" : "facilityWalk"] ?? [];
+  if (template?.[ROOM_BLUEPRINT]) {
+    const { geometry, blueprintRef } = template[ROOM_BLUEPRINT];
+    const areas = geometry[placement ? "facilityPlacement" : "facilityWalk"] ?? [];
+    if ((blueprintRef.templateKey === "startrack" && (blueprintRef.version === 19 || geometry.compactStage)) ||
+      (blueprintRef.templateKey === "startrack-christmas" && blueprintRef.version === 20)) {
+      return alignRestroomBounds(areas);
+    }
+    return areas;
+  }
   if (template && typeof template === "object") { version = template.version ?? version; template = template.template; }
   if (version >= 9) return [];
   if (["climbing", "boardgame"].includes(template)) {

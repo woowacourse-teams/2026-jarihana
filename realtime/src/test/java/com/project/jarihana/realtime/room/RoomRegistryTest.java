@@ -38,6 +38,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
@@ -50,6 +51,7 @@ class RoomRegistryTest {
     private final JsonMapper mapper = JsonMapper.builder().build();
     private final RoomReadRepository roomReads = mock(RoomReadRepository.class);
     private final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
+    private final ScreenShareMedia media = mock(ScreenShareMedia.class);
     private RoomRegistry registry;
 
     @BeforeEach
@@ -62,12 +64,26 @@ class RoomRegistryTest {
         when(roomReads.catalog(any(), any())).thenReturn(new RoomReadRepository.RuntimeCatalog(1, TestBlueprints.FURNITURE,
                 TestBlueprints.PORTABLE_ITEMS));
         registry = new RoomRegistry(properties, new AdmissionTokenVerifier(properties, clock), roomReads,
-                catalog, mapper, clock, metrics, mock(ScreenShareMedia.class));
+                catalog, mapper, clock, metrics, media);
         for (RealtimeEnvironment environment : RealtimeEnvironment.values()) registry.notificationsReady(environment);
     }
 
     @AfterEach
     void stop() { registry.shutdown(); metrics.close(); }
+
+    @Test
+    void onlyClientsSupportingLocalDistanceChecksCanReceiveTheRoomRoster() throws Exception {
+        when(media.nearbyEnabled()).thenReturn(true);
+        Capture old = socket("old"), current = socket("current");
+        registry.open(old.socket);
+        registry.message("old", Map.of("type", "AUTH_JOIN", "protocolVersion", 1, "token", token(), "nearbyMedia", true));
+        assertThat(old.snapshot.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(old.joined.get().has("nearbyMedia")).isFalse();
+        registry.open(current.socket);
+        registry.message("current", Map.of("type", "AUTH_JOIN", "protocolVersion", 1, "token", token(), "nearbyMediaRoster", true));
+        assertThat(current.snapshot.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(current.joined.get().path("nearbyMedia").asBoolean()).isTrue();
+    }
 
     @Test
     void repeatedJtiCannotReplaceTheAuthenticatedConnection() throws Exception {
@@ -116,9 +132,13 @@ class RoomRegistryTest {
     @Test
     void presenceQueryReturnsOneCurrentRowPerRoomAndEnvironment() throws Exception {
         var route = "/internal/room-presence/api/v1/query";
-        var token = "a".repeat(64);
-        var mvc = MockMvcBuilders.standaloneSetup(new RoomPresenceController(registry, clock, token)).build();
-        var request = get(route).param("query", "realtime_room_presence").header("Authorization", "Bearer " + token);
+        var monitoringAddress = "10.0.2.10";
+        var mvc = MockMvcBuilders.standaloneSetup(new RoomPresenceController(registry, clock, monitoringAddress)).build();
+        RequestPostProcessor fromMonitoring = req -> {
+            req.setRemoteAddr(monitoringAddress);
+            return req;
+        };
+        var request = get(route).param("query", "realtime_room_presence").with(fromMonitoring);
 
         when(roomReads.admission(eq(RealtimeEnvironment.PROD), anyString(), anyString())).thenReturn(admission());
         when(roomReads.layout(eq(RealtimeEnvironment.PROD), anyString())).thenReturn(
@@ -134,8 +154,12 @@ class RoomRegistryTest {
         assertThat(prod.snapshot.await(5, TimeUnit.SECONDS)).isTrue();
         assertThat(second.snapshot.await(5, TimeUnit.SECONDS)).isTrue();
 
-        mvc.perform(get(route).param("query", "realtime_room_presence")).andExpect(status().isUnauthorized());
-        mvc.perform(get(route).param("query", "up").header("Authorization", "Bearer " + token))
+        mvc.perform(get(route).param("query", "realtime_room_presence")
+                        .header("X-Forwarded-For", monitoringAddress)
+                        .header("Forwarded", "for=" + monitoringAddress))
+                .andExpect(status().isNotFound())
+                .andExpect(header().string("Cache-Control", "no-store"));
+        mvc.perform(get(route).param("query", "up").with(fromMonitoring))
                 .andExpect(status().isBadRequest());
         mvc.perform(request)
                 .andExpect(status().isOk())

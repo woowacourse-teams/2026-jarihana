@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 // A repeatable tile of short, overlapping strokes lets shirts and trousers share a pencil texture.
-export function createFabricGrain() {
+export function createFabricTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 128;
   const ctx = canvas.getContext('2d');
@@ -29,6 +29,11 @@ export function createFabricGrain() {
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  return texture;
+}
+
+export function createFabricGrain(sharedTexture) {
+  const texture = sharedTexture ?? createFabricTexture();
   const top = {value:0}, bottom = {value:0};
   return {
     update(outfit) { top.value = outfit?.topGrain ?? 0; bottom.value = outfit?.bottomGrain ?? 0; },
@@ -51,6 +56,6 @@ export function createFabricGrain() {
             diffuseColor.rgb = mix(diffuseColor.rgb,pigment,pencilStrength);
           }`);
     },
-    dispose() { texture.dispose(); },
+    dispose() { if (!sharedTexture) texture.dispose(); },
   };
 }

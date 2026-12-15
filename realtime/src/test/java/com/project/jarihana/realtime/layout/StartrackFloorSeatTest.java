@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.project.jarihana.realtime.room.domain.RuleViolation;
 import com.project.jarihana.realtime.room.domain.Vec3;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
 class StartrackFloorSeatTest {
@@ -41,6 +43,23 @@ class StartrackFloorSeatTest {
         assertThat(layout.pathAllowed(indoor, yard, false)).isTrue();
         assertThat(layout.pathAllowed(yard, indoor, false)).isTrue();
         assertThat(layout.valid(new Vec3(doorX, -3.8, facade + 3), false)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {156, 166, 176})
+    void grandstandSeatIsReachableFromItsRowAndOneRowBelow(int number) {
+        var blueprint = TestBlueprints.runtime("19:startrack");
+        var layout = new LayoutCatalog().read(1, 1, blueprint.defaultRoom(), blueprint,
+                TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);
+        var seat = layout.asset("floor-seat-" + number, "seatable");
+        var front = new Vec3(seat.position().x() + 1.3, 0, seat.position().z());
+        var approach = new Vec3(front.x(), layout.floorAt(front), front.z());
+        assertThat(seat.position().y() - approach.y()).isCloseTo(0.84, org.assertj.core.data.Offset.offset(0.00001));
+        assertThat(layout.valid(approach, false)).isTrue();
+        assertThat(seat.seatReachable(approach, 0)).isTrue();
+        assertThat(seat.seatReachable(seat.position(), 0)).isTrue();
+        assertThat(seat.seatReachable(new Vec3(front.x(), approach.y() - 0.84, front.z()), 0)).isFalse();
+        assertThat(seat.seatReachable(new Vec3(front.x(), seat.position().y() + 0.84, front.z()), 0)).isFalse();
     }
 
     @Test

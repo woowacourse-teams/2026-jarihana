@@ -15,8 +15,11 @@ import com.project.jarihana.realtime.media.ScreenShareMedia;
 import com.project.jarihana.realtime.auth.AdmissionTokenVerifier.Identity;
 import com.project.jarihana.realtime.config.RealtimeEnvironment;
 import com.project.jarihana.realtime.layout.AssetFootprint;
+import com.project.jarihana.realtime.layout.BlueprintRuntime;
+import com.project.jarihana.realtime.layout.LayoutCatalog;
 import com.project.jarihana.realtime.layout.RoomAsset;
 import com.project.jarihana.realtime.layout.RoomLayout;
+import com.project.jarihana.realtime.layout.TestBlueprints;
 import com.project.jarihana.realtime.room.domain.Vec3;
 import com.project.jarihana.realtime.room.runtime.RoomRuntime;
 import com.project.jarihana.realtime.transport.websocket.Peer;
@@ -32,10 +35,13 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class RoomRuntimeTest {
     private final ScreenShareMedia media = mock(ScreenShareMedia.class);
@@ -156,6 +162,8 @@ class RoomRuntimeTest {
                 "z", secondPosition.path("z").asDouble(), "yaw", 0, "locomotion", "idle"));
         room.message(modern, move);
         room.tick();
+        assertThat(modernMessages.getLast().path("type").asString()).isEqualTo("ROOM_SNAPSHOT");
+        room.publishMovement();
         assertThat(legacyMessages.getLast().path("type").asString()).isEqualTo("MOVEMENT_FRAME");
         assertThat(modernMessages.getLast().path("type").asString()).isEqualTo("MOVEMENT_FRAME");
         assertThat(legacyMessages.getLast().path("participants").get(0).path("position")).isNotEqualTo(originalApproach);
@@ -389,11 +397,14 @@ class RoomRuntimeTest {
     }
 
     @Test
-    void tracedMovementBatchesAreProcessedInOrderWithoutDroppingTheirStart() throws Exception {
+    void legacyMovementBatchesCanCoalesceAndOnlyPublishAfterMovement() throws Exception {
         List<Runnable> scheduled = new ArrayList<>(); List<JsonNode> messages = new ArrayList<>();
         Peer peer = peer("trace", messages); RoomRuntime room = runtime(scheduled::add, () -> {});
         room.join(peer, TestRooms.admission("1"), TestRooms.layout(1, 0)); scheduled.removeFirst().run();
         var initial = messages.getFirst();
+        assertThat(initial.path("speedOnlyMovement").asBoolean()).isTrue();
+        room.publishMovement();
+        assertThat(room.queued()).isZero();
         for (int seq = 1; seq <= 4; seq++) {
             var move = context(initial, "MOVE"); move.put("moveSeq", seq);
             var from = Map.of("x", (seq - 1) * .1, "y", 0, "z", 2.4);
@@ -402,10 +413,17 @@ class RoomRuntimeTest {
                     "locomotion", "walking", "path", List.of(from, to)));
             room.message(peer, move);
         }
+        assertThat(room.queued()).isEqualTo(1);
         clock.set(1500); scheduled.removeFirst().run();
-        room.message(peer, context(initial, "RESYNC")); scheduled.removeFirst().run();
+        room.publishMovement();
+        room.publishMovement();
+        assertThat(room.queued()).isEqualTo(1);
+        scheduled.removeFirst().run();
         assertThat(messages.stream().filter(message -> message.path("type").asString().equals("ERROR"))).isEmpty();
+        assertThat(messages.getLast().path("type").asString()).isEqualTo("MOVEMENT_FRAME");
         assertThat(messages.getLast().path("participants").get(0).path("position").path("x").asDouble()).isEqualTo(.4);
+        room.publishMovement();
+        assertThat(room.queued()).isZero();
     }
 
     @Test
@@ -452,6 +470,49 @@ class RoomRuntimeTest {
         room.updateRole(viewer, "GUEST");
         assertThat(own.getLast().path("screenShare").isNull()).isTrue();
         verify(media).close(RealtimeEnvironment.DEV, "7", secondId);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"startrack", "startrack-christmas"})
+    void stageScreenUsesPublicSharePermissionsAndPublishedScreenProximity(String template) throws Exception {
+        var blueprint = TestBlueprints.runtime("19:startrack");
+        // The Christmas blueprint retains the v19 Startrack indoor geometry.
+        var document = ((ObjectNode) blueprint.defaultRoom().deepCopy()).put("template", template);
+        var nearScreen = new BlueprintRuntime(blueprint.geometry(), new Vec3(-28.9, 0, -3.6), document);
+        var catalog = new LayoutCatalog();
+        var near = catalog.read(1, 1, document, nearScreen, TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);
+        var far = catalog.read(1, 1, document, blueprint, TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);
+        var start = Map.<String, Object>of("action", "START_SCREEN_SHARE", "assetId", "startrack-stage-screen");
+
+        var remoteRoom = shareRuntime(far);
+        List<JsonNode> remoteMessages = new ArrayList<>();
+        Peer remote = peer("remote", remoteMessages);
+        remoteRoom.join(remote, TestRooms.admission("1"), far);
+        remoteRoom.message(remote, command(remoteMessages.getFirst(), "far", start));
+        assertThat(lastResult(remoteMessages).path("code").asString()).isEqualTo("TOO_FAR");
+        verify(media, never()).grant(any(), anyString(), anyString(), anyString(), anyBoolean());
+
+        var stageRoom = shareRuntime(near);
+        List<JsonNode> own = new ArrayList<>(), observed = new ArrayList<>();
+        Peer presenter = peer("presenter", own), guest = peer("guest", "2", observed);
+        stageRoom.join(presenter, TestRooms.admission("1"), near);
+        stageRoom.join(guest, TestRooms.admission("2"), near);
+        stageRoom.updateRole(guest, "GUEST");
+        stageRoom.message(guest, command(observed.getFirst(), "guest-start", start));
+        assertThat(lastResult(observed).path("code").asString()).isEqualTo("SCREEN_SHARE_FORBIDDEN");
+        stageRoom.message(presenter, command(own.getFirst(), "near", start));
+        assertThat(lastResult(own).path("code").asString()).isEqualTo("OK");
+        JsonNode screen = observed.getLast().path("screenShare");
+        assertThat(screen.path("assetId").asString()).isEqualTo("startrack-stage-screen");
+        assertThat(screen.path("status").asString()).isEqualTo("PREPARING");
+        assertThat(screen.has("seatSlot")).isFalse();
+
+        String shareId = screen.path("shareId").asString();
+        stageRoom.screenShareEvent(shareId, "1", "track_published");
+        stageRoom.message(guest, command(observed.getFirst(), "guest-watch",
+                Map.of("action", "WATCH_SCREEN_SHARE", "shareId", shareId)));
+        assertThat(lastResult(observed).path("code").asString()).isEqualTo("OK");
+        verify(media).grant(RealtimeEnvironment.DEV, "7", shareId, "2", false);
     }
 
     @Test
@@ -677,6 +738,58 @@ class RoomRuntimeTest {
         verify(media).close(RealtimeEnvironment.DEV, "7", leftId);
     }
 
+    @Test
+    void nearbyMediaNegotiatesForGuestsAndRechecksCachedSessionAfterLeaving() throws Exception {
+        when(media.nearbyEnabled()).thenReturn(true);
+        when(media.nearbyGrant(any(), anyString(), anyString(), anyString())).thenAnswer(call ->
+                Map.of("sessionId", call.getArgument(3), "token", "test-token", "livekitUrl", "ws://localhost"));
+        List<JsonNode> own = new ArrayList<>(), legacy = new ArrayList<>();
+        Peer player = peer("a", own), old = peer("b", "2", legacy);
+        player.beginAuth(true, false, true);
+        RoomRuntime room = runtime(Runnable::run, () -> {});
+        room.join(player, TestRooms.admission("1"), TestRooms.layout(1, 0));
+        room.join(old, TestRooms.admission("2"), TestRooms.layout(1, 0));
+        room.updateRole(player, "GUEST");
+        assertThat(own.getFirst().path("nearbyMedia").asBoolean()).isTrue();
+        assertThat(legacy.stream().anyMatch(message -> message.path("type").asString().equals("NEARBY_MEDIA"))).isFalse();
+        var join = command(own.getFirst(), "join-media", Map.of("action", "JOIN_NEARBY_MEDIA"));
+        room.message(player, join);
+        String session = lastResult(own).path("data").path("sessionId").asString();
+        assertThat(session).isNotEmpty();
+        assertThat(own.getLast().path("type").asString()).isEqualTo("NEARBY_MEDIA");
+        assertThat(own.getLast().path("peers").path(0).path("sessionId").asString()).isEqualTo(session);
+        room.message(player, join);
+        assertThat(lastResult(own).path("data").path("sessionId").asString()).isEqualTo(session);
+        room.message(player, command(own.getFirst(), "leave-media", Map.of("action", "LEAVE_NEARBY_MEDIA", "sessionId", session)));
+        verify(media).removeNearby(RealtimeEnvironment.DEV, "7", own.getFirst().path("roomEpoch").asString(), session);
+        room.message(player, join);
+        assertThat(lastResult(own).path("code").asString()).isEqualTo("NEARBY_MEDIA_NOT_FOUND");
+        room.message(old, command(legacy.getFirst(), "legacy-join", Map.of("action", "JOIN_NEARBY_MEDIA")));
+        assertThat(lastResult(legacy).path("code").asString()).isEqualTo("NEARBY_MEDIA_UNAVAILABLE");
+    }
+
+    @Test
+    void replacingNearbyConnectionRemovesOnlyOldSessionAndResyncDeliversFreshPrivateSequence() throws Exception {
+        when(media.nearbyEnabled()).thenReturn(true);
+        when(media.nearbyGrant(any(), anyString(), anyString(), anyString())).thenAnswer(call ->
+                Map.of("sessionId", call.getArgument(3), "token", "test-token", "livekitUrl", "ws://localhost"));
+        List<JsonNode> own = new ArrayList<>(), replacement = new ArrayList<>();
+        Peer original = peer("a", own), next = peer("b", replacement);
+        original.beginAuth(true, false, true); next.beginAuth(true, false, true);
+        RoomRuntime room = runtime(Runnable::run, () -> {});
+        room.join(original, TestRooms.admission("1"), TestRooms.layout(1, 0));
+        room.message(original, command(own.getFirst(), "start", Map.of("action", "JOIN_NEARBY_MEDIA")));
+        String session = lastResult(own).path("data").path("sessionId").asString();
+        room.join(next, TestRooms.admission("1"), TestRooms.layout(1, 0));
+        verify(media).removeNearby(RealtimeEnvironment.DEV, "7", own.getFirst().path("roomEpoch").asString(), session);
+        assertThat(replacement.getFirst().path("type").asString()).isEqualTo("ROOM_SNAPSHOT");
+        long sequence = replacement.getLast().path("mediaSeq").asLong();
+        room.message(next, context(replacement.getFirst(), "RESYNC"));
+        assertThat(replacement.getLast().path("mediaSeq").asLong()).isGreaterThan(sequence);
+        assertThat(replacement.getLast().path("connectionGeneration").asString()).isEqualTo(next.generation());
+        assertThat(replacement.getLast().toString()).doesNotContain(session);
+    }
+
     private String startFromSeat(RoomRuntime room, Peer peer, List<JsonNode> messages, int slot) {
         var initial = messages.getFirst();
         room.message(peer, command(initial, "sit", Map.of("action", "SIT", "assetId", "sofa", "slot", slot)));
@@ -703,7 +816,7 @@ class RoomRuntimeTest {
         Map<String, RoomAsset> assets = new LinkedHashMap<>(layout.assets());
         var screen = new RoomAsset("screen", "projectScreen", new Vec3(0, 0, 1), 0, 1, 1, 1,
                 3, 0.5, 2, Set.of("screenShare"), 0, List.of(), List.of(), List.of(), 0,
-                false, 0, 0, 0, 0, 0, 0, new AssetFootprint(0, 1, 0, 3, 0.5, 0));
+                false, 0, 0, 0, 0, 0, false, 0, 0, new AssetFootprint(0, 1, 0, 3, 0.5, 0));
         assets.put(screen.id(), screen);
         return new RoomLayout(layout.revision(), layout.catalogGeneration(), assets, layout.geometry(), layout.arrival(), layout.itemRules());
     }

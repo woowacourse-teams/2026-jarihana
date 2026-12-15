@@ -10,8 +10,12 @@ import { assetScale, localToWorld } from "./assetCustomization.js";
 import { floorSeatAnchor, seatedAvatarPlacement, usableSeatCount } from "./seatedAvatar.js";
 
 const SEAT_REACH = 2.2;
+// The Startrack grandstand rises 0.84 per row. Allow sitting from the row below.
+const WALK_SURFACE_SEAT_REACH_BELOW = 0.85;
+const INTERACTION_REACH = 1.7;
 const FEATURE_LABELS = { dashboard: "공지 읽기", activities: "활동 기록 보기", info: "모임 정보 보기", music: "음악 열기" };
-const WATER = { id: "water", label: "물 주기", action: "space_plant_water" };
+export const WATER = { id: "water", label: "물 주기", action: "space_plant_water", command: { action: "WATER" } };
+export const CAPTURE = { id: "capture", label: "사진 찍기", action: "space_camera_capture", command: { action: "CAPTURE" } };
 const FLOWER_CHOICES = [
   { id: "flowerPink", label: "분홍색", color: "#f58aaa" },
   { id: "flowerYellow", label: "노란색", color: "#ffd872" },
@@ -40,6 +44,13 @@ export function itemInteraction(item, elevation, occupied, room, canShareScreen 
   const feature = featureForRoomItem(item);
   const projector = canShareScreen && definition.capabilities.includes("screenShare");
   const plant = definition.capabilities.includes("careable");
+  const camera = definition.capabilities.includes("camera");
+  const plantChoices = plant ? (item.kind === "plant" ? GARDEN_CHOICES : [WATER]) : null;
+  let primaryChoice;
+  if (!feature && definition.capabilities.length === 1) {
+    if (plantChoices?.length === 1) primaryChoice = WATER;
+    if (camera) primaryChoice = CAPTURE;
+  }
   const drinks = DRINKS.filter(({ id }) => definition.producer?.kinds.includes(id) && portableDefinition(id));
   const snacks = SNACK_CHOICES.filter(({ id }) => definition.storage?.kinds.includes(id) && portableDefinition(id));
   const carry = drinks.length > 0 || snacks.length > 0;
@@ -58,16 +69,18 @@ export function itemInteraction(item, elevation, occupied, room, canShareScreen 
   return {
     ...(seatAnchors?.length && { seatAnchors }),
     ...(platformHeight && { platformHeight }),
+    ...(anchor && anchor.floor === anchor.surfaceY && { seatOnWalkSurface: true }),
     id: item.id, item, name, x: item.x, z: item.z, width, depth,
     floor: anchor?.floor ?? (seatCount ? elevation + platformHeight : itemElevation(item, room)),
     ...(curve && { hitAreas: curvedSections(furnitureFootprint(item, size)), curve }),
     minY: anchor ? anchor.surfaceY - 0.22 : platformHeight ? elevation + platformHeight - 0.105 : elevation,
     maxY: seatAnchors?.length ? Math.max(...seatAnchors.map(anchor => anchor.y)) : elevation + height * scaleY,
-    label: seatCount ? "앉기" : feature ? FEATURE_LABELS[feature] : plant ? "화분 돌보기" : drinks.length ? "커피 내리기" : snacks.length ? "간식 고르기" : "사용하기",
-    action: seatCount ? "space_seat_sit" : undefined,
-    sharedOnly: !seatCount && !feature && !plant && !carry,
-    feature, seatCount, carry, projector,
-    choices: plant ? (item.kind === "plant" ? GARDEN_CHOICES : [WATER]) : [...drinks, ...snacks]
+    label: seatCount ? "앉기" : primaryChoice?.label ??
+      (feature ? FEATURE_LABELS[feature] : plant ? "화분 돌보기" : drinks.length ? "커피 내리기" : snacks.length ? "간식 고르기" : "사용하기"),
+    action: seatCount ? "space_seat_sit" : primaryChoice?.action,
+    sharedOnly: !seatCount && !feature && !plant && !carry && !primaryChoice,
+    feature, seatCount, carry, projector, primaryChoice,
+    choices: primaryChoice ? [] : plantChoices ?? [...drinks, ...snacks]
   };
 }
 
@@ -85,7 +98,9 @@ const hit = new Vector3();
 const aimPoint = new Vector3();
 
 function withinInteractionHeight(target, y) {
-  if (Math.abs(target.floor - y) <= (target.seatCount ? 0.4 : 1.2)) return true;
+  const heightDifference = target.floor - y;
+  if (Math.abs(heightDifference) <= (target.seatCount ? 0.4 : 1.2)) return true;
+  if (target.seatOnWalkSurface && heightDifference > 0 && heightDifference <= WALK_SURFACE_SEAT_REACH_BELOW) return true;
   return target.platformHeight > 0 && target.platformHeight <= 0.5 &&
     Math.abs(target.floor - target.platformHeight - y) <= 0.01;
 }
@@ -137,7 +152,7 @@ export function aimedInteraction(targets, position, sight, room) {
     if (!withinInteractionHeight(target, position.y ?? 0)) continue;
     const dx = target.x - position.x, dz = target.z - position.z;
     const distance = Math.hypot(Math.max(0, Math.abs(dx) - target.width / 2), Math.max(0, Math.abs(dz) - target.depth / 2));
-    if (distance > 1.7) continue;
+    if (distance > INTERACTION_REACH) continue;
     for (const { minX, maxX, minZ, maxZ } of target.hitAreas ?? [boundsForBox(target)]) {
       targetBounds.min.set(minX, target.minY, minZ);
       targetBounds.max.set(maxX, target.maxY, maxZ);
@@ -160,6 +175,33 @@ export function aimedInteraction(targets, position, sight, room) {
   if (!withinReach(byAim[0])) return null;
   const aimedSeat = byAim.find(anchor => withinReach(anchor) && !nearest.occupiedSlots?.has(anchor.slot));
   return aimedSeat ? seatTarget(nearest, aimedSeat) : null;
+}
+
+const proximitySight = new Ray();
+const proximityPoint = new Vector3();
+
+export function nearbyInteraction(targets, position, direction, room) {
+  const floor = position.y ?? 0;
+  proximitySight.origin.set(position.x, floor + PLAYER.eyeHeight, position.z);
+  const horizontal = Math.hypot(direction.x, direction.z);
+  let nearest = null;
+  let nearestDistance = INTERACTION_REACH;
+  for (const target of targets) {
+    if (target.seatCount || !withinInteractionHeight(target, floor)) continue;
+    for (const { minX, maxX, minZ, maxZ } of target.hitAreas ?? [boundsForBox(target)]) {
+      const x = Math.max(minX, Math.min(maxX, position.x));
+      const z = Math.max(minZ, Math.min(maxZ, position.z));
+      const dx = x - position.x, dz = z - position.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance > nearestDistance || dx * direction.x + dz * direction.z < 0.5 * horizontal * distance) continue;
+      proximityPoint.set(x, Math.max(target.minY, Math.min(target.maxY, proximitySight.origin.y)), z);
+      proximitySight.direction.subVectors(proximityPoint, proximitySight.origin).normalize();
+      if (wallBlocks(room, proximitySight, proximitySight.origin.distanceToSquared(proximityPoint))) continue;
+      nearest = target;
+      nearestDistance = distance;
+    }
+  }
+  return nearest;
 }
 
 export function nearestSeat(target, position, room, occupiedSlots = new Set()) {

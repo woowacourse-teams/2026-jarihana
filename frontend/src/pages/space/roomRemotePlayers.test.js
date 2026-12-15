@@ -2,10 +2,12 @@ import * as THREE from "three";
 import { renderedHatTopY } from "./speechTestGeometry.js";
 import { AVATAR_PRESETS } from "../../../public/sparring-arena/src/avatar-appearance.js";
 import { createRemotePlayers, thrownItemPosition } from "./roomRemotePlayers.js";
+import { selectProximityHighlight } from "./proximityHighlights.js";
 import { walkPropBaseOffset } from "./roomModels.js";
 import { createRoomStore } from "../../features/group-space/realtime/roomStore.js";
 import { installFurnitureCatalog } from "../../features/group-space/furnitureCatalog.js";
 import propSurfaceAnchors from "./propSurfaceAnchors.json";
+import { createAvatarVideos } from "./avatarVideoSurface.js";
 
 let frame;
 beforeEach(() => {
@@ -20,6 +22,37 @@ const state = (extra = {}) => ({ type: "ROOM_SNAPSHOT", roomEpoch: "e", connecti
   controlSeq: 1, frameSeq: 1, serverTime: 1000, selfId: "1", participants: [actor("1", 0), actor("2", 3)], items: [], assets: {}, ...extra });
 const seat = { assetId: "stool", slot: 0 };
 const seatedRoom = { template: "lounge", version: 12, items: [{ id: "stool", kind: "stool", x: 4, z: 1, rotation: 0 }] };
+
+test("webcam follows an avatar without speech across sitting and model replacement", () => {
+  const store = createRoomStore({ now: () => 1000 });
+  const scene = new THREE.Scene();
+  const videos = createAvatarVideos(jest.fn());
+  const players = createRemotePlayers(scene, jest.fn(), () => seatedRoom, undefined, undefined, undefined, videos.place);
+  const video = document.createElement("video");
+  const member = { ...actor("2", 3), locomotion: "idle", avatarAppearance: AVATAR_PRESETS[0].appearance };
+  try {
+    videos.set([{ memberId: "2", video }]);
+    store.apply(state({ participants: [member] }));
+    players.setStore(store);
+    frame(1000);
+    const face = scene.getObjectByName("avatar-webcam");
+    const height = face.position.y;
+    expect(face.getWorldPosition(new THREE.Vector3()).x).toBeCloseTo(3);
+    expect(height).toBeGreaterThan(1.3);
+    expect(height).toBeLessThan(1.6);
+    const texture = face.material.map;
+    store.apply(state({ participants: [{ ...member, seat }] }));
+    players.refresh();
+    frame(1001);
+    expect(scene.getObjectByName("avatar-webcam")).toBe(face);
+    expect(face.material.map).toBe(texture);
+    expect(height - face.position.y).toBeCloseTo(0.2 * 0.82);
+    expect(face.getWorldPosition(new THREE.Vector3()).x).toBeCloseTo(4);
+    store.apply(state({ participants: [] }));
+    players.refresh();
+    expect(face.parent).toBeNull();
+  } finally { players.dispose(); videos.dispose(); }
+});
 
 test("new speech updates only the speaking avatar's bubble and follows its position", () => {
   HTMLCanvasElement.prototype.getContext.mockReturnValue({ strokeText() {}, fillText() {} });
@@ -94,6 +127,33 @@ test("remote handheld, placed, dropped and thrown props all receive the room lig
     prop.traverse((object) => { if (object.material) expect(prepare).toHaveBeenCalledWith(object.material); });
   }
   players.dispose();
+});
+
+test("portable proximity outlines opt in by kind and track changes to the room's placed props", () => {
+  const scene = new THREE.Scene();
+  const store = createRoomStore({ now: () => 1000 });
+  const cup = { id: "cup", kind: "cup", location: "WORLD", remaining: 1, position: { x: 4, y: 0, z: 0 } };
+  const cookie = { ...cup, id: "cookie", kind: "cookie", position: { x: 0, y: 0, z: 0 } };
+  const player = { x: 0, y: 0, z: 0 };
+  store.apply(state({ items: [cup, cookie] }));
+  const players = createRemotePlayers(scene, jest.fn());
+  try {
+    players.setStore(store);
+    frame(1000);
+    const raycaster = new THREE.Raycaster(new THREE.Vector3(4, 2, 0), new THREE.Vector3(0, -1, 0));
+    const aim = { raycaster, isBlocked: () => false };
+    const nearest = () => selectProximityHighlight(player, aim, players.nearbyHighlights(player));
+    expect(nearest()).toBeUndefined();
+    expect(players.setProximityHighlights({ "portable:cup": true })).toBe(true);
+    expect(nearest()?.id).toBe("shared-cup");
+    expect(players.targets().find(target => target.itemId === "cup").customHighlight).toBe(true);
+
+    store.apply(state({ items: [{ ...cup, position: { ...cup.position, x: 5 } }, cookie] }));
+    players.refresh();
+    expect(nearest()).toBeUndefined();
+  } finally {
+    players.dispose();
+  }
 });
 
 test("surface slot counts have a local model anchor for every slot", () => {

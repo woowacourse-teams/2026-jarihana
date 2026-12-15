@@ -7,7 +7,7 @@ export const BARE_FEET = 'bareFeet';
 export const colorOverrides = Object.freeze({
   skin: ['skin', 'hands', 'feet'],
   hairColor: ['hair'],
-  outfit: ['top', 'bottom', 'sleeves'],
+  outfit: ['top', 'sleeves'],
   shoeColor: ['shoes'],
   hatColor: ['hat'],
   bagColor: ['bag'],
@@ -44,6 +44,49 @@ export function appearanceWithPart(appearance, key, value) {
     details.colors = colors;
   }
   return { ...next, details };
+}
+
+// The saved outfit has one shape for both pieces. A short sleeve can also represent a tee.
+export const isBottomShape = shape => shape === 'shorts' || shape === 'skirt';
+
+export function selectedGarment(outfit, category) {
+  const { shape, sleeveLength, beltColor, beltStyle } = outfit;
+  if (category === 'belt') return beltColor ? beltStyle ?? 'buckle' : 'none';
+  if (category === 'bottom') {
+    if (shape === 'dress') return null;
+    return isBottomShape(shape) ? shape : 'default';
+  }
+  if (isBottomShape(shape) || shape === 'default') return sleeveLength === 'short' ? 'tee' : 'default';
+  return shape;
+}
+
+export function withGarment(outfit, category, value) {
+  if (value === selectedGarment(outfit, category)) return outfit;
+  const next = { ...outfit };
+  if (category === 'belt') {
+    if (value === 'none') {
+      delete next.beltColor;
+      delete next.beltStyle;
+    } else {
+      next.beltColor ??= '#312c29';
+      next.beltStyle = value;
+    }
+    return next;
+  }
+  if (category === 'bottom') {
+    if (outfit.shape === 'tee') next.sleeveLength ??= 'short';
+    next.shape = value;
+    return next;
+  }
+  if (value === 'default' || value === 'tee') {
+    delete next.sleeveLength;
+    if (isBottomShape(outfit.shape)) {
+      if (value === 'tee') next.sleeveLength = 'short';
+      return next;
+    }
+  }
+  next.shape = value;
+  return next;
 }
 
 // Keep history as immutable normalized snapshots, including preset replacements.

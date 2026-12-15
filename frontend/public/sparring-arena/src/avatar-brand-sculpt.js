@@ -68,7 +68,7 @@ export function segmentHair(style, source, fitted) {
     return surface;
   }
   return [...indices].map(([key, triangles]) => ({
-    key, normal:surface(source,triangles), fitted:surface(fitted,triangles),
+    key, normal:surface(source,triangles), fitted:fitted && surface(fitted,triangles),
   }));
 }
 
@@ -507,6 +507,10 @@ export function createAvatarBrandSculpt(hairShapes) {
     const z = 0.292 * Math.max(0, 1 - Math.abs(x / 0.33) ** (2 / 0.90) - Math.abs(y / 0.32) ** (2 / 0.92)) ** 0.45 + 0.014;
     return new THREE.Vector3(x, y, z);
   })), 24, 0.009, 8, false);
+  return { avatarFace: face, avatarSoftTaperFace: softTaper, avatarSmile: smile, ...createAvatarHairShapes(hairShapes) };
+}
+
+export function createAvatarHairShapes(hairShapes) {
   const curly = () => combine([cap(),
     strand([[-0.33, 0.13, 0.13], [-0.29, 0.30, 0.24], [-0.18, 0.35, 0.28], [-0.11, 0.24, 0.29]], 0.105),
     strand([[-0.22, 0.36, 0.13], [-0.08, 0.43, 0.22], [0.05, 0.34, 0.30], [0.02, 0.24, 0.30]], 0.12),
@@ -544,6 +548,5 @@ export function createAvatarBrandSculpt(hairShapes) {
       section('hairBand',volume([-.041,.331,-.088],[.143,.024,.128],-.1)), section('hairTie',volume([-0.04, 0.355, -0.095], [0.138, 0.127, 0.126]))]),
     avatarBluntLong: () => combine([shoulderCurtain('bluntLong'),longSidePanel(-1),longSidePanel(1)]),
   };
-  const hair = Object.fromEntries((hairShapes ? [...hairShapes] : Object.keys(hairFactories)).map(name => [name, hairFactories[name]()]));
-  return { avatarFace: face, avatarSoftTaperFace: softTaper, avatarSmile: smile, ...hair };
+  return Object.fromEntries((hairShapes ? [...hairShapes] : Object.keys(hairFactories)).map(name => [name, hairFactories[name]()]));
 }

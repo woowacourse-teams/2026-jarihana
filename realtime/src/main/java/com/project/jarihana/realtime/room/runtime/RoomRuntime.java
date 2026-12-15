@@ -27,6 +27,7 @@ public final class RoomRuntime {
     private record CachedResult(Map<String, Object> result, long expiresAt) {}
     private final RoomState state;
     private final RoomScreenSharing screenSharing;
+    private final RoomNearbyMedia nearbyMedia;
     private final RoomExecutor mailbox;
     private final Clock clock;
     private final long graceMs;
@@ -35,8 +36,9 @@ public final class RoomRuntime {
     private final Map<String, LinkedHashMap<String, CachedResult>> results = new LinkedHashMap<>();
     private final Map<String, AtomicReference<Map<String, Object>>> pendingMoves = new ConcurrentHashMap<>();
     private final AtomicBoolean ticking = new AtomicBoolean();
+    private final AtomicBoolean publishingMovement = new AtomicBoolean();
     private final AtomicInteger pendingJoins = new AtomicInteger();
-    private long lastFrame;
+    private volatile boolean movementDirty;
     private boolean hasJoined;
     private final long createdAt;
     private volatile boolean closed;
@@ -45,6 +47,7 @@ public final class RoomRuntime {
             Executor pool, Clock clock, Runnable remove, ScreenShareMedia media) {
         state = new RoomState(roomId, layout, properties.roomCapacity(), properties.maxItems());
         screenSharing = new RoomScreenSharing(state, environment, media);
+        nearbyMedia = new RoomNearbyMedia(state, environment, media, peers);
         this.clock = clock;
         createdAt = clock.millis();
         graceMs = properties.reconnectGraceMs();
@@ -64,7 +67,10 @@ public final class RoomRuntime {
                 Peer previous = peers.get(admission.memberId());
                 if (previous != null && previous.order() > peer.order()) { peer.close(4002, "CONNECTION_REPLACED"); return; }
                 applyLayout(layout);
-                if (previous != null && previous != peer) screenSharing.removeParticipant(admission.memberId());
+                if (previous != null && previous != peer) {
+                    screenSharing.removeParticipant(admission.memberId());
+                    nearbyMedia.remove(admission.memberId());
+                }
                 state.join(admission, peer.generation(), clock.millis());
                 peers.put(admission.memberId(), peer);
                 results.put(admission.memberId(), new LinkedHashMap<>());
@@ -85,6 +91,7 @@ public final class RoomRuntime {
             if (closed || peers.get(memberId) != peer) return;
             if (state.leave(memberId, peer.generation(), clock.millis())) {
                 screenSharing.removeParticipant(memberId);
+                nearbyMedia.remove(memberId);
                 peers.remove(memberId, peer);
                 results.remove(memberId);
                 pendingMoves.remove(peer.generation());
@@ -95,9 +102,7 @@ public final class RoomRuntime {
 
     public void message(Peer peer, Map<String, Object> message) {
         synchronized (peer) {
-            // A traced batch depends on the preceding batch; never discard its route.
-            boolean traced = message.get("payload") instanceof Map<?, ?> payload && payload.containsKey("path");
-            if ("MOVE".equals(message.get("type")) && !traced) {
+            if ("MOVE".equals(message.get("type"))) {
                 AtomicReference<Map<String, Object>> pending = pendingMoves.get(peer.generation());
                 if (pending != null) {
                     if (Values.number(message, "moveSeq") > Values.number(pending.get(), "moveSeq")) pending.set(message);
@@ -139,6 +144,7 @@ public final class RoomRuntime {
             }
             if (type.equals("RESYNC")) {
                 snapshot(peer, "ROOM_SNAPSHOT", clock.millis(), List.of());
+                nearbyMedia.refresh(clock.millis(), true, peer);
                 return;
             }
             if (type.equals("PING")) {
@@ -159,9 +165,12 @@ public final class RoomRuntime {
                 commandId = Values.text(message, "commandId");
                 CachedResult previous = results.get(memberId).get(commandId);
                 if (previous != null && previous.expiresAt() > clock.millis()) {
-                    if (previous.result().get("data") instanceof Map<?, ?> grant
-                            && !screenSharing.mayReplay(grant.get("shareId"), actor)) {
-                        throw new RuleViolation("SCREEN_SHARE_NOT_FOUND");
+                    if (previous.result().get("data") instanceof Map<?, ?> grant) {
+                        if (grant.containsKey("sessionId")) {
+                            if (!nearbyMedia.mayReplay(grant.get("sessionId"), actor)) throw new RuleViolation("NEARBY_MEDIA_NOT_FOUND");
+                        } else if (!screenSharing.mayReplay(grant.get("shareId"), actor)) {
+                            throw new RuleViolation("SCREEN_SHARE_NOT_FOUND");
+                        }
                     }
                     peer.send(previous.result(), false, clock.millis());
                     return;
@@ -172,7 +181,7 @@ public final class RoomRuntime {
             if (type.equals("MOVE")) {
                 double seq = Values.number(message, "moveSeq");
                 if (seq < 1 || seq != Math.floor(seq) || seq > 9007199254740991L) throw new RuleViolation("INVALID_MESSAGE");
-                state.move(memberId, peer.generation(), (long) seq, payload, clock.millis());
+                if (state.move(memberId, peer.generation(), (long) seq, payload, clock.millis())) movementDirty = true;
             } else if (type.equals("COMMAND")) {
                 String action = Values.text(payload, "action");
                 if (RoomPlay.supports(action)) {
@@ -180,6 +189,10 @@ public final class RoomRuntime {
                     RoomPlay.Event event = state.play(action, aimPitch, actor, this::connected, clock.millis());
                     result(peer, commandId, true, "OK", Map.of());
                     broadcast(List.of(event));
+                } else if (RoomNearbyMedia.supports(action)) {
+                    var data = nearbyMedia.command(action, payload, actor, peer, clock.millis());
+                    result(peer, commandId, true, "OK", data);
+                    nearbyMedia.refresh(clock.millis(), true, peer);
                 } else if (RoomScreenSharing.supports(action)) {
                     var data = screenSharing.command(action, payload, actor, clock.millis());
                     result(peer, commandId, true, "OK", data);
@@ -197,6 +210,7 @@ public final class RoomRuntime {
                     "reason", error.reason(), "retryable", false), false, clock.millis());
             if (error.code().equals("INVALID_MOVEMENT") || error.code().equals("LAYOUT_MISMATCH")) {
                 snapshot(peer, "ROOM_SNAPSHOT", clock.millis(), List.of());
+                nearbyMedia.refresh(clock.millis(), true, peer);
             }
         }
     }
@@ -260,6 +274,8 @@ public final class RoomRuntime {
             try {
                 state.updateRole(memberId, peer.generation(), role);
                 if (screenSharing.updateRole(memberId, role)) broadcast();
+                if (!List.of("MEMBER", "LEADER", "GUEST").contains(role)) nearbyMedia.remove(memberId);
+                nearbyMedia.refresh(clock.millis(), true);
             } catch (RuleViolation error) { peer.close(4001, error.code()); }
         });
     }
@@ -277,6 +293,14 @@ public final class RoomRuntime {
     public void screenShareEvent(String shareId, String memberId, String event) {
         control(() -> {
             if (!closed && screenSharing.onMediaEvent(shareId, memberId, event, clock.millis())) broadcast();
+        });
+    }
+
+    public void nearbyMediaEvent(String epoch, String sessionId, String event, String trackId, String source) {
+        control(() -> {
+            if (closed) return;
+            nearbyMedia.onMediaEvent(epoch, sessionId, event, trackId, source);
+            nearbyMedia.refresh(clock.millis(), true);
         });
     }
 
@@ -303,7 +327,10 @@ public final class RoomRuntime {
                 changed |= screenSharing.expireOrRemoveInvalidAsset(now);
                 for (ParticipantState actor : state.participants()) {
                     Peer peer = peers.get(actor.memberId());
-                    if (peer.isClosed()) changed |= screenSharing.removeParticipant(actor.memberId());
+                    if (peer.isClosed()) {
+                        changed |= screenSharing.removeParticipant(actor.memberId());
+                        nearbyMedia.remove(actor.memberId());
+                    }
                     if (peer.isClosed() && now - peer.disconnectedAt() >= graceMs) {
                         changed |= state.leave(actor.memberId(), peer.generation(), now);
                         peers.remove(actor.memberId());
@@ -312,15 +339,23 @@ public final class RoomRuntime {
                 }
                 boolean publishedPlay = state.tickPlay(now, this::connected, this::broadcast);
                 if (changed && !publishedPlay) broadcast();
-                if (lastFrame != state.frameSeq()) {
-                    lastFrame = state.frameSeq();
-                    for (Peer peer : peers.values()) {
-                        peer.send(state.movement(peer.identity().memberId(), peer.generation(), now, peer.seatRefs()), true, now);
-                    }
-                }
+                nearbyMedia.refresh(now, changed);
                 if (peers.isEmpty() && pendingJoins.get() == 0 && (hasJoined || now - createdAt >= 5000)) terminate("EMPTY");
             } finally { ticking.set(false); }
         }, true)) { ticking.set(false); terminate("OVERLOADED"); }
+    }
+
+    public void publishMovement() {
+        if (closed || !movementDirty || !publishingMovement.compareAndSet(false, true)) return;
+        if (!mailbox.submit(() -> {
+            try {
+                movementDirty = false;
+                long now = clock.millis();
+                for (Peer peer : peers.values()) {
+                    peer.send(state.movement(peer.identity().memberId(), peer.generation(), now, peer.seatRefs()), true, now);
+                }
+            } finally { publishingMovement.set(false); }
+        }, false)) publishingMovement.set(false);
     }
 
     private boolean connected(String memberId) {
@@ -335,8 +370,11 @@ public final class RoomRuntime {
         for (Peer peer : peers.values()) snapshot(peer, "ROOM_STATE", now, events);
         // Correct the hit player's predicted movement using the same snapshot as a movement resync.
         for (String memberId : state.snowballReturnTargets(events)) {
-            snapshot(peers.get(memberId), "ROOM_SNAPSHOT", now, List.of(), true);
+            Peer peer = peers.get(memberId);
+            snapshot(peer, "ROOM_SNAPSHOT", now, List.of(), true);
+            nearbyMedia.refresh(now, true, peer);
         }
+        nearbyMedia.refresh(now, true);
     }
 
     private void snapshot(Peer peer, String type, long now, List<RoomPlay.Event> events) {
@@ -347,7 +385,9 @@ public final class RoomRuntime {
         Map<String, Object> snapshot = state.snapshot(type, peer.identity().memberId(), peer.generation(), now, peer.seatRefs());
         if (type.equals("ROOM_SNAPSHOT")) {
             snapshot.put("roomPlay", true);
+            snapshot.put("speedOnlyMovement", true);
             if (peer.supportsRoomChat()) snapshot.put("roomChat", true);
+            if (nearbyMedia.enabled(peer)) snapshot.put("nearbyMedia", true);
         }
         if (!events.isEmpty()) snapshot.put("playEvents", events);
         if (snowballReturn) snapshot.put("snowballReturn", true);
@@ -363,6 +403,7 @@ public final class RoomRuntime {
             if (closed) return;
             closed = true;
             screenSharing.shutdown();
+            nearbyMedia.shutdown();
             int code = reason.equals("SERVER_RESTART") || reason.equals("EMPTY") ? 1001 : reason.equals("ACCESS_DENIED") ? 4001 : 4004;
             for (Peer peer : peers.values()) peer.close(code, reason);
         }
