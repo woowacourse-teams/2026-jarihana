@@ -2,17 +2,27 @@ package com.project.jarihana.realtime.layout;
 
 import com.project.jarihana.realtime.room.domain.Vec3;
 
-/** A rectangle or parabolic strip, expressed in metres after scaling. */
-public record AssetFootprint(double x, double z, int turns, double width, double depth, double rise, double centerX) {
+/** A rectangle, ellipse, or parabolic strip, expressed in metres after scaling. */
+public record AssetFootprint(double x, double z, int turns, double width, double depth, double rise, double centerX,
+                             boolean round) {
     private static final double EPSILON = 1e-9;
 
     public AssetFootprint(double x, double z, int turns, double width, double depth, double rise) {
         this(x, z, turns, width, depth, rise, 0);
     }
 
+    public AssetFootprint(double x, double z, int turns, double width, double depth, double rise, double centerX) {
+        this(x, z, turns, width, depth, rise, centerX, false);
+    }
+
     boolean intersects(Vec3 point, double radius) {
         double px = localX(point.x() - x, point.z() - z);
         double pz = localZ(point.x() - x, point.z() - z);
+        if (round) {
+            double dx = 2 * Math.max(0, Math.abs(px) - radius) / width;
+            double dz = 2 * Math.max(0, Math.abs(pz) - radius) / depth;
+            return dx * dx + dz * dz <= 1;
+        }
         if (Math.abs(px) > width / 2 + radius + EPSILON || (radius > 0 && Math.abs(px) >= width / 2 + radius)) return false;
         if (radius == 0) return Math.abs(pz - center(px)) <= halfStrip() + EPSILON;
         if (rise == 0) return Math.abs(pz) < depth / 2 + radius - EPSILON;

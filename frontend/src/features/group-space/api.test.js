@@ -173,10 +173,11 @@ test("the public catalog includes retired kinds and rejects duplicate or malform
   const { interactionCatalogVersion, items } = await fetchFurnitureCatalog();
   expect(interactionCatalogVersion).toBe(1);
   expect(items[0]).toMatchObject({ kind: retired.kind, placeable: false, interaction: { surface: { slots: 4 }, storage: { capacity: 8 } } });
-  expect(items[1].interaction).toEqual({ capabilities: ["seatable"], seatCount: 3 });
+  expect(items[1].interaction).toEqual({ capabilities: ["seatable"], seatCount: 3, topHeight: .675 });
   expect(items[2]).not.toHaveProperty("interaction");
   expect(items[3].interaction.seatPositions).toEqual(planter.interaction.seatPositions);
   expect(items[3].interaction.seatPositions).toHaveLength(6);
+  expect(items[3].interaction).toMatchObject({ topHeight: .49, roundTop: true });
   expect(wire.mock.calls[0][0].url).toBe("https://app.test/api/group-spaces/furniture-catalog");
   expect(wire.mock.calls[0][0].cache).toBe("no-cache");
   const curved = { ...retired, curveRise: -retired.depth / 2 };
@@ -192,6 +193,7 @@ test("the public catalog includes retired kinds and rejects duplicate or malform
     [{ ...wing, depth: 2 }], [{ ...retired, curveCenterX: 3 }],
     [{ ...limited, walkableHeight: undefined }], [{ ...limited, interaction: { ...limited.interaction, maxStepHeight: -1 } }],
     [{ ...planter, interaction: { ...planter.interaction, seatPositions: [[0, 1]] } }],
+    [{ ...planter, interaction: { ...planter.interaction, topHeight: 0 } }],
     [{ ...sofa, interaction: { ...sofa.interaction, seatCount: 65 } }]]) {
     wire.mockResolvedValueOnce(reply({ ...spaceCatalog, items }));
     await expect(fetchFurnitureCatalog()).rejects.toMatchObject({ code: "INVALID_RESPONSE" });

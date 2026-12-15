@@ -2,7 +2,7 @@ import { createLocomotionBlend, sampleLocomotion } from "./locomotionBlend.js";
 import * as THREE from "three";
 import { readAvatarAppearance } from "../../../public/sparring-arena/src/avatar-appearance.js";
 import { createWalkingCharacters } from "../../../public/sparring-arena/src/walking-characters.js";
-import { geometryVersion, getRoomLayout, PLAYER, roomArchitectureStyle, roomSpawn, roomZoneAt } from "./roomLayout";
+import { geometryVersion, getRoomLayout, PLAYER, roomSpawn, roomZoneAt } from "./roomLayout";
 import { isWalkablePosition, moveWalker, walkFloorHeight, WALK_STEP_HEIGHT } from "./roomNavigation";
 import { animateMascot, createMascot, createWalkProp, disposeObject, poseMascotGrip, updateWalkPropAppearance } from "./roomModels";
 import { drawClubhouseAvatar, placeAvatarProp } from "./clubhouseAvatar.js";
@@ -23,8 +23,7 @@ const SPRINT_KEYS = new Set(["ShiftLeft", "ShiftRight"]);
 // Chromium rejects pointer lock for 1250 ms after its native Escape unlock.
 const POINTER_RELOCK_DELAY_MS = 1300;
 const FIREWORK_LOOK_RETURN_MS = 950;
-const JUMP_SPEED = 4.5;
-const STARTRACK_JUMP_SPEED = 6.4;
+const JUMP_SPEED = 6.4;
 const GRAVITY = 18;
 const WALK_FOOTSTEP_DISTANCE = 1.85;
 const SPRINT_FOOTSTEP_DISTANCE = 2.5;
@@ -38,6 +37,8 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   const cameraRay = new THREE.Raycaster();
   const sight = new THREE.Ray();
   const pointerNdc = new THREE.Vector2();
+  const hoverNdc = new THREE.Vector2();
+  let hoveringSeat = false;
   let position = { ...roomSpawn(getRoom()) };
   let yaw = 0;
   let pitch = 0;
@@ -148,6 +149,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     stepUntil = 0;
     walkStep = undefined;
     releaseDrag();
+    hoveringSeat = false;
     jumpHeight = 0;
     jumpVelocity = 0;
     sprintKeys.clear();
@@ -446,16 +448,25 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     if (!acceptsInput() || jumpHeight || approaching) return null;
     if (seated) return seatedTarget;
     if (!getInteractionTargets) return null;
+    if (hoveringSeat && !pointerLocked && !hoverLook) {
+      cameraRay.setFromCamera(hoverNdc, camera);
+      const target = interactionForRay(cameraRay.ray);
+      if (target?.aimedSeat && nearestSeat(target, position, getRoom())) return target;
+    }
     sight.origin.copy(camera.position);
     camera.getWorldDirection(sight.direction);
     return interactionForRay(sight, true);
   }
 
-  function interactionAtPointer(event) {
-    if (!acceptsInput() || !getInteractionTargets || jumpHeight || approaching || seated) return null;
+  function readPointer(event, ndc) {
     const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
-    if (!width || !height) return null;
-    pointerNdc.set((event.clientX - left) / width * 2 - 1, 1 - (event.clientY - top) / height * 2);
+    if (!width || !height) return false;
+    ndc.set((event.clientX - left) / width * 2 - 1, 1 - (event.clientY - top) / height * 2);
+    return true;
+  }
+
+  function interactionAtPointer(event) {
+    if (!acceptsInput() || !getInteractionTargets || jumpHeight || approaching || seated || !readPointer(event, pointerNdc)) return null;
     cameraRay.setFromCamera(pointerNdc, camera);
     const target = interactionForRay(cameraRay.ray);
     return playMode || target?.aimedSeat ? target : null;
@@ -560,7 +571,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     if (jumpHeight || jumpVelocity) return;
     if (realtime && seated) { sharedCommand({ action: "STAND" }); return; }
     stand();
-    jumpVelocity = roomArchitectureStyle(getRoom()) === "startrack" ? STARTRACK_JUMP_SPEED : JUMP_SPEED;
+    jumpVelocity = JUMP_SPEED;
     if (!frame) frame = requestAnimationFrame(tick);
   }
 
@@ -741,16 +752,20 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       prop.scale.setScalar(size * (view === "firstPerson" ? 1 : avatar.scale.x));
       firstPersonGrip.scale.setScalar(1 / size);
     }
-    const next = interactionInView();
-    highlightInteraction(next);
-    if (next !== nearby && !(next?.aimedSeat && next.aimedSeat === nearby?.aimedSeat)) {
-      nearby = next;
-      publishInteraction();
-    }
+    updateInteractionTarget();
     const zone = roomZoneAt(position.x, position.z, getRoom(), floorHeight);
     if (zone !== lastZone) { lastZone = zone; onPosition?.({ ...position, zone }); }
     if (realtime && !applyingServer && !seated) sendMovement(locomotion);
     render(moving);
+  }
+
+  function updateInteractionTarget() {
+    const next = interactionInView();
+    highlightInteraction(next);
+    if (next === nearby || (next?.aimedSeat && next.aimedSeat === nearby?.aimedSeat)) return false;
+    nearby = next;
+    publishInteraction();
+    return true;
   }
 
   const seatedTarget = { id: "current-seat", label: "일어서기", action: "space_seat_stand" };
@@ -772,7 +787,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       x: (Math.sin(yaw) * forward + Math.cos(yaw) * sideways) * distance / length,
       z: (-Math.cos(yaw) * forward + Math.sin(yaw) * sideways) * distance / length
     }, getRoom(), trace, jumpHeight > 0 ? feet : undefined);
-    if (Math.abs(position.y - floor) > WALK_STEP_HEIGHT) jumpHeight = Math.max(0, feet - position.y);
+    if (jumpHeight > 0 || Math.abs(position.y - floor) > WALK_STEP_HEIGHT) jumpHeight = Math.max(0, feet - position.y);
   }
 
   function updateFootsteps(distance, wasAirborne) {
@@ -1332,9 +1347,19 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
         const dx = event.clientX - pointer.x, dy = event.clientY - pointer.y;
         if ((pointer.targetId || pointer.resumeLook) && Math.hypot(dx, dy) < 5) return true;
         pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+        hoveringSeat = false;
         if (!playMode || event.pointerType !== "mouse" || hoverLook) look(dx, dy);
+        else if (updateInteractionTarget()) render();
+      } else if (acceptsInput() && !pointer && !pointerLocked && !hoverLook && event.pointerType === "mouse") {
+        hoveringSeat = readPointer(event, hoverNdc);
+        if (updateInteractionTarget()) render();
       }
       return true;
+    },
+    onLeave() {
+      if (!hoveringSeat) return;
+      hoveringSeat = false;
+      if (active() && updateInteractionTarget()) render();
     },
     onUp(event) {
       if (!active()) return false;

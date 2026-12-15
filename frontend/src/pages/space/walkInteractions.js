@@ -10,6 +10,8 @@ import { assetScale, localToWorld } from "./assetCustomization.js";
 import { floorSeatAnchor, seatedAvatarPlacement, usableSeatCount } from "./seatedAvatar.js";
 
 const SEAT_REACH = 2.2;
+// The Startrack grandstand rises 0.84 per row. Allow sitting from the row below.
+const WALK_SURFACE_SEAT_REACH_BELOW = 0.85;
 const FEATURE_LABELS = { dashboard: "공지 읽기", activities: "활동 기록 보기", info: "모임 정보 보기", music: "음악 열기" };
 export const WATER = { id: "water", label: "물 주기", action: "space_plant_water", command: { action: "WATER" } };
 export const CAPTURE = { id: "capture", label: "사진 찍기", action: "space_camera_capture", command: { action: "CAPTURE" } };
@@ -66,6 +68,7 @@ export function itemInteraction(item, elevation, occupied, room, canShareScreen 
   return {
     ...(seatAnchors?.length && { seatAnchors }),
     ...(platformHeight && { platformHeight }),
+    ...(anchor && anchor.floor === anchor.surfaceY && { seatOnWalkSurface: true }),
     id: item.id, item, name, x: item.x, z: item.z, width, depth,
     floor: anchor?.floor ?? (seatCount ? elevation + platformHeight : itemElevation(item, room)),
     ...(curve && { hitAreas: curvedSections(furnitureFootprint(item, size)), curve }),
@@ -94,7 +97,9 @@ const hit = new Vector3();
 const aimPoint = new Vector3();
 
 function withinInteractionHeight(target, y) {
-  if (Math.abs(target.floor - y) <= (target.seatCount ? 0.4 : 1.2)) return true;
+  const heightDifference = target.floor - y;
+  if (Math.abs(heightDifference) <= (target.seatCount ? 0.4 : 1.2)) return true;
+  if (target.seatOnWalkSurface && heightDifference > 0 && heightDifference <= WALK_SURFACE_SEAT_REACH_BELOW) return true;
   return target.platformHeight > 0 && target.platformHeight <= 0.5 &&
     Math.abs(target.floor - target.platformHeight - y) <= 0.01;
 }

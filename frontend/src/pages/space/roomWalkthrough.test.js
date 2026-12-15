@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { blueprint } from "../../../tests/fixtures/clubhouse-seeds.cjs";
 import { AVATAR_BASIC_APPEARANCE } from "../../../public/sparring-arena/src/avatar-appearance.js";
 import { createWalkthrough } from "./roomWalkthrough";
 import { createRemotePlayers } from "./roomRemotePlayers.js";
@@ -769,23 +770,55 @@ test("Shift increases held movement speed and Space completes one jump even afte
 
   key("keydown", "Space");
   key("keyup", "Space");
-  for (let time = 300; time <= 550; time += 50) advance(time);
+  for (let time = 300; time <= 650; time += 50) advance(time);
   const apex = walk.camera.position.y;
   expect(apex).toBeGreaterThan(PLAYER.eyeHeight + 0.5);
   key("keydown", "Space");
-  advance(600);
+  advance(700);
   expect(walk.camera.position.y).toBeLessThan(apex);
-  for (let time = 650; time <= 950; time += 50) {
+  for (let time = 750; time <= 1100; time += 50) {
     key("keydown", "Space", true);
     advance(time);
   }
   expect(walk.camera.position.y).toBe(PLAYER.eyeHeight);
-  for (let time = 1000; time <= 1200; time += 50) advance(time);
+  for (let time = 1150; time <= 1350; time += 50) advance(time);
   expect(walk.camera.position.y).toBe(PLAYER.eyeHeight);
   expect(frames.size).toBe(0);
   walk.dispose();
 });
 
+
+test.each([
+  ["table", .9, 1.5, 24],
+  ["musicConsole", .925, .8, 22],
+  ["bench", .78, .8, 19],
+  ["roundChair", .62, 1.4, 20],
+  ["startrackPlanterBench", .49, 3.3, 22]
+])("Space and forward land on %s and let the walker step down", (kind, height, depth, movingFrames) => {
+  const asset = { id: "jump-test", kind, x: PLAYER.spawn.x, z: PLAYER.spawn.z - depth / 2 - .35, rotation: 0 };
+  const room = { ...createInitialRoom("lounge"), items: [asset] };
+  const { walk, container } = setup([], "lounge", { getRoom: () => room });
+  const key = (type, code) => container.dispatchEvent(new KeyboardEvent(type, { code }));
+  let time = 0;
+  const framesFor = count => { for (let i = 0; i < count; i++) advance(time += 16); };
+  try {
+    walk.update("firstPerson", room.avatarColor);
+    key("keydown", "KeyW");
+    framesFor(20);
+    expect(walk.camera.position.z).toBeGreaterThan(asset.z + depth / 2);
+    key("keydown", "Space");
+    framesFor(movingFrames);
+    key("keyup", "KeyW");
+    framesFor(32);
+    expect(walk.camera.position.y).toBeCloseTo(PLAYER.eyeHeight + height);
+    key("keydown", "KeyW");
+    framesFor(130);
+    expect(walk.camera.position.y).toBeCloseTo(PLAYER.eyeHeight);
+    expect(walk.camera.position.z).toBeLessThan(asset.z - depth / 2);
+  } finally {
+    walk.dispose();
+  }
+});
 
 test.each(["firstPerson", "thirdPerson"])("%s requires a nearby target under the camera's aim before E can interact", (view) => {
   const room = { ...createInitialRoom("lounge"), items: [] };
@@ -844,6 +877,39 @@ test("a cursor can click a nearby object, and dragging from it leaves the camera
     walk.onUp({ ...pointer, type: "pointerup", clientX: 206 });
     expect(onInteract).toHaveBeenCalledTimes(1);
     expect(walk.camera.getWorldDirection(new THREE.Vector3())).toEqual(direction);
+  } finally {
+    walk.dispose();
+  }
+});
+
+test("the cursor highlights the neighboring Startrack seat and E sits in the highlighted seat", () => {
+  const plan = blueprint("startrack", 19);
+  const [closest, neighbor] = [156, 157].map(number => plan.defaultRoom.items.find(item => item.id === "floor-seat-" + number));
+  const room = createInitialRoom("startrack", { blueprint: { ...plan, spawn: { x: closest.x + 1.25, y: 0, z: closest.z } } });
+  const targets = [closest, neighbor].map(item => itemInteraction(item, 0, false, room));
+  const onInteractionChange = jest.fn();
+  const { container, scene, walk } = setup([], "startrack", {
+    getRoom: () => room, getInteractionTargets: () => targets, onInteractionChange
+  });
+  try {
+    walk.update("thirdPerson", room.avatarColor, true, { playing: true });
+    for (let step = 0; step < 4; step += 1) walk.command("turnLeft");
+    expect(onInteractionChange.mock.lastCall[0].target.id).toBe(closest.id);
+
+    const seat = targets[1].seatAnchors[0];
+    walk.camera.updateMatrixWorld();
+    const aim = new THREE.Vector3(seat.x, seat.y, seat.z).project(walk.camera);
+    const pointer = { pointerId: 1, pointerType: "mouse", clientX: (aim.x + 1) * 200, clientY: (1 - aim.y) * 200,
+      currentTarget: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 400 }) } };
+    walk.onMove(pointer);
+    expect(onInteractionChange.mock.lastCall[0].target.id).toBe(neighbor.id);
+    walk.onLeave();
+    expect(onInteractionChange.mock.lastCall[0].target.id).toBe(closest.id);
+    walk.onMove(pointer);
+    container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyE" }));
+    for (let time = 0; time <= 800; time += 16) advance(time);
+    expect(onInteractionChange.mock.lastCall[0].target.action).toBe("space_seat_stand");
+    expect(scene.getObjectByName("mascot").position.z).toBeCloseTo(seat.z);
   } finally {
     walk.dispose();
   }

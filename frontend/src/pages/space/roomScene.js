@@ -1626,6 +1626,7 @@ export function createRoomScene(container, callbacks) {
   document.addEventListener("visibilitychange", onSceneVisibilityChange);
   renderer.domElement.addEventListener("pointerdown", onDown);
   renderer.domElement.addEventListener("pointermove", onMove);
+  renderer.domElement.addEventListener("pointerleave", walkthrough.onLeave);
   renderer.domElement.addEventListener("pointerup", endDrag);
   renderer.domElement.addEventListener("pointercancel", endDrag);
   renderer.domElement.addEventListener("lostpointercapture", endDrag);
@@ -1743,6 +1744,7 @@ export function createRoomScene(container, callbacks) {
       document.removeEventListener("visibilitychange", onSceneVisibilityChange);
       renderer.domElement.removeEventListener("pointerdown", onDown);
       renderer.domElement.removeEventListener("pointermove", onMove);
+      renderer.domElement.removeEventListener("pointerleave", walkthrough.onLeave);
       renderer.domElement.removeEventListener("pointerup", endDrag);
       renderer.domElement.removeEventListener("pointercancel", endDrag);
       renderer.domElement.removeEventListener("lostpointercapture", endDrag);

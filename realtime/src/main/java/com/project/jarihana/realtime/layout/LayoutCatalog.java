@@ -32,7 +32,7 @@ public final class LayoutCatalog {
         String switchKind = "room-general-light-switch";
         RoomAsset light = asset(switchKind, switchKind, furniture.path(switchKind),
                 new Vec3(-0.38, 0, building.path("maxZ").asDouble() - 0.2), 0, 1, 1, 1,
-                false, 0);
+                false, 0, false, false);
         assets.put(light.id(), light);
         RoomAsset stageScreen = stageScreen(geometry);
         if (stageScreen != null) assets.put(stageScreen.id(), stageScreen);
@@ -58,7 +58,7 @@ public final class LayoutCatalog {
             double width = maxX - minX, depth = maxZ - minZ;
             return new RoomAsset(STARTRACK_STAGE_SCREEN_ID, STARTRACK_STAGE_SCREEN_ID, new Vec3(x, floor, z), 0,
                     1, 1, 1, width, depth, 0, Set.of("screenShare"), 0, List.of(), List.of(), List.of(), 0,
-                    false, 0, 0, 0, floor, 0, 0, new AssetFootprint(x, z, 0, width, depth, 0));
+                    false, 0, 0, 0, 0, floor, false, 0, 0, new AssetFootprint(x, z, 0, width, depth, 0));
         }
         return null;
     }
@@ -77,6 +77,7 @@ public final class LayoutCatalog {
             interactionFloor = elevation
                     + definition.path("walkableHeight").asDouble() * scale(item, "scaleY");
         }
+        boolean seatOnWalkSurface = false;
         if (kind.equals("startrackFloorSeat")) {
             JsonNode anchor = geometry.path("seatAnchors").path(item.path("id").asString());
             interactionFloor = finiteSeatField(anchor, "floor");
@@ -86,11 +87,12 @@ public final class LayoutCatalog {
                 throw new RuleViolation("INVALID_LAYOUT");
             }
             elevation = interactionFloor;
+            seatOnWalkSurface = surfaceY == interactionFloor;
         }
         return asset(item.path("id").asString(), kind, definition,
                 new Vec3(item.path("x").asDouble(), elevation, item.path("z").asDouble()),
                 item.path("rotation").asDouble(), scale(item, "scaleX"), scale(item, "scaleY"), scale(item, "scaleZ"),
-                !definition.hasNonNull("mount") && !underlay(definition), interactionFloor);
+                !definition.hasNonNull("mount") && !underlay(definition), interactionFloor, seatOnWalkSurface, item.hasNonNull("parentId"));
     }
 
     private static double finiteSeatField(JsonNode anchor, String field) {
@@ -100,16 +102,20 @@ public final class LayoutCatalog {
     }
 
     private RoomAsset asset(String id, String kind, JsonNode definition, Vec3 position, double rotation,
-            double scaleX, double scaleY, double scaleZ, boolean obstacle, double interactionFloor) {
+            double scaleX, double scaleY, double scaleZ, boolean obstacle, double interactionFloor,
+            boolean seatOnWalkSurface, boolean hasParent) {
+        JsonNode surfaces = definition.path("surfaces");
         JsonNode rules = definition.path("interaction");
+        double tabletopHeight = obstacle && !hasParent && "furniture".equals(definition.path("category").asString())
+                ? rules.path("topHeight").asDouble(surfaces.size() == 1 ? surfaces.get(0).asDouble() : 0) : 0;
         int seatCount = rules.path("seatCount").asInt(0);
         List<Vec3> seatPositions = seatPositions(rules.path("seatPositions"), seatCount);
         return new RoomAsset(id, kind, position, rotation, scaleX, scaleY, scaleZ,
                 definition.path("width").asDouble(), definition.path("depth").asDouble(), definition.path("height").asDouble(),
                 Set.copyOf(strings(rules.path("capabilities"))), seatCount, seatPositions, strings(rules.path("storage").path("kinds")),
                 strings(rules.path("producer").path("kinds")), rules.path("storage").path("capacity").asInt(0),
-                obstacle, definition.path("walkableHeight").asDouble(0), maxStepHeight(definition),
-                rules.path("surface").path("slots").asInt(0), interactionFloor,
+                obstacle, definition.path("walkableHeight").asDouble(0), maxStepHeight(definition), tabletopHeight,
+                rules.path("surface").path("slots").asInt(0), interactionFloor, seatOnWalkSurface,
                 rules.path("producer").path("durationMs").asLong(0), rules.path("cooldownMs").asLong(0),
                 footprint(position.x(), position.z(), (int) rotation, scaleX, scaleZ, definition));
     }
@@ -191,7 +197,7 @@ public final class LayoutCatalog {
             throw new RuleViolation("INVALID_LAYOUT");
         }
         var shape = new AssetFootprint(x, z, rotation, definition.path("width").asDouble() * scaleX,
-                depth * scaleZ, rise * scaleZ, centerX * scaleX);
+                depth * scaleZ, rise * scaleZ, centerX * scaleX, definition.path("interaction").path("roundTop").asBoolean(false));
         if (rise != 0 && !(shape.halfStrip() > 0)) throw new RuleViolation("INVALID_LAYOUT");
         return shape;
     }

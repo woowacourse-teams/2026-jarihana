@@ -3,7 +3,7 @@ import { availableSeat, sharedInteractionTarget, usableSurfaceAnchor } from "./r
 import { aimedInteraction, itemInteraction, nearbySeatInteraction, nearestSeat } from "./walkInteractions";
 import { createInitialRoom, placedItemElevation } from "./roomState";
 import { bindRoomBlueprint } from "./roomLayout";
-import { isWalkablePosition, moveWalker } from "./roomNavigation";
+import { isWalkablePosition, moveWalker, walkFloorHeight } from "./roomNavigation";
 import { CATALOG, installFurnitureCatalog, installSpaceCatalog } from "../../features/group-space/furnitureCatalog.js";
 import { seatedAvatarPlacement, usableSeatCount } from "./seatedAvatar.js";
 
@@ -61,6 +61,30 @@ test("a fixed floor seat uses its measured pose and can only be picked from the 
   } finally {
     installFurnitureCatalog(currentCatalog);
   }
+});
+
+test.each([156, 166, 176])("Startrack bench seat %i is available from its row and one row below", number => {
+  const { blueprint } = require("../../../tests/fixtures/clubhouse-seeds.cjs");
+  const plaza = createInitialRoom("startrack", { blueprint: blueprint("startrack", 19) });
+  const seat = plaza.items.find(item => item.id === `floor-seat-${number}`);
+  const target = itemInteraction(seat, placedItemElevation(seat, plaza), false, plaza);
+  const front = { x: seat.x + 1.3, y: 0, z: seat.z };
+  front.y = walkFloorHeight(front, plaza);
+  expect(target.floor - front.y).toBeCloseTo(0.84);
+
+  for (const position of [front, { ...front, x: seat.x, y: target.floor }]) {
+    expect(isWalkablePosition(position, plaza)).toBe(true);
+    expect(nearbySeatInteraction([target], position, plaza)?.id).toBe(seat.id);
+    const eye = new Vector3(position.x, position.y + 1.45, position.z);
+    const ray = new Ray(eye, new Vector3(seat.x, target.maxY - 0.05, seat.z).sub(eye).normalize());
+    const aimed = aimedInteraction([target], position, ray, plaza);
+    expect(aimed?.id).toBe(seat.id);
+    expect(nearestSeat(aimed, position, plaza)?.approach).toEqual(position);
+    expect(availableSeat(aimed, position, state, plaza)).toBe(0);
+  }
+
+  expect(nearbySeatInteraction([target], { ...front, y: front.y - 0.84 }, plaza)).toBeNull();
+  expect(nearbySeatInteraction([target], { ...front, y: target.floor + 0.84 }, plaza)).toBeNull();
 });
 
 test("all 33 plank seats keep the avatar full-size at their curved front edge", () => {
