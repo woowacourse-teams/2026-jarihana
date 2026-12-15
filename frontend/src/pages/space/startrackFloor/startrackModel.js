@@ -112,8 +112,13 @@ export function createStartrackModel() {
   const originalHeight = frame.geometry.parameters.height;
   const bottom = frame.position.y - originalHeight / 2;
   const height = 3.55 - bottom;
-  frame.scale.y = height / originalHeight;
+  // Keep the existing ceiling clearance and the screen's 16:9 proportions.
+  const screenScale = height / originalHeight;
+  frame.scale.set(screenScale, screenScale, 1);
   frame.position.y = bottom + height / 2;
+  for (const foot of stage.getObjectsByProperty("name", "display-foot")) {
+    foot.position.x = frame.position.x + (foot.position.x - frame.position.x) * screenScale;
+  }
   addStartrackPantry(stage, geometry.facilityWalk.find(facility => facility.id === "screen-plinth"));
   return model;
 }
