@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Aperture, ArrowLeft, DoorOpen, House, Mountain, Users } from "lucide-react";
 import { useLocation, useNavigate } from "react-router";
 import { useMyAvatar } from "../../features/avatar/hooks.js";
@@ -6,6 +6,7 @@ import { useChatSession } from "../../features/chat/ChatSessionProvider";
 import { chatLocation } from "../../features/chat/ChatLink";
 import { useGroupMusic } from "../../features/group-music/index.js";
 import { CHRISTMAS_TEMPLATE } from "../../features/group-space/christmasPlacement.js";
+import { lazyNamed } from "../../shared/lazy.js";
 import { GroupImage, Skeleton, StatusBadge } from "../../shared/ui/index.js";
 import { ClubhouseLoading } from "./ClubhouseLoading.jsx";
 import { ClubhouseContentDialog } from "./ClubhouseContentDialog.jsx";
@@ -20,7 +21,7 @@ import "../space/studio-hud-theme.css";
 import "./group-clubhouse.css";
 import "../space/christmas/christmas-visit-hud.css";
 
-const GroupSpaceLoader = lazy(() => import("../space/GroupSpacePage.jsx").then(({ GroupSpaceLoader }) => ({ default: GroupSpaceLoader })));
+const GroupSpaceLoader = lazyNamed(() => import("../space/GroupSpacePage.jsx"), "GroupSpaceLoader");
 const CAMERA_FLIGHT_MS = 720;
 
 function activityIdFromItem(item, groupId) {

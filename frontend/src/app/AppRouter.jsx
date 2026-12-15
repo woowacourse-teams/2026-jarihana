@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import {
   createBrowserRouter,
   createRoutesFromElements,
@@ -13,21 +13,16 @@ import { RouterProvider } from "react-router/dom";
 
 import { GroupMusicProvider } from "../features/group-music/index.js";
 import { GroupTransitionProvider } from "../pages/groups/GroupTransition.jsx";
+import { lazyNamed, loadWithChunkRetry } from "../shared/lazy";
 import { Skeleton } from "../shared/ui";
 import { AnalyticsBridge } from "./AnalyticsBridge";
 import { AppShell } from "./AppShell";
 import { AuthGuard } from "./AuthGuard";
 import { LeaderGuard } from "./LeaderGuard";
+import { RouteErrorPage } from "./RouteErrorPage";
 import { createGroupBrowseLoader, createGroupDetailLoader, shouldRevalidateGroupBrowse } from "./routeLoaders";
 import { routeRegistry } from "./routes";
 import { SignupGuard } from "./SignupGuard";
-
-function lazyNamed(loadModule, exportName) {
-  return lazy(async () => {
-    const module = await loadModule();
-    return { default: module[exportName] };
-  });
-}
 
 const loadAccountPages = () => import("../pages/account/index.js");
 const loadActivityPostPages = () => import("../pages/activity-posts/index.js");
@@ -109,7 +104,7 @@ export const lazyPageRegistry = Object.freeze({
   RegistrationManagePage: lazyNamed(loadManagePages, "ManageRegistrationsPage"),
   ShowcasePage: lazyNamed(() => import("../pages/ShowcasePage.jsx"), "ShowcasePage"),
   SparringDetailPage: lazyNamed(() => import("../pages/sparring/SparringDetailPage.jsx"), "SparringDetailPage"),
-  SparringPage: lazy(() => import("../pages/sparring/SparringPage.jsx")),
+  SparringPage: lazyNamed(() => import("../pages/sparring/SparringPage.jsx")),
   SignupPage: lazyNamed(loadAccountPages, "SignupPage"),
   SpaceStudioPage: lazyNamed(() => import("../pages/space/SpaceStudioPage.jsx"), "StandaloneSpaceStudioPage")
 });
@@ -165,7 +160,7 @@ export function createAppRouteElements(pageRegistry, loaders = {}) {
         <Route
           key={route.path}
           lazy={async () => {
-            const module = await loadGroupPages();
+            const module = await loadWithChunkRetry(loadGroupPages);
             return { element: guardedPage(route.access, module[route.page]) };
           }}
           loader={loaders[route.page]}
@@ -210,6 +205,7 @@ export function AppRouter() {
       createRoutesFromElements(
         <Route
           element={<RouterLayout />}
+          errorElement={<RouteErrorPage />}
           hydrateFallbackElement={
             <AppShell>
               <PageLoading />

@@ -26,6 +26,25 @@
     display: none;
 }
 
+.route-error {
+    display: grid;
+    place-items: center;
+    min-height: 100dvh;
+    padding: var(--page-gutter);
+    background: var(--color-canvas);
+}
+
+.route-error__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-3);
+}
+
+.route-error__actions a {
+    text-decoration: none;
+}
+
 .skip-link {
     position: fixed;
     z-index: var(--z-toast);

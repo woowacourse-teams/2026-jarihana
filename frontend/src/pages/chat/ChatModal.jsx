@@ -1,11 +1,12 @@
-import { lazy, Suspense, useEffect, useLayoutEffect } from "react";
+import { Suspense, useEffect, useLayoutEffect } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useAuth } from "../../features/auth";
 import { useChatSession } from "../../features/chat/ChatSessionProvider";
+import { lazyNamed } from "../../shared/lazy.js";
 import { Modal } from "../../shared/ui";
 import "./chat-modal.css";
 
-const ChatContent = lazy(() => import("./ChatPage.jsx").then((module) => ({ default: module.ChatContent })));
+const ChatContent = lazyNamed(() => import("./ChatPage.jsx"), "ChatContent");
 
 export function ChatModal() {
   const auth = useAuth();
