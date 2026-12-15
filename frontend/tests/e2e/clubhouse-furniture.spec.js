@@ -32,6 +32,7 @@ test("a saved v9 room keeps a retired sofa across an edit and reload", { tag: "@
     await page.getByRole("button", { name: "메뉴 펼치기" }).click();
   }
 
+  await page.addInitScript(() => sessionStorage.setItem("clubhouse-control-guide-seen", "true"));
   await page.goto(`/groups/${group.id}/space`);
   await openEditor();
   const tools = page.getByRole("navigation", { name: "꾸미기 도구" });

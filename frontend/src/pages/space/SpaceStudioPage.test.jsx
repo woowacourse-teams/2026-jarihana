@@ -149,6 +149,15 @@ test("camera starts wider, zooms beyond both old limits and resets repeatedly", 
 
 const groupContext = { id: 42, name: "주말 보드게임", backHref: "/groups/42", membersHref: "/groups/42/members", memberCount: 8 };
 
+test("a signed-out clubhouse visitor can walk without a realtime connection", () => {
+  render(<SpaceStudioPage groupContext={groupContext} canEdit={false} clubhouse={{ mode: "use", presentation: "immersive" }} />);
+
+  expect(sceneProps.view).toBe("firstPerson");
+  expect(sceneProps.interactive).toBe(true);
+  expect(sceneProps.realtime).toBeNull();
+  expect(screen.getByRole("button", { name: "이동 조이스틱" })).toBeVisible();
+});
+
 test("a group save waits for the server, prevents duplicate saves and never writes browser storage", async () => {
   let resolveSave;
   const onSave = jest.fn(() => new Promise((resolve) => { resolveSave = resolve; }));

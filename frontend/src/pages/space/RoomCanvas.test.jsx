@@ -76,14 +76,14 @@ test("the Christmas event keeps the mouse guide until a dialog blocks walking", 
 });
 
 test.each([["cookie", "쿠키 먹기"], ["tea", "마시기"], ["camera", "사진 찍기"]])(
-  "held %s exposes a left-click action and blocks repeat consumption while pending", async (held, label) => {
+  "held %s exposes an action button and blocks reuse while pending", async (held, label) => {
     const runtime = { update: jest.fn(), command: jest.fn(), dispose: jest.fn() };
     createRoomScene.mockReturnValue(runtime);
     render(<RoomCanvas {...props()} view="thirdPerson" playMode realtime={{}} />);
     await waitFor(() => expect(createRoomScene).toHaveBeenCalledTimes(1));
     const interaction = { held, consumable: held !== "camera", camera: held === "camera", pending: false };
     act(() => createRoomScene.mock.calls[0][1].onWalkInteraction(interaction));
-    const button = screen.getByRole("button", { name: `좌클릭 · ${label}` });
+    const button = screen.getByRole("button", { name: label });
     fireEvent.click(button);
     expect(runtime.command).toHaveBeenCalledWith(held === "camera" ? "capture" : "consume");
     expect(screen.getByRole("application")).toHaveFocus();
@@ -164,8 +164,19 @@ test("play slots select without firing and expose the current touch action", asy
   await waitFor(() => expect(createRoomScene).toHaveBeenCalledTimes(1));
   const { onWalkInteraction } = createRoomScene.mock.calls[0][1];
   expect(screen.queryByRole("group", { name: "놀이 도구" })).not.toBeInTheDocument();
-  act(() => onWalkInteraction({ playAction: "PUNCH" }));
+  expect(screen.queryByText("함께 있는 아지트")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "인사" }));
+  expect(scene.command).toHaveBeenLastCalledWith("greet");
+  scene.command.mockClear();
+
+  act(() => onWalkInteraction({ playAction: "PUNCH", snowballSelected: false }));
   expect(screen.getByRole("button", { name: "맨손", pressed: true })).toHaveAttribute("aria-keyshortcuts", "1");
+  const touchSnow = screen.getByRole("button", { name: "눈덩이 모드", pressed: false });
+  fireEvent.pointerDown(touchSnow, { button: 0, pointerType: "touch" });
+  expect(scene.command).not.toHaveBeenCalled();
+  fireEvent.click(touchSnow, { detail: 1 });
+  expect(scene.command.mock.calls).toEqual([["toggleSnowball"]]);
+  scene.command.mockClear();
   const snow = screen.getByRole("button", { name: "눈덩이", pressed: false });
   fireEvent.click(snow);
   expect(scene.command.mock.calls).toEqual([[{ type: "selectPlayAction", value: "THROW_SNOWBALL" }]]);

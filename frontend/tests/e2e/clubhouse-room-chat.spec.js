@@ -12,6 +12,7 @@ test("아지트 대화를 Enter로 주고받고 새로고침한 참가자만 빈
     fixture.activeMember = member;
     // WebGL uses a canvas texture for speech. Observe its text separately from the DOM chat log.
     await tab.addInitScript(() => {
+      sessionStorage.setItem("clubhouse-control-guide-seen", "true");
       window.drawnRoomSpeech = [];
       const draw = CanvasRenderingContext2D.prototype.fillText;
       CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {

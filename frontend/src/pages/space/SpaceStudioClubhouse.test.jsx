@@ -33,10 +33,37 @@ function options() {
 }
 
 beforeEach(() => {
+  sessionStorage.setItem("clubhouse-control-guide-seen", "true");
   mockOpenMusic.mockReset();
   mockSharedCommand.mockClear();
   mockRealtimeStatus = { status: "connected" };
   delete mockRuntime.store;
+});
+
+test("the first visit pauses play for the keyboard guide, remembers completion and supports replay", () => {
+  sessionStorage.removeItem("clubhouse-control-guide-seen");
+  const props = options();
+  const { unmount } = render(<SpaceStudioPage {...props} />);
+  expect(screen.queryByRole("dialog", { name: "키보드로 이동" })).not.toBeInTheDocument();
+  act(() => sceneProps.onStatusChange("ready"));
+
+  const firstStep = screen.getByRole("dialog", { name: "키보드로 이동" });
+  expect(firstStep).toHaveTextContent("Space는 점프");
+  expect(sceneProps.walkInputBlocked).toBe(true);
+  fireEvent.click(within(firstStep).getByRole("button", { name: "다음" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "마우스로 둘러보고 행동하기" })).getByRole("button", { name: "다음" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "도움말 다시 보기" })).getByRole("button", { name: "시작" }));
+
+  expect(sceneProps.walkInputBlocked).toBe(false);
+  expect(sessionStorage.getItem("clubhouse-control-guide-seen")).toBe("true");
+  unmount();
+  render(<SpaceStudioPage {...props} />);
+  act(() => sceneProps.onStatusChange("ready"));
+  expect(screen.queryByRole("dialog", { name: "키보드로 이동" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "조작 도움말" }));
+  fireEvent.click(screen.getByRole("button", { name: "화살표 가이드 다시 보기" }));
+  fireEvent.keyDown(within(screen.getByRole("dialog", { name: "키보드로 이동" })).getByRole("button", { name: "다음" }), { key: "Escape" });
+  expect(sceneProps.walkInputBlocked).toBe(false);
 });
 
 test("the building sign follows the actual group name independently of the saved room name", () => {
@@ -120,6 +147,31 @@ test("the web preview shows the Christmas scene without an interactive event", (
   expect(sceneProps.view).toBe("front");
   expect(sceneProps.christmasEvent).toEqual({ configuration, readOnly: true });
   expect(sceneProps.onChristmasInteraction).toBeUndefined();
+});
+
+test("visitors can open the same Christmas controls and only see the membership notice after using one", () => {
+  const props = options();
+  const christmasConfiguration = {
+    tree: { x: 14, z: 21 }, gifts: [{ id: "gift-1" }], wantedSnowmen: [
+      { id: "snowman-wanted", wantedPoster: { portrait: "wanted-snowman-round.png" } }
+    ]
+  };
+  const submit = jest.fn();
+  render(<SpaceStudioPage {...props} canEdit={false} memberId={undefined}
+    christmasConfiguration={christmasConfiguration} christmasEvent={{ submit }} />);
+  act(() => sceneProps.onStatusChange("ready"));
+  const eventControls = screen.getByRole("group", { name: "크리스마스 이벤트 현황" });
+  expect(within(eventControls).getAllByRole("button")).toHaveLength(3);
+  expect(screen.queryByText(/모임원만 참여할 수 있어요/)).not.toBeInTheDocument();
+  fireEvent.click(within(eventControls).getByRole("button", { name: /선물 상자 현황/ }));
+  const dialog = screen.getByRole("dialog", { name: "크리스마스 이벤트" });
+  expect(dialog).toHaveTextContent("크리스마스 이벤트는 모임원만 참여할 수 있어요.");
+  expect(sceneProps.walkInputBlocked).toBe(true);
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(sceneProps.walkInputBlocked).toBe(false);
+  act(() => sceneProps.onChristmasInteraction("gift", "gift-1"));
+  expect(screen.getByRole("dialog", { name: "크리스마스 이벤트" })).toBeInTheDocument();
+  expect(submit).not.toHaveBeenCalled();
 });
 
 test("event targets record gifts and snowman guesses and close back into the same room", async () => {

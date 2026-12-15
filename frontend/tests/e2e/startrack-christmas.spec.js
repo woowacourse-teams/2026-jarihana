@@ -5,6 +5,7 @@ import seeds from "../fixtures/clubhouse-seeds.cjs";
 test.use({ reducedMotion: "reduce", video: "off" });
 
 async function installChristmasSpace(page, overrides = {}, { auth, isMember = true, organizer = false, geometry = {}, spawn } = {}) {
+  await page.addInitScript(() => sessionStorage.setItem("clubhouse-control-guide-seen", "true"));
   const api = await installApiFixture(page, { auth });
   if (organizer) api.activeMember = { ...leader, avatarUrl: "https://avatars.githubusercontent.com/u/33351653" };
   const startrack = seeds.blueprint("startrack");
@@ -159,25 +160,41 @@ test.describe("mobile Christmas visit", () => {
     await expect(page.getByRole("button", { name: "점프", exact: true })).toBeVisible();
     const { x, y, width, height } = await stick.boundingBox();
     const client = await page.context().newCDPSession(page);
-    const thumb = stick.locator("span");
+    const thumb = stick.locator(".clubhouse-walk-joystick__thumb");
     const center = { x: x + width / 2, y: y + height / 2, id: 1 };
     const ahead = { ...center, y: center.y - 32 };
-    const look = { x: 520, y: 150, id: 2 };
+    const look = { x: x + width * 0.8, y: center.y, id: 2 };
     const touch = (type, touchPoints) => client.send("Input.dispatchTouchEvent", { type, touchPoints });
     const canvas = page.locator(".room-canvas canvas").first();
+    expect(await canvas.evaluate(element => document.elementFromPoint(innerWidth * 0.47, innerHeight / 2) === element))
+      .toBe(true);
     await canvas.evaluate((element) => {
-      const setPointerCapture = element.setPointerCapture.bind(element);
-      element.setPointerCapture = (pointerId) => {
-        setPointerCapture(pointerId);
-        element.dataset.testLookCaptured = "true";
-      };
+      let captures = 0;
+      element.addEventListener("gotpointercapture", () => { element.dataset.testLookCaptures = String(++captures); });
     });
     await touch("touchStart", [center]);
     await touch("touchMove", [ahead]);
     await expect(thumb).not.toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
     await touch("touchStart", [ahead, look]);
-    await touch("touchMove", [ahead, { ...look, x: 570 }]);
-    await expect(canvas).toHaveAttribute("data-test-look-captured", "true");
+    await touch("touchMove", [ahead, { ...look, x: look.x + 45 }]);
+    await expect(canvas).toHaveAttribute("data-test-look-captures", "1");
+    await expect(stick).toHaveAttribute("data-active", "");
+    await expect(stick).toHaveAttribute("data-running", "");
+    await touch("touchEnd", [look]);
+
+    const snow = page.getByRole("button", { name: "눈덩이 모드" });
+    const box = await snow.boundingBox();
+    const finger = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 3 };
+    await touch("touchStart", [ahead, finger]);
+    await touch("touchMove", [ahead, { ...finger, x: finger.x - 12 }]);
+    await touch("touchMove", [ahead, { ...finger, x: finger.x - 100 }]);
+    await expect(canvas).toHaveAttribute("data-test-look-captures", "2");
+    await touch("touchEnd", [finger]);
+    await expect(snow).toHaveAttribute("aria-pressed", "false");
+    await expect(stick).toHaveAttribute("data-active", "");
+    await touch("touchStart", [ahead, finger]);
+    await touch("touchEnd", [finger]);
+    await expect(snow).toHaveAttribute("aria-pressed", "true");
     await touch("touchEnd", []);
     await expect(thumb).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
     await back.tap();
@@ -206,9 +223,14 @@ for (const auth of ["anonymous", "authenticated"]) {
     await page.goto(`/groups/${group.id}`);
     await expect(notice).toBeHidden();
     await page.getByRole("button", { name: "놀러가기" }).click({ timeout: 50_000 });
-    await expect(notice).toBeVisible({ timeout: 55_000 });
-    await expect(page.getByRole("button", { name: /이벤트 가이드|선물 상자 현황|수배 현황|트리 꾸미기/ })).toHaveCount(0);
-    await page.keyboard.press("e");
+    const progress = page.getByRole("group", { name: "크리스마스 이벤트 현황" });
+    await expect(progress).toBeVisible({ timeout: 55_000 });
+    await expect(notice).toBeHidden();
+    await expect(progress.getByRole("button", { name: "이벤트 가이드" })).toBeVisible();
+    await page.keyboard.press("q");
+    await progress.getByRole("button", { name: /선물 상자 현황/ }).click();
+    await expect(notice).toBeVisible();
+    await page.getByRole("dialog").getByRole("button", { name: "닫기", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(eventRequests).toEqual([]);
     await page.screenshot({ path: testInfo.outputPath("christmas-guest.png") });

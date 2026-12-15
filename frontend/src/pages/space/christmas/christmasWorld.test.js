@@ -83,7 +83,7 @@ test("the tree sign and wrapped presents are visible without adding hunt targets
 
   runtime.setState(undefined, true);
   expect(context.fillText).toHaveBeenCalledWith("편지를 써서 거는 트리예요", 512, 388, 896);
-  expect(runtime.targets()).toEqual([]);
+  expect(runtime.targets().map(target => target.christmasKind)).toEqual(["tree", "gift", "gift", "snowman"]);
 });
 
 test("shares five draws per gift while keeping all twelve boxes and independent lid pivots", () => {
@@ -129,7 +129,7 @@ test("legacy layouts require a reticle hit within range on the same floor", () =
   runtime.setState({ myGiftIds: ["gift-1"], ornaments: [] });
   expect(gift()?.object).not.toBe(scene.getObjectByName("gift-1"));
   runtime.setState({}, true);
-  expect(aimAt(position, 8, 2, 8)).toBeUndefined();
+  expect(aimAt(position, 8, 2, 8).object.name).toBe("christmas-notice-board");
 });
 
 test("a ray highlights the first nearby snowman it hits with the same result for a decoy and a wanted snowman", () => {
@@ -182,7 +182,7 @@ test("a late visitor still sees previously opened boxes when new ones are added"
   expect(scene.getObjectByName("gift-1").getObjectByName("gift-lid").rotation.x).toBeLessThan(-Math.PI / 2);
   expect(scene.getObjectByName(lastOldGift.id).getObjectByName("gift-lid").rotation.x).toBeLessThan(-Math.PI / 2);
   expect(scene.getObjectByName(newGift.id).getObjectByName("gift-lid").rotation.x).toBe(0);
-  expect(runtime.targets()).toHaveLength(0);
+  expect(runtime.targets().map(target => target.christmasKind)).toEqual(["tree", "gift", "gift", "gift", "gift", "snowman"]);
   expect(runtime.effectsActive()).toBe(false);
 });
 
@@ -273,12 +273,14 @@ test("the rotated notice board uses the whole model and shows live hunt progress
   runtime.setState({ myGiftIds: ["gift-1"], snowmanWinner: { nickname: "모카" } });
   expect(context.fillText).toHaveBeenCalledWith("내 기록 1 / 2", expect.any(Number), expect.any(Number), expect.any(Number));
   expect(context.fillText).toHaveBeenCalledWith("최초 발견 · 모카", expect.any(Number), expect.any(Number), expect.any(Number));
+  context.fillText.mockClear();
   runtime.setState({ myGiftIds: ["gift-1"] }, true);
-  expect(runtime.targets()).toEqual([]);
-  expect(runtime.nearbyHighlights(position)).toBeUndefined();
+  expect(runtime.targets()).toContain(target);
+  expect(aimAt(position, 5, 2, 3).id).toBe(target.id);
   expect(scene.getObjectByName("christmas-tree")).toBeDefined();
   expect(scene.getObjectByName("gift-1").getObjectByName("gift-lid").rotation.x).toBeLessThan(-Math.PI / 2);
-  expect(context.fillText).toHaveBeenCalledWith("모임원만 이벤트에 참여할 수 있어요.", 500, 465, 850);
+  expect(context.fillText).toHaveBeenCalledWith("– / 2", expect.any(Number), 463, 370);
+  expect(context.fillText).not.toHaveBeenCalledWith(expect.stringContaining("모카"), expect.any(Number), expect.any(Number), expect.any(Number));
   runtime.setState({ myGiftIds: [] });
   expect(runtime.targets().map(({ christmasKind }) => christmasKind)).toContain("gift");
 });
