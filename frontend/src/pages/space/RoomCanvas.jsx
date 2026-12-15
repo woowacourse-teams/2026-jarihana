@@ -36,7 +36,8 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
   const wasWalkInputBlocked = useRef(walkInputBlocked);
   const hasMouseLook = lookMode === "locked" || lookMode === "hover";
   const menu = interaction?.menu;
-  const choices = menu?.choices || interaction?.poseChoices;
+  const contextTarget = interaction?.target?.primaryChoice && interaction.target.choices?.length ? interaction.target : null;
+  const choices = menu?.choices || interaction?.poseChoices || contextTarget?.choices;
   const exterior = view === "exterior";
   const preview = view === "front";
   const walking = interactive && (view === "firstPerson" || view === "thirdPerson");
@@ -113,7 +114,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
   }
 
   function chooseInteraction(selection) {
-    scene.current?.chooseWalkInteraction?.(selection);
+    scene.current?.chooseWalkInteraction?.(selection, menu ? undefined : contextTarget?.id);
     host.current?.focus({ preventScroll: true });
   }
 
@@ -326,7 +327,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
           )}
           {choices && (
             <div className={menu ? "space-studio__interaction-menu" : "space-studio__interaction-poses"} role="group"
-              aria-label={menu?.target.label || "앉은 자세"} ref={menu ? interactionMenu : undefined}>
+              aria-label={menu?.target.label || contextTarget?.name || "앉은 자세"} ref={menu ? interactionMenu : undefined}>
               <div className="space-studio__interaction-choices">
                 {choices.map((choice, index) => (
                   <button type="button" key={choice.id} data-ph-capture-attribute-action={choice.action}

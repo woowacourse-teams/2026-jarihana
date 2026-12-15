@@ -11,7 +11,8 @@ import { floorSeatAnchor, seatedAvatarPlacement, usableSeatCount } from "./seate
 
 const SEAT_REACH = 2.2;
 const FEATURE_LABELS = { dashboard: "공지 읽기", activities: "활동 기록 보기", info: "모임 정보 보기", music: "음악 열기" };
-const WATER = { id: "water", label: "물 주기", action: "space_plant_water" };
+export const WATER = { id: "water", label: "물 주기", action: "space_plant_water", command: { action: "WATER" } };
+export const CAPTURE = { id: "capture", label: "사진 찍기", action: "space_camera_capture", command: { action: "CAPTURE" } };
 const FLOWER_CHOICES = [
   { id: "flowerPink", label: "분홍색", color: "#f58aaa" },
   { id: "flowerYellow", label: "노란색", color: "#ffd872" },
@@ -40,6 +41,13 @@ export function itemInteraction(item, elevation, occupied, room, canShareScreen 
   const feature = featureForRoomItem(item);
   const projector = canShareScreen && definition.capabilities.includes("screenShare");
   const plant = definition.capabilities.includes("careable");
+  const camera = definition.capabilities.includes("camera");
+  const plantChoices = plant ? (item.kind === "plant" ? GARDEN_CHOICES : [WATER]) : null;
+  let primaryChoice;
+  if (!feature && definition.capabilities.length === 1) {
+    if (plantChoices?.length === 1) primaryChoice = WATER;
+    if (camera) primaryChoice = CAPTURE;
+  }
   const drinks = DRINKS.filter(({ id }) => definition.producer?.kinds.includes(id) && portableDefinition(id));
   const snacks = SNACK_CHOICES.filter(({ id }) => definition.storage?.kinds.includes(id) && portableDefinition(id));
   const carry = drinks.length > 0 || snacks.length > 0;
@@ -63,11 +71,12 @@ export function itemInteraction(item, elevation, occupied, room, canShareScreen 
     ...(curve && { hitAreas: curvedSections(furnitureFootprint(item, size)), curve }),
     minY: anchor ? anchor.surfaceY - 0.22 : platformHeight ? elevation + platformHeight - 0.105 : elevation,
     maxY: seatAnchors?.length ? Math.max(...seatAnchors.map(anchor => anchor.y)) : elevation + height * scaleY,
-    label: seatCount ? "앉기" : feature ? FEATURE_LABELS[feature] : plant ? "화분 돌보기" : drinks.length ? "커피 내리기" : snacks.length ? "간식 고르기" : "사용하기",
-    action: seatCount ? "space_seat_sit" : undefined,
-    sharedOnly: !seatCount && !feature && !plant && !carry,
-    feature, seatCount, carry, projector,
-    choices: plant ? (item.kind === "plant" ? GARDEN_CHOICES : [WATER]) : [...drinks, ...snacks]
+    label: seatCount ? "앉기" : primaryChoice?.label ??
+      (feature ? FEATURE_LABELS[feature] : plant ? "화분 돌보기" : drinks.length ? "커피 내리기" : snacks.length ? "간식 고르기" : "사용하기"),
+    action: seatCount ? "space_seat_sit" : primaryChoice?.action,
+    sharedOnly: !seatCount && !feature && !plant && !carry && !primaryChoice,
+    feature, seatCount, carry, projector, primaryChoice,
+    choices: primaryChoice ? [] : plantChoices ?? [...drinks, ...snacks]
   };
 }
 
