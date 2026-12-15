@@ -43,7 +43,10 @@ export function createStartrackModel(compactStage = false) {
   const screenWidth = compactStage ? 9.75 : pantryCabinetWidth + 0.24;
   const facilityWalk = stagePlan.facilityWalk.map(area => area.id === "screen-plinth" ? {
     ...area,
-    ...(compactStage ? { stageMounted: true, walkSurface: { ...area.walkSurface, halfWidth: 5.25 } } : {}),
+    ...(compactStage ? {
+      stageMounted: true,
+      walkSurface: { ...area.walkSurface, halfWidth: 5.25, radiusZ: 1.19 }
+    } : {}),
     obstacle: { ...area.obstacle, width: screenWidth }
   } : area);
   const geometry = { building: stagePlan.building, walls: [], handrails, facilityWalk };
