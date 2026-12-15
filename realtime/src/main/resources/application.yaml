@@ -1,6 +1,7 @@
 server:
   port: ${PORT:8090}
   shutdown: graceful
+  forward-headers-strategy: none
 spring:
   application:
     name: jarihana-realtime

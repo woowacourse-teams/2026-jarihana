@@ -69,14 +69,14 @@ Grafana의 **Jarihana → 자리하나 · 아지트 실시간**에서 개발·�
 
 ### 아지트 방별 현재 접속 현황
 
-Grafana의 운영자 조직에서 **아지트 운영 → 자리하나 · 아지트 방별 접속 현황**을 열면 환경과 방 ID별 접속 인원 및 닉네임을 15초마다 조회한다. 방 ID는 모임 주소의 `/groups/{id}`에 해당한다. 예를 들어 크리스마스 아지트는 `prod`와 방 ID `40`으로 찾는다. 접속자가 0명인 방은 표에 표시되지 않는다.
+Grafana의 기본 조직에서 **아지트 운영 → 자리하나 · 아지트 방별 접속 현황**을 열면 환경과 방 ID별 접속 인원 및 닉네임을 15초마다 조회한다. 방 ID는 모임 주소의 `/groups/{id}`에 해당한다. 예를 들어 크리스마스 아지트는 `prod`와 방 ID `40`으로 찾는다. 접속자가 0명인 방은 표에 표시되지 않는다.
 
 조회는 공용 realtime 서버의 메모리에서 현재 연결을 읽는다. Grafana의 별도 데이터 소스가 Prometheus 즉시 조회 응답 형식을 사용하며, Alloy 수집 설정과 Prometheus 서버 설정은 그대로 사용한다. 닉네임은 기존 Prometheus나 Loki에 전송하지 않는다.
 
-1. Grafana 서버 관리 화면에서 조회 권한이 있는 운영자만 포함하는 별도 조직을 만든다. 조직 ID를 저장소 변수 `REALTIME_PRESENCE_ORG_ID`에 넣는다. 기본 조직은 이 조회에 사용하지 않는다.
-2. realtime EC2의 TCP `8080` 인바운드에 모니터링 EC2 보안 그룹을 추가하고, 저장소 변수 `REALTIME_PRESENCE_URL`에 `http://<realtime EC2 사설 주소>:8080/internal/room-presence`를 넣는다. CloudFront에 이 경로를 등록하지 않는다.
-3. 64자리 16진수 난수를 저장소 시크릿 `REALTIME_PRESENCE_TOKEN`에 등록하고 **Realtime Deploy**, **Monitoring Deploy**를 실행한다. 두 워크플로가 같은 시크릿을 사용한다. 시크릿이 없으면 realtime은 조회를 비활성화한다.
-4. 운영자 조직에서 방을 열고 대시보드에 인원과 닉네임이 나타나는지 확인한다. 해당 방에서 나간 뒤 새로 고치면 인원이 줄고, 마지막 참가자가 나가면 행이 사라져야 한다.
+1. realtime EC2의 TCP `8080` 인바운드에 모니터링 EC2 보안 그룹을 추가한다. CloudFront에 조회 경로를 등록하지 않는다.
+2. 저장소 변수 `REALTIME_PRESENCE_URL`에 `http://<realtime EC2 사설 주소>:8080/internal/room-presence`를 넣는다. realtime은 기존 저장소 변수 `MONITORING_BIND_ADDRESS`와 요청의 실제 연결 IP가 일치할 때만 응답한다.
+3. **Realtime Deploy**, **Monitoring Deploy**를 실행한다. Grafana 기본 조직에 접근할 수 있는 사용자는 대시보드와 데이터 소스를 사용할 수 있다.
+4. 아지트에 입장한 뒤 대시보드에 인원과 닉네임이 나타나는지 확인한다. 해당 방에서 나간 뒤 새로 고치면 인원이 줄고, 마지막 참가자가 나가면 행이 사라져야 한다.
 
 ## PostgreSQL 연결
 
