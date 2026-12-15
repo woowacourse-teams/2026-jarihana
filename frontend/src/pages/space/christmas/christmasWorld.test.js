@@ -253,24 +253,6 @@ test("visitors see fireworks rise from the gift and wanted snowman and expire", 
   expect(scene.getObjectByName("christmas-firework")).toBeUndefined();
 });
 
-test("scoreboard attaches to the real screen, updates data, and restores its original material", () => {
-  const scene = new THREE.Scene(), shell = new THREE.Group();
-  const original = new THREE.MeshBasicMaterial();
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(8, 4.5), original);
-  screen.name = "presentation-screen"; screen.position.set(0, 2.8, -7); shell.add(screen);
-  runtime = createChristmasWorld(scene, configuration, jest.fn());
-  runtime.attachScreen(shell);
-  expect(screen.material).not.toBe(original);
-  expect(screen.material.map.isCanvasTexture).toBe(true);
-  runtime.setState({ giftRanking: [{ rank: 1, nickname: "크루", count: 5 }], snowmanWinner: { nickname: "산타" } });
-  expect(context.fillText).toHaveBeenCalledWith("1  크루", 74, 256, 590);
-  expect(context.fillText).toHaveBeenCalledWith("산타 님 발견!", 890, 433, 300);
-  expect(runtime.targets().find(target => target.christmasKind === "screen")).toMatchObject({ floor: 0, x: 0, action: "christmas_progress_open" });
-  runtime.detachScreen();
-  expect(screen.material).toBe(original);
-  expect(runtime.targets().some(target => target.christmasKind === "screen")).toBe(false);
-});
-
 test("the rotated notice board uses the whole model and shows live hunt progress", () => {
   const scene = new THREE.Scene();
   const noticeBoard = { x: 5, y: 0, z: 3, rotation: Math.PI / 2 };
@@ -461,14 +443,9 @@ test("snow falls in the yard and wraps above the roof even as the camera crosses
   expect(flakesBelowRoofOutside).toBeGreaterThan(0);
 });
 
-test("disposing an event removes its objects and owned screen texture", () => {
-  const scene = new THREE.Scene(), shell = new THREE.Group();
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(8, 4.5), new THREE.MeshBasicMaterial());
-  screen.name = "presentation-screen"; shell.add(screen);
+test("disposing an event removes its objects", () => {
+  const scene = new THREE.Scene();
   runtime = createChristmasWorld(scene, configuration, jest.fn());
-  runtime.attachScreen(shell);
-  const disposeTexture = jest.spyOn(screen.material.map, "dispose");
   runtime.dispose(); runtime = undefined;
   expect(scene.children).toHaveLength(0);
-  expect(disposeTexture).toHaveBeenCalledTimes(1);
 });

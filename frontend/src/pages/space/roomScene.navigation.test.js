@@ -59,7 +59,7 @@ jest.mock("./roomRendering", () => ({ createRoomRendering: jest.fn((renderer, sc
   render: jest.fn((camera) => renderer.render(scene, camera)), prepareFlight: jest.fn(), resize: jest.fn(), dispose: jest.fn()
 })) }));
 jest.mock("./christmas/christmasWorld", () => ({ createChristmasWorld: () => ({
-  setState() {}, attachScreen() {}, targets: () => [], animate() {}, effectsActive: () => false,
+  setState() {}, targets: () => [], animate() {}, effectsActive: () => false,
   nearbyHighlights: () => [], letterAt() {}, setTarget() {}, dispose() {}
 }) }));
 jest.mock("./roomPicking", () => ({ pickRoomItem: jest.fn() }));

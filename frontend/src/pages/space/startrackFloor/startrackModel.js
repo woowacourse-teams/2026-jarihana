@@ -10,7 +10,7 @@ import stagePlan from "./stagePlan.json";
 const seatingScale = 0.9 * 2 / 3;
 const additionalRise = 0.60;
 
-export function createStartrackModel() {
+export function createStartrackModel(compactStage = false) {
   const { fixedItems, plank, planter } = stagePlan;
   const plankDefinition = { ...plank, curveRise: plank.curveRise + additionalRise, depth: plank.depth + additionalRise };
   const plankHeight = plank.walkableHeight;
@@ -39,8 +39,15 @@ export function createStartrackModel() {
     }
     return rail;
   });
+  const cabinetWidth = compactStage ? 9.438 : pantryCabinetWidth;
+  const screenWidth = compactStage ? 9.75 : pantryCabinetWidth + 0.24;
   const facilityWalk = stagePlan.facilityWalk.map(area => area.id === "screen-plinth" ? {
-    ...area, obstacle: { ...area.obstacle, width: pantryCabinetWidth + 0.24 }
+    ...area,
+    ...(compactStage ? {
+      stageMounted: true,
+      walkSurface: { ...area.walkSurface, halfWidth: 5.25, radiusZ: 2.49 }
+    } : {}),
+    obstacle: { ...area.obstacle, width: screenWidth }
   } : area);
   const geometry = { building: stagePlan.building, walls: [], handrails, facilityWalk };
   const shell = createClubhouseArchitecture(geometry, {
@@ -108,12 +115,19 @@ export function createStartrackModel() {
   equipment.position.z += startrackSeatingAdvance;
   seating.getObjectByName("bleacher-rear-bins").position.z += startrackSeatingAdvance;
   const stage = model.getObjectByName("startrack-presentation");
-  const frame = stage.getObjectByName("display-frame");
-  const originalHeight = frame.geometry.parameters.height;
-  const bottom = frame.position.y - originalHeight / 2;
-  const height = 3.55 - bottom;
-  frame.scale.y = height / originalHeight;
-  frame.position.y = bottom + height / 2;
-  addStartrackPantry(stage, geometry.facilityWalk.find(facility => facility.id === "screen-plinth"));
+  if (!compactStage) {
+    const frame = stage.getObjectByName("display-frame");
+    const originalHeight = frame.geometry.parameters.height;
+    const bottom = frame.position.y - originalHeight / 2;
+    const height = 3.55 - bottom;
+    // Keep the existing ceiling clearance and the screen's 16:9 proportions.
+    const screenScale = height / originalHeight;
+    frame.scale.set(screenScale, screenScale, 1);
+    frame.position.y = bottom + height / 2;
+    for (const foot of stage.getObjectsByProperty("name", "display-foot")) {
+      foot.position.x = frame.position.x + (foot.position.x - frame.position.x) * screenScale;
+    }
+  }
+  addStartrackPantry(stage, geometry.facilityWalk.find(facility => facility.id === "screen-plinth"), cabinetWidth);
   return model;
 }

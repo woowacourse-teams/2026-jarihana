@@ -16,10 +16,11 @@ const asArea = ({ min, max }) => ({ minX: min.x, maxX: max.x, minZ: min.z, maxZ:
 const vector = () => new THREE.Vector3();
 const yardDoorRightX = planPoint(1219, 1253).x;
 
-export function createStartrackFloor(includeBlueprint = false, winterYard = false) {
-  const { root, interiors, seats, lowerWalkables, floorSurfaces, floorContacts } = createFloorModel(winterYard);
+export function createStartrackFloor(includeBlueprint = false, winterYard = false, compactStage = false) {
+  const ceilingHeight = compactStage ? 6.65 : openCeilingHeight;
+  const { root, interiors, seats, lowerWalkables, floorSurfaces, floorContacts } = createFloorModel(winterYard, ceilingHeight);
   interiors.userData.walkthroughOnly = true;
-  const base = createStartrackModel();
+  const base = createStartrackModel(compactStage);
   const original = centerOf(stagePlan.building);
   base.rotation.y = -Math.PI / 2;
   base.position.set(startrackAnchor.x + original.z, 0, startrackAnchor.z - original.x - 2.15);
@@ -45,9 +46,10 @@ export function createStartrackFloor(includeBlueprint = false, winterYard = fals
     root.userData.startrackLighting = bakeFloorLighting(buildingBounds, floorContacts, root, interiors.userData.lightPoints);
     addConcreteFloor(interiors, floorSurfaces, stage.getObjectByName("screen-plinth"));
   }
-  addStageCamera(interiors, boundsOf(screen), openCeilingHeight);
+  addStageCamera(interiors, boundsOf(screen), ceilingHeight);
   if (!includeBlueprint) return { root };
-  const geometry = floorGeometry({ root, base, stage, screen, seating, seats, lowerWalkables });
+  const geometry = floorGeometry({ root, base, stage, screen, seating, seats, lowerWalkables, ceilingHeight });
+  if (compactStage) geometry.compactStage = true;
   const spawn = { ...planPoint(1111, 825), y: 0 };
   const yardBoardZ = buildingBounds.maxZ + 0.9;
   const defaultRoom = { ...stagePlan.room, items: [
@@ -59,8 +61,8 @@ export function createStartrackFloor(includeBlueprint = false, winterYard = fals
   return { root, geometry, spawn, defaultRoom };
 }
 
-function floorGeometry({ root, base, stage, screen, seating, seats, lowerWalkables }) {
-  const building = { ...buildingBounds, height: openCeilingHeight };
+function floorGeometry({ root, base, stage, screen, seating, seats, lowerWalkables, ceilingHeight }) {
+  const building = { ...buildingBounds, height: ceilingHeight };
   const b = building;
   const y = yardBounds;
   const entrance = { ...y, minZ: b.maxZ };
@@ -73,7 +75,7 @@ function floorGeometry({ root, base, stage, screen, seating, seats, lowerWalkabl
   const box = (x1, x2, z1, z2) => ({
     x: (x1 + x2) / 2, z: (z1 + z2) / 2, width: x2 - x1, depth: z2 - z1
   });
-  const wall = (x1, x2, z1, z2) => walls.push({ ...box(x1, x2, z1, z2), height: openCeilingHeight });
+  const wall = (x1, x2, z1, z2) => walls.push({ ...box(x1, x2, z1, z2), height: ceilingHeight });
   const left = planPoint(1166, 1253).x;
   wall(b.minX, left, b.maxZ - 0.05, b.maxZ + 0.05);
   wall(yardDoorRightX, b.maxX, b.maxZ - 0.05, b.maxZ + 0.05);
@@ -172,7 +174,7 @@ function floorGeometry({ root, base, stage, screen, seating, seats, lowerWalkabl
   const deck = boundsOf(stageDeck);
   // The rounded lip is low enough to step up to from the presentation aisle.
   const { min, max } = deck;
-  for (let z = min.z; z < max.z; z += 0.25) {
+  for (let z = min.z; max.z - z > 0.000001; z += 0.25) {
     let first, last;
     const endZ = Math.min(z + 0.25, max.z);
     for (let x = min.x; x <= max.x; x += 0.05) {

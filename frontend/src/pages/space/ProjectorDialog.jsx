@@ -52,7 +52,7 @@ export function ProjectorDialog({ assetId, memberId, connected, canPresent, shar
       {playing && <Button data-ph-capture-attribute-action="space_screen_share_view" onClick={onClose}>{laptop ? "맥북 화면 보기" : "스크린 보기"}</Button>}
       {phase !== "idle" && <Button variant="secondary" data-ph-capture-attribute-action="space_screen_share_stop" onClick={() => controller.stop(share?.shareId)}>
         {phase === "presenting" ? "발표 종료" : phase === "watching" ? "시청 종료" : "취소"}</Button>}
-      {!laptop && <Button variant="secondary" data-ph-capture-attribute-action="space_projector_info" onClick={() => { onClose(); onInfo(); }}>모임 정보 보기</Button>}
+      {!laptop && onInfo && <Button variant="secondary" data-ph-capture-attribute-action="space_projector_info" onClick={() => { onClose(); onInfo(); }}>모임 정보 보기</Button>}
     </div>
   </Modal>;
 }

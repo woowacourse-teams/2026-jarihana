@@ -25,7 +25,7 @@ import { createRemotePlayers } from "./roomRemotePlayers.js";
 import { placeSpeechAboveHead, speechSprite } from "./roomSpeech.js";
 import { fitSeatedAvatar, seatedAvatarPlacement } from "./seatedAvatar.js";
 import { createWalkthrough } from "./roomWalkthrough";
-import { geometryVersion, getRoomLayout, itemElevation, roomArchitectureStyle, roomSpawn, ROOM_BLUEPRINT } from "./roomLayout";
+import { geometryVersion, getRoomLayout, itemElevation, roomArchitectureStyle, roomSpawn, ROOM_BLUEPRINT, hasStartrackStageScreen } from "./roomLayout";
 import { getDioramaBounds } from "./islandLayout";
 import { createIslandHorizon } from "./islandHorizon";
 import { createRoomSkyBackdrop, frameRoomBackdrop } from "./roomSkyBackdrop";
@@ -37,7 +37,7 @@ import { DEFAULT_ROOM_ZOOM } from "./roomCameraZoom";
 import { isWalkablePosition } from "./roomNavigation";
 import { createRoomGreeters } from "./roomGreeters";
 import { commonFunctionForItem } from "./commonFunctionAssets";
-import { ROOM_LIGHT_SWITCH_ID } from "./clubhouseInteractions";
+import { ROOM_LIGHT_SWITCH_ID, STARTRACK_STAGE_SCREEN } from "./clubhouseInteractions";
 import { GARDEN_CHOICES, itemInteraction, lightInteraction, wallBlocks } from "./walkInteractions";
 import { pickRoomItem } from "./roomPicking";
 import { exhibitMessage, exhibitRecords, memoryForExhibit } from "./activityExhibit";
@@ -202,7 +202,8 @@ export function createRoomScene(container, callbacks) {
       laptop.visible = furniture?.visible ?? true;
       display.surface.set(laptop, video);
     } else {
-      display.surface.set(seatShare ? null : furniture, video);
+      const screen = assetId === STARTRACK_STAGE_SCREEN.id && hasStartrackStageScreen(room) ? shell : furniture;
+      display.surface.set(seatShare ? null : screen, video);
       removeLaptop(display);
     }
   }
@@ -588,7 +589,6 @@ export function createRoomScene(container, callbacks) {
         render();
       }, { compact });
       christmasWorld.setState(christmasEvent.state, christmasEvent.readOnly, christmasEvent.sharedGiftIds);
-      christmasWorld.attachScreen(shell);
       rebuildInteractionTargets();
       walkthrough.refreshInteractions();
       renderer.shadowMap.needsUpdate = true;
@@ -771,6 +771,16 @@ export function createRoomScene(container, callbacks) {
     interactionTargets = room.items.map((item) =>
       itemInteraction(item, itemElevations.get(item.id) ?? placedItemElevation(item, room), occupied.has(item.id), room, realtime?.canShareScreen)).filter(Boolean);
     interactionTargets.push(...(christmasWorld?.targets() ?? []));
+    const screen = realtime?.canShareScreen && hasStartrackStageScreen(room) && shell.getObjectByName("display-frame");
+    if (screen) {
+      const { min, max } = new THREE.Box3().setFromObject(screen);
+      interactionTargets.push({
+        id: STARTRACK_STAGE_SCREEN.id, name: "스타트랙 대형 스크린",
+        x: (min.x + max.x) / 2, z: (min.z + max.z) / 2, width: max.x - min.x, depth: max.z - min.z,
+        floor: getRoomLayout(room).mezzanine?.height ?? 0, minY: min.y, maxY: max.y,
+        projector: true, feature: "screenShare", sharedOnly: true
+      });
+    }
     const wallSwitch = shell.getObjectByName(ROOM_LIGHT_SWITCH_ID);
     if (wallSwitch && capabilitiesFor(ROOM_LIGHT_SWITCH_ID).capabilities.includes("switchable")) {
       const { x, y, z } = wallSwitch.position;
@@ -887,7 +897,7 @@ export function createRoomScene(container, callbacks) {
 
   function rebuildShell(nextRoom) {
     gardenChanges.clear();
-    christmasWorld?.detachScreen();
+    detachFurnitureScreen(STARTRACK_STAGE_SCREEN.id);
     if (shell) { scene.remove(shell); disposeObject(shell); }
     const colors = surfaceColors(nextRoom);
     if (roomArchitectureStyle(nextRoom) === "startrack" && !startrackReflections) {
@@ -902,9 +912,9 @@ export function createRoomScene(container, callbacks) {
       }
     }
     const layout = getRoomLayout(nextRoom);
-    const floorPlan = roomArchitectureStyle(nextRoom) === "startrack" && geometryVersion(nextRoom) >= 19;
+    const floorPlan = hasStartrackStageScreen(nextRoom);
     const winterYard = floorPlan && Boolean(layout.christmasScenery);
-    shell = floorPlan ? createStartrackFloor(false, winterYard).root : createRoomShell({ floorColor: colors.floor, wallColor: colors.wall,
+    shell = floorPlan ? createStartrackFloor(false, winterYard, layout.compactStage === true).root : createRoomShell({ floorColor: colors.floor, wallColor: colors.wall,
       [ROOM_BLUEPRINT]: nextRoom[ROOM_BLUEPRINT], template: nextRoom.template, version: nextRoom.version, atmosphere: nextRoom.atmosphere, onSurfaceReady: render, accentColor: nextRoom.accentColor, matColor: nextRoom.matColor });
     applyBakedWallOcclusion(shell, nextRoom.template, geometryVersion(nextRoom));
     batchRoomDetails(shell);
@@ -914,7 +924,6 @@ export function createRoomScene(container, callbacks) {
     if (christmasYard) shell.add(christmasYard);
     if (!floorPlan) shell.add(createRoomCeilingLighting(layout));
     scene.add(shell);
-    christmasWorld?.attachScreen(shell);
   }
 
   function revealIsland(amount) {

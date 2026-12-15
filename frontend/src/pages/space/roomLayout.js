@@ -347,6 +347,10 @@ export function getRoomLayout(template = "lounge", version = 11) {
     clearPaths: layout.clearPaths.map((path) => ({ ...path, maxZ: Math.min(path.maxZ, island?.entrance.maxZ || ENTRANCE.maxZ) }))
   };
 }
+export function hasStartrackStageScreen(room) {
+  return roomArchitectureStyle(room) === "startrack" && geometryVersion(room) >= 19;
+}
+
 export function christmasFrontYard({ building, yard }) {
   return { minX: building.minX, maxX: building.maxX, minZ: building.maxZ,
     maxZ: Math.min(yard.maxZ, building.maxZ + 16) };
@@ -369,7 +373,7 @@ export function facilityBounds(template, placement = false, version = 9) {
   if (template?.[ROOM_BLUEPRINT]) {
     const { geometry, blueprintRef } = template[ROOM_BLUEPRINT];
     const areas = geometry[placement ? "facilityPlacement" : "facilityWalk"] ?? [];
-    if ((blueprintRef.templateKey === "startrack" && blueprintRef.version === 19) ||
+    if ((blueprintRef.templateKey === "startrack" && (blueprintRef.version === 19 || geometry.compactStage)) ||
       (blueprintRef.templateKey === "startrack-christmas" && blueprintRef.version === 20)) {
       return alignRestroomBounds(areas);
     }

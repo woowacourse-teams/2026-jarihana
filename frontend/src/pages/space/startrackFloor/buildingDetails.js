@@ -255,7 +255,7 @@ export function addLibrary({
   root.add(mural);
 }
 
-export function createInteriorEnvelope(bounds, color, wallMaterial, floorContacts = []) {
+export function createInteriorEnvelope(bounds, color, wallMaterial, floorContacts = [], ceilingHeight = openCeilingHeight) {
   const group = new THREE.Group();
   group.name = "interior-walls-and-ceiling";
   const cube = new THREE.BoxGeometry(1, 1, 1);
@@ -288,7 +288,7 @@ export function createInteriorEnvelope(bounds, color, wallMaterial, floorContact
   const centerZ = (minZ + maxZ) / 2;
   const width = maxX - minX;
   const depth = maxZ - minZ;
-  box(palette.ceiling, centerX, centerZ, width, depth, 0.24, openCeilingHeight);
+  box(palette.ceiling, centerX, centerZ, width, depth, 0.24, ceilingHeight);
 
   // Window bays alternate concrete columns, aluminum mullions and white roller blinds.
   function windowRow(start, end, fixed, acrossX, gridStart = start) {
@@ -302,16 +302,16 @@ export function createInteriorEnvelope(bounds, color, wallMaterial, floorContact
       box(tint, acrossX ? middle : fixed, acrossX ? fixed : middle,
         acrossX ? right - left : thickness, acrossX ? thickness : right - left, height, bottom);
     }
-    const windowHead = openCeilingHeight - 0.53;
+    const windowHead = ceilingHeight - 0.53;
     const blindTop = windowHead - 0.10;
     section((start + end) / 2, end - start, 0.24, 0.49, windowHead + 0.04, color.concrete);
     if (start > gridStart) {
-      section(start + 0.037, 0.074, windowFrameDepth, openCeilingHeight - 0.59, 0.59, palette.frame);
+      section(start + 0.037, 0.074, windowFrameDepth, ceilingHeight - 0.59, 0.59, palette.frame);
     }
     for (let bay = 0; bay < count; bay++) {
       const edge = gridStart + bay * pitch;
       const mid = edge + pitch / 2;
-      section(edge, 0.074, windowFrameDepth, openCeilingHeight - 0.59, 0.59, palette.frame);
+      section(edge, 0.074, windowFrameDepth, ceilingHeight - 0.59, 0.59, palette.frame);
       section(mid, pitch, 0.09, 0.065, 0.62, palette.frame);
       section(mid, pitch, windowFrameDepth, 0.065, 1.40, palette.frame);
       section(mid, pitch - 0.09, 0.035, windowHead - 0.68, 0.68, "window");
@@ -327,12 +327,12 @@ export function createInteriorEnvelope(bounds, color, wallMaterial, floorContact
   windowRow(minX, point(1166, 1253).x, maxZ, true, originalWestX);
   windowRow(point(1219, 1253).x, maxX, maxZ, true);
   windowRow(minZ, maxZ, minX, false);
-  block(color.concrete, 1968, northFacade, 1973, 1253, openCeilingHeight - 0.6, 0.6);
+  block(color.concrete, 1968, northFacade, 1973, 1253, ceilingHeight - 0.6, 0.6);
 
   // Exposed service runs sit above the linear fixtures seen through the public spaces.
-  const lightRailBase = openCeilingHeight - 0.57;
-  const pipeCenter = openCeilingHeight - 0.25;
-  const ductBase = openCeilingHeight - 0.33;
+  const lightRailBase = ceilingHeight - 0.57;
+  const pipeCenter = ceilingHeight - 0.25;
+  const ductBase = ceilingHeight - 0.33;
   const clearance = 0.22;
   function exposedSpans(acrossX, offset, breadth, start, end) {
     let spans = [[start, end]];
@@ -373,7 +373,7 @@ export function createInteriorEnvelope(bounds, color, wallMaterial, floorContact
       servicePipe(x + offset, pipeCenter, centerZ, 0.12, depth - 0.45);
       for (let z = minZ + 3.5; z < maxZ; z += 6.3) {
         servicePipe(x + offset, pipeCenter, z, 0.145, 0.105);
-        serviceBox("#6e7373", x + offset, z, 0.042, 0.040, 0.22, openCeilingHeight - 0.22);
+        serviceBox("#6e7373", x + offset, z, 0.042, 0.040, 0.22, ceilingHeight - 0.22);
       }
     }
   }
@@ -383,7 +383,7 @@ export function createInteriorEnvelope(bounds, color, wallMaterial, floorContact
     servicePipe(centerX, pipeCenter - 0.03, z + 2.17, 0.14, width - 0.6, true);
     for (let x = originalWestX + 2.4; x < maxX - 1.2; x += 3.20) {
       serviceBox("#a1a4a2", x, z + 1.56, 0.034, 0.76, 0.315, ductBase - 0.012, true);
-      serviceBox("#666c6c", x, z + 1.23, 0.042, 0.047, 0.18, openCeilingHeight - 0.16);
+      serviceBox("#666c6c", x, z + 1.23, 0.042, 0.047, 0.18, ceilingHeight - 0.16);
     }
     const ductZ = z + 1.56;
     if (ductZ <= maxZ - 0.5) {
@@ -427,17 +427,17 @@ export function createInteriorEnvelope(bounds, color, wallMaterial, floorContact
 
   // The lifts and restroom use dropped gypsum ceilings in the reference photos.
   block("#e4e2d9", 1032, 472, 1192, 796, 0.20, entranceCeilingHeight);
-  block(color.concrete, 652, 472, 1032, 796, openCeilingHeight - 1.30, 1.30);
-  block(color.concrete, 1192, 472, 1596, 796, openCeilingHeight - 1.30, 1.30);
+  block(color.concrete, 652, 472, 1032, 796, ceilingHeight - 1.30, 1.30);
+  block(color.concrete, 1192, 472, 1596, 796, ceilingHeight - 1.30, 1.30);
   for (const [x1, y1, x2, y2, bottom, finish] of publicPartitions) {
-    block(color[finish], x1, y1, x2, y2, openCeilingHeight - bottom, bottom);
+    block(color[finish], x1, y1, x2, y2, ceilingHeight - bottom, bottom);
   }
   for (const { y, hallLeft, hallRight, frameLeft, frameRight } of entrancePortals) {
     const z = point(hallLeft, y).z;
     const header = (left, right, bottom) => {
       if (right <= left) return;
       const start = point(left, y).x, end = point(right, y).x;
-      box(color.concrete, (start + end) / 2, z, end - start, 0.20, openCeilingHeight - bottom, bottom);
+      box(color.concrete, (start + end) / 2, z, end - start, 0.20, ceilingHeight - bottom, bottom);
     };
     header(frameLeft, frameRight, entranceFrameHead);
     header(hallLeft - (frameLeft > hallLeft ? 1 : 0), frameLeft, entranceCeilingHeight);
@@ -459,11 +459,11 @@ export function createInteriorEnvelope(bounds, color, wallMaterial, floorContact
   const headerStart = point(eastLiftCoreOutside, entranceSouth);
   const headerEndX = point(1677, entranceSouth).x - halfWall;
   box(color.plaster, (headerStart.x + headerEndX) / 2, headerStart.z - halfWall,
-    headerEndX - headerStart.x, halfWall * 2, openCeilingHeight - restroomCorridorCeiling, restroomCorridorCeiling);
+    headerEndX - headerStart.x, halfWall * 2, ceilingHeight - restroomCorridorCeiling, restroomCorridorCeiling);
   const liftCoreFace = point(1190, entranceSouth);
   const liftCoreEndX = point(1596, entranceSouth).x;
   box(color.concrete, (liftCoreFace.x + liftCoreEndX) / 2, liftCoreFace.z,
-    liftCoreEndX - liftCoreFace.x, 0.20, openCeilingHeight - 1.48, 1.48);
+    liftCoreEndX - liftCoreFace.x, 0.20, ceilingHeight - 1.48, 1.48);
   function downlight(px, py, ceiling) {
     const { x, z } = point(px, restroomY(py));
     box(lightColor, x, z, 0.22, 0.16, 0.025, ceiling - 0.025);
@@ -487,7 +487,7 @@ export function createInteriorEnvelope(bounds, color, wallMaterial, floorContact
   // Fit the jambs, headers and return walls to the same finished edges.
   const wallWidth = halfWall * 2;
   function restroomWall(tint, x, z, width, depth) {
-    box(tint, x, z, width, depth, openCeilingHeight, 0);
+    box(tint, x, z, width, depth, ceilingHeight, 0);
     floorContacts.push({ x, z, width, depth, yaw: 0 });
   }
   for (const [x1, y1, x2, y2, , tint = color.plaster] of restroomWalls) {
@@ -506,7 +506,7 @@ export function createInteriorEnvelope(bounds, color, wallMaterial, floorContact
   for (const [start, end] of restroomEntrances) {
     const a = point(1677, start), b = point(1677, end);
     box(color.plaster, a.x, (a.z + b.z) / 2, wallWidth, b.z - a.z - wallWidth,
-      openCeilingHeight - restroomDoorHead, restroomDoorHead);
+      ceilingHeight - restroomDoorHead, restroomDoorHead);
   }
 
   // Full heights for enclosed spaces are used only at eye level.
@@ -517,15 +517,15 @@ export function createInteriorEnvelope(bounds, color, wallMaterial, floorContact
   ]) {
     const a = point(x1, y1), b = point(x2, y2);
     box(color.plaster, (a.x + b.x) / 2, (a.z + b.z) / 2,
-      b.x - a.x || 0.20, b.z - a.z || 0.20, openCeilingHeight - 1.25, 1.25);
+      b.x - a.x || 0.20, b.z - a.z || 0.20, ceilingHeight - 1.25, 1.25);
   }
 
   // Meet the lower partitions flush at the service-room corner.
   const corner = point(mechanicalDoor.fixed, 365);
   const left = point(1540, 365).x;
   const north = point(0, northFacade).z, south = point(0, restroomNorth).z;
-  box(color.plaster, (left + corner.x) / 2, corner.z, corner.x - left, 0.20, openCeilingHeight - 1.25, 1.25);
-  box(color.plaster, corner.x, (north + south) / 2, 0.20, south - north, openCeilingHeight - 1.25, 1.25);
+  box(color.plaster, (left + corner.x) / 2, corner.z, corner.x - left, 0.20, ceilingHeight - 1.25, 1.25);
+  box(color.plaster, corner.x, (north + south) / 2, 0.20, south - north, ceilingHeight - 1.25, 1.25);
 
   // The doorway crosses a change of plan scale. Size both leaves in metres on the corridor face.
   const faceX = corner.x - 0.10;
@@ -551,7 +551,7 @@ export function createInteriorEnvelope(bounds, color, wallMaterial, floorContact
       if (acrossX) block(color, begin, low, finish, high, height, bottom);
       else block(color, low, begin, high, finish, height, bottom);
     }
-    part(color.plaster, start, end, 7, openCeilingHeight - 2.35, 2.35);
+    part(color.plaster, start, end, 7, ceilingHeight - 2.35, 2.35);
     part(palette.steel, start, end, 6, 0.10, 2.25);
     part(palette.steel, start, start + 2, 6, 2.25, 0);
     part(palette.steel, end - 2, end, 6, 2.25, 0);

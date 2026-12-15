@@ -50,6 +50,30 @@ class RoomLayoutTest {
         assertThat(layout.pathAllowed(new Vec3(centerX, from.y(), centerZ), new Vec3(centerX, 0, centerZ), false)).isFalse();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"11:lounge", "17:startrack"})
+    void blueprintsWithoutTheThirteenthFloorScreenDoNotRegisterAStageProjector(String blueprintKey) {
+        var blueprint = TestBlueprints.runtime(blueprintKey);
+        var layout = catalog.read(1, 1, blueprint.defaultRoom(), blueprint, TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);
+        assertThat(layout.assets()).doesNotContainKey("startrack-stage-screen");
+    }
+
+    @Test
+    void stageScreenUsesThePublishedFrameEvenIfAnItemReusesItsId() {
+        var blueprint = TestBlueprints.runtime("19:startrack");
+        var document = (ObjectNode) blueprint.defaultRoom().deepCopy();
+        document.withArray("items").addObject().put("id", "startrack-stage-screen").put("kind", "table").put("x", -8).put("z", 8);
+        var layout = catalog.read(1, 1, document, blueprint, TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);
+        var stageScreen = layout.asset("startrack-stage-screen", "screenShare");
+        assertThat(stageScreen.position().x()).isBetween(-27.335, -27.334);
+        assertThat(stageScreen.position().y()).isZero();
+        assertThat(stageScreen.position().z()).isBetween(-3.602, -3.601);
+        assertThat(stageScreen.width()).isBetween(0.14, 0.15);
+        assertThat(stageScreen.depth()).isBetween(8.39, 8.41);
+        assertThat(stageScreen.obstacle()).isFalse();
+        assertThat(stageScreen.reachable(new Vec3(-28.9, -3.8, -3.6))).isFalse();
+    }
+
     @Test
     void loungeWallsCannotBeCrossedEvenWhenEndpointsAreWalkable() {
         RoomLayout layout = empty("lounge");
