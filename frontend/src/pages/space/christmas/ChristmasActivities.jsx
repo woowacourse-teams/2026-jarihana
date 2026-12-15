@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BookOpen } from "lucide-react";
+import { lazyNamed } from "../../../shared/lazy.js";
 import { Button, Modal } from "../../../shared/ui/index.js";
 import { findSnowmanWinner } from "../../../features/group-space/christmasPlacement.js";
 import { ChristmasStatusBoard } from "./ChristmasStatusBoard.jsx";
@@ -9,7 +10,7 @@ import { createYardLetterDialog } from "./tree/tree-letter-dialog.js";
 import "./christmas-activities.css";
 import "./tree/tree-editor.css";
 
-const TreeEditor = lazy(() => import("./ChristmasTreeEditor.jsx").then(({ ChristmasTreeEditor }) => ({ default: ChristmasTreeEditor })));
+const TreeEditor = lazyNamed(() => import("./ChristmasTreeEditor.jsx"), "ChristmasTreeEditor");
 
 export function useChristmasActivities(event, { active, guest, giftCount, guideReady }) {
   const [selection, setSelection] = useState(null);

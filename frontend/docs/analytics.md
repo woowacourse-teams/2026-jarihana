@@ -1,5 +1,10 @@
 # PostHog 행동 분석
 
+## 페이지 오류 복구
+
+사용자가 오류 화면에서 직접 다시 불러오면 `route_reload`, 홈으로 이동하면 `group_home`을 사용한다.
+자동 재시도와 자동 새로고침은 클릭으로 기록하지 않는다.
+
 ## 상점 미리보기
 
 진입은 `shop_open`, 카테고리는 `shop_category_change`, 상품 선택은 `shop_product_select`, 마이페이지 이동은
