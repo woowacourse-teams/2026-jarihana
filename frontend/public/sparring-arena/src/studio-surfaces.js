@@ -259,21 +259,28 @@ function drawShirtDetails(ctx, cloth) {
   ctx.restore();
 }
 
-export function createStudioSurfaces() {
-  const makeSurface = (size,height = size) => {
+export function createStudioSurfaces({ textureScale = 1, fabricTexture, clothing } = {}) {
+  const makeSurface = (width, height = width) => {
     const canvas = document.createElement('canvas');
-    canvas.width = size; canvas.height = height;
+    canvas.width = width * textureScale;
+    canvas.height = height * textureScale;
     const ctx = canvas.getContext('2d');
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     return { ctx, texture, key: '' };
   };
   const face = makeSurface(512);
-  const outfit = makeSurface(256);
-  const shirtDetails = makeSurface(512,256);
+  // Only fixed exhibits supply a cache. Editable avatars keep their own redrawable canvases.
+  const sharedSurface = (width, key) => {
+    const id = `${textureScale}:${width}:${key}`;
+    if (!clothing.has(id)) clothing.set(id, makeSurface(width, 256));
+    return clothing.get(id);
+  };
+  let outfit = clothing ? null : makeSurface(256);
+  let shirtDetails = clothing ? null : makeSurface(512,256);
   const sleeveArt = {leftSleeve:{value:0},rightSleeve:{value:0}};
   const sleeveTint = { value:new THREE.Color() }, tintEnabled = { value:0 }, upperBands = {value:0};
-  const fabric = createFabricGrain();
+  const fabric = createFabricGrain(fabricTexture);
   const bodyFinish = createBodyFinish();
   const opening = {width:{value:1}, mode:{value:0}, trim:{value:new THREE.Color()}, lining:{value:new THREE.Color('#fff6df')}};
   const belt = { sash:{value:0}, active:{value:0}, color:{value:new THREE.Color()}, buckle:{value:new THREE.Color('#c39753')} };
@@ -295,6 +302,13 @@ export function createStudioSurfaces() {
   };
   return {
     bodyFinish,
+    // Only unpainted, full-length limbs can share one material across static figures.
+    plainLimb(surface, outfit) {
+      if (sleeveArt[surface]) return !cut.sleeve.active.value && !cuff.active.value &&
+        !sleeveArt[surface].value && !outfit?.topGrain;
+      return !cut.leg.active.value && !trouserCuff.active.value && !stripes[surface].value &&
+        !pockets.active.value && !outfit?.bottomGrain;
+    },
     update(appearance) {
       bodyFinish.update(appearance.bodyFinish);
       const faceKey = JSON.stringify([appearance.face,appearance.scar]);
@@ -328,13 +342,15 @@ export function createStudioSurfaces() {
       belt.sash.value = cloth?.beltStyle === 'sash' ? 1 : 0;
       belt.active.value = cloth?.beltColor ? 1 : 0;
       if (cloth?.beltColor) belt.color.value.set(cloth.beltColor);
-      const outfitKey = JSON.stringify([cloth?.pattern,cloth?.patternColor,cloth?.accentColor,cloth?.motifScale,cloth?.bandSlope,cloth?.shirtText,cloth?.letter,cloth?.stripeCount,cloth?.stripeWidth]);
+      const outfitKey = !cloth || cloth.pattern === 'none' ? 'plain' : JSON.stringify([cloth?.pattern,cloth?.patternColor,cloth?.accentColor,cloth?.motifScale,cloth?.bandSlope,cloth?.shirtText,cloth?.letter,cloth?.stripeCount,cloth?.stripeWidth]);
+      if (clothing) outfit = sharedSurface(256, outfitKey);
       if (outfit.key !== outfitKey) {
         drawOutfit(outfit.ctx, appearance.outfit);
         outfit.texture.needsUpdate = true;
         outfit.key = outfitKey;
       }
       const detailKey = JSON.stringify([cloth?.print,cloth?.neckline,cloth?.necklineWidth,cloth?.necklineDepth,cloth?.neckInsetColor,cloth?.buttonColor,cloth?.buttonCount,cloth?.collarColor,cloth?.collarTrim,cloth?.frontOpening,cloth?.openingColor]);
+      if (clothing) shirtDetails = sharedSurface(512, detailKey);
       if (shirtDetails.key !== detailKey) {
         drawShirtDetails(shirtDetails.ctx,cloth);
         shirtDetails.texture.needsUpdate = true;
@@ -479,6 +495,13 @@ export function createStudioSurfaces() {
       };
       material.customProgramCacheKey = () => `${cacheKey}-studio-${surface}`;
     },
-    dispose() { fabric.dispose(); face.texture.dispose(); outfit.texture.dispose(); shirtDetails.texture.dispose(); },
+    dispose() {
+      fabric.dispose();
+      face.texture.dispose();
+      if (!clothing) {
+        outfit.texture.dispose();
+        shirtDetails.texture.dispose();
+      }
+    },
   };
 }

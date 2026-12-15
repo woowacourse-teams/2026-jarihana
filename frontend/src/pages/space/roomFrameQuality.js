@@ -1,3 +1,4 @@
+export const TOUCH_RENDER_PIXELS = 1_500_000;
 const SCALE_STEP = 0.85;
 
 export function createRoomFrameQuality() {

@@ -1,7 +1,7 @@
 import { createLibraryCovers } from "./libraryCovers";
 import { createWoodGrain, createSurfaceMaterial } from "./architecturalMaterials";
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { createRoomBox } from "./roomBoxGeometry";
 import { BOARDGAME } from "./roomLayout";
 
 const WOOD = "#a66c3d";
@@ -60,7 +60,7 @@ function kit(name) {
     return item;
   }
   function box(w, h, d, color, x = 0, y = 0, z = 0, rounded = 0, wooden = false) {
-    return mesh(rounded ? new RoundedBoxGeometry(w, h, d, 2, Math.min(rounded, w / 2, h / 2, d / 2)) :
+    return mesh(rounded ? createRoomBox(w, h, d, 2, Math.min(rounded, w / 2, h / 2, d / 2)) :
       new THREE.BoxGeometry(w, h, d), color, x, y, z, wooden);
   }
   function cylinder(r1, r2, height, color, x, y, z) {

@@ -1,9 +1,10 @@
 import { createStartrackFloor } from "./startrackFloor/scene";
+import { createWallOcclusion } from "./wallOcclusion";
 import { CHRISTMAS_TEMPLATE } from "../../features/group-space/christmasPlacement";
 import { createChristmasYard } from "./christmas/christmasYard";
 import { createRoomRendering } from "./roomRendering";
 import { highlightRadius, indexProximityHighlights, selectProximityHighlight } from "./proximityHighlights.js";
-import { createRoomFrameQuality } from "./roomFrameQuality";
+import { createRoomFrameQuality, TOUCH_RENDER_PIXELS } from "./roomFrameQuality";
 import { createProjectorSurface } from "./projectorSurface.js";
 import { createDetailAsset } from "./detailAssets.js";
 import { applyAssetAppearance } from "./assetAppearance";
@@ -14,6 +15,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { capabilitiesFor, furnitureType } from "../../features/group-space/furnitureCatalog.js";
 import { assetType, ACCENT_COLORS, CATALOG, placedItemElevation, DEFAULT_ATMOSPHERE, THEMES, canPlace, footprint, isFixedMapItem, snapPosition } from "./roomState";
 import { climbingPanelBacking, createFurniture, createMascot, createRoomShell, disposeObject } from "./roomModels";
+import { batchRoomDetails } from "./roomStaticParts";
 import { createRoomLighting } from "./roomLighting";
 import { createRoomSceneLights } from "./roomSceneLights";
 import { createRoomCeilingLighting } from "./roomCeilingLighting";
@@ -43,6 +45,7 @@ import { exhibitMessage, exhibitRecords, memoryForExhibit } from "./activityExhi
 const PREVIEW_MOVE_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE"]);
 const PREVIEW_MOVE_SPEED = 8;
 const PREVIEW_LIFT_SPEED = 4;
+const STILL_FRAME_DELAY_MS = 250;
 
 function surfaceColors(room) {
   const theme = THEMES.find((entry) => entry.id === room.theme) || THEMES[0];
@@ -101,7 +104,9 @@ function commonFunctionMarker(asset, height) {
 
 
 export function createRoomScene(container, callbacks) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "default" });
+  const compact = window.matchMedia?.("(pointer: coarse) and (hover: none)")?.matches ?? false;
+  // Geometry is antialiased on the HDR scene target. Only a full-screen triangle reaches the canvas.
+  const renderer = new THREE.WebGLRenderer({ antialias: false, depth: false, alpha: true, powerPreference: "default" });
   const gl = renderer.getContext?.();
   const maxBufferSize = Math.min(renderer.capabilities?.maxTextureSize ?? Infinity,
     gl?.getParameter(gl.MAX_RENDERBUFFER_SIZE) ?? Infinity);
@@ -138,7 +143,7 @@ export function createRoomScene(container, callbacks) {
   const backdrop = new THREE.Scene();
   backdrop.add(sky.mesh, horizon.group, skyOrb.orb);
   const horizonCamera = new THREE.PerspectiveCamera(44, 1, 16, 1200);
-  const rendering = createRoomRendering(renderer, scene, camera, backdrop, horizonCamera);
+  const rendering = createRoomRendering(renderer, scene, camera, backdrop, horizonCamera, { compact });
   const updateLighting = createRoomLighting(scene);
   const sceneLights = createRoomSceneLights(scene);
   const outdoorLightSource = scene.getObjectByName("room-sun-moonlight");
@@ -166,6 +171,7 @@ export function createRoomScene(container, callbacks) {
   scene.add(indicator);
 
   const objects = new Map();
+  const crewBenches = [];
   const displays = new Map();
 
   function removeLaptop(display) {
@@ -227,6 +233,19 @@ export function createRoomScene(container, callbacks) {
   }
   const itemElevations = new Map();
   let shell;
+  let christmasYard, wallOcclusion;
+  // The renderer has updated both camera and yard transforms before building the draw list.
+  scene.onBeforeRender = (_renderer, _scene, camera) => {
+    const walking = camera === walkthrough.camera && Boolean(shell);
+    if (walking) {
+      wallOcclusion ??= createWallOcclusion(shell, objectLayer);
+      wallOcclusion.update(camera);
+      // Occluded scenery can still cast visible shadows.
+      if (!renderer.shadowMap.needsUpdate) wallOcclusion.hideParts();
+    }
+    christmasYard?.userData.updateForest?.(camera, renderer.domElement.height, walking ? wallOcclusion : undefined);
+  };
+  scene.onAfterRender = () => wallOcclusion?.restore();
   let signs = [];
   let islandGround;
   let christmasWorld;
@@ -283,6 +302,8 @@ export function createRoomScene(container, callbacks) {
   const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   let settleTimer;
   let motionFramePending = false;
+  let sceneChanged = true;
+  let lastChange;
   let renderWidth;
   let renderHeight;
   let flight;
@@ -360,7 +381,8 @@ export function createRoomScene(container, callbacks) {
   }
 
   function screenPixelRatio(width, height) {
-    return Math.min(window.devicePixelRatio || 1, maxBufferSize / Math.max(width, height));
+    const hardwareRatio = Math.min(window.devicePixelRatio || 1, maxBufferSize / Math.max(width, height));
+    return compact ? Math.min(hardwareRatio, 2, Math.sqrt(TOUCH_RENDER_PIXELS / (width * height))) : hardwareRatio;
   }
 
   function resetFrameQuality() {
@@ -370,6 +392,7 @@ export function createRoomScene(container, callbacks) {
   }
 
   function measureDisplayRefresh() {
+    if (compact) return;
     if (refreshProbe) cancelAnimationFrame(refreshProbe);
     let previous;
     let remaining = 9;
@@ -393,7 +416,7 @@ export function createRoomScene(container, callbacks) {
   }
 
   function renderFrom(activeCamera, options, time) {
-    const adaptive = options.moving && !options.flying && !options.preview && !document.hidden;
+    const adaptive = !compact && options.moving && !options.walking && !options.flying && !options.preview && !document.hidden;
     if (adaptive) {
       // Probe the next display frame so gaps between pointer events do not count as rendering lag.
       if (!frameProbe) frameProbe = requestAnimationFrame((nextTime) => {
@@ -409,6 +432,7 @@ export function createRoomScene(container, callbacks) {
       renderer.setDrawingBufferSize(renderWidth, renderHeight, pixelRatio);
     }
     christmasWorld?.animate(time, activeCamera, getRoomLayout(room).building);
+    for (const bench of crewBenches) bench.userData.updateCrewDetail?.(activeCamera, renderer.domElement.height);
     if (activeCamera === walkthrough.camera) walkthrough.updateFireworkLook(time);
     const position = !options.flying && view === "firstPerson" && !walkMenuOpen &&
       activeCamera === walkthrough.camera && walkthrough.interactionPosition();
@@ -420,21 +444,36 @@ export function createRoomScene(container, callbacks) {
     sky.frame(horizonCamera, presentedFrontage, pixelRatio, reduceMotion?.matches || document.hidden ? undefined : time);
     skyOrb.frame(horizonCamera, sky.mesh.position);
     updateSignScroll(activeCamera, time);
-    rendering.render(activeCamera, room?.atmosphere || DEFAULT_ATMOSPHERE,
-      { ...options, continuousGlow: Boolean(shell?.userData.startrackLighting), highlight });
+    // Only reuse frames scheduled by ambient animation. All scene changes and
+    // controls use render(), including asynchronous asset loads and remote updates.
+    const stillRoots = options.walking && christmasWorld && shell && time - lastChange > STILL_FRAME_DELAY_MS &&
+      !displays.size && !christmasWorld.effectsActive() && !document.hidden && canvasOnScreen
+      ? [shell, objectLayer] : undefined;
+    try {
+      rendering.render(activeCamera, room?.atmosphere || DEFAULT_ATMOSPHERE,
+        { ...options, continuousGlow: Boolean(shell?.userData.startrackLighting), highlight, stillRoots });
+    } finally {
+      // A failed WebGL draw can skip the scene's onAfterRender hook.
+      wallOcclusion?.restore();
+    }
   }
 
   function prepareAssets() {
     preparationInvalidated = false;
     if (!rendering.compile) return;
     const generation = ++preparationGeneration;
-    preparing = true;
     clearTemplateSync();
     if (!templateSwitching && callbacks.onTemplateTransition) {
       templateSwitching = true;
       callbacks.onTemplateTransition(true);
     }
-    const activeCamera = walkthrough.active() ? walkthrough.camera : activePreviewCamera();
+    // Preview and walkthrough frames upload assets as they become visible.
+    if (compact || view === "front" || walkthrough.active()) {
+      preparing = false;
+      return;
+    }
+    preparing = true;
+    const activeCamera = activePreviewCamera();
     rendering.compile(activeCamera).then(() => {
       if (disposed || generation !== preparationGeneration) return;
       const { innerWidth, innerHeight } = window;
@@ -450,9 +489,13 @@ export function createRoomScene(container, callbacks) {
   }
 
   function render() {
+    sceneChanged = true;
+    scheduleFrame();
+  }
+
+  function scheduleFrame() {
     if (disposed || animationFrame || templateFrame || preparing) return;
-    window.clearTimeout(signTimer);
-    window.clearTimeout(christmasTimer);
+    stopAmbientTimers();
     animationFrame = requestAnimationFrame((time) => {
       animationFrame = 0;
       if (disposed || templateFrame || preparing) return;
@@ -468,6 +511,8 @@ export function createRoomScene(container, callbacks) {
   }
 
   function renderFrame(time) {
+    if (sceneChanged || flight || motionFramePending || walkthrough.isMoving()) lastChange = time;
+    sceneChanged = false;
     const motionRequested = motionFramePending;
     motionFramePending = false;
     if (flight && flight.canvasRect && flight.targetRect) {
@@ -503,10 +548,12 @@ export function createRoomScene(container, callbacks) {
       }, time);
       if (previewKeys.size || (motionRequested && !continuousMotion && settleTimer === undefined)) render();
     }
-    if (christmasWorld?.effectsActive() && !document.hidden) render();
-    else if (christmasWorld && !document.hidden && !reduceMotion?.matches) {
-      christmasTimer = window.setTimeout(render, 50);
-    }
+    if (!christmasWorld || !canvasOnScreen || document.hidden) return;
+    // Keep snow, lights and the sky in sync with the display after the entry flight ends.
+    // Only previews and the editor can wait between ambient frames.
+    if (christmasWorld.effectsActive()) render();
+    else if (walkthrough.active() && !reduceMotion?.matches) scheduleFrame();
+    else if (!reduceMotion?.matches) christmasTimer = window.setTimeout(render, 50);
   }
 
   function setChristmasEvent(next) {
@@ -539,7 +586,7 @@ export function createRoomScene(container, callbacks) {
         walkthrough.refreshInteractions();
         renderer.shadowMap.needsUpdate = true;
         render();
-      });
+      }, { compact });
       christmasWorld.setState(christmasEvent.state, christmasEvent.readOnly, christmasEvent.sharedGiftIds);
       christmasWorld.attachScreen(shell);
       rebuildInteractionTargets();
@@ -617,7 +664,7 @@ export function createRoomScene(container, callbacks) {
       walkthrough.resize(width, height);
     }
     if (resized || ratioChanged) {
-      // The composer stays at the full display resolution; moving frames use a separate target.
+      // Keep the native target available while orbit controls adapt the drawing buffer.
       rendering.resize(Math.max(1, Math.floor(width * displayRatio)), Math.max(1, Math.floor(height * displayRatio)));
     }
     updateCamera(schedule);
@@ -860,9 +907,11 @@ export function createRoomScene(container, callbacks) {
     shell = floorPlan ? createStartrackFloor(false, winterYard).root : createRoomShell({ floorColor: colors.floor, wallColor: colors.wall,
       [ROOM_BLUEPRINT]: nextRoom[ROOM_BLUEPRINT], template: nextRoom.template, version: nextRoom.version, atmosphere: nextRoom.atmosphere, onSurfaceReady: render, accentColor: nextRoom.accentColor, matColor: nextRoom.matColor });
     applyBakedWallOcclusion(shell, nextRoom.template, geometryVersion(nextRoom));
+    batchRoomDetails(shell);
     signs = ["exterior-tenant-lettering", "entry-led-sign"].map((name) => shell.getObjectByName(name)).filter(Boolean);
     islandGround = shell.getObjectByName("floating-island");
-    if (winterYard) shell.add(createChristmasYard(layout, render));
+    christmasYard = winterYard ? createChristmasYard(layout, render) : null;
+    if (christmasYard) shell.add(christmasYard);
     if (!floorPlan) shell.add(createRoomCeilingLighting(layout));
     scene.add(shell);
     christmasWorld?.attachScreen(shell);
@@ -1008,6 +1057,7 @@ export function createRoomScene(container, callbacks) {
       character.rotation.y = Math.PI - fit.yaw;
       mascotLayer.add(character);
     });
+    batchRoomDetails(mascotLayer);
     mascotLayer.visible = !realtime;
     scene.add(mascotLayer);
   }
@@ -1201,6 +1251,7 @@ export function createRoomScene(container, callbacks) {
       }
     });
     const plan = getRoomLayout(room);
+    crewBenches.length = 0;
     displayRoom.items.forEach((item) => {
       if (item.kind === "startrackFloorSeat") return;
       let object = objects.get(item.id);
@@ -1225,10 +1276,11 @@ export function createRoomScene(container, callbacks) {
       }
       if (!object) {
         furnishingsChanged = true;
-        object = createFurniture(item.kind, { color, food: room.food, accentColor: room.accentColor, matColor: room.matColor, variant: item.variant, suspension, panelBacking, plankScaleY, render });
+        object = createFurniture(item.kind, { color, food: room.food, accentColor: room.accentColor, matColor: room.matColor, variant: item.variant, suspension, panelBacking, plankScaleY, render, compact });
         object.userData.originalScale = object.scale.clone();
         applyAssetAppearance(object, { ...item, color: item.kind === "lowEdgeLight" ? undefined : color });
         applyBakedFurnitureOcclusion(object, item.kind);
+        batchRoomDetails(object);
         const common = commonFunctionForItem(item);
         if (common) object.add(commonFunctionMarker(common, furnitureType(item.kind).height));
         if (!furnitureType(item.kind)?.mount && !["rug", "loungeRug"].includes(item.kind)) object.add(furnitureContactShadow(item.kind));
@@ -1237,6 +1289,7 @@ export function createRoomScene(container, callbacks) {
         objectLayer.add(object);
         objects.set(item.id, object);
       }
+      if (item.kind === STARTRACK_CREW_BENCH) crewBenches.push(object);
       const scale = assetScale(item);
       object.scale.copy(object.userData.originalScale).multiply(new THREE.Vector3(scale.x, scale.y, scale.z));
       object.position.set(item.x, elevation, item.z);
@@ -1282,7 +1335,10 @@ export function createRoomScene(container, callbacks) {
     updatePresentation(frontage, !frontage && (walking || view === "grandstand" || Boolean(flight?.fromWalking)), interactive);
     if (greetingLayoutChanged) rebuildGreetings();
     if (!walking || !interactive || greetingLayoutChanged) resetGarden();
-    if (roomChanged || shellChanged || furnishingsChanged) rebuildProximityHighlights(plan.proximityHighlights);
+    if (roomChanged || shellChanged || furnishingsChanged) {
+      wallOcclusion = undefined;
+      rebuildProximityHighlights(plan.proximityHighlights);
+    }
     if (roomChanged || shellChanged || furnishingsChanged || avatarsChanged) rebuildInteractionTargets();
     scene.updateMatrixWorld(true);
     walkthrough.update(view, room.avatarColor, interactive, {
@@ -1292,7 +1348,7 @@ export function createRoomScene(container, callbacks) {
     updateRoomLighting(shellChanged || furnishingsChanged || avatarsChanged);
     applyRealtimeState();
     rebuildSpeech();
-    if (shellChanged || furnishingsChanged || avatarsChanged || preparationInvalidated) prepareAssets();
+    if (shellChanged || furnishingsChanged || avatarsChanged || preparationInvalidated || (preparing && (view === "front" || walking))) prepareAssets();
     render();
   }
 
@@ -1521,16 +1577,20 @@ export function createRoomScene(container, callbacks) {
     for (const sign of signs) updateClubhouseSign(sign, signName, !reduceMotion?.matches);
   }
   function onSignMotionChange() { updateSigns(); render(); }
-  function onSignVisibilityChange() {
+  function stopAmbientTimers() {
+    window.clearTimeout(signTimer);
+    window.clearTimeout(christmasTimer);
+  }
+  function onSceneVisibilityChange() {
     if (document.hidden) {
       resetFrameQuality();
-      window.clearTimeout(signTimer);
+      stopAmbientTimers();
     } else render();
   }
   const signObserver = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(([entry]) => {
     canvasOnScreen = entry.isIntersecting;
     if (canvasOnScreen) render();
-    else window.clearTimeout(signTimer);
+    else stopAmbientTimers();
   });
   signObserver?.observe(container);
   reduceMotion?.addEventListener?.("change", onSignMotionChange);
@@ -1542,7 +1602,7 @@ export function createRoomScene(container, callbacks) {
   window.addEventListener("resize", resize);
   window.addEventListener("blur", stopPreviewMovement);
   document.addEventListener("visibilitychange", stopPreviewMovement);
-  document.addEventListener("visibilitychange", onSignVisibilityChange);
+  document.addEventListener("visibilitychange", onSceneVisibilityChange);
   renderer.domElement.addEventListener("pointerdown", onDown);
   renderer.domElement.addEventListener("pointermove", onMove);
   renderer.domElement.addEventListener("pointerup", endDrag);
@@ -1634,7 +1694,7 @@ export function createRoomScene(container, callbacks) {
     dispose() {
       disposed = true;
       christmasGeneration += 1;
-      window.clearTimeout(christmasTimer);
+      stopAmbientTimers();
       christmasWorld?.dispose();
       setScreenProjection([]);
       preparationGeneration += 1;
@@ -1645,7 +1705,6 @@ export function createRoomScene(container, callbacks) {
       pixelRatioMedia?.removeEventListener("change", onDisplayPixelRatioChange);
       clearTemplateSync();
       window.clearTimeout(settleTimer);
-      window.clearTimeout(signTimer);
       signObserver?.disconnect();
       reduceMotion?.removeEventListener?.("change", onSignMotionChange);
       unsubscribeRealtime?.(); remotePlayers.dispose();
@@ -1659,7 +1718,7 @@ export function createRoomScene(container, callbacks) {
       window.removeEventListener("resize", resize);
       window.removeEventListener("blur", stopPreviewMovement);
       document.removeEventListener("visibilitychange", stopPreviewMovement);
-      document.removeEventListener("visibilitychange", onSignVisibilityChange);
+      document.removeEventListener("visibilitychange", onSceneVisibilityChange);
       renderer.domElement.removeEventListener("pointerdown", onDown);
       renderer.domElement.removeEventListener("pointermove", onMove);
       renderer.domElement.removeEventListener("pointerup", endDrag);

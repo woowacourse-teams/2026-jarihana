@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { climbingPanelBacking, createFurniture, createRoomShell, disposeObject } from "./roomModels";
+import { populateStartrackCrew } from "./startrackCrewAvatar/populate";
 import seatModelAnchors from "./seatModelAnchors.json";
 import { blueprint, templateKeys } from "../../../tests/fixtures/clubhouse-seeds.cjs";
 import { curveCenterAt } from "../../features/group-space/curveProfile";
@@ -9,6 +10,27 @@ import { addConcreteFloor, createInteriorEnvelope } from "./startrackFloor/build
 import { buildingBounds, mechanicalDoor, planPoint, publicPartitions, restroomEntrances, rooms } from "./startrackFloor/floorPlan";
 import * as surfaceMaps from "./startrackFloor/surfaceMaps";
 import { CATALOG, assetType, canPlace, createInitialRoom, footprint, validateRoom, placedItemElevation } from "./roomState";
+
+jest.mock("./startrackCrewAvatar/populate", () => ({ populateStartrackCrew: jest.fn() }));
+
+test.each([true, false])("loads all 77 figures once with the bench (compact %s)", async compact => {
+  const render = jest.fn();
+  const bench = createFurniture("startrackCrewBench", { render, compact });
+  try {
+    const crew = bench.getObjectByName("startrack-crew-figures");
+    expect(bench.children.filter(child => child.isPointLight)).toHaveLength(3);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const calls = populateStartrackCrew.mock.calls.filter(([child]) => child === crew);
+    expect(calls).toHaveLength(1);
+    const [[, positions, textureScale, redraw]] = calls;
+    expect(positions).toHaveLength(77);
+    expect(new Set(positions.map(({ id }) => id)).size).toBe(77);
+    expect(textureScale).toBe(compact ? 0.5 : 1);
+    expect(redraw).toBe(render);
+  } finally {
+    disposeObject(bench);
+  }
+});
 
 test.each([[undefined, "generic"], ["study", "study"]])("a new blueprint renders its own geometry with architecture style %s", (architectureStyle, expectedStyle) => {
   const source = blueprint("study");

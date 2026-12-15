@@ -10,20 +10,19 @@ import { tuckHairBehindEars } from './studio-ear-exposure.js';
 import { studioMaterial } from './studio-materials.js';
 import { AVATAR_PALETTE, readAvatarAppearance } from './avatar-appearance.js';
 import { createCharacterSculpt, bendLimbMaterial, sculptSurface } from './character-sculpt.js';
-import { createAvatarBrandSculpt, segmentHair } from './avatar-brand-sculpt.js';
+import { createAvatarBrandSculpt, createAvatarHairShapes, segmentHair } from './avatar-brand-sculpt.js';
 import { HAIR_COLORS } from './hair-colors.js';
-import { createAvatarAccessories } from './avatar-accessories.js';
+import { createAvatarAccessories, fittedHair } from './avatar-accessories.js';
 import { createAvatarBagShapes } from './avatar-bags.js';
 import { createAvatarHandheldShapes } from './avatar-handheld.js';
+import { createFabricTexture } from './studio-fabric.js';
 import { createStudioItems, headwearCoversHair } from './studio-items.js';
 import { coversHeadWithFlag, createStudioSurfaces, FLAG_PAINT_COLORS } from './studio-surfaces.js';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const THIGH = 0.31, SHIN = 0.32;
 
-function createCharacterBatch(scene, capacity, {
-  lightweight, hairIds, customOnly = false, studioSurfaces = null, prepareMaterial,
-}) {
+function createBodyShapes(tailored) {
   const sphere = new THREE.SphereGeometry(1, 24, 18);
   const rounded = new THREE.BoxGeometry(2, 2, 2, 8, 8, 8);
   const corner = new THREE.Vector3(), normal = new THREE.Vector3();
@@ -53,20 +52,12 @@ function createCharacterBatch(scene, capacity, {
   }
   collar.computeVertexNormals();
   const sculpt = createCharacterSculpt();
-  const hairShapes = new Set(hairIds.map(id => AVATAR_PARTS.hair[id].traits.shape).filter(Boolean));
-  const avatarSculpt = createAvatarBrandSculpt(hairShapes);
-  const accessorySculpt = createAvatarAccessories(avatarSculpt);
   const bagSculpt = createAvatarBagShapes();
   const itemSculpt = createAvatarHandheldShapes();
-  const bodyFinish = studioSurfaces?.bodyFinish;
-  const sharedBodyParts = new Set(['complexion','skin','ear','studioLeftEar','studioRightEar','studioLeftEarInner','studioRightEarInner',
-    'studioDress','studioYoke','studioTop','studioLeftSleeve','studioRightSleeve','studioCuff','studioHem','studioHand','studioFoot','pants','studioLeftLeg','studioRightLeg',
-    'footwear','studioShoeTrim','studioShoeDetail','knit','charcoal']);
-  const studioItems = studioSurfaces ? createStudioItems(scene, bodyFinish, prepareMaterial) : null;
-  const skirtShape = studioSurfaces ? new THREE.LatheGeometry([
+  const skirtShape = tailored ? new THREE.LatheGeometry([
     [0, -0.39], [0.44, -0.39], [0.46, -0.36], [0.399, -0.18], [0.345, -0.01], [0.318, 0.11], [0, 0.11],
   ].map(point => new THREE.Vector2(...point)), 40) : null;
-  const tailoredShapes = studioSurfaces ? { fittedDress:dressGeometry(false), pleatedDress:dressGeometry(true), coverallBody:coverallGeometry() } : {};
+  const tailoredShapes = tailored ? { fittedDress:dressGeometry(false), pleatedDress:dressGeometry(true), coverallBody:coverallGeometry() } : {};
   const mouthPoints = Array.from({ length: 9 }, (_, i) => {
     const x = (i / 8 - 0.5) * 0.15, y = -0.116 + 0.026 * (x / 0.075) ** 2;
     const z = 0.292 * (1 - Math.abs(x / 0.33) ** (2 / 0.87) - Math.abs(y / 0.32) ** (2 / 0.88)) ** 0.44 + 0.009;
@@ -92,6 +83,83 @@ function createCharacterBatch(scene, capacity, {
     strap.attributes.position.setXYZ(index, corner.x * 1.45, corner.y, center.z + (corner.z - center.z) * 0.45);
   }
   strap.computeVertexNormals();
+  const roundGlasses = new THREE.TorusGeometry(0.077, 0.010, 8, 32);
+  const thickRoundGlasses = new THREE.TorusGeometry(.080, .021, 12, 40);
+  const squareGlasses = new THREE.TorusGeometry(0.077, 0.010, 8, 32);
+  const squarePositions = squareGlasses.attributes.position;
+  for (let i = 0; i < squarePositions.count; i++) {
+    const angle = squareGlasses.attributes.uv.getX(i) * Math.PI * 2;
+    const radius = 0.077 / (Math.cos(angle) ** 4 + Math.sin(angle) ** 4) ** 0.25;
+    const ring = (squareGlasses.attributes.uv.getY(i) * Math.PI * 2);
+    squarePositions.setXYZ(i, (radius + Math.cos(ring) * 0.010) * Math.cos(angle),
+      (radius + Math.cos(ring) * 0.010) * Math.sin(angle), Math.sin(ring) * 0.010);
+  }
+  squareGlasses.computeVertexNormals();
+  return { sphere, rounded, soft, collar, smile, flatMouth, eyebrow, strap, roundGlasses, thickRoundGlasses, squareGlasses,
+    ...sculpt, ...bagSculpt, ...itemSculpt, avatarSweater: sculpt.sweater, ...tailoredShapes, skirtShape };
+}
+
+// All figures on a bench use the same immutable surfaces.
+export function createStaticStudioResources() {
+  const shapes = { ...createBodyShapes(true), ...createAvatarBrandSculpt([]), ...createAvatarAccessories({}) };
+  const geometries = new Set(Object.values(shapes));
+  const fabricTexture = createFabricTexture();
+  const clothing = new Map();
+  const hair = new Map();
+  return {
+    shapes, geometries, fabricTexture, clothing,
+    hairShape(name, fitted) {
+      if (!hair.has(name)) {
+        const geometry = createAvatarHairShapes([name])[name];
+        hair.set(name, geometry);
+        geometries.add(geometry);
+      }
+      if (!fitted) return hair.get(name);
+      const key = `${name}WithHat`;
+      if (!hair.has(key)) {
+        const geometry = fittedHair(hair.get(name));
+        hair.set(key, geometry);
+        geometries.add(geometry);
+      }
+      return hair.get(key);
+    },
+    dispose() {
+      geometries.forEach(geometry => geometry.dispose());
+      clothing.forEach(surface => surface.texture.dispose());
+      fabricTexture.dispose();
+    },
+  };
+}
+
+function hairUnderHat(appearance, studio) {
+  return Boolean(appearance && (AVATAR_PARTS.hat[appearance.hat].traits.coversUpperHair || headwearCoversHair(studio?.items)));
+}
+
+function characterShapes(hairIds, tailored, staticResources, fixedStudio) {
+  const hairShapes = new Set(hairIds.map(id => AVATAR_PARTS.hair[id].traits.shape).filter(Boolean));
+  if (staticResources) {
+    const shapes = { ...staticResources.shapes };
+    const fitted = hairUnderHat(fixedStudio.base, fixedStudio);
+    for (const name of hairShapes) {
+      shapes[name] = staticResources.hairShape(name, false);
+      if (fitted) shapes[`${name}WithHat`] = staticResources.hairShape(name, true);
+    }
+    return shapes;
+  }
+  const avatar = createAvatarBrandSculpt(hairShapes);
+  return { ...createBodyShapes(tailored), ...avatar, ...createAvatarAccessories(avatar) };
+}
+
+function createCharacterBatch(scene, capacity, {
+  lightweight, hairIds, customOnly = false, studioSurfaces = null, prepareMaterial, staticParts, staticResources, fixedStudio, fixedPose = false,
+}) {
+  const corner = new THREE.Vector3();
+  const shapes = characterShapes(hairIds, Boolean(studioSurfaces), staticResources, fixedStudio);
+  const bodyFinish = studioSurfaces?.bodyFinish;
+  const sharedBodyParts = new Set(['complexion','skin','ear','studioLeftEar','studioRightEar','studioLeftEarInner','studioRightEarInner',
+    'studioDress','studioYoke','studioTop','studioLeftSleeve','studioRightSleeve','studioCuff','studioHem','studioHand','studioFoot','pants','studioLeftLeg','studioRightLeg',
+    'footwear','studioShoeTrim','studioShoeDetail','knit','charcoal']);
+  const studioItems = studioSurfaces ? createStudioItems(scene, bodyFinish, prepareMaterial) : null;
   const colors = {
     skin: 0xffc894, ear: 0xe9a774, hair: 0x353330, avatarHair: 0x353330, face: 0x24201e,
     eyeGlint: 0xfff8ee, mouthInner: 0xc36c63, glassesFrame: 0x24201e,
@@ -141,24 +209,10 @@ function createCharacterBatch(scene, capacity, {
   // Material color is white; each instance carries its own original or custom color.
   // This avoids one member's skin/clothes leaking into another slot.
   for (const material of Object.values(materials)) material.color.set(0xffffff);
-  const roundGlasses = new THREE.TorusGeometry(0.077, 0.010, 8, 32);
-  const thickRoundGlasses = new THREE.TorusGeometry(.080, .021, 12, 40);
-  const squareGlasses = new THREE.TorusGeometry(0.077, 0.010, 8, 32);
-  const squarePositions = squareGlasses.attributes.position;
-  for (let i = 0; i < squarePositions.count; i++) {
-    const angle = squareGlasses.attributes.uv.getX(i) * Math.PI * 2;
-    const radius = 0.077 / (Math.cos(angle) ** 4 + Math.sin(angle) ** 4) ** 0.25;
-    const ring = (squareGlasses.attributes.uv.getY(i) * Math.PI * 2);
-    squarePositions.setXYZ(i, (radius + Math.cos(ring) * 0.010) * Math.cos(angle),
-      (radius + Math.cos(ring) * 0.010) * Math.sin(angle), Math.sin(ring) * 0.010);
-  }
-  squareGlasses.computeVertexNormals();
   const customOffset = customOnly ? 0 : 2;
   const rigCount = customOffset + hairIds.length;
   const faceShapes = [...new Set(Object.values(AVATAR_PARTS.face).map(part => part.traits.shape ?? 'avatarFace'))];
   const buckets = new Map();
-  const shapes = { sphere, rounded, soft, collar, smile, flatMouth, eyebrow, strap, roundGlasses, thickRoundGlasses, squareGlasses,
-    ...sculpt, ...avatarSculpt, ...accessorySculpt, ...bagSculpt, ...itemSculpt, avatarSweater: sculpt.sweater, ...tailoredShapes, skirtShape };
 
   function joint(parent, position) {
     const node = new THREE.Object3D();
@@ -178,7 +232,8 @@ function createCharacterBatch(scene, capacity, {
   }
 
   function buildChoices(slot, parent, variant, extra = {}) {
-    return Object.fromEntries(Object.values(AVATAR_PARTS[slot]).filter(definition => definition.build).map(definition =>
+    const choices = fixedStudio ? [AVATAR_PARTS[slot][fixedStudio.base[slot]]] : Object.values(AVATAR_PARTS[slot]);
+    return Object.fromEntries(choices.filter(definition => definition?.build).map(definition =>
       [definition.id, definition.build({ parent, variant, part, joint, traits: definition.traits, ...extra })]));
   }
 
@@ -237,9 +292,14 @@ function createCharacterBatch(scene, capacity, {
     if (hairShape && tailored) {
       hairNodes.normal = joint(head,[0,0,0]);
       hairNodes.fitted = joint(head,[0,0,0]);
-      hairNodes.sections = segmentHair(hair,shapes[hairShape],shapes[`${hairShape}WithHat`]);
+      const singleColor = fixedStudio && !fixedStudio.hairDesign &&
+        !Object.keys(HAIR_COLORS).some(key => fixedStudio.colors?.[key]);
+      hairNodes.sections = singleColor
+        ? [{ key: 'hairCrown', normal: shapes[hairShape], fitted: shapes[`${hairShape}WithHat`] }]
+        : segmentHair(hair,shapes[hairShape],shapes[`${hairShape}WithHat`]);
       for (const {key,normal,fitted} of hairNodes.sections) {
         for (const [view,geometry] of Object.entries({normal,fitted})) {
+          if (!geometry) continue;
           const shape = `${hairShape}-${key}-${view}`;
           shapes[shape] = geometry;
           part(hairNodes[view],variant,key,[0,0,0],[1,1,1],[0,0,0],shape);
@@ -314,15 +374,34 @@ function createCharacterBatch(scene, capacity, {
     bucket.stride = Math.max(...bucket.parts.map(parts => parts.length));
     const count = capacity * bucket.stride;
     const pivot = bucket.shape === 'sleeve' ? -0.24 : bucket.shape === 'trouser' ? -THIGH : null;
-    const geometry = pivot === null ? bucket.geometry : bucket.geometry.clone();
+    const geometry = pivot === null ? bucket.geometry : staticResources ? new THREE.BufferGeometry() : bucket.geometry.clone();
+    if (pivot !== null && staticResources) {
+      // The bend is per instance, but every sleeve/trouser uses the same vertices.
+      geometry.setIndex(bucket.geometry.index);
+      for (const [name, attribute] of Object.entries(bucket.geometry.attributes)) geometry.setAttribute(name, attribute);
+    }
     const finish = sharedBodyParts.has(bucket.materialName) ? bodyFinish : null;
     const material = pivot === null ? bucket.material
       : bendLimbMaterial(lightweight ? bucket.material.clone() : sculptSurface(bucket.material.clone(), bucket.material.userData.surface,finish?.variation), pivot);
     const limbSurface = {studioLeftSleeve:'leftSleeve',studioRightSleeve:'rightSleeve',studioLeftLeg:'leftLeg',studioRightLeg:'rightLeg'}[bucket.materialName];
-    if (studioSurfaces && limbSurface) studioSurfaces.material(material, limbSurface);
+    const plainLimb = staticParts && limbSurface && studioSurfaces.plainLimb(limbSurface, fixedStudio.outfit);
+    if (studioSurfaces && limbSurface && !plainLimb) studioSurfaces.material(material, limbSurface);
     finish?.material(material);
     const mesh = new THREE.InstancedMesh(geometry, material, count);
+    // These plain shapes only vary by instance color and the shared body finish.
+    if (staticParts && finish && (plainLimb || ['sphere', 'soft', 'rounded', 'collar'].includes(bucket.shape))) {
+      const key = bucket.shape + ':' + finish.variation.value;
+      if (!staticParts.has(key)) staticParts.set(key, []);
+      staticParts.get(key).push(mesh);
+    }
     if (pivot !== null) {
+      if (staticParts || fixedPose) {
+        // A sphere centered on the hinge encloses both the bent and straight poses.
+        geometry.computeBoundingSphere();
+        const sphere = geometry.boundingSphere;
+        sphere.radius += Math.hypot(sphere.center.y - pivot, sphere.center.z);
+        sphere.center.set(0, pivot, 0);
+      }
       bucket.bends = new THREE.InstancedBufferAttribute(new Float32Array(count), 1).setUsage(THREE.DynamicDrawUsage);
       geometry.setAttribute('limbBend', bucket.bends);
       mesh.customDepthMaterial = bendLimbMaterial(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), pivot);
@@ -335,7 +414,7 @@ function createCharacterBatch(scene, capacity, {
     prepareMaterial(material);
     mesh.userData.avatarMaterial = bucket.materialName;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.frustumCulled = false;
+    mesh.frustumCulled = fixedPose;
     mesh.castShadow = true;
     mesh.receiveShadow = !lightweight && (['sweater', 'sleeve', 'trouser', 'strap'].includes(bucket.shape)
       || bucket.shape.startsWith('avatar') && !bucket.materialName.startsWith('item'));
@@ -348,9 +427,6 @@ function createCharacterBatch(scene, capacity, {
     meshes.push(mesh);
     scene.add(mesh);
   }
-  // Limb copies own their instance attributes; the source surfaces are no longer needed.
-  sculpt.sleeve.dispose();
-  sculpt.trouser.dispose();
 
   // Edited surfaces are owned by a preview slot. Other characters and the stock
   // mesh library can keep using the same cut without inheriting its edits.
@@ -383,7 +459,7 @@ function createCharacterBatch(scene, capacity, {
         mesh.userData.avatarMaterial = region;
         mesh.customDepthMaterial = hairDepth;
         mesh.customDistanceMaterial = hairDistance;
-        mesh.frustumCulled = false;
+        mesh.frustumCulled = fixedPose;
         mesh.castShadow = true;
         mesh.receiveShadow = !lightweight;
         scene.add(mesh);
@@ -459,7 +535,7 @@ function createCharacterBatch(scene, capacity, {
     const variant = appearance ? customOffset + hairIds.indexOf(appearance.hair) : characterVariant(post);
     const rig = rigs[variant];
     const customFringe = Boolean(studioSurfaces && hasHairDesign(appearance?.hair, studio?.hairDesign));
-    const underHat = Boolean(appearance && (AVATAR_PARTS.hat[appearance.hat].traits.coversUpperHair || headwearCoversHair(studio?.items)));
+    const underHat = hairUnderHat(appearance, studio);
     const reaction = !appearance || pose.hanging || pose.released;
     const anger = reaction ? clamp(pose.anger ?? 0, 0, 1) : 0;
     const surprise = reaction ? clamp(pose.surprise ?? 0, 0, 1) : 0;
@@ -652,9 +728,9 @@ function createCharacterBatch(scene, capacity, {
       const hat = AVATAR_PARTS.hat[appearance.hat].traits;
       const hairShape = AVATAR_PARTS.hair[appearance.hair].traits.shape;
       const faceShape = AVATAR_PARTS.face[appearance.face].traits.shape ?? 'avatarFace';
-      const surface = accessorySculpt[hat.crown] ?? avatarSculpt[hairShape] ?? avatarSculpt[faceShape];
+      const surface = shapes[hat.crown] ?? shapes[hairShape] ?? shapes[faceShape];
       if (!surface.boundingBox) surface.computeBoundingBox();
-      let height = surface.boundingBox.max.y * (surface === avatarSculpt[faceShape] ? rig.faces[faceShape].scale.y : 1);
+      let height = surface.boundingBox.max.y * (surface === shapes[faceShape] ? rig.faces[faceShape].scale.y : 1);
       if (hat.decoration) height = Math.max(height, hat.decoration.position[1] + hat.decoration.scale[1]);
       if (hat.crown) height = corner.set(0, height, 0).applyMatrix4(rig.hats[appearance.hat].matrix).y;
       for (const item of studio?.items ?? []) {
@@ -689,7 +765,7 @@ function createCharacterBatch(scene, capacity, {
 
   function dispose() {
     for (const index of designedHair.keys()) releaseFringe(index);
-    const geometries = new Set([sphere, rounded, soft, collar, smile, flatMouth, eyebrow, strap, roundGlasses, thickRoundGlasses, squareGlasses, ...Object.values(sculpt), ...Object.values(avatarSculpt), ...Object.values(accessorySculpt), ...Object.values(bagSculpt), ...Object.values(itemSculpt), ...Object.values(tailoredShapes), ...[skirtShape].filter(Boolean)]);
+    const geometries = new Set(Object.values(shapes).filter(Boolean));
     const ownedMaterials = new Set([...Object.values(materials), ...[hairDepth, hairDistance].filter(Boolean)]);
     for (const mesh of meshes) {
       geometries.add(mesh.geometry);
@@ -697,9 +773,29 @@ function createCharacterBatch(scene, capacity, {
       mesh.removeFromParent(); mesh.dispose();
     }
     studioItems?.dispose();
-    geometries.forEach(geometry => geometry.dispose()); ownedMaterials.forEach(material => material.dispose());
+    for (const geometry of geometries) {
+      if (!staticResources?.geometries.has(geometry)) geometry.dispose();
+    }
+    ownedMaterials.forEach(material => material.dispose());
   }
-  return { draw, hide, pickMeshes: meshes, dispose,
+
+  function finishExhibit() {
+    // Fixed figures never pose again. Release the joints, unselected variants and part lookups.
+    rigs.length = 0;
+    selections.length = 0;
+    buckets.clear();
+    for (let i = meshes.length - 1; i >= 0; i--) {
+      const mesh = meshes[i];
+      if (!mesh.count) {
+        mesh.removeFromParent();
+        meshes.splice(i, 1);
+      } else if (staticParts || !mesh.geometry.hasAttribute('limbBend')) {
+        mesh.frustumCulled = true;
+      }
+    }
+  }
+
+  return { draw, hide, pickMeshes: meshes, dispose, finishExhibit,
     headPosition(target) { return target.copy(lastHead); },
     showStudioItems(value) { studioItems?.setVisible(value); } };
 }
@@ -707,24 +803,28 @@ function createCharacterBatch(scene, capacity, {
 const STOCK_HAIR_IDS = ['curly', 'parted', 'bob', 'long', 'flowing', 'bald'];
 const FITTED_HATS = new Set(['sideCap', 'lowBeanie']);
 
-export function createStaticStudioCharacter(scene, studio, position, size, pose) {
+export function createStaticStudioCharacter(scene, studio, position, size, pose, textureScale, staticParts, staticResources) {
   const appearance = studio.base;
-  const surfaces = createStudioSurfaces();
+  const surfaces = createStudioSurfaces({
+    textureScale, fabricTexture: staticResources?.fabricTexture, clothing: staticResources?.clothing,
+  });
   surfaces.update(studio);
   const model = createCharacterBatch(scene, 1, {
     lightweight: true, hairIds: [appearance.hair], customOnly: true,
-    studioSurfaces: surfaces, prepareMaterial: () => {},
+    studioSurfaces: surfaces, prepareMaterial: () => {}, staticParts, staticResources, fixedStudio: studio,
   });
   model.draw(0, null, position, size, pose, 0, null, null, appearance, '', studio);
+  model.finishExhibit();
   return () => { model.dispose(); surfaces.dispose(); };
 }
 
-export function createWalkingCharacters(scene, capacity, { lightweight = false, prepareMaterial = () => {} } = {}) {
-  const stock = createCharacterBatch(scene, capacity, { lightweight, hairIds: STOCK_HAIR_IDS, prepareMaterial });
+export function createWalkingCharacters(scene, capacity, { lightweight = false, fixedPose = false, prepareMaterial = () => {} } = {}) {
+  const stock = createCharacterBatch(scene, capacity, { lightweight, fixedPose, hairIds: STOCK_HAIR_IDS, prepareMaterial });
   const detailedGroup = new THREE.Group();
   scene.add(detailedGroup);
   const slots = Array.from({ length: capacity }, () => ({}));
   let last = stock;
+  let fixedResources;
 
   function readSlot(slot, input) {
     if (slot.input === input) return;
@@ -744,15 +844,23 @@ export function createWalkingCharacters(scene, capacity, { lightweight = false, 
   function getDetail(slot) {
     const { appearance, key } = slot;
     const hasSurfaces = Boolean(appearance.details);
-    if (slot.detail?.hair !== appearance.hair || Boolean(slot.detail.surfaces) !== hasSurfaces) {
+    const fixed = fixedPose && hasSurfaces;
+    if (slot.detail?.hair !== appearance.hair || Boolean(slot.detail.surfaces) !== hasSurfaces ||
+        (fixed && slot.detail.key !== key)) {
       release(slot);
       const group = new THREE.Group();
-      const surfaces = hasSurfaces ? createStudioSurfaces() : null;
+      // The yard roster owns its immutable shapes and clothing just like a display bench.
+      if (fixed) fixedResources ??= createStaticStudioResources();
+      const surfaces = hasSurfaces ? createStudioSurfaces(fixedResources) : null;
+      const studio = hasSurfaces ? toStudioAvatarAppearance(appearance) : undefined;
+      surfaces?.update(studio);
       const model = createCharacterBatch(group, 1, {
-        lightweight, hairIds: [appearance.hair], customOnly: true, studioSurfaces: surfaces, prepareMaterial,
+        lightweight, fixedPose, hairIds: [appearance.hair], customOnly: true, studioSurfaces: surfaces, prepareMaterial,
+        staticResources: fixed ? fixedResources : undefined,
+        fixedStudio: fixed ? studio : undefined,
       });
       detailedGroup.add(group);
-      slot.detail = { hair: appearance.hair, group, surfaces, model };
+      slot.detail = { hair: appearance.hair, group, surfaces, model, key, studio };
     }
     const detail = slot.detail;
     if (detail.surfaces && detail.key !== key) {
@@ -795,6 +903,7 @@ export function createWalkingCharacters(scene, capacity, { lightweight = false, 
     dispose() {
       for (const slot of slots) release(slot);
       detailedGroup.removeFromParent();
+      fixedResources?.dispose();
       stock.dispose();
     },
   };

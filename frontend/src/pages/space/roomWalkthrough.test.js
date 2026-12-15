@@ -436,6 +436,32 @@ test("visiting from the web hero starts in the yard facing the entrance and paus
   walk.dispose();
 });
 
+test.each([false, true])(
+  "defers snow footstep audio until the first control input (snowy yard: %s)", snowy => {
+    const base = createInitialRoom("climbing");
+    const room = bindRoomBlueprint(base, {
+      blueprintRef: { templateKey: base.template, version: base.version },
+      geometry: { ...getRoomLayout(base), christmasScenery: snowy ? {} : null },
+      spawn: PLAYER.spawn
+    });
+    const original = window.AudioContext;
+    window.AudioContext = jest.fn(() => { throw new Error("Audio unavailable"); });
+    const { walk, container } = setup([], "climbing", { getRoom: () => room });
+    try {
+      walk.update("front", "#536bd6");
+      walk.requestVisitPointerLock();
+      expect(window.AudioContext).not.toHaveBeenCalled();
+      walk.update("firstPerson", "#536bd6");
+      container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW", bubbles: true }));
+      expect(window.AudioContext).toHaveBeenCalledTimes(snowy ? 1 : 0);
+    } finally {
+      walk.dispose();
+      if (original) window.AudioContext = original;
+      else delete window.AudioContext;
+    }
+  }
+);
+
 test("mouse movement over the scene still works on the first visit if pointer lock is denied", () => {
   const { walk, container } = setup();
   container.requestPointerLock = () => document.dispatchEvent(new Event("pointerlockerror"));

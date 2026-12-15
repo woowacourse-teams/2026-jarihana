@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { createRoomBox } from "./roomBoxGeometry";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 export const REFERENCE_KINDS = Object.freeze([
@@ -26,7 +26,7 @@ export function createReferenceFurnishing(kind, { color } = {}) {
     group.add(object);
     return object;
   }
-  const box = (w, h, d, tint, x, y, z, radius = 0.02) => mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(radius, h / 3)), tint, x, y, z);
+  const box = (w, h, d, tint, x, y, z, radius = 0.02) => mesh(createRoomBox(w, h, d, 2, Math.min(radius, h / 3)), tint, x, y, z);
   const cylinder = (r1, r2, h, tint, x, y, z) => mesh(new THREE.CylinderGeometry(r1, r2, h, 20), tint, x, y, z);
   function branch(start, end, thickness = 0.012) {
     const a = new THREE.Vector3(...start), b = new THREE.Vector3(...end);

@@ -1,7 +1,7 @@
 import { sharedDoor } from "./sharedDoor.js";
 import { createWoodGrain } from "./architecturalMaterials";
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { createRoomBox } from "./roomBoxGeometry";
 
 const OAK = "#bc936a";
 const CHARCOAL = "#343a40";
@@ -43,7 +43,7 @@ function kit(name) {
     return object;
   }
   function box(w, h, d, color, x = 0, y = 0, z = 0, radius = 0.015, finish = "matte") {
-    return mesh(radius ? new RoundedBoxGeometry(w, h, d, 2, Math.min(radius, w / 2, h / 2, d / 2)) :
+    return mesh(radius ? createRoomBox(w, h, d, 2, Math.min(radius, w / 2, h / 2, d / 2)) :
       new THREE.BoxGeometry(w, h, d), color, x, y, z, finish);
   }
   function cylinder(top, bottom, height, color, x = 0, y = 0, z = 0, segments = 16) {

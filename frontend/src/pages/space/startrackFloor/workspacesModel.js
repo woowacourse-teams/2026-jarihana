@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { createRoomBox } from "../roomBoxGeometry";
 import {
   buildingBounds, centerOf, coworkLounge, coworkPantryDoorCount, coworkPantryEnd,
   coworkPantryOffset, coworkPantryOffsetZ, coworkPantryStart, coworkPantryTallStart,
@@ -11,19 +11,15 @@ const oak = "#cfaa75", oakEdge = "#ae885b";
 const steel = "#a5afae", darkSteel = "#55615e", black = "#363c3b";
 const green = "#737f54";
 
-export function addWorkspaces({ root, interiors, color, p, box, block, round, material, beanbag, addSeat, brickFace, brickBlock }) {
-  const seatGeometry = new RoundedBoxGeometry(0.56, 0.085, 0.53, 3, 0.035);
-  const chairBackGeometry = new RoundedBoxGeometry(0.53, 0.27, 0.065, 3, 0.030);
-  const stoolBackGeometry = new RoundedBoxGeometry(0.53, 0.37, 0.065, 3, 0.030);
-  const cushionGeometry = new RoundedBoxGeometry(0.84, 0.17, 1.66, 3, 0.045);
-  const upholsteredBackGeometry = new RoundedBoxGeometry(0.20, 0.63, 1.66, 3, 0.045);
+export function addWorkspaces({ root, interiors, color, p, box, block, round, material, beanbag, addSeat, brickFace, brickBlock, place }) {
+  const seatGeometry = createRoomBox(0.56, 0.085, 0.53, 3, 0.035);
+  const chairBackGeometry = createRoomBox(0.53, 0.27, 0.065, 3, 0.030);
+  const stoolBackGeometry = createRoomBox(0.53, 0.37, 0.065, 3, 0.030);
+  const cushionGeometry = createRoomBox(0.84, 0.17, 1.66, 3, 0.045);
+  const upholsteredBackGeometry = createRoomBox(0.20, 0.63, 1.66, 3, 0.045);
   function finishedPart(name, geometry, tint, x, y, z, yaw = 0) {
-    const mesh = new THREE.Mesh(geometry, material(tint));
-    mesh.name = name;
-    mesh.position.set(x, y, z);
-    mesh.rotation.y = yaw;
-    mesh.castShadow = mesh.receiveShadow = true;
-    root.add(mesh);
+    geometry.name = name;
+    place(geometry, tint, x, y, z, 1, 1, 1, yaw);
   }
 
   // Seating orientation is the direction of the chair back in plan.

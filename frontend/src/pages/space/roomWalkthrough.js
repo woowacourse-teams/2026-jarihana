@@ -979,7 +979,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     else resumeWalkLook();
   }
   function unlockFootsteps() {
-    if (acceptsInput()) footsteps.unlock();
+    if (acceptsInput() && getRoomLayout(getRoom()).christmasScenery) footsteps.unlock();
   }
   container.addEventListener("keydown", onKeyDown);
   container.addEventListener("keyup", onKeyUp);
@@ -1133,7 +1133,6 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     },
     requestVisitPointerLock() {
       if (view === "front" && controlsEnabled) {
-        footsteps.unlock();
         lockPointer({ forVisit: true });
       }
     },

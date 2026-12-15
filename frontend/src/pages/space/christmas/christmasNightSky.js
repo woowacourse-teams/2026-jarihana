@@ -2,9 +2,11 @@
 export const christmasNightSky = `
   vec3 auroraCurtain(vec2 sky, float center, float width, float height, float time, float tint) {
     float x = sky.x - center;
+    if (abs(x) >= width) return vec3(0.0);
     float arc = 0.085 * sin(x * 3.6 + time * 0.18)
       + 0.033 * sin(x * 9.0 - time * 0.27) + 0.018 * sin(x * 17.0 + time * 0.25);
     float rise = sky.y - height - arc;
+    if (rise <= -0.03 || rise >= 0.60 + tint * 0.2) return vec3(0.0);
     float drift = x + rise * 0.31 + 0.017 * sin(rise * 13.0 + time * 0.4);
     float folds = noise(vec2(drift * 8.5, time * 0.14 + tint));
     float rays = noise(vec2(drift * 46.0, tint)) * 0.65 + noise(vec2(drift * 115.0, tint + 1.0)) * 0.35;

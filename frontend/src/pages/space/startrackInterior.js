@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { createRoomBox } from "./roomBoxGeometry";
 import { curveCenterAt, curveProfile } from "../../features/group-space/curveProfile";
 import { createSurfaceMaterial } from "./architecturalMaterials";
 import { createReferenceFurnishing } from "./referenceFurnishings";
@@ -84,7 +84,7 @@ export function createStartrackBench(kit, color) {
   ]) {
     const metal = kit.material(tint, 0.49);
     metal.metalness = 0.38;
-    const batch = fixedInstances(kit.group, name, new RoundedBoxGeometry(width, height, depth, 1, 0.007),
+    const batch = fixedInstances(kit.group, name, createRoomBox(width, height, depth, 1, 0.007),
       metal, section.supports.map(x => [x, y, section.centerAt(x)]));
     if (swept) {
       const matrix = new THREE.Matrix4();
@@ -606,7 +606,7 @@ function addGuardRail(root, { id, points }, steel, sharedPosts, box) {
 const avWorktopFinish = "#f1eee7";
 
 function roundedAvPart(parent, name, size, position, color, radius, roughness = 0.55) {
-  const part = new THREE.Mesh(new RoundedBoxGeometry(...size, 3, radius),
+  const part = new THREE.Mesh(createRoomBox(...size, 3, radius),
     new THREE.MeshStandardMaterial({ color, roughness }));
   part.name = name;
   part.position.set(...position);
