@@ -14,7 +14,7 @@ import { consumptionFrame, detectHeldConsumption } from "./heldConsumption.js";
 import { createWalkSeatMarker } from "./walkSeatMarker";
 import { aimedInteraction, nearbyInteraction, nearbySeatInteraction, nearestSeat, SEATED_CHOICES, wallBlocks } from "./walkInteractions";
 import { portableDefinition } from "../../features/group-space/furnitureCatalog.js";
-import { screenSharesOf } from "../../features/group-space/realtime/protocol.js";
+import { hasSeatScreenShare, screenSharesOf } from "../../features/group-space/realtime/protocol.js";
 import { availableSeat, sharedInteractionTarget } from "./roomCapabilities.js";
 import { PLAY_ACTION_DURATION_MS } from "./roomPlayTiming.js";
 import { createRoomPlayEffects } from "./roomPlayEffects.js";
@@ -688,7 +688,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     }
     if (selfSpeech) placeSpeechAboveHead(speechAnchor, appearance ? headTop : null);
     placeAvatarVideo(avatar, appearance ? customAvatar.headPosition(headCenter) : null, avatar);
-    if (!prop) return;
+    if (!prop || !visualHeld) return;
     if (hands) {
       placeAvatarProp(prop, hands, visualHeld, avatar.scale.x);
       prop.quaternion.copy(avatar.quaternion);
@@ -740,8 +740,10 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     const wasConsuming = consuming;
     consuming = eating.active;
     if (!consuming) consumption = null;
-    const visualHeld = consuming ? consumption.item.kind : held;
-    setProp(visualHeld);
+    const propKind = consuming ? consumption.item.kind : held;
+    const sharingFromSeat = hasSeatScreenShare(previousState, previousState?.selfId);
+    const visualHeld = sharingFromSeat ? null : propKind;
+    setProp(propKind);
     if (wasConsuming !== consuming) publishInteraction();
     const localGreeting = localWaveUntil > now;
     if (!localGreeting) localWaveUntil = 0;
@@ -815,25 +817,23 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     const lift = Math.max(eating.lift, cupLiftAmount(cupLift, Boolean(seated && sharedPose === "drinking" && isCup(held)), now, reduceMotion?.matches));
     cupLiftMoving = now < cupLift.until;
     avatarFrame = { appearance, seated: Boolean(seated), locomotion: seated ? "idle" : locomotion, stride,
-      held: visualHeld, lift, consume: eating.lift, greeting, time, motion, practicePose };
+      held: visualHeld, sharingFromSeat, lift: sharingFromSeat ? 0 : lift, consume: eating.lift, greeting, time, motion, practicePose };
     drawLocalAvatar();
     if (prop) {
       firstPersonGrip.visible = view === "firstPerson";
-      prop.visible = !consuming || eating.visible;
+      prop.visible = !sharingFromSeat && (view === "firstPerson" || avatar.visible) && (!consuming || eating.visible);
       if (view === "firstPerson") {
-        const book = visualHeld === "book";
+        const book = propKind === "book";
         prop.position.set(book ? 0 : 0.27 - 0.13 * lift, -0.23 + 0.16 * lift, -0.68 + 0.17 * lift)
           .applyQuaternion(camera.quaternion).add(camera.position);
         prop.quaternion.copy(camera.quaternion);
         if (book) prop.rotateX(0.42);
         if (lift) prop.rotateZ(0.18 * lift);
-      } else {
-        prop.visible = avatar.visible && (!consuming || eating.visible);
       }
       const remaining = consuming ? eating.remaining : prop.userData.remaining ?? 1;
       const liquid = prop.getObjectByName("cup-liquid");
       if (liquid) liquid.position.y = 0.04 + remaining * 0.112;
-      const size = (visualHeld === "cookie" ? Math.max(0.2, Math.sqrt(remaining)) : 1);
+      const size = (propKind === "cookie" ? Math.max(0.2, Math.sqrt(remaining)) : 1);
       prop.scale.setScalar(size * (view === "firstPerson" ? 1 : avatar.scale.x));
       firstPersonGrip.scale.setScalar(1 / size);
     }
