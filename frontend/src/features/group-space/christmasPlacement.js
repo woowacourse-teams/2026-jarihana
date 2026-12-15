@@ -29,6 +29,8 @@ const uniqueIds = (objects) => new Set(objects.map(({ id }) => id)).size === obj
 const placementSchema = z.object({
   tree: point.extend({ height: z.number().min(3).max(18).optional() }),
   noticeBoard: point.optional(),
+  treeSign: point.optional(),
+  treeGifts: z.array(point.extend({ height: z.number().min(.25).max(1.5) })).max(12).default([]),
   wantedSighting: clue,
   gifts: z.array(gift).min(10).max(40).refine((gifts) =>
     uniqueIds(gifts) && gifts.every(({ id }) => Number(id.slice("gift-".length)) <= gifts.length)),
@@ -127,7 +129,8 @@ export function christmasPlacement(blueprint) {
       else snow.scarf = "#263b52";
     }
   }
-  return { ...placement, gifts: placement.gifts.map(onGround), snowmen, wantedSnowmen,
+  return { ...placement, gifts: placement.gifts.map(onGround), treeGifts: placement.treeGifts.map(onGround),
+    snowmen, wantedSnowmen,
     proximityHighlights: blueprint.geometry.proximityHighlights };
 }
 
