@@ -467,10 +467,9 @@ export function createChristmasWorld(scene, configuration, onReady, { compact = 
     if (decorations && lastOrnaments !== state?.ornaments) updateDecorations();
   }
   function unopenedGift(target) {
-    return Boolean(state && !foundGiftIds.has(target.christmasId));
+    return readOnly || Boolean(state && !foundGiftIds.has(target.christmasId));
   }
   function targets() {
-    if (readOnly) return [];
     return [treeTarget,
       ...giftTargets.filter(unopenedGift),
       ...snowmanTargets,
@@ -478,7 +477,7 @@ export function createChristmasWorld(scene, configuration, onReady, { compact = 
   }
   return {
     group, setState, targets, letterAt,
-    nearbyHighlights: position => readOnly ? undefined : nearbyHighlights(position),
+    nearbyHighlights,
     playGiftGlow(id) {
       if (readOnly) return;
       const gift = giftLids.get(id)?.parent;

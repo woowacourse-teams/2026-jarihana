@@ -1,3 +1,4 @@
+import { clubhouseViewport } from "./clubhouseViewport.js";
 import { createStartrackFloor } from "./startrackFloor/scene";
 import { createWallOcclusion } from "./wallOcclusion";
 import { CHRISTMAS_TEMPLATE } from "../../features/group-space/christmasPlacement";
@@ -341,6 +342,7 @@ export function createRoomScene(container, callbacks) {
     onPosition: callbacks.onWalkPosition,
     getInteractionTargets: () => [...interactionTargets, ...remotePlayers.targets()],
     getChristmasLetterAt: (ray) => christmasWorld?.letterAt(ray),
+    hasChristmasEvent: () => Boolean(christmasEvent?.configuration),
     onCapture: capturePhoto,
     placeAvatarVideo: (model, head, space) => avatarVideos.place(realtime?.store.getState().selfId, model, head, space),
     onInteractionChange: (interaction) => {
@@ -620,9 +622,9 @@ export function createRoomScene(container, callbacks) {
 
   function updateCamera(schedule = true) {
     if (disposed) return;
-    const canvasRect = container.getBoundingClientRect();
+    const canvasRect = flight && container.getBoundingClientRect();
     const target = flight?.job.getTargetRect();
-    const targetRect = target?.width && target.height ? target : canvasRect;
+    const targetRect = target?.width && target.height ? target : flight ? canvasRect : clubhouseViewport(container);
     if (flight) Object.assign(flight, { canvasRect, targetRect });
     const { width, height } = targetRect;
     if (!width || !height) return;
@@ -656,7 +658,7 @@ export function createRoomScene(container, callbacks) {
 
   function resize(schedule = true) {
     if (disposed) return;
-    const { width, height } = container.getBoundingClientRect();
+    const { width, height } = clubhouseViewport(container);
     if (!width || !height) return;
     const resized = width !== renderWidth || height !== renderHeight;
     const displayRatio = screenPixelRatio(width, height);
@@ -864,7 +866,7 @@ export function createRoomScene(container, callbacks) {
 
   function interactWithTarget(target, choice, action) {
     if (target.christmasKind) {
-      if (!christmasEvent?.readOnly) callbacks.onChristmasInteraction?.(target.christmasKind, target.christmasId);
+      callbacks.onChristmasInteraction?.(target.christmasKind, target.christmasId);
       return;
     }
     if (target.feature) {

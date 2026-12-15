@@ -1,21 +1,24 @@
+import { clubhouseDrag, clubhouseViewport } from "./clubhouseViewport.js";
 import { createLocomotionBlend, sampleLocomotion } from "./locomotionBlend.js";
 import * as THREE from "three";
 import { readAvatarAppearance } from "../../../public/sparring-arena/src/avatar-appearance.js";
 import { createWalkingCharacters } from "../../../public/sparring-arena/src/walking-characters.js";
 import { geometryVersion, getRoomLayout, PLAYER, roomSpawn, roomZoneAt } from "./roomLayout";
 import { isWalkablePosition, moveWalker, walkFloorHeight, WALK_STEP_HEIGHT } from "./roomNavigation";
-import { animateMascot, createMascot, createWalkProp, disposeObject, poseMascotGrip, updateWalkPropAppearance } from "./roomModels";
+import { animateMascot, createMascot, createWalkGrip, createWalkProp, disposeObject, poseMascotGrip, updateWalkPropAppearance } from "./roomModels";
 import { drawClubhouseAvatar, placeAvatarProp } from "./clubhouseAvatar.js";
 import { placeSpeechAboveHead } from "./roomSpeech.js";
 import { createCupLift, cupLiftAmount, isCup } from "./cupLift.js";
 import { fitSeatedAvatar } from "./seatedAvatar.js";
 import { consumptionFrame, detectHeldConsumption } from "./heldConsumption.js";
 import { createWalkSeatMarker } from "./walkSeatMarker";
-import { aimedInteraction, nearbySeatInteraction, nearestSeat, SEATED_CHOICES, wallBlocks } from "./walkInteractions";
+import { aimedInteraction, nearbyInteraction, nearbySeatInteraction, nearestSeat, SEATED_CHOICES, wallBlocks } from "./walkInteractions";
 import { portableDefinition } from "../../features/group-space/furnitureCatalog.js";
 import { screenSharesOf } from "../../features/group-space/realtime/protocol.js";
 import { availableSeat, sharedInteractionTarget } from "./roomCapabilities.js";
 import { PLAY_ACTION_DURATION_MS } from "./roomPlayTiming.js";
+import { createRoomPlayEffects } from "./roomPlayEffects.js";
+import { attackGesture, samplePlayPose } from "./snowAvatarPose.js";
 import { createRoomFootstepAudio, isSnowFootstepAt } from "./roomFootstepAudio.js";
 
 const WALK_VIEWS = new Set(["firstPerson", "thirdPerson"]);
@@ -27,10 +30,15 @@ const JUMP_SPEED = 6.4;
 const GRAVITY = 18;
 const WALK_FOOTSTEP_DISTANCE = 1.85;
 const SPRINT_FOOTSTEP_DISTANCE = 2.5;
+const WAVE_DURATION = 1100;
+const TAP_SLOP = 3;
+const BUTTON_DRAG_SLOP = 8;
+const TAP_DURATION_MS = 280;
+const LOCAL_PLAYER = "visitor";
 const WALK_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]);
 const MOVEMENT_KEYS = new Set([...WALK_KEYS, "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 
-export function createWalkthrough(scene, container, { getRoom, getObstacles, render, onPosition, getInteractionTargets, getChristmasLetterAt, onInteractionChange, onInteract, onSeatScreenShare, onPointerLockChange, onCapture, prepareAvatarMaterial = () => {}, placeAvatarVideo = () => {} }) {
+export function createWalkthrough(scene, container, { getRoom, getObstacles, render, onPosition, getInteractionTargets, getChristmasLetterAt, hasChristmasEvent, onInteractionChange, onInteract, onSeatScreenShare, onPointerLockChange, onCapture, prepareAvatarMaterial = () => {}, placeAvatarVideo = () => {} }) {
   const camera = new THREE.PerspectiveCamera(62, 1, 0.08, 120);
   const keys = new Set();
   const sprintKeys = new Set();
@@ -81,6 +89,10 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   let handledSnowballReturn;
   let feedbackTimer;
   let pointer;
+  const waitingTouches = new Map();
+  const hud = container.closest(".group-clubhouse") ?? container.closest(".space-studio");
+  const buttonTouches = new Map();
+  let handledButton;
   let pointerLocked = false;
   let hoverLook = false;
   let selectingWithMouse = false;
@@ -117,6 +129,11 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   let unsubscribePlay;
   let heldItemId = null;
   let serverEmote = null;
+  let localWaveUntil = 0;
+  let waveHand;
+  let practiceEffects;
+  let practiceEffectActive = false;
+  let practiceGesture;
   let appliedRevision = null;
   let appliedEpoch = null;
   let lastLocomotion = "idle";
@@ -125,18 +142,26 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   const locomotionBlend = createLocomotionBlend();
   let cupLiftMoving = false;
   const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  const coarsePointer = window.matchMedia?.("(pointer: coarse)");
 
   const active = () => WALK_VIEWS.has(view);
   const acceptsInput = () => active() && controlsEnabled && !inputBlocked;
+  const running = () => sprintKeys.size > 0 || stick?.running;
   const hasMotion = () => jumpVelocity !== 0 || jumpHeight > 0 || keys.size > 0 || stepUntil > 0 || Boolean(stick || walkStep || approaching) ||
-    cupLiftMoving || consuming || Boolean(serverEmote && realtime && serverEmote.expiresAt > realtime.store.serverNow());
+    cupLiftMoving || consuming || practiceEffectActive || localWaveUntil > 0 ||
+    Boolean(serverEmote && realtime && serverEmote.expiresAt > realtime.store.serverNow());
   const needsAnimation = () => hasMotion() || locomotionBlend.active ||
     Boolean(realtime && !seated && lastLocomotion !== "idle" && realtime.connection.ready());
   function releaseDrag() {
     const capture = container.querySelector("canvas");
-    const pointerId = pointer?.id;
+    const ids = [...waitingTouches.keys()];
+    if (pointer) ids.push(pointer.id);
     pointer = null;
-    if (pointerId !== undefined && capture?.hasPointerCapture(pointerId)) capture.releasePointerCapture(pointerId);
+    waitingTouches.clear();
+    buttonTouches.clear();
+    for (const id of ids) {
+      if (capture?.hasPointerCapture(id)) capture.releasePointerCapture(id);
+    }
   }
   function stop() {
     const airborne = jumpHeight > 0;
@@ -325,7 +350,9 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     onInteractionChange?.({ target: nearby, menu, poseChoices: seated ? sharedPoseChoices() : null, held: realtime && !definition ? null : held,
       seatScreen: seatScreenAction(), throwable: Boolean(definition?.throwable), consumable: Boolean(definition?.consumable),
       camera: Boolean(definition?.camera), shared: Boolean(realtime), pending: actionPending || consuming, feedback, feedbackKind,
-      playAction: canPlay() ? playAction : null, playRecovering: performance.now() < playReadyAt });
+      playAction: canPlay() ? playAction : null, canPracticeSnowball: canPracticePlay(),
+      snowballSelected: playAction === "THROW_SNOWBALL",
+      playRecovering: performance.now() < playReadyAt });
   }
 
   function canPlay() {
@@ -333,8 +360,33 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       realtime?.store.getStatus?.().roomPlay && realtime.connection.ready();
   }
 
+  function canPracticePlay() {
+    return Boolean(playMode && !realtime && !seated && !held && !menu && !approaching && hasChristmasEvent?.());
+  }
+
+  function clearPracticeActions() {
+    localWaveUntil = 0;
+    if (waveHand) disposeObject(waveHand);
+    waveHand = null;
+    practiceEffects?.clear();
+    practiceEffectActive = false;
+    practiceGesture = null;
+  }
+
+  function greet() {
+    if (menu || approaching) return;
+    if (realtime) {
+      sharedCommand({ action: "EMOTE", kind: "wave" });
+    } else if (playMode && !held) {
+      localWaveUntil = performance.now() + WAVE_DURATION;
+      showFeedback("손을 흔들었어요.");
+      syncCamera();
+      scheduleMovementFrame();
+    }
+  }
+
   function selectPlayAction(action) {
-    if (!canPlay()) return;
+    if (!canPlay() && !canPracticePlay()) return;
     playAction = action;
     publishInteraction();
   }
@@ -353,10 +405,32 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     }, duration);
   }
 
-  function play() {
-    if (!canPlay() || actionPending || performance.now() < playReadyAt || !sendMovement(currentLocomotion(), true)) return;
-    startPlayRecovery(PLAY_ACTION_DURATION_MS[playAction]);
-    sharedCommand(playAction === "THROW_SNOWBALL" ? { action: playAction, aimPitch: pitch } : { action: playAction });
+  function practicePlay(action) {
+    const at = performance.now();
+    const event = { id: at, kind: "PUNCH", actorId: LOCAL_PLAYER, at };
+    if (action === "THROW_SNOWBALL") {
+      const elevation = THREE.MathUtils.clamp(Math.PI * 22 / 180 + 0.65 * pitch, -Math.PI / 15, Math.PI * 42 / 180);
+      const horizontal = 14.5 * Math.cos(elevation);
+      event.kind = "SNOWBALL_THROW";
+      event.position = { ...position, y: (position.y ?? 0) + jumpHeight + 1.05 };
+      event.velocity = { x: Math.sin(yaw) * horizontal, y: 14.5 * Math.sin(elevation), z: -Math.cos(yaw) * horizontal };
+    }
+    practiceEffects ??= createRoomPlayEffects(scene, () => view === "firstPerson" ? camera : null);
+    practiceEffects.add(event, { selfId: LOCAL_PLAYER,
+      participants: [{ memberId: LOCAL_PLAYER, avatarColor, avatarAppearance: playerAppearance }] }, at);
+    practiceGesture = attackGesture(event, at);
+    startPlayRecovery(PLAY_ACTION_DURATION_MS[action]);
+    publishInteraction();
+    syncCamera();
+    scheduleMovementFrame();
+  }
+
+  function play(action = playAction) {
+    if (actionPending || performance.now() < playReadyAt) return;
+    if (canPracticePlay()) { practicePlay(action); return; }
+    if (!canPlay() || !sendMovement(currentLocomotion(), true)) return;
+    startPlayRecovery(PLAY_ACTION_DURATION_MS[action]);
+    sharedCommand(action === "THROW_SNOWBALL" ? { action, aimPitch: pitch } : { action });
   }
 
   function sharedCommand(command) {
@@ -433,7 +507,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     sharedPose = "relaxed";
   }
 
-  function interactionForRay(ray, allowNearbySeat = false) {
+  function interactionForRay(ray, inView = false) {
     const room = getRoom();
     const letter = getChristmasLetterAt?.(ray);
     if (letter && !wallBlocks(room, ray, letter.distance ** 2)) return letter.target;
@@ -441,7 +515,9 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     const state = realtime?.store.getState();
     const interactive = state ? targets.map(target => sharedInteractionTarget(target, state)).filter(Boolean)
       : targets.filter(target => !target.sharedOnly);
-    return aimedInteraction(interactive, position, ray, room) ?? (allowNearbySeat ? nearbySeatInteraction(interactive, position, room) : null);
+    return aimedInteraction(interactive, position, ray, room) ??
+      (inView && playMode && coarsePointer?.matches ? nearbyInteraction(interactive, position, ray.direction, room) : null) ??
+      (inView ? nearbySeatInteraction(interactive, position, room) : null);
   }
 
   function interactionInView() {
@@ -459,9 +535,10 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   }
 
   function readPointer(event, ndc) {
-    const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
+    const { width, height, toLocal } = clubhouseViewport(event.currentTarget);
     if (!width || !height) return false;
-    ndc.set((event.clientX - left) / width * 2 - 1, 1 - (event.clientY - top) / height * 2);
+    const { x, y } = toLocal(event.clientX, event.clientY);
+    ndc.set(x / width * 2 - 1, 1 - y / height * 2);
     return true;
   }
 
@@ -611,13 +688,14 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   function drawLocalAvatar() {
     if (!avatar || !avatarFrame) return;
     const { appearance, locomotion, time, motion, held: visualHeld, lift, consume } = avatarFrame;
-    if (!appearance) animateMascot(avatar, locomotion, time, motion, snowPose);
+    const pose = avatarFrame.practicePose ?? snowPose;
+    if (!appearance) animateMascot(avatar, locomotion, time, motion, pose);
     if (!avatar.visible) { placeAvatarVideo(null); return; }
     let hands;
     if (appearance) {
       customAvatar ??= createWalkingCharacters(avatar, 1, { prepareMaterial: prepareAvatarMaterial });
       hands = drawClubhouseAvatar(customAvatar, 0, appearance, avatarOrigin, 1, 0,
-        { ...avatarFrame, snowPose }, selfSpeech ? headTop : null);
+        { ...avatarFrame, snowPose: pose }, selfSpeech ? headTop : null);
     }
     if (selfSpeech) placeSpeechAboveHead(speechAnchor, appearance ? headTop : null);
     placeAvatarVideo(avatar, appearance ? customAvatar.headPosition(headCenter) : null, avatar);
@@ -634,7 +712,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
 
   function currentLocomotion() {
     const translating = [...keys].some((key) => WALK_KEYS.has(key) || key === "ArrowUp" || key === "ArrowDown") || Boolean(stick || approaching || walkStep) || stepUntil > 0;
-    return jumpHeight ? "jumping" : translating ? sprintKeys.size ? "running" : "walking" : "idle";
+    return jumpHeight ? "jumping" : translating ? running() ? "running" : "walking" : "idle";
   }
 
   function sendMovement(locomotion, force = false) {
@@ -676,7 +754,9 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     const visualHeld = consuming ? consumption.item.kind : held;
     setProp(visualHeld);
     if (wasConsuming !== consuming) publishInteraction();
-    const greeting = serverEmote?.expiresAt > time;
+    const localGreeting = localWaveUntil > now;
+    if (!localGreeting) localWaveUntil = 0;
+    const greeting = localGreeting || serverEmote?.expiresAt > time;
     const appearance = sharedAppearance === undefined ? playerAppearance : sharedAppearance;
     updateWalkPropAppearance(prop, appearance, avatarColor);
     const nextMascotKey = appearance ? null : [avatarColor, Boolean(seated), visualHeld, greeting].join(":");
@@ -727,10 +807,26 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       avatar.visible = distance > 0.8;
     }
     camera.updateMatrixWorld();
+    if (localGreeting && view === "firstPerson") {
+      if (!waveHand) {
+        waveHand = createWalkGrip(avatarColor);
+        updateWalkPropAppearance(waveHand, appearance, avatarColor);
+        scene.add(waveHand);
+      }
+      waveHand.position.set(0.45, -0.24, -0.76).applyQuaternion(camera.quaternion).add(camera.position);
+      waveHand.quaternion.copy(camera.quaternion);
+      waveHand.rotateZ(Math.sin((localWaveUntil - now) * 0.018) * (reduceMotion?.matches ? 0 : 0.34));
+    } else if (waveHand) {
+      disposeObject(waveHand);
+      waveHand = null;
+    }
+    practiceEffectActive = practiceEffects?.update(now, reduceMotion?.matches) ?? false;
+    const practicePose = samplePlayPose(practiceGesture, now, reduceMotion?.matches);
+    if (!practicePose) practiceGesture = null;
     const lift = Math.max(eating.lift, cupLiftAmount(cupLift, Boolean(seated && sharedPose === "drinking" && isCup(held)), now, reduceMotion?.matches));
     cupLiftMoving = now < cupLift.until;
     avatarFrame = { appearance, seated: Boolean(seated), locomotion: seated ? "idle" : locomotion, stride,
-      held: visualHeld, lift, consume: eating.lift, greeting, time, motion };
+      held: visualHeld, lift, consume: eating.lift, greeting, time, motion, practicePose };
     drawLocalAvatar();
     if (prop) {
       firstPersonGrip.visible = view === "firstPerson";
@@ -800,7 +896,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       footsteps.stop();
       return;
     }
-    const stepLength = sprintKeys.size ? SPRINT_FOOTSTEP_DISTANCE : WALK_FOOTSTEP_DISTANCE;
+    const stepLength = running() ? SPRINT_FOOTSTEP_DISTANCE : WALK_FOOTSTEP_DISTANCE;
     distanceSinceFootstep += distance;
     if (distanceSinceFootstep < stepLength) return;
     distanceSinceFootstep %= stepLength;
@@ -840,7 +936,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     const sideways = has("KeyD") - has("KeyA") + (stick?.sideways ?? 0);
     if (forward || sideways) {
       walkStep = undefined;
-      const speed = PLAYER.speed * Math.min(1, Math.hypot(forward, sideways)) * (sprintKeys.size ? 1.7 : 1);
+      const speed = PLAYER.speed * Math.min(1, Math.hypot(forward, sideways)) * (running() ? 1.7 : 1);
       move(forward, sideways, speed * elapsed);
     } else if (walkStep) {
       const distance = Math.min(walkStep.remaining, PLAYER.speed * elapsed);
@@ -947,6 +1043,71 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       container.closest(".space-studio")?.contains(target));
   }
 
+  function queueTouch(event, capture) {
+    // Two fingers on the scene must never trigger an interaction or a swing.
+    pointer.touchAt = undefined;
+    pointer.targetId = undefined;
+    waitingTouches.set(event.pointerId, { id: event.pointerId, x: event.clientX, y: event.clientY, touch: true });
+    capture.setPointerCapture(event.pointerId);
+  }
+
+  function preventPlaySelection(event) {
+    if (!playMode || !acceptsInput() || menu) return;
+    const target = event.target;
+    if (target.closest?.("input, textarea, [contenteditable], [role=dialog], [role=menu]")) return;
+    // The pad and canvas use pointer events only. Other buttons still need a native tap to click.
+    if (container.contains(target) || target.closest?.(".clubhouse-walk-joystick") ||
+      (event.type === "selectstart" && target.closest?.("button"))) event.preventDefault();
+  }
+
+  function onHudDown(event) {
+    handledButton = undefined;
+    if (event.pointerType !== "touch" || !playMode || !acceptsInput() || menu || approaching) return;
+    const button = event.target.closest("button");
+    if (!button || button.matches(".clubhouse-walk-joystick") || button.closest("[role=dialog], [role=menu]")) return;
+    buttonTouches.set(event.pointerId, { button, x: event.clientX, y: event.clientY });
+  }
+
+  function onHudMove(event) {
+    const start = buttonTouches.get(event.pointerId);
+    if (!start) return;
+    const dx = event.clientX - start.x, dy = event.clientY - start.y;
+    if (Math.hypot(dx, dy) < BUTTON_DRAG_SLOP) return;
+    buttonTouches.delete(event.pointerId);
+    const canvas = container.querySelector("canvas");
+    if (!canvas || !acceptsInput() || !playMode || pointerLocked || menu || approaching) return;
+
+    // Keep taps on the button. Transfer a swipe, including its first movement, to the scene.
+    handledButton = start.button;
+    if (pointer) {
+      if (pointer.touch) queueTouch(event, canvas);
+      return;
+    }
+    canvas.setPointerCapture(event.pointerId);
+    pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, touch: true };
+    const { x, y } = clubhouseDrag(container, dx, dy);
+    look(x, y);
+  }
+
+  function onHudEnd(event) {
+    const start = buttonTouches.get(event.pointerId);
+    if (!start) return;
+    buttonTouches.delete(event.pointerId);
+    if (event.type !== "pointerup" || !acceptsInput() || !playMode || menu || approaching) return;
+    // A second finger can finish a tap without the browser generating a click.
+    if (event.isPrimary === false && start.button.matches(".room-canvas__touch-action, .clubhouse-walk-jump, .space-studio__interaction-prompt")) {
+      handledButton = start.button;
+      start.button.click();
+    }
+  }
+
+  function onHudClick(event) {
+    if (!event.detail || !handledButton?.contains(event.target)) return;
+    handledButton = undefined;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
   function onPlayHudKeyDown(event) {
     if (!playMode || !acceptsInput() || menu || approaching || event.defaultPrevented ||
       event.altKey || event.ctrlKey || event.metaKey || !isPlayHudTarget(event.target)) return;
@@ -1016,6 +1177,13 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   function unlockFootsteps() {
     if (acceptsInput() && getRoomLayout(getRoom()).christmasScenery) footsteps.unlock();
   }
+  hud?.addEventListener("touchstart", preventPlaySelection, { capture: true, passive: false });
+  hud?.addEventListener("selectstart", preventPlaySelection, true);
+  hud?.addEventListener("pointerdown", onHudDown, true);
+  hud?.addEventListener("pointermove", onHudMove, true);
+  hud?.addEventListener("pointerup", onHudEnd, true);
+  hud?.addEventListener("pointercancel", onHudEnd, true);
+  hud?.addEventListener("click", onHudClick, true);
   container.addEventListener("keydown", onKeyDown);
   container.addEventListener("keyup", onKeyUp);
   container.addEventListener("blur", onCanvasBlur);
@@ -1088,6 +1256,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     },
     setRealtime(value) {
       if (realtime?.store !== value?.store) {
+        clearPracticeActions();
         playAction = "PUNCH";
         clearPlayRecovery();
         unsubscribePlay?.();
@@ -1202,6 +1371,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
         if (lockingForVisit && (nextView === "front" || nextView === "firstPerson")) stop();
         else pauseWalk();
       }
+      if (!WALK_VIEWS.has(nextView) || !playing) clearPracticeActions();
       if (nextView === "firstPerson" && interactive) lockingForVisit = false;
       if (enteringFromWeb) visiting = true;
       else if (!WALK_VIEWS.has(nextView) && !keepPose) visiting = false;
@@ -1256,13 +1426,14 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       hasWalkPose = true;
       if (!wasActive) lastZone = undefined;
       syncCamera();
+      if (!wasActive || enteringFromWeb) publishInteraction();
     },
     resize(width, height) { camera.aspect = width / height; camera.updateProjectionMatrix(); if (active()) syncCamera(); },
-    setStick(forward, sideways) {
+    setStick(forward, sideways, running = false) {
       if (forward || sideways) {
         if (!acceptsInput() || menu || approaching) return;
         fireworkLook = undefined;
-        stick = { forward, sideways };
+        stick = { forward, sideways, running };
       } else {
         if (!stick) return;
         stick = null;
@@ -1278,6 +1449,10 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
         return;
       }
       if (action === "play") { play(); return; }
+      if (action === "toggleSnowball") {
+        selectPlayAction(playAction === "THROW_SNOWBALL" ? "PUNCH" : "THROW_SNOWBALL");
+        return;
+      }
       if (action === "resumeMouseLook") {
         if (!(playMode && selectingWithMouse) && !hoverLook && document.pointerLockElement !== container && !menu && !approaching &&
           !window.matchMedia?.("(pointer: coarse)")?.matches) {
@@ -1293,7 +1468,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       if (action === "throw") { heldAction("THROW"); return; }
       if (action === "consume") { heldAction("CONSUME"); return; }
       if (action === "capture") { heldAction("CAPTURE"); return; }
-      if (action === "greet") { sharedCommand({ action: "EMOTE", kind: "wave" }); return; }
+      if (action === "greet") { greet(); return; }
       if (action === "cancelInteraction") { closeInteraction(); return; }
       if (menu || approaching) return;
       if (action === "lockPointer") { lockPointer(); return; }
@@ -1325,14 +1500,21 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     },
     onDown(event) {
       if (!active()) return false;
-      if (pointer) return true;
+      const touch = event.pointerType === "touch";
+      if (pointer) {
+        if (touch && pointer.touch && event.pointerId !== pointer.id && acceptsInput()) {
+          queueTouch(event, event.currentTarget);
+        }
+        return true;
+      }
       const target = event.button === 0 && !pointerLocked && !menu ? interactionAtPointer(event) : null;
       if (target?.christmasKind !== "letter" && !selectingWithMouse && activatePrimary(event)) return true;
       if (!acceptsInput() || menu || approaching || pointerLocked) return true;
       container.focus({ preventScroll: true });
       const mouse = event.pointerType === "mouse";
       const resumeLook = playMode && mouse && !target && !hoverLook;
-      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, targetId: target?.id, slot: target?.aimedSeat?.slot, resumeLook };
+      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, targetId: target?.id, slot: target?.aimedSeat?.slot, resumeLook, touch,
+        touchAt: touch && event.button === 0 ? performance.now() : undefined };
       event.currentTarget.setPointerCapture(event.pointerId);
       if (mouse && !target) {
         // The click that restores mouse look must not become a second mousedown on the lock owner.
@@ -1343,12 +1525,21 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     },
     onMove(event) {
       if (!active()) return false;
+      const waiting = waitingTouches.get(event.pointerId);
+      if (waiting) {
+        // Use the last position, so lifting the other finger cannot jump the camera.
+        waiting.x = event.clientX;
+        waiting.y = event.clientY;
+        return true;
+      }
       if (acceptsInput() && !pointerLocked && pointer?.id === event.pointerId) {
         const dx = event.clientX - pointer.x, dy = event.clientY - pointer.y;
-        if ((pointer.targetId || pointer.resumeLook) && Math.hypot(dx, dy) < 5) return true;
-        pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+        const slop = pointer.touchAt !== undefined ? TAP_SLOP : (pointer.targetId || pointer.resumeLook) ? 5 : 0;
+        if (slop && Math.hypot(dx, dy) < slop) return true;
+        pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, touch: pointer.touch };
         hoveringSeat = false;
-        if (!playMode || event.pointerType !== "mouse" || hoverLook) look(dx, dy);
+        const { x, y } = clubhouseDrag(container, dx, dy);
+        if (!playMode || event.pointerType !== "mouse" || hoverLook) look(x, y);
         else if (updateInteractionTarget()) render();
       } else if (acceptsInput() && !pointer && !pointerLocked && !hoverLook && event.pointerType === "mouse") {
         hoveringSeat = readPointer(event, hoverNdc);
@@ -1364,13 +1555,27 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     onUp(event) {
       if (!active()) return false;
       const pressed = pointer?.id === event.pointerId ? pointer : null;
-      if (pointer?.id === event.pointerId) pointer = null;
+      if (pressed) {
+        pointer = waitingTouches.values().next().value;
+        if (pointer) waitingTouches.delete(pointer.id);
+      } else {
+        waitingTouches.delete(event.pointerId);
+      }
       if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-      if (pressed?.resumeLook && event.type === "pointerup") {
+      if (!pressed || event.type !== "pointerup" || !acceptsInput()) return true;
+      if (pressed.touchAt !== undefined && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) >= TAP_SLOP) return true;
+      if (pressed.touchAt !== undefined) {
+        // A captured canvas touch can end on the HUD after the viewport moves.
+        const hit = document.elementFromPoint?.(event.clientX, event.clientY);
+        if (hit && hit !== event.currentTarget) return true;
+      }
+      if (pressed.resumeLook) {
         lockPointer();
-      } else if (pressed?.targetId && event.type === "pointerup") {
+      } else if (pressed.targetId) {
         const target = interactionAtPointer(event);
         if (target?.id === pressed.targetId && target.aimedSeat?.slot === pressed.slot) interact(target);
+      } else if (pressed.touchAt !== undefined && playMode && !hoverLook && performance.now() - pressed.touchAt <= TAP_DURATION_MS) {
+        play();
       }
       return true;
     },
@@ -1383,6 +1588,13 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       window.clearTimeout(feedbackTimer);
       pauseWalk();
       setHeld(null);
+      hud?.removeEventListener("touchstart", preventPlaySelection, true);
+      hud?.removeEventListener("selectstart", preventPlaySelection, true);
+      hud?.removeEventListener("pointerdown", onHudDown, true);
+      hud?.removeEventListener("pointermove", onHudMove, true);
+      hud?.removeEventListener("pointerup", onHudEnd, true);
+      hud?.removeEventListener("pointercancel", onHudEnd, true);
+      hud?.removeEventListener("click", onHudClick, true);
       container.removeEventListener("keydown", onKeyDown);
       container.removeEventListener("keyup", onKeyUp);
       container.removeEventListener("blur", onCanvasBlur);
