@@ -45,7 +45,7 @@ export function createStartrackModel(compactStage = false) {
     ...area,
     ...(compactStage ? {
       stageMounted: true,
-      walkSurface: { ...area.walkSurface, halfWidth: 5.25, radiusZ: 1.19 }
+      walkSurface: { ...area.walkSurface, halfWidth: 5.25, radiusZ: 2.49 }
     } : {}),
     obstacle: { ...area.obstacle, width: screenWidth }
   } : area);
