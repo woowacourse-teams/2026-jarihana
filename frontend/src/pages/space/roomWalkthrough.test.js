@@ -1668,6 +1668,45 @@ test("first person, local and remote avatars share the fit of a rotated, scaled 
   } finally { players.dispose(); walk.dispose(); }
 });
 
+test("only my seat share hides the held prop in both camera modes", () => {
+  const { walk, scene } = setup([], "lounge");
+  const sofa = createInitialRoom("lounge").items.find(item => item.kind === "sofa");
+  const seat = { assetId: sofa.id, slot: 0 };
+  const actor = { memberId: "1", avatarColor: "#536bd6", position: { x: 0, y: 0, z: 8 }, yaw: 0,
+    locomotion: "idle", seat, heldItemId: "cookie", emote: null, pose: "relaxed" };
+  const item = { id: "cookie", kind: "cookie", remaining: 0.25 };
+  let state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", participants: [actor], items: [item], assets: {} };
+  const connection = { ready: () => true, command: jest.fn(), move: jest.fn() };
+  const update = (...screenShares) => {
+    state = { ...state, type: "ROOM_STATE", screenShares };
+    walk.applyRealtimeState(state);
+  };
+  const seatShare = { assetId: sofa.id, seatSlot: seat.slot, presenterMemberId: actor.memberId, status: "PREPARING" };
+  try {
+    walk.update("firstPerson", actor.avatarColor);
+    walk.setRealtime({ connection, store: { getState: () => state, serverNow: () => 1000 } });
+    walk.applyRealtimeState(state);
+    const prop = scene.getObjectByName("walk-prop");
+    expect(prop.visible).toBe(true);
+
+    update({ ...seatShare, presenterMemberId: "2" });
+    expect(prop.visible).toBe(true);
+    update({ ...seatShare, assetId: "projector", seatSlot: undefined });
+    expect(prop.visible).toBe(true);
+
+    update(seatShare);
+    expect(prop.visible).toBe(false);
+    walk.update("thirdPerson", actor.avatarColor);
+    update({ ...seatShare, status: "LIVE" });
+    expect(prop.visible).toBe(false);
+
+    update();
+    expect(scene.getObjectByName("walk-prop")).toBe(prop);
+    expect(prop.visible).toBe(true);
+    expect(prop.userData.remaining).toBe(0.25);
+  } finally { walk.dispose(); }
+});
+
 test("F shares the occupied seat and stops only that seat's own screen while E still stands", () => {
   const original = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
   Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getDisplayMedia: jest.fn() } });

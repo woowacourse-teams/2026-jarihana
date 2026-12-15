@@ -40,6 +40,10 @@ export function screenSharesOf(state) {
   return state?.screenShares ?? (state?.screenShare ? [state.screenShare] : noShares);
 }
 
+export function hasSeatScreenShare(state, memberId) {
+  return screenSharesOf(state).some(share => share.presenterMemberId === memberId && share.seatSlot !== undefined);
+}
+
 export function projectorReservation(state) {
   const shares = screenSharesOf(state);
   return shares.find(share => share.seatSlot === undefined) ?? shares.find(share => share.presenterMemberId === state?.selfId);
