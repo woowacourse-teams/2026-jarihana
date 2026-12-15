@@ -10,6 +10,7 @@ import { assetScale, localToWorld } from "./assetCustomization.js";
 import { floorSeatAnchor, seatedAvatarPlacement, usableSeatCount } from "./seatedAvatar.js";
 
 const SEAT_REACH = 2.2;
+const INTERACTION_REACH = 1.7;
 const FEATURE_LABELS = { dashboard: "공지 읽기", activities: "활동 기록 보기", info: "모임 정보 보기", music: "음악 열기" };
 export const WATER = { id: "water", label: "물 주기", action: "space_plant_water", command: { action: "WATER" } };
 export const CAPTURE = { id: "capture", label: "사진 찍기", action: "space_camera_capture", command: { action: "CAPTURE" } };
@@ -146,7 +147,7 @@ export function aimedInteraction(targets, position, sight, room) {
     if (!withinInteractionHeight(target, position.y ?? 0)) continue;
     const dx = target.x - position.x, dz = target.z - position.z;
     const distance = Math.hypot(Math.max(0, Math.abs(dx) - target.width / 2), Math.max(0, Math.abs(dz) - target.depth / 2));
-    if (distance > 1.7) continue;
+    if (distance > INTERACTION_REACH) continue;
     for (const { minX, maxX, minZ, maxZ } of target.hitAreas ?? [boundsForBox(target)]) {
       targetBounds.min.set(minX, target.minY, minZ);
       targetBounds.max.set(maxX, target.maxY, maxZ);
@@ -169,6 +170,33 @@ export function aimedInteraction(targets, position, sight, room) {
   if (!withinReach(byAim[0])) return null;
   const aimedSeat = byAim.find(anchor => withinReach(anchor) && !nearest.occupiedSlots?.has(anchor.slot));
   return aimedSeat ? seatTarget(nearest, aimedSeat) : null;
+}
+
+const proximitySight = new Ray();
+const proximityPoint = new Vector3();
+
+export function nearbyInteraction(targets, position, direction, room) {
+  const floor = position.y ?? 0;
+  proximitySight.origin.set(position.x, floor + PLAYER.eyeHeight, position.z);
+  const horizontal = Math.hypot(direction.x, direction.z);
+  let nearest = null;
+  let nearestDistance = INTERACTION_REACH;
+  for (const target of targets) {
+    if (target.seatCount || !withinInteractionHeight(target, floor)) continue;
+    for (const { minX, maxX, minZ, maxZ } of target.hitAreas ?? [boundsForBox(target)]) {
+      const x = Math.max(minX, Math.min(maxX, position.x));
+      const z = Math.max(minZ, Math.min(maxZ, position.z));
+      const dx = x - position.x, dz = z - position.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance > nearestDistance || dx * direction.x + dz * direction.z < 0.5 * horizontal * distance) continue;
+      proximityPoint.set(x, Math.max(target.minY, Math.min(target.maxY, proximitySight.origin.y)), z);
+      proximitySight.direction.subVectors(proximityPoint, proximitySight.origin).normalize();
+      if (wallBlocks(room, proximitySight, proximitySight.origin.distanceToSquared(proximityPoint))) continue;
+      nearest = target;
+      nearestDistance = distance;
+    }
+  }
+  return nearest;
 }
 
 export function nearestSeat(target, position, room, occupiedSlots = new Set()) {
