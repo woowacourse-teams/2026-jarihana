@@ -3,6 +3,7 @@ import {
   Camera, CircleHelp, Eye, Image, Lightbulb, LightbulbOff, Megaphone, Menu, MessageCircle, Music, Paintbrush, Volume2, VolumeX
 } from "lucide-react";
 import { Modal } from "../../shared/ui/Overlay.jsx";
+import { NearbyMediaControls } from "./NearbyMediaControls.jsx";
 import { RoomChat } from "./RoomChat.jsx";
 import { ROOM_LIGHT_TOGGLE_ACTION } from "./clubhouseInteractions.js";
 import "./clubhouse-play-hud.css";
@@ -44,11 +45,13 @@ export function IntroHelp() {
 export default function ClubhousePlayHud({
   view, onViewChange, onOpenFeature, canChat, unreadCount, onDecorate,
   musicMuted, onToggleMusicMuted, effectsMuted, onToggleEffectsMuted,
-  generalLighting, onToggleLighting, inputBlocked, onOverlayChange,
-  roomMessages, sendRoomChat, roomConnected, roomPlay
+  generalLighting, onToggleLighting, inputBlocked, onOverlayChange, ready = true,
+  roomMessages, sendRoomChat, roomConnected, roomPlay, nearby
 }) {
   const [overlay, setOverlay] = useState(null);
   const roomChatOpen = overlay === "roomChat";
+  const mediaDialog = overlay === "camera" || overlay === "microphone" || overlay === "callSettings";
+  if (mediaDialog && (!nearby?.media.enabled || inputBlocked)) setOverlay(null);
   if (roomChatOpen && (!roomMessages || inputBlocked)) setOverlay(null);
   const menuId = useId();
   const settingsId = useId();
@@ -126,6 +129,9 @@ export default function ClubhousePlayHud({
     </div>
 
     <div className="space-studio__view-tools clubhouse-play-hud__view-tools">
+      {nearby?.media.enabled && <NearbyMediaControls {...nearby} firstPerson={view === "firstPerson"}
+        disabled={!ready || inputBlocked} settingsOpen={settingsOpen}
+        dialog={mediaDialog ? overlay : null} onDialogChange={setOverlay} />}
       <button ref={settingsButton} type="button" className="space-studio__view-toggle" aria-expanded={settingsOpen}
         aria-label="시점 설정" title="시점 설정" aria-controls={settingsId} data-ph-capture-attribute-action="space_play_settings_toggle"
         onClick={() => setOverlay(settingsOpen ? null : "settings")}>

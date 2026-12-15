@@ -87,7 +87,7 @@ export function createRoomConnection({ groupId, store, admission = requestRoomAd
       const active = () => !stopped && current === generation && socket === activeSocket;
       activeSocket.onopen = () => {
         if (!active()) { activeSocket.close(); return; }
-        send({ type: "AUTH_JOIN", protocolVersion: 1, token: ticket.token, seatRefs: true, roomChat: true });
+        send({ type: "AUTH_JOIN", protocolVersion: 1, token: ticket.token, seatRefs: true, roomChat: true, nearbyMediaRoster: true });
         clearTimeout(authTimer);
         authTimer = setTimeout(() => activeSocket.close(), 10000);
         lastReceived = now();
@@ -109,6 +109,8 @@ export function createRoomConnection({ groupId, store, admission = requestRoomAd
           }
           const result = store.apply(message);
           if (result === "resync") resync();
+        } else if (message.type === "NEARBY_MEDIA") {
+          if (!resyncPending && store.receiveNearbyMedia(message, now()) === "resync") resync();
         } else if (message.type === "ROOM_CHAT") {
           if (store.receiveChat(message, now()) && message.senderId === store.getState().selfId) settle(message);
         } else if (message.type === "COMMAND_RESULT") {

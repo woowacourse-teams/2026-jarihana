@@ -13,7 +13,7 @@ const PLAY_TOOLS = [
 
 export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, onMove, onInvalid, view, zoom, onThumbnails, onTemplateTransition, onZoomChange, cameraReset = 0,
   visitPointerLockRef, walkMovementRef, walkCommand, onExitWalk, onWalkPosition, floorView = "all", editable = true, focusBuilding = false, interactive = true, speechMessages, greetingMembers, cameraFlight, activityExhibit, outdoorLight, generalLighting = true, previewExterior = true, previewWideAngle = 0,
-  avatarAppearance, playMode = false, walkInputBlocked = false, effectsMuted = false, roomChatEnabled = false, preserveWalkPose = false, studioWideAngle = 0, studioCameraTurn, onStatusChange, realtime, onCapture, onSharedLighting, projection, presentingScreen = false, onOpenPresentation, christmasEvent, onChristmasInteraction }) {
+  avatarAppearance, playMode = false, walkInputBlocked = false, effectsMuted = false, roomChatEnabled = false, preserveWalkPose = false, studioWideAngle = 0, studioCameraTurn, onStatusChange, realtime, onCapture, onSharedLighting, projection, nearbyVideos, presentingScreen = false, onOpenPresentation, christmasEvent, onChristmasInteraction }) {
   const host = useRef(null);
   const scene = useRef(null);
   const interactionMenu = useRef(null);
@@ -147,6 +147,13 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
   useEffect(() => { if (status === "ready") scene.current?.setRealtime?.(realtime); }, [realtime, status]);
   useLayoutEffect(() => { if (status === "ready") scene.current?.setEffectsMuted?.(effectsMuted); }, [effectsMuted, status]);
   useEffect(() => { if (status === "ready") scene.current?.setScreenProjection?.(projection); }, [projection, status]);
+  useEffect(() => {
+    if (status !== "ready") return;
+    const selfId = realtime?.store?.getState().selfId;
+    const visible = view === "firstPerson" && selfId
+      ? nearbyVideos?.filter(entry => entry.memberId !== selfId) : nearbyVideos;
+    scene.current?.setNearbyVideos?.(visible);
+  }, [nearbyVideos, realtime, status, view]);
 
   useEffect(() => {
     if (status !== "ready" || !studioCameraTurn || lastStudioTurn.current === studioCameraTurn.id) return;

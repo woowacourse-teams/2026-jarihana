@@ -8,7 +8,8 @@ import { Button, ErrorState, Skeleton } from "../../shared/ui/index.js";
 import { useRoomRealtime } from "../../features/group-space/realtime/useRoomRealtime.js";
 import { projectorReservation, screenSharesOf } from "../../features/group-space/realtime/protocol.js";
 import { RoomPhotoDialog } from "./RoomPhotoDialog.jsx";
-import { ProjectorDialog, ScreenShareList, useScreenShare } from "./ProjectorDialog.jsx";
+import { ProjectorDialog, ScreenShareList } from "./ProjectorDialog.jsx";
+import { useRoomMedia } from "./useRoomMedia.js";
 import { ScreenShareSettingsDialog } from "./ScreenShareSettingsDialog.jsx";
 import { RoomConnectionToast } from "./RoomConnectionToast.jsx";
 import { listenToRoomPlaySounds } from "./roomPlayAudio.js";
@@ -207,9 +208,10 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const shared = sharedRequested && realtimeStatus.error?.code !== "REALTIME_DISABLED";
   const mediaRuntime = shared && playMode ? roomRealtime : null;
   const canPresent = Boolean(mediaRuntime && clubhouse.canShareScreen);
-  const sceneRealtime = useMemo(() => shared ? { ...roomRealtime, canShareScreen: canPresent } : null,
-    [shared, roomRealtime, canPresent]);
-  const { controller, media, shares } = useScreenShare(mediaRuntime);
+  const { controller, media, shares, nearby } = useRoomMedia(mediaRuntime, sharedRoom ?? initialRoom);
+  const onLocalMove = nearby.controller.onLocalMove;
+  const sceneRealtime = useMemo(() => shared ? { ...roomRealtime, canShareScreen: canPresent, onLocalMove } : null,
+    [shared, roomRealtime, canPresent, onLocalMove]);
   const projections = useMemo(() => shares.map(({ assetId, seatSlot, shareId }) => ({
     assetId, seatSlot, shareId, video: media.sessions[shareId]?.projection?.video ?? null
   })), [shares, media.sessions]);
@@ -1176,7 +1178,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
           studioWideAngle={canEdit && clubhouse ? studioWideAngle : 0} studioCameraTurn={studioCameraTurn}
           onStatusChange={updateSceneStatus} realtime={sceneRealtime} realtimeStatus={realtimeStatus}
           onCapture={setCapturedPhoto} onSharedLighting={setGeneralLighting} projection={projections}
-          presentingScreen={media.local?.phase === "presenting"}
+          presentingScreen={media.local?.phase === "presenting"} nearbyVideos={nearby.media.videos}
           onOpenPresentation={shares.length && mediaRuntime ? () => {
             if (shares.length === 1) openShareDetails(shares[0]);
             else setProjector({ list: true, controller });
@@ -1186,7 +1188,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
 
         {playMode && sceneReady && !clubhouse.cameraFlight && !clubhouse.orientationBlocked && !walkInputBlocked && <IntroHelp />}
         {playMode && !clubhouse.cameraFlight && <ClubhousePlayHud key={`${groupContext?.id}:${memberId}`}
-          view={playView} onViewChange={changeView} onOpenFeature={clubhouse.onOpenFeature}
+          view={playView} onViewChange={changeView} onOpenFeature={clubhouse.onOpenFeature} nearby={nearby}
           canChat={clubhouse.canChat} unreadCount={clubhouse.unreadCount}
           roomMessages={roomChatEnabled ? roomMessages : undefined} sendRoomChat={roomRealtime.connection.sendChat}
           roomConnected={realtimeStatus.status === "connected"} roomPlay={shared && realtimeStatus.roomPlay}

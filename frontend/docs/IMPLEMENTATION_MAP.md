@@ -6,6 +6,9 @@
 
 아지트 이용 모드에서 모임원은 공용 프로젝터나 자신의 좌석에서 화면을 공유할 수 있다. [화면 공유 조작과 시청 방식](group-space-realtime.md#화면-공유)
 
+아지트 놀러가기에서 게스트와 모임원은 [가까운 사람과 대화](group-space-realtime.md#가까운-사람과-대화)할 수 있다. `useRoomMedia`가 화면 공유와 대화의 연결 수명을 관리한다. `NearbyMediaControls`가 장치를 제어하고 `avatarVideoSurface`가 얼굴 앞에 영상을 그린다.
+[거리 계산과 구독 유지 결정](adr/0006-nearby-media-subscriptions.md) · [통화 복귀와 렌더링 측정](nearby-media-measurements.md)
+
 크리스마스 스타트랙 도면은 트리 꾸미기, 선물 상자 찾기, 수배 눈사람 찾기를 연다. [이벤트 도면 등록과 배치](startrack-christmas-event.md)
 
 모임 공간, 독립 스튜디오와 랜딩의 3D 장면은 현재 환경의 공개 `GET /api/group-spaces/furniture-catalog`에서 가구와 휴대 소품 정의를 함께 받는다. 가구에는 규격·배치 가능 여부·좌석·상판·수납·생산 규칙이 있고, 휴대 소품에는 휴대·투척·소비·빈 용기 규칙이 있다. 공동 입장 중에는 WebSocket의 `catalogGeneration`이 증가하면 현재 연결을 유지하고 같은 API의 두 카탈로그를 갱신한다. 프론트엔드는 가구별 상판 좌표와 현재 배치를 적용해 소품의 표시와 클릭 영역을 같은 위치에 둔다. 착석 화면도 현재 가구 배치와 좌석 번호에 가구별 상대 좌표·방향·착석 보정을 적용한다. 1인칭 카메라, 내 3인칭 아바타, 다른 참가자 아바타가 이 계산을 공유한다.

@@ -40,6 +40,11 @@ DB 테이블·스키마는 추가하지 않는다.
 꾸미기 카메라 회전과 광각 조절은 `space_camera_turn_left`, `space_camera_turn_right`, `space_camera_wide_angle`을 사용한다.
 음소거는 방문자 개인 재생 설정의 조작이며 대기열이나 공유 재생 상태 변경과 구분한다.
 
+웹캠과 마이크, 주변 소리 버튼은 각각 `space_webcam_toggle`, `space_microphone_toggle`, `space_nearby_audio_toggle`을 쓴다.
+통화 설정 열기와 닫기는 `space_nearby_settings_open`, `space_nearby_settings_close`를 쓰고 에코 제거 스위치는 `space_nearby_echo_toggle`을 쓴다.
+첫 사용 안내의 확인과 닫기는 `space_nearby_notice_confirm`, `space_nearby_notice_close`이고 오류 닫기는 `space_nearby_error_close`다.
+클릭은 실제 송출 성공을 뜻하지 않는다. 영상, 음성, 상대 목록, 장치명과 접속 토큰은 분석에 보내지 않는다.
+
 ## 모임 공지 UI의 고정 식별자
 
 | 동작 | action |

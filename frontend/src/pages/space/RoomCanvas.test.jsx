@@ -10,6 +10,20 @@ function props() { return { room: createInitialRoom(), selectedId: "sofa", view:
 
 beforeEach(() => { jest.resetAllMocks(); createFurnitureThumbnails.mockReturnValue({}); });
 
+test("only the third-person scene needs the local webcam texture", async () => {
+  const scene = { update: jest.fn(), dispose: jest.fn(), setNearbyVideos: jest.fn() };
+  createRoomScene.mockReturnValue(scene);
+  const realtime = { store: { getState: () => ({ selfId: "1" }) } };
+  const videos = ["1", "2"].map(memberId => ({ memberId, video: document.createElement("video") }));
+  const canvas = view => <RoomCanvas {...props()} view={view} playMode realtime={realtime} nearbyVideos={videos} />;
+  const { rerender } = render(canvas("firstPerson"));
+  await waitFor(() => expect(scene.setNearbyVideos).toHaveBeenLastCalledWith([videos[1]]));
+  rerender(canvas("thirdPerson"));
+  expect(scene.setNearbyVideos).toHaveBeenLastCalledWith(videos);
+  rerender(canvas("firstPerson"));
+  expect(scene.setNearbyVideos).toHaveBeenLastCalledWith([videos[1]]);
+});
+
 test("clubhouse advertises Q during mouse look and displays the resume button when unlocked", async () => {
   const runtime = { update: jest.fn(), command: jest.fn(), dispose: jest.fn() };
   createRoomScene.mockReturnValue(runtime);

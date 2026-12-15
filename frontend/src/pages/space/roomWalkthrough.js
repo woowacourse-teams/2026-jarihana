@@ -31,7 +31,7 @@ const SPRINT_FOOTSTEP_DISTANCE = 2.5;
 const WALK_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]);
 const MOVEMENT_KEYS = new Set([...WALK_KEYS, "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 
-export function createWalkthrough(scene, container, { getRoom, getObstacles, render, onPosition, getInteractionTargets, getChristmasLetterAt, onInteractionChange, onInteract, onSeatScreenShare, onPointerLockChange, onCapture, prepareAvatarMaterial = () => {} }) {
+export function createWalkthrough(scene, container, { getRoom, getObstacles, render, onPosition, getInteractionTargets, getChristmasLetterAt, onInteractionChange, onInteract, onSeatScreenShare, onPointerLockChange, onCapture, prepareAvatarMaterial = () => {}, placeAvatarVideo = () => {} }) {
   const camera = new THREE.PerspectiveCamera(62, 1, 0.08, 120);
   const keys = new Set();
   const sprintKeys = new Set();
@@ -47,6 +47,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   let avatar;
   const speechAnchor = new THREE.Group();
   const headTop = new THREE.Vector3();
+  const headCenter = new THREE.Vector3();
   let selfSpeech;
   let avatarColor;
   let mascotKey;
@@ -588,6 +589,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   }
 
   function disposeAvatar() {
+    placeAvatarVideo(null);
     avatarFrame = null;
     customAvatar?.dispose();
     customAvatar = undefined;
@@ -599,7 +601,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     if (!avatar || !avatarFrame) return;
     const { appearance, locomotion, time, motion, held: visualHeld, lift, consume } = avatarFrame;
     if (!appearance) animateMascot(avatar, locomotion, time, motion, snowPose);
-    if (!avatar.visible) return;
+    if (!avatar.visible) { placeAvatarVideo(null); return; }
     let hands;
     if (appearance) {
       customAvatar ??= createWalkingCharacters(avatar, 1, { prepareMaterial: prepareAvatarMaterial });
@@ -607,6 +609,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
         { ...avatarFrame, snowPose }, selfSpeech ? headTop : null);
     }
     if (selfSpeech) placeSpeechAboveHead(speechAnchor, appearance ? headTop : null);
+    placeAvatarVideo(avatar, appearance ? customAvatar.headPosition(headCenter) : null, avatar);
     if (!prop) return;
     if (hands) {
       placeAvatarProp(prop, hands, visualHeld, avatar.scale.x);
@@ -625,6 +628,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
 
   function sendMovement(locomotion, force = false) {
     const ground = { x: position.x, y: position.y || 0, z: position.z };
+    realtime.onLocalMove?.(ground);
     // A batch can include the landing frame as well as the airborne crossing.
     const climbed = movementPath.some((p, i) => i > 0 && p.y - movementPath[i - 1].y > WALK_STEP_HEIGHT);
     const motion = climbed ? "jumping" : locomotion;
@@ -1228,6 +1232,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
         selectingWithMouse = false;
         hasWalkPose = keepPose;
         if (avatar) avatar.visible = false;
+        placeAvatarVideo(null);
         if (prop) prop.visible = false;
         highlightInteraction(null);
         return;

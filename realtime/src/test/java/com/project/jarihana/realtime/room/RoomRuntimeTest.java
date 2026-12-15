@@ -738,6 +738,58 @@ class RoomRuntimeTest {
         verify(media).close(RealtimeEnvironment.DEV, "7", leftId);
     }
 
+    @Test
+    void nearbyMediaNegotiatesForGuestsAndRechecksCachedSessionAfterLeaving() throws Exception {
+        when(media.nearbyEnabled()).thenReturn(true);
+        when(media.nearbyGrant(any(), anyString(), anyString(), anyString())).thenAnswer(call ->
+                Map.of("sessionId", call.getArgument(3), "token", "test-token", "livekitUrl", "ws://localhost"));
+        List<JsonNode> own = new ArrayList<>(), legacy = new ArrayList<>();
+        Peer player = peer("a", own), old = peer("b", "2", legacy);
+        player.beginAuth(true, false, true);
+        RoomRuntime room = runtime(Runnable::run, () -> {});
+        room.join(player, TestRooms.admission("1"), TestRooms.layout(1, 0));
+        room.join(old, TestRooms.admission("2"), TestRooms.layout(1, 0));
+        room.updateRole(player, "GUEST");
+        assertThat(own.getFirst().path("nearbyMedia").asBoolean()).isTrue();
+        assertThat(legacy.stream().anyMatch(message -> message.path("type").asString().equals("NEARBY_MEDIA"))).isFalse();
+        var join = command(own.getFirst(), "join-media", Map.of("action", "JOIN_NEARBY_MEDIA"));
+        room.message(player, join);
+        String session = lastResult(own).path("data").path("sessionId").asString();
+        assertThat(session).isNotEmpty();
+        assertThat(own.getLast().path("type").asString()).isEqualTo("NEARBY_MEDIA");
+        assertThat(own.getLast().path("peers").path(0).path("sessionId").asString()).isEqualTo(session);
+        room.message(player, join);
+        assertThat(lastResult(own).path("data").path("sessionId").asString()).isEqualTo(session);
+        room.message(player, command(own.getFirst(), "leave-media", Map.of("action", "LEAVE_NEARBY_MEDIA", "sessionId", session)));
+        verify(media).removeNearby(RealtimeEnvironment.DEV, "7", own.getFirst().path("roomEpoch").asString(), session);
+        room.message(player, join);
+        assertThat(lastResult(own).path("code").asString()).isEqualTo("NEARBY_MEDIA_NOT_FOUND");
+        room.message(old, command(legacy.getFirst(), "legacy-join", Map.of("action", "JOIN_NEARBY_MEDIA")));
+        assertThat(lastResult(legacy).path("code").asString()).isEqualTo("NEARBY_MEDIA_UNAVAILABLE");
+    }
+
+    @Test
+    void replacingNearbyConnectionRemovesOnlyOldSessionAndResyncDeliversFreshPrivateSequence() throws Exception {
+        when(media.nearbyEnabled()).thenReturn(true);
+        when(media.nearbyGrant(any(), anyString(), anyString(), anyString())).thenAnswer(call ->
+                Map.of("sessionId", call.getArgument(3), "token", "test-token", "livekitUrl", "ws://localhost"));
+        List<JsonNode> own = new ArrayList<>(), replacement = new ArrayList<>();
+        Peer original = peer("a", own), next = peer("b", replacement);
+        original.beginAuth(true, false, true); next.beginAuth(true, false, true);
+        RoomRuntime room = runtime(Runnable::run, () -> {});
+        room.join(original, TestRooms.admission("1"), TestRooms.layout(1, 0));
+        room.message(original, command(own.getFirst(), "start", Map.of("action", "JOIN_NEARBY_MEDIA")));
+        String session = lastResult(own).path("data").path("sessionId").asString();
+        room.join(next, TestRooms.admission("1"), TestRooms.layout(1, 0));
+        verify(media).removeNearby(RealtimeEnvironment.DEV, "7", own.getFirst().path("roomEpoch").asString(), session);
+        assertThat(replacement.getFirst().path("type").asString()).isEqualTo("ROOM_SNAPSHOT");
+        long sequence = replacement.getLast().path("mediaSeq").asLong();
+        room.message(next, context(replacement.getFirst(), "RESYNC"));
+        assertThat(replacement.getLast().path("mediaSeq").asLong()).isGreaterThan(sequence);
+        assertThat(replacement.getLast().path("connectionGeneration").asString()).isEqualTo(next.generation());
+        assertThat(replacement.getLast().toString()).doesNotContain(session);
+    }
+
     private String startFromSeat(RoomRuntime room, Peer peer, List<JsonNode> messages, int slot) {
         var initial = messages.getFirst();
         room.message(peer, command(initial, "sit", Map.of("action", "SIT", "assetId", "sofa", "slot", slot)));

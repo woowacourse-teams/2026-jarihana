@@ -8,6 +8,7 @@ import { isWalkablePosition } from "./roomNavigation";
 import { itemInteraction, lightInteraction } from "./walkInteractions";
 import { installSpaceCatalog } from "../../features/group-space/furnitureCatalog.js";
 import { renderedHatTopY } from "./speechTestGeometry.js";
+import { createAvatarVideos } from "./avatarVideoSurface.js";
 
 let frames;
 let frameId;
@@ -30,6 +31,25 @@ function advance(time) {
   performance.now.mockReturnValue(time);
   const callbacks = [...frames.values()]; frames.clear(); callbacks.forEach((callback) => callback(time));
 }
+
+test("my webcam follows the head without speech and detaches in first person", () => {
+  const videos = createAvatarVideos(jest.fn());
+  const { scene, walk } = setup([], "climbing", { placeAvatarVideo: (model, head, space) => videos.place("self", model, head, space) });
+  const video = document.createElement("video");
+  try {
+    videos.set([{ memberId: "self", video }]);
+    walk.setPlayerAppearance(AVATAR_BASIC_APPEARANCE);
+    walk.update("thirdPerson", "#536bd6");
+    const face = scene.getObjectByName("avatar-webcam");
+    expect(face.parent).toBe(scene.getObjectByName("player-avatar"));
+    expect(face.position.y).toBeCloseTo(0.82 * (0.78 + 0.91));
+    expect(face.visible).toBe(true);
+    walk.update("firstPerson", "#536bd6");
+    expect(face.parent).toBeNull();
+    walk.update("thirdPerson", "#536bd6");
+    expect(scene.getObjectByName("avatar-webcam")).toBe(face);
+  } finally { walk.dispose(); videos.dispose(); }
+});
 
 test("the first-person view eases toward a rising firework and stops following on manual look", () => {
   const { walk } = setup();
@@ -1423,6 +1443,7 @@ test("rapid shared direction clicks move at walking speed and end at idle", () =
 test("shared input retains throttled paths, pauses during recovery and resets the path at a snapshot", () => {
   const { walk, container } = setup();
   let ready = true, send = false;
+  const onLocalMove = jest.fn();
   const sent = [];
   const move = jest.fn((payload) => { if (send) sent.push(JSON.parse(JSON.stringify(payload))); return send; });
   const actor = { memberId: "1", avatarColor: "#536bd6", position: { ...PLAYER.spawn, y: 0 }, yaw: 0,
@@ -1430,10 +1451,12 @@ test("shared input retains throttled paths, pauses during recovery and resets th
   const state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", participants: [actor], items: [], assets: {} };
   try {
     walk.update("firstPerson", "#536bd6");
-    walk.setRealtime({ connection: { move, ready: () => ready }, store: { getState: () => state, serverNow: () => 1000 } });
+    walk.setRealtime({ onLocalMove, connection: { move, ready: () => ready }, store: { getState: () => state, serverNow: () => 1000 } });
     walk.applyRealtimeState(state);
     container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW" }));
     advance(100); advance(150); advance(200);
+    expect(sent).toHaveLength(0);
+    expect(onLocalMove.mock.calls.at(-1)[0].z).toBeCloseTo(walk.camera.position.z);
     send = true; advance(250);
     expect(sent.at(-1).path.length).toBeGreaterThan(3);
     const beforePause = walk.camera.position.z;

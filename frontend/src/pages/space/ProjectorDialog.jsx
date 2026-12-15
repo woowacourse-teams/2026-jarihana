@@ -1,17 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { createScreenShare } from "../../features/group-space/realtime/screenShare.js";
-import { screenSharesOf } from "../../features/group-space/realtime/protocol.js";
 import { Button, Modal } from "../../shared/ui/index.js";
-
-const emptySubscription = () => () => {};
-
-export function useScreenShare(runtime) {
-  const controller = useMemo(() => createScreenShare(runtime), [runtime]);
-  useEffect(() => controller.observe(), [controller]);
-  const media = useSyncExternalStore(controller.subscribe, controller.getState);
-  const shares = useSyncExternalStore(runtime?.store?.subscribe ?? emptySubscription, () => screenSharesOf(runtime?.store?.getState()));
-  return { controller, media, shares };
-}
 
 export function ScreenShareList({ shares, participants, onSelect, onClose }) {
   return <Modal open title="공유 중인 화면" closeAction="space_projector_close" onClose={onClose}>
