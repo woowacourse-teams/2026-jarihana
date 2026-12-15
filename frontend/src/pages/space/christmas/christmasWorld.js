@@ -258,8 +258,10 @@ export function createChristmasWorld(scene, configuration, onReady, { compact = 
   const huntModels = new Map();
   const giftTargets = configuration.gifts.map(placement => ({ ...interaction("gift", placement, .65, .75), customHighlight: true }));
   const snowmanTargets = configuration.snowmen.map(placement => ({ ...interaction("snowman", placement, 1.15, 1.65), customHighlight: true }));
-  const snowmen = createSnowmen(configuration.snowmen, huntModels, compact);
-  group.add(snowmen);
+  // The room can cache these between discoveries. Snow, animated lights and fireworks stay live.
+  const huntProps = new THREE.Group();
+  huntProps.add(createSnowmen(configuration.snowmen, huntModels, compact));
+  group.add(huntProps);
   const giftLids = new Map();
   const openingGifts = new Map();
   const openedGiftIds = new Set();
@@ -287,7 +289,7 @@ export function createChristmasWorld(scene, configuration, onReady, { compact = 
     addMesh(lid, lidGeometry, giftMaterial, 0, .04, .27);
     addMesh(lid, ribbonGeometry, ribbonMaterial, 0, .083, .27);
     gift.add(lid);
-    group.add(gift);
+    huntProps.add(gift);
     giftLids.set(placement.id, lid);
     huntModels.set(`christmas:gift:${placement.id}`, gift);
   }
@@ -477,6 +479,7 @@ export function createChristmasWorld(scene, configuration, onReady, { compact = 
       ...(noticeTarget ? [noticeTarget] : [])];
   }
   return {
+    huntProps,
     group, setState, targets, letterAt,
     nearbyHighlights: position => readOnly ? undefined : nearbyHighlights(position),
     playGiftGlow(id) {

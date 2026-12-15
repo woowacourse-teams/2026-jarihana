@@ -61,7 +61,7 @@ function covers(wall, min, max, bottom, top, near, far) {
 
 // Only mask leaves for the current draw. Moving characters, dynamic batches
 // and shader-driven effects do not have fixed geometry bounds.
-function staticParts(floor, furniture, inverse) {
+function staticParts(roots, inverse) {
   const parts = [];
   const local = new Matrix4();
   function collect(mesh) {
@@ -74,19 +74,18 @@ function staticParts(floor, furniture, inverse) {
     local.multiplyMatrices(inverse, mesh.matrixWorld);
     parts.push({ mesh, matrix: mesh.matrixWorld.clone(), bounds: geometry.boundingBox.clone().applyMatrix4(local) });
   }
-  floor.traverseVisible(collect);
-  furniture?.traverseVisible(collect);
+  for (const root of roots) root?.traverseVisible(collect);
   return parts;
 }
 
-export function createWallOcclusion(floor, furniture) {
+export function createWallOcclusion(floor, ...props) {
   const inverse = new Matrix4().copy(floor.matrixWorld).invert();
   const walls = solidWalls(floor, inverse);
   const eye = new Vector3(Infinity, Infinity, Infinity);
   const local = new Vector3();
   const sides = [[], [], [], []];
   let revision;
-  const parts = walls.length ? staticParts(floor, furniture, inverse) : [];
+  const parts = walls.length ? staticParts([floor, ...props], inverse) : [];
   const hiddenParts = [];
   const masked = [];
 

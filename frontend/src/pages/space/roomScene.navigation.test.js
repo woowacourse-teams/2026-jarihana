@@ -59,6 +59,7 @@ jest.mock("./roomRendering", () => ({ createRoomRendering: jest.fn((renderer, sc
   render: jest.fn((camera) => renderer.render(scene, camera)), prepareFlight: jest.fn(), resize: jest.fn(), dispose: jest.fn()
 })) }));
 jest.mock("./christmas/christmasWorld", () => ({ createChristmasWorld: () => ({
+  huntProps: new (jest.requireActual("three").Group)(),
   setState() {}, targets: () => [], animate() {}, effectsActive: () => false,
   nearbyHighlights: () => [], letterAt() {}, setTarget() {}, dispose() {}
 }) }));
@@ -930,13 +931,13 @@ test.each(["firstPerson", "thirdPerson"])("keeps ambient animation on display fr
   }
   const { render } = createRoomRendering.mock.results.at(-1).value;
   const stillRoots = () => render.mock.calls.at(-1)[2].stillRoots;
-  expect(stillRoots()).toHaveLength(2);
+  expect(stillRoots()).toHaveLength(3);
   // Changes arriving when an ambient frame is already queued must still refresh the room.
   runtime.setSpeech([]);
   draw(2032);
   expect(stillRoots()).toBeUndefined();
   draw(2300);
-  expect(stillRoots()).toHaveLength(2);
+  expect(stillRoots()).toHaveLength(3);
   const hidden = jest.spyOn(document, "hidden", "get").mockReturnValue(true);
   document.dispatchEvent(new Event("visibilitychange"));
   draw(2316);
@@ -954,4 +955,32 @@ test.each(["firstPerson", "thirdPerson"])("keeps ambient animation on display fr
   runtime.update(room, null, "front", 0.7);
   draw(2364);
   expect(frames).toHaveLength(0);
+});
+
+test("a touch look can reuse scenery, but a queued scene change or joystick movement still redraws it", async () => {
+  const frames = [];
+  window.requestAnimationFrame.mockImplementation(callback => frames.push(callback));
+  const { room, send } = setup();
+  const draw = time => frames.splice(0).forEach(callback => callback(time));
+  const { render } = createRoomRendering.mock.results.at(-1).value;
+  const options = () => render.mock.calls.at(-1)[2];
+  runtime.update(room, null, "firstPerson", 0.7);
+  runtime.setChristmasEvent({ configuration: {} });
+  await import("./christmas/christmasWorld");
+  draw(0);
+  send("pointerdown", { pointerType: "touch", clientX: 670 });
+  send("pointermove", { pointerType: "touch", clientX: 720 });
+  draw(16);
+  expect(options()).toMatchObject({ looking: true, moving: true });
+  expect(options().stillRoots).toHaveLength(3);
+  runtime.setSpeech([]);
+  send("pointermove", { pointerType: "touch", clientX: 735 });
+  draw(32);
+  expect(options().stillRoots).toBeUndefined();
+  runtime.setWalkStick(1, 0);
+  send("pointermove", { pointerType: "touch", clientX: 745 });
+  draw(48);
+  expect(options().looking).toBe(false);
+  expect(options().stillRoots).toBeUndefined();
+  send("pointerup", { pointerType: "touch" });
 });

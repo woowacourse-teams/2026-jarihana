@@ -33,6 +33,28 @@ function tree(x, z, height = 3) {
   return { bounds };
 }
 
+test("masks props outside the room hierarchy only while their original bounds are behind a wall", () => {
+  const { wall } = sceneWithWall();
+  const props = new THREE.Group();
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.5));
+  lid.position.set(10, 1, -8);
+  props.add(lid);
+  props.updateMatrixWorld();
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(10, 1.45, 0);
+  camera.updateMatrixWorld();
+  const occlusion = createWallOcclusion(wall.parent, new THREE.Group(), props);
+  occlusion.update(camera);
+  occlusion.hideParts();
+  expect(lid.visible).toBe(false);
+  occlusion.restore();
+  expect(lid.visible).toBe(true);
+  lid.rotation.x = -1.2;
+  props.updateMatrixWorld();
+  occlusion.hideParts();
+  expect(lid.visible).toBe(true);
+});
+
 test("only hides complete bounds behind the wall, retaining tops, edges and near-clipped views", () => {
   const { occlusion, view } = sceneWithWall();
   const pine = tree(0, -8);
