@@ -1,12 +1,13 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
-  Camera, CircleHelp, Eye, Image, Lightbulb, LightbulbOff, Megaphone, Menu, MessageCircle, Music, Paintbrush, Volume2, VolumeX
+  Camera, CircleHelp, Eye, Image, Lightbulb, LightbulbOff, Megaphone, MessageCircle, Music, Paintbrush, Volume2, VolumeX
 } from "lucide-react";
 import { Modal } from "../../shared/ui/Overlay.jsx";
 import { NearbyMediaControls } from "./NearbyMediaControls.jsx";
 import { RoomChat } from "./RoomChat.jsx";
 import { ClubhouseControlGuide } from "./ClubhouseControlGuide.jsx";
 import { hasSeenControlGuide, markControlGuideSeen } from "./clubhouseGuideSeen.js";
+import { SpaceStudioMenuToggle } from "./SpaceStudioMenuToggle.jsx";
 import { ROOM_LIGHT_TOGGLE_ACTION } from "./clubhouseInteractions.js";
 import "./clubhouse-play-hud.css";
 
@@ -85,13 +86,9 @@ export default function ClubhousePlayHud({
       <Paintbrush size={18} aria-hidden="true" />꾸미기
     </button>}
 
-    <div className={`space-studio__editor-menu clubhouse-play-hud__menu${menuOpen ? " space-studio__editor-menu--open" : ""}`}>
-      <button ref={menuButton} type="button" className="space-studio__menu-toggle space-studio__editor-menu-toggle"
-        aria-expanded={menuOpen} aria-controls={menuId} data-ph-capture-attribute-action="group_playbar_toggle"
-        aria-label={menuOpen ? "메뉴 접기" : "메뉴 펼치기"} title={menuOpen ? "메뉴 접기" : "메뉴 펼치기"}
-        onClick={() => setOverlay(menuOpen ? null : "menu")}>
-        <Menu size={22} aria-hidden="true" /><span>메뉴</span>
-      </button>
+    {onOpenFeature && <div className={`space-studio__editor-menu clubhouse-play-hud__menu${menuOpen ? " space-studio__editor-menu--open" : ""}`}>
+      <SpaceStudioMenuToggle menuId={menuId} open={menuOpen} action="group_playbar_toggle" iconSize={22}
+        buttonRef={menuButton} onToggle={() => setOverlay(menuOpen ? null : "menu")} />
       <nav className="space-studio__rail" id={menuId} aria-label="아지트 메뉴" aria-hidden={!menuOpen || undefined} inert={!menuOpen}>
         <button type="button" aria-label="공지사항" title="공지사항" aria-haspopup="dialog" data-ph-capture-attribute-action="group_dashboard_open" onClick={() => openFeature("dashboard")}>
           <Megaphone size={22} aria-hidden="true" /><span>공지</span>
@@ -109,7 +106,7 @@ export default function ClubhousePlayHud({
           {hasUnread && <span className="clubhouse-play-hud__unread" aria-hidden="true">{unreadCount > 99 ? "99+" : unreadCount}</span>}
         </button>}
       </nav>
-    </div>
+    </div>}
 
     <div className="space-studio__view-tools clubhouse-play-hud__view-tools">
       {nearby?.media.enabled && <NearbyMediaControls {...nearby} firstPerson={view === "firstPerson"}
