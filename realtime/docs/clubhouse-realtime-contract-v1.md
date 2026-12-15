@@ -138,10 +138,12 @@ screenShare:null|{assetId,shareId,presenterMemberId,status:PREPARING|LIVE}
 
 | `COMMAND.payload` | 서버가 확인하는 조건 | 요청한 연결에 보내는 성공 결과 |
 | --- | --- | --- |
-| `{"action":"START_SCREEN_SHARE","assetId":"screen-1"}` | 현재 방의 모임원·모임장이 가구에 접근할 수 있고, 자신의 공유와 방의 프로젝터 공유가 모두 없어야 한다. | 새 `shareId`와 화면 영상 게시용 접속 정보. 새 공유의 상태는 `PREPARING`이다. |
+| `{"action":"START_SCREEN_SHARE","assetId":"screen-1"}` | 현재 방의 모임원·모임장이 화면에 접근할 수 있고, 자신의 공유와 방의 프로젝터 공유가 모두 없어야 한다. | 새 `shareId`와 화면 영상 게시용 접속 정보. 새 공유의 상태는 `PREPARING`이다. |
 | `{"action":"START_SCREEN_SHARE","assetId":"sofa-1","seatSlot":0}` | 모임원·모임장이 해당 좌석 칸에 앉아 있고 준비 중이거나 송출 중인 자신의 공유가 없어야 한다. | 프로젝터와 같은 접속 정보를 발급하고 공유 상태에 `seatSlot`을 담는다. |
 | `{"action":"WATCH_SCREEN_SHARE","shareId":"…"}` | 같은 아지트에 입장한 게스트·모임원·모임장이 현재 `LIVE`인 공유를 요청할 수 있다. 발표자는 자신의 공유를 구독할 수 없다. 방 안에서는 프로젝터와의 거리 제한이 없다. | 해당 공유의 구독 전용 접속 정보 |
 | `{"action":"STOP_SCREEN_SHARE","shareId":"…"}` | 현재 공유의 발표자만 준비 또는 송출을 종료할 수 있다. | `OK`. `screenShares`에서 요청한 공유만 제거한다. |
+
+스타트렉 13층과 스타트렉 크리스마스의 대형 스크린은 `assetId: "startrack-stage-screen"`을 사용한다. 서버는 모임에 연결된 도면에서 스크린 위치를 읽고 공용 프로젝터와 같은 시작 조건을 검사한다.
 
 시작·시청 성공 응답의 `data`는 `{"shareId":"…","livekitUrl":"…","token":"…"}`이다. realtime은 환경·모임·공유 ID로 구분한 LiveKit 방에만 입장할 수 있는 60초짜리 토큰을 발급한다. 같은 방의 다른 연결과 늦게 입장한 연결에는 `ROOM_STATE` 또는 `ROOM_SNAPSHOT`의 공개 상태를 보낸다. `screenShares`는 준비 중이거나 송출 중인 모든 공유를 포함한다. 이전 클라이언트용 `screenShare`에는 공용 프로젝터 공유 또는 `null`을 담는다. 좌석 공유에는 0부터 시작하는 `seatSlot`이 포함된다. `RESYNC`도 공개 상태만 복구한다.
 
@@ -151,7 +153,7 @@ screenShare:null|{assetId,shareId,presenterMemberId,status:PREPARING|LIVE}
 
 realtime은 LiveKit이 `POST /internal/livekit/webhooks`에 보낸 서명과 본문을 검증한다. 현재 공유의 발표자가 화면 영상 트랙을 게시했다는 이벤트를 받으면 `PREPARING`에서 `LIVE`로 전환한다. 준비 기한은 60초다. 서버는 게시 이벤트를 처리하는 시점에 기한이 지났으면 점유를 해제한다. 웹훅이 오지 않아도 다음 방 갱신에서 만료를 반영한다.
 
-발표자가 트랙 게시를 중단하거나 LiveKit 방을 나가면 공유를 종료한다. LiveKit 방 종료, 발표자의 아지트 연결 종료·교체 또는 모임원 권한 상실, 가구 삭제나 `screenShare` 기능 제거도 종료 조건이다. 아바타에 재접속 유예가 있어도 화면 공유는 해제한다. 시청자가 게스트로 바뀌어도 아지트에 머무르면 시청을 계속할 수 있다. 시청자만 아지트를 나가거나 입장 권한을 잃으면 해당 시청자를 LiveKit에서 내보내고 발표는 계속한다. 다음 공유에는 새 `shareId`를 발급하므로 이전 공유의 웹훅은 새 상태를 바꾸지 않는다.
+발표자가 트랙 게시를 중단하거나 LiveKit 방을 나가면 공유를 종료한다. LiveKit 방 종료, 발표자의 아지트 연결 종료·교체 또는 모임원 권한 상실, 공유 대상 삭제나 `screenShare` 기능 제거도 종료 조건이다. 아바타에 재접속 유예가 있어도 화면 공유는 해제한다. 시청자가 게스트로 바뀌어도 아지트에 머무르면 시청을 계속할 수 있다. 시청자만 아지트를 나가거나 입장 권한을 잃으면 해당 시청자를 LiveKit에서 내보내고 발표는 계속한다. 다음 공유에는 새 `shareId`를 발급하므로 이전 공유의 웹훅은 새 상태를 바꾸지 않는다.
 
 같은 사람이 중복 송출을 요청하거나 사용 중인 공용 프로젝터를 점유하려 하면 `SCREEN_SHARE_BUSY`, 준비 중인 공유를 시청하면 `SCREEN_SHARE_NOT_LIVE`, 이미 끝난 공유 ID에는 `SCREEN_SHARE_NOT_FOUND`를 반환한다. 게스트의 발표 시작·종료 요청 등 권한이 없는 요청은 `SCREEN_SHARE_FORBIDDEN`, 미디어 서버 설정이 비활성인 상태에서 시작하면 `SCREEN_SHARE_UNAVAILABLE`다.
 

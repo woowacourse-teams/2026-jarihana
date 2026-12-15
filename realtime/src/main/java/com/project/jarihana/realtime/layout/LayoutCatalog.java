@@ -13,6 +13,8 @@ import tools.jackson.databind.JsonNode;
 
 @Component
 public final class LayoutCatalog {
+    private static final String STARTRACK_STAGE_SCREEN_ID = "startrack-stage-screen";
+
     public RoomLayout read(long revision, long catalogGeneration, JsonNode room, BlueprintRuntime blueprint,
             JsonNode furniture, JsonNode portableItems) {
         JsonNode geometry = blueprint.geometry();
@@ -32,7 +34,33 @@ public final class LayoutCatalog {
                 new Vec3(-0.38, 0, building.path("maxZ").asDouble() - 0.2), 0, 1, 1, 1,
                 false, 0);
         assets.put(light.id(), light);
+        RoomAsset stageScreen = stageScreen(geometry);
+        if (stageScreen != null) assets.put(stageScreen.id(), stageScreen);
         return new RoomLayout(revision, catalogGeneration, assets, geometry, blueprint.spawn(), portableItems);
+    }
+
+    private static RoomAsset stageScreen(JsonNode geometry) {
+        if (!"startrack".equals(geometry.path("architectureStyle").asString())) return null;
+        JsonNode camera = geometry.path("grandstandCamera");
+        double floor = geometry.path("mezzanine").path("height").asDouble(Double.NaN);
+        if (!Double.isFinite(floor)) return null;
+
+        // The 13th-floor blueprint records the screen frame as a walk obstacle.
+        // The grandstand camera is 0.55 m in front of the frame center on the X axis.
+        double screenX = camera.path("x").asDouble(Double.NaN) + 0.55;
+        double screenZ = camera.path("z").asDouble(Double.NaN);
+        for (JsonNode area : geometry.path("facilityWalk")) {
+            if (area.path("level").asInt() != 1) continue;
+            double minX = area.path("minX").asDouble(Double.NaN), maxX = area.path("maxX").asDouble(Double.NaN);
+            double minZ = area.path("minZ").asDouble(Double.NaN), maxZ = area.path("maxZ").asDouble(Double.NaN);
+            double x = (minX + maxX) / 2, z = (minZ + maxZ) / 2;
+            if (!(Math.abs(x - screenX) < 0.001 && Math.abs(z - screenZ) < 0.001 && maxX > minX && maxZ > minZ)) continue;
+            double width = maxX - minX, depth = maxZ - minZ;
+            return new RoomAsset(STARTRACK_STAGE_SCREEN_ID, STARTRACK_STAGE_SCREEN_ID, new Vec3(x, floor, z), 0,
+                    1, 1, 1, width, depth, 0, Set.of("screenShare"), 0, List.of(), List.of(), List.of(), 0,
+                    false, 0, 0, 0, floor, 0, 0, new AssetFootprint(x, z, 0, width, depth, 0));
+        }
+        return null;
     }
 
     private RoomAsset asset(JsonNode item, JsonNode geometry, Map<String, JsonNode> instances, JsonNode furniture) {

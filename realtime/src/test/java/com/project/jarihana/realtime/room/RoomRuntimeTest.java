@@ -15,8 +15,11 @@ import com.project.jarihana.realtime.media.ScreenShareMedia;
 import com.project.jarihana.realtime.auth.AdmissionTokenVerifier.Identity;
 import com.project.jarihana.realtime.config.RealtimeEnvironment;
 import com.project.jarihana.realtime.layout.AssetFootprint;
+import com.project.jarihana.realtime.layout.BlueprintRuntime;
+import com.project.jarihana.realtime.layout.LayoutCatalog;
 import com.project.jarihana.realtime.layout.RoomAsset;
 import com.project.jarihana.realtime.layout.RoomLayout;
+import com.project.jarihana.realtime.layout.TestBlueprints;
 import com.project.jarihana.realtime.room.domain.Vec3;
 import com.project.jarihana.realtime.room.runtime.RoomRuntime;
 import com.project.jarihana.realtime.transport.websocket.Peer;
@@ -32,10 +35,13 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class RoomRuntimeTest {
     private final ScreenShareMedia media = mock(ScreenShareMedia.class);
@@ -464,6 +470,49 @@ class RoomRuntimeTest {
         room.updateRole(viewer, "GUEST");
         assertThat(own.getLast().path("screenShare").isNull()).isTrue();
         verify(media).close(RealtimeEnvironment.DEV, "7", secondId);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"startrack", "startrack-christmas"})
+    void stageScreenUsesPublicSharePermissionsAndPublishedScreenProximity(String template) throws Exception {
+        var blueprint = TestBlueprints.runtime("19:startrack");
+        // The Christmas blueprint retains the v19 Startrack indoor geometry.
+        var document = ((ObjectNode) blueprint.defaultRoom().deepCopy()).put("template", template);
+        var nearScreen = new BlueprintRuntime(blueprint.geometry(), new Vec3(-28.9, 0, -3.6), document);
+        var catalog = new LayoutCatalog();
+        var near = catalog.read(1, 1, document, nearScreen, TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);
+        var far = catalog.read(1, 1, document, blueprint, TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);
+        var start = Map.<String, Object>of("action", "START_SCREEN_SHARE", "assetId", "startrack-stage-screen");
+
+        var remoteRoom = shareRuntime(far);
+        List<JsonNode> remoteMessages = new ArrayList<>();
+        Peer remote = peer("remote", remoteMessages);
+        remoteRoom.join(remote, TestRooms.admission("1"), far);
+        remoteRoom.message(remote, command(remoteMessages.getFirst(), "far", start));
+        assertThat(lastResult(remoteMessages).path("code").asString()).isEqualTo("TOO_FAR");
+        verify(media, never()).grant(any(), anyString(), anyString(), anyString(), anyBoolean());
+
+        var stageRoom = shareRuntime(near);
+        List<JsonNode> own = new ArrayList<>(), observed = new ArrayList<>();
+        Peer presenter = peer("presenter", own), guest = peer("guest", "2", observed);
+        stageRoom.join(presenter, TestRooms.admission("1"), near);
+        stageRoom.join(guest, TestRooms.admission("2"), near);
+        stageRoom.updateRole(guest, "GUEST");
+        stageRoom.message(guest, command(observed.getFirst(), "guest-start", start));
+        assertThat(lastResult(observed).path("code").asString()).isEqualTo("SCREEN_SHARE_FORBIDDEN");
+        stageRoom.message(presenter, command(own.getFirst(), "near", start));
+        assertThat(lastResult(own).path("code").asString()).isEqualTo("OK");
+        JsonNode screen = observed.getLast().path("screenShare");
+        assertThat(screen.path("assetId").asString()).isEqualTo("startrack-stage-screen");
+        assertThat(screen.path("status").asString()).isEqualTo("PREPARING");
+        assertThat(screen.has("seatSlot")).isFalse();
+
+        String shareId = screen.path("shareId").asString();
+        stageRoom.screenShareEvent(shareId, "1", "track_published");
+        stageRoom.message(guest, command(observed.getFirst(), "guest-watch",
+                Map.of("action", "WATCH_SCREEN_SHARE", "shareId", shareId)));
+        assertThat(lastResult(observed).path("code").asString()).isEqualTo("OK");
+        verify(media).grant(RealtimeEnvironment.DEV, "7", shareId, "2", false);
     }
 
     @Test

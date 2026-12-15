@@ -39,8 +39,8 @@ import {
   applyRoomTemplate, canPlace, createInitialRoom, editableItemCount, findOpenPosition, historyReducer,
   isFixedMapItem, isSafeRecordLink, loadRoom, readSavedRoom, restoreCommonFunctionAssets, sameRoom, saveRoom, snapPosition, validateRoom
 } from "./roomState";
-import { christmasFrontYard, geometryVersion, getRoomLayout, roomArchitectureStyle, ROOM_BLUEPRINT } from "./roomLayout";
-import { featureForRoomItem, ROOM_LIGHT_SWITCH_ID, ROOM_LIGHT_TOGGLE_ACTION, SPEECH_DURATION_MS } from "./clubhouseInteractions";
+import { christmasFrontYard, geometryVersion, getRoomLayout, roomArchitectureStyle, ROOM_BLUEPRINT, hasStartrackStageScreen } from "./roomLayout";
+import { featureForRoomItem, ROOM_LIGHT_SWITCH_ID, ROOM_LIGHT_TOGGLE_ACTION, SPEECH_DURATION_MS, STARTRACK_STAGE_SCREEN } from "./clubhouseInteractions";
 import { COMMON_FUNCTION_ASSETS, commonAssetStatus, commonFunctionForItem } from "./commonFunctionAssets";
 import { prepareRoomPhoto } from "./roomPhoto";
 import { CHRISTMAS_TEMPLATE } from "../../features/group-space/christmasPlacement";
@@ -333,10 +333,12 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   }, [visibleRoom, announcementText, canEdit, benchPreview]);
   const share = projector?.shareId ? shares.find(entry => entry.shareId === projector.shareId)
     : projectorReservation({ screenShares: shares, selfId: String(memberId) });
-  const openProjector = mediaRuntime && projector?.controller === controller
-    ? canvasRoom.items.find(item => item.id === projector.assetId && (projector.shareId
-      ? share?.assetId === item.id
-      : capabilitiesFor(item.kind).capabilities.includes("screenShare"))) : null;
+  const stageScreen = hasStartrackStageScreen(canvasRoom) ? STARTRACK_STAGE_SCREEN : null;
+  const projectorAsset = projector && (projector.assetId === stageScreen?.id
+    ? stageScreen : canvasRoom.items.find(item => item.id === projector.assetId));
+  const openProjector = mediaRuntime && projector?.controller === controller && projectorAsset && (projector.shareId
+    ? share?.assetId === projectorAsset.id
+    : capabilitiesFor(projectorAsset.kind).capabilities.includes("screenShare")) ? projectorAsset : null;
   const shareListOpen = mediaRuntime && projector?.controller === controller && projector.list && shares.length > 0;
   const dialogMedia = (share && media.sessions[share.shareId]) ??
     (media.local?.assetId === openProjector?.id ? media.local : null) ?? { phase: "idle", error: media.error };
@@ -935,6 +937,10 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
       if (walking && !webPreview) toggleGeneralLighting();
       return;
     }
+    if (id && id === stageScreen?.id) {
+      if (canPresent) openItemFeature(stageScreen);
+      return;
+    }
     if (hudHidden && !id) return;
     if (hudHidden) setHudHidden(false);
     selectItem(id);
@@ -1150,7 +1156,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
           }} />}
         {openProjector && (!projector.settings || share || !canPresent) && <ProjectorDialog assetId={openProjector.id} memberId={String(memberId)} connected={realtimeStatus.status === "connected"} canPresent={canPresent}
           share={share} media={dialogMedia} controller={controller} onClose={() => setProjector(null)}
-          onInfo={() => clubhouse.onOpenFeature("info", openProjector)} />}
+          onInfo={openProjector === stageScreen ? undefined : () => clubhouse.onOpenFeature("info", openProjector)} />}
         {!openProjector && media.error && <div className="room-canvas__connection-notice" role="alert">{media.error}{" "}
           <button type="button" data-ph-capture-attribute-action="space_notice_dismiss" onClick={controller.clearError}>닫기</button>
         </div>}

@@ -347,6 +347,10 @@ export function getRoomLayout(template = "lounge", version = 11) {
     clearPaths: layout.clearPaths.map((path) => ({ ...path, maxZ: Math.min(path.maxZ, island?.entrance.maxZ || ENTRANCE.maxZ) }))
   };
 }
+export function hasStartrackStageScreen(room) {
+  return roomArchitectureStyle(room) === "startrack" && geometryVersion(room) >= 19;
+}
+
 export function christmasFrontYard({ building, yard }) {
   return { minX: building.minX, maxX: building.maxX, minZ: building.maxZ,
     maxZ: Math.min(yard.maxZ, building.maxZ + 16) };

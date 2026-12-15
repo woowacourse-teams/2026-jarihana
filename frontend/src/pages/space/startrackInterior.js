@@ -279,6 +279,7 @@ function addScreen(root, bounds, box) {
     new THREE.MeshBasicMaterial({ color: slide ? "#ffffff" : "#1c302e", map: slide, toneMapped: false }));
   pixels.name = "presentation-screen";
   pixels.position.z = depth / 2 + 0.001;
+  pixels.userData.projectionFrame = { width: activeWidth, height: activeHeight, y: 0, z: 0.006 };
   frame.add(pixels);
   if (freestanding) return display.position.z + frameZ + 0.2;
 }

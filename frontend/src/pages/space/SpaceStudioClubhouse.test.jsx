@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { createRoomStore } from "../../features/group-space/realtime/roomStore.js";
 import { SpaceStudioPage } from "./SpaceStudioPage";
-import { ROOM_LIGHT_SWITCH_ID } from "./clubhouseInteractions";
+import { ROOM_LIGHT_SWITCH_ID, STARTRACK_STAGE_SCREEN } from "./clubhouseInteractions";
 import { listenToRoomPlaySounds } from "./roomPlayAudio.js";
 import { DEFAULT_ROOM_ZOOM } from "./roomCameraZoom";
+import { bindRoomBlueprint } from "./roomLayout";
 import { createInitialRoom, findOpenPosition, validateRoom } from "./roomState";
 
 let sceneProps;
@@ -304,6 +305,54 @@ test.each(["ROOM_SNAPSHOT", "ROOM_STATE"])("a guest automatically watches a pres
   expect(mockSharedCommand).not.toHaveBeenCalled();
   await act(async () => store.apply({ ...snapshot, type, screenShare: share }));
   expect(mockSharedCommand.mock.calls).toEqual([[{ action: "WATCH_SCREEN_SHARE", shareId: "share" }]]);
+});
+
+test.each(["startrack", "startrack-christmas"])("a member can start and stop sharing on the built-in %s screen", async (template) => {
+  const props = options();
+  const blueprint = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack");
+  const room = bindRoomBlueprint({ ...blueprint.defaultRoom, template, items: [] }, blueprint);
+  const store = createRoomStore();
+  mockRuntime.store = store;
+  const assetId = STARTRACK_STAGE_SCREEN.id;
+  const snapshot = { type: "ROOM_SNAPSHOT", selfId: "1", serverTime: 1000, participants: [] };
+  const stop = jest.fn();
+  const track = { addEventListener: jest.fn(), stop };
+  const capture = { getVideoTracks: () => [track], getTracks: () => [track] };
+  const devices = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
+  const getDisplayMedia = jest.fn().mockResolvedValue(capture);
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getDisplayMedia } });
+  try {
+    await act(async () => render(<SpaceStudioPage {...props} initialRoom={room} memberId="1"
+      clubhouse={{ ...props.clubhouse, canShareScreen: true }} />));
+    await act(async () => sceneProps.onSelect(assetId));
+    expect(getDisplayMedia).toHaveBeenCalledWith({ video: true, audio: false });
+    expect(mockSharedCommand).toHaveBeenCalledWith({ action: "START_SCREEN_SHARE", assetId });
+
+    act(() => store.apply({ ...snapshot, screenShares: [{ assetId, shareId: "stage-share", presenterMemberId: "1", status: "LIVE" }] }));
+    act(() => sceneProps.onSelect(assetId));
+    expect(mockSharedCommand).toHaveBeenCalledWith({ action: "STOP_SCREEN_SHARE", shareId: "stage-share" });
+  } finally {
+    if (devices) Object.defineProperty(navigator, "mediaDevices", devices);
+    else delete navigator.mediaDevices;
+  }
+});
+
+test("a guest can reopen a live built-in stage share from the toolbar", async () => {
+  const props = options();
+  const blueprint = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack");
+  const room = bindRoomBlueprint({ ...blueprint.defaultRoom, items: [] }, blueprint);
+  const assetId = STARTRACK_STAGE_SCREEN.id;
+  const store = createRoomStore();
+  mockRuntime.store = store;
+  store.apply({ type: "ROOM_SNAPSHOT", selfId: "2", serverTime: 1000, participants: [],
+    screenShares: [{ assetId, shareId: "stage-share", presenterMemberId: "1", status: "LIVE" }] });
+  await act(async () => render(<SpaceStudioPage {...props} initialRoom={room} memberId="2" canEdit={false} />));
+  expect(mockSharedCommand.mock.calls).toEqual([[{ action: "WATCH_SCREEN_SHARE", shareId: "stage-share" }]]);
+  expect(sceneProps.projection).toEqual([{ assetId, shareId: "stage-share", seatSlot: undefined, video: null }]);
+  act(() => sceneProps.onOpenPresentation());
+  const dialog = screen.getByRole("dialog", { name: "발표 스크린" });
+  expect(within(dialog).getByRole("button", { name: "다시 시청" })).toBeVisible();
+  expect(within(dialog).queryByRole("button", { name: "발표 종료" })).toBeNull();
 });
 
 test("a guest entering during a seat share gets the correct laptop and can reopen its viewing controls", async () => {
