@@ -1,4 +1,5 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { Mouse, MousePointerClick } from "lucide-react";
 import { isFixedMapItem } from "./roomState";
 import { activeSpeechMessages } from "./clubhouseInteractions";
 import "./room-canvas-play.css";
@@ -175,8 +176,11 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
     wasPresentingScreen.current = presentingScreen;
     wasWalkInputBlocked.current = walkInputBlocked;
     if (!playMode || !walkingReady || (!inputRestored && !presentationChanged)) return undefined;
-    // A backdrop can close on mouse down, before the browser finishes moving focus.
-    const frame = requestAnimationFrame(() => scene.current?.command("resumeMouseLook"));
+    // Wait for focus to settle. A dialog can return it to the button that opened it.
+    const frame = requestAnimationFrame(() => {
+      if (!presentationChanged && document.activeElement !== document.body && document.activeElement !== host.current) return;
+      scene.current?.command("resumeMouseLook");
+    });
     return () => cancelAnimationFrame(frame);
   }, [playMode, presentingScreen, walkInputBlocked, walkingReady]);
 
@@ -253,7 +257,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
         role={interactive ? "application" : "img"} tabIndex={interactive ? 0 : cameraFlight && view === "firstPerson" ? -1 : undefined}
         aria-roledescription={!interactive ? "3D 공간 미리보기" : walking || !editable ? "3D 공간 둘러보기" : "3D 공간 편집기"}
         title={preview && interactive ? PREVIEW_CONTROLS : undefined}
-        aria-label={!interactive ? "모임 아지트 미리보기." : preview ? `모임 아지트 미리보기. ${PREVIEW_CONTROLS}` : walking ? `모임 공간 둘러보기. WASD로 이동, Shift와 함께 누르면 달리기, Space로 점프하세요. E로 앉기, 일어서기 또는 가까운 물건 사용, 숫자키로 자세나 행동 선택, R로 소품 내려놓기. 손에 든 음식이나 음료는 마우스 왼쪽 클릭으로 먹거나 마시고, 카메라는 사진을 찍어요. Q로 마우스 선택 모드로 전환하고, 화면의 빈 곳을 클릭해 다시 둘러봐요. ${roomChatEnabled ? "Enter로 아지트 대화를 열어요." : "Enter로도 시선 조작을 시작할 수 있어요."} 터치 화면에서는 드래그하고 행동 버튼을 누르세요.` :
+        aria-label={!interactive ? "모임 아지트 미리보기." : preview ? `모임 아지트 미리보기. ${PREVIEW_CONTROLS}` : walking ? `모임 공간 둘러보기. WASD로 이동, Shift와 함께 누르면 달리기, Space로 점프하세요. E로 앉기, 일어서기 또는 가까운 물건 사용, 숫자키로 자세나 행동 선택, R로 소품 내려놓기. 손에 든 음식이나 음료는 마우스 왼쪽 클릭으로 먹거나 마시고, 카메라는 사진을 찍어요. Q를 누르면 커서가 나타나요. 빈 곳을 클릭하면 다시 둘러볼 수 있어요. ${roomChatEnabled ? "Enter로 아지트 대화를 열어요." : "Enter로도 시선 조작을 시작할 수 있어요."} 터치 화면에서는 드래그하고 행동 버튼을 누르세요.` :
           editable ? "모임 공간. 빈 공간 드래그로 회전, 우클릭 또는 Shift와 드래그로 화면 이동, 휠로 확대·축소하세요. 가구는 드래그하거나 목록에서 선택한 뒤 방향키로 이동하세요. Escape는 선택 해제입니다." : "모임 공간 둘러보기. 드래그로 회전, 우클릭 또는 Shift와 드래그로 화면 이동, 휠로 확대·축소하세요. 추억 액자를 눌러 읽거나 1인칭과 3인칭으로 걸어 보세요."}
         data-ph-capture-attribute-action={interactive ? walking ? "space_walk_look" : "space_object_select" : undefined}
         onKeyDown={interactive && !preview ? (event) => {
@@ -275,13 +279,17 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
       {walkingReady && playMode && interaction?.feedback && interaction.feedbackKind === "snowball-return" && (
         <div className="room-canvas__snowball-return" aria-hidden="true" />
       )}
-      {walkingReady && !menu && !christmasEvent && (
+      {walkingReady && !menu && (
         <div className="space-studio__look-mode">
-          {hasMouseLook ? <span role="status"><kbd>Q</kbd> 마우스 선택</span> : lookMode === "drag" && !playMode ? (
+          {hasMouseLook ? (
+            <span role="status"><Mouse size={17} aria-hidden="true" /><span><kbd>Q</kbd>를 누르면 커서가 나타나요</span></span>
+          ) : lookMode === "drag" && !playMode ? (
             <span role="status">드래그로 시선 조작</span>
           ) : (
             <button type="button" data-ph-capture-attribute-action="space_walk_lock_pointer"
-              onClick={() => scene.current?.command("lockPointer")}>{playMode ? "마우스로 둘러보기" : "시선 조작 시작"}</button>
+              onClick={() => scene.current?.command("lockPointer")}>
+              <MousePointerClick size={17} aria-hidden="true" />{playMode ? "클릭해서 둘러보기" : "시선 조작 시작"}
+            </button>
           )}
         </div>
       )}
@@ -354,7 +362,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
                 interactionCommand({ type: "selectPlayAction", value: action });
                 if (event.detail && (event.nativeEvent.pointerType === "mouse" ||
                   (!event.nativeEvent.pointerType && window.matchMedia?.("(pointer: fine)")?.matches))) {
-                  scene.current?.command("lockPointer");
+                  scene.current?.command("resumeMouseLook");
                 }
               }}>
               {playAction === action && <span aria-hidden="true">✓ </span>}<kbd aria-hidden="true">{shortcut} </kbd>{label}

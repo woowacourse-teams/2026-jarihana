@@ -65,9 +65,17 @@ test("a leader can walk, open chat and panels, and return to the same view from 
   await expect.poll(headerBlur).toBe("none");
   await expect(header).toHaveCSS("background-color", detailHeaderBackground);
   expect(await canvas.boundingBox()).toEqual(immersiveCanvasBox);
-  await page.getByRole("button", { name: "마우스로 둘러보기" }).click();
+  await page.getByRole("button", { name: "클릭해서 둘러보기" }).click();
   await expect.poll(headerBlur).toMatch(/blur\(12px\)/);
-  await page.keyboard.press("Escape");
+  await expect(page.locator(".space-studio__look-mode")).toHaveText("Q를 누르면 커서가 나타나요");
+  await page.keyboard.press("q");
+  await expect(page.getByRole("button", { name: "클릭해서 둘러보기" })).toBeVisible();
+  const { x, y, width, height } = immersiveCanvasBox;
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + width / 2 + 80, y + height / 2 + 40, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.getByRole("button", { name: "클릭해서 둘러보기" })).toBeVisible();
   await expect(header).toHaveCSS("background-color", detailHeaderBackground);
   await expect(firstPerson).toBeHidden();
   await expect(music).toBeVisible();
@@ -202,7 +210,9 @@ test("a leader can walk, open chat and panels, and return to the same view from 
   await expect(thirdPerson).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("navigation", { name: "꾸미기 도구" })).toHaveCount(0);
   await page.getByRole("button", { name: "웹 상세로 돌아가기" }).click();
-  await expect(page.getByRole("button", { name: "놀러가기" })).toBeVisible();
+  await expect(visit).toBeVisible();
+  await visit.click();
+  await expect(page.locator(".room-canvas__reticle")).toBeVisible();
 });
 
 test.describe("touch devices", () => {

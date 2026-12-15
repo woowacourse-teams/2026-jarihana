@@ -217,7 +217,10 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
         resumeLookOnFocus = true;
         stop();
         // Chrome can report a tab switch's unlock before blur or visibilitychange.
-        pointerUnlockTimer = window.setTimeout(pauseWalk, 120);
+        pointerUnlockTimer = window.setTimeout(() => {
+          if (playMode) selectingWithMouse = true;
+          pauseWalk();
+        }, 120);
       }
     }
     onPointerLockChange?.(locked ? "locked" : "free");
@@ -833,12 +836,12 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     if (!acceptsInput() || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.target !== container && event.target !== container.querySelector("canvas")) return;
     if (event.key === "Escape") {
-      selectingWithMouse = false;
+      selectingWithMouse = playMode;
       if (menu) closeInteraction();
       pauseWalk();
       return;
     }
-    if (event.code === "KeyQ" && (pointerLocked || hoverLook)) {
+    if (event.code === "KeyQ" && (playMode || pointerLocked || hoverLook)) {
       event.preventDefault();
       if (!event.repeat) {
         selectingWithMouse = true;
@@ -1173,6 +1176,9 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       controlsEnabled = interactive;
       lookDuringFlight = allowFlightLook;
       if (!playing) playAction = "PUNCH";
+      if (playing && WALK_VIEWS.has(nextView) && (!wasActive || !playMode) && !wantsPointerLock && !hoverLook) {
+        selectingWithMouse = true;
+      }
       playMode = playing;
       view = nextView;
       const room = getRoom();
@@ -1240,7 +1246,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       }
       if (action === "play") { play(); return; }
       if (action === "resumeMouseLook") {
-        if (!hoverLook && document.pointerLockElement !== container && !menu && !approaching &&
+        if (!(playMode && selectingWithMouse) && !hoverLook && document.pointerLockElement !== container && !menu && !approaching &&
           !window.matchMedia?.("(pointer: coarse)")?.matches) {
           resumeLookOnFocus = true;
           resumeWalkLook();
@@ -1291,12 +1297,14 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       if (target?.christmasKind !== "letter" && !selectingWithMouse && activatePrimary(event)) return true;
       if (!acceptsInput() || menu || approaching || pointerLocked) return true;
       container.focus({ preventScroll: true });
-      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, targetId: target?.id, slot: target?.aimedSeat?.slot };
+      const mouse = event.pointerType === "mouse";
+      const resumeLook = playMode && mouse && !target && !hoverLook;
+      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, targetId: target?.id, slot: target?.aimedSeat?.slot, resumeLook };
       event.currentTarget.setPointerCapture(event.pointerId);
-      if (event.pointerType === "mouse" && !target) {
+      if (mouse && !target) {
         // The click that restores mouse look must not become a second mousedown on the lock owner.
         event.preventDefault?.();
-        lockPointer();
+        if (!resumeLook) lockPointer();
       }
       return true;
     },
@@ -1304,9 +1312,9 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       if (!active()) return false;
       if (acceptsInput() && !pointerLocked && pointer?.id === event.pointerId) {
         const dx = event.clientX - pointer.x, dy = event.clientY - pointer.y;
-        if (pointer.targetId && Math.hypot(dx, dy) < 5) return true;
+        if ((pointer.targetId || pointer.resumeLook) && Math.hypot(dx, dy) < 5) return true;
         pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
-        look(dx, dy);
+        if (!playMode || event.pointerType !== "mouse" || hoverLook) look(dx, dy);
       }
       return true;
     },
@@ -1315,7 +1323,9 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       const pressed = pointer?.id === event.pointerId ? pointer : null;
       if (pointer?.id === event.pointerId) pointer = null;
       if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-      if (pressed?.targetId && event.type === "pointerup") {
+      if (pressed?.resumeLook && event.type === "pointerup") {
+        lockPointer();
+      } else if (pressed?.targetId && event.type === "pointerup") {
         const target = interactionAtPointer(event);
         if (target?.id === pressed.targetId && target.aimedSeat?.slot === pressed.slot) interact(target);
       }

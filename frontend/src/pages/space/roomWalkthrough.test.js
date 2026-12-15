@@ -799,7 +799,7 @@ test.each(["firstPerson", "thirdPerson"])("%s requires a nearby target under the
   }
 });
 
-test("an unlocked play pointer can click a nearby object, but dragging from it does not activate it", () => {
+test("a cursor can click a nearby object, and dragging from it leaves the camera and object alone", () => {
   const room = { ...createInitialRoom("lounge"), items: [] };
   const target = lightInteraction({ x: PLAYER.spawn.x, y: 1.35, z: PLAYER.spawn.z - 1.05 });
   const container = document.createElement("div");
@@ -818,10 +818,12 @@ test("an unlocked play pointer can click a nearby object, but dragging from it d
     walk.onUp({ ...pointer, type: "pointerup" });
     expect(onInteract).toHaveBeenCalledWith(target);
 
+    const direction = walk.camera.getWorldDirection(new THREE.Vector3());
     walk.onDown(pointer);
     walk.onMove({ ...pointer, clientX: 206 });
     walk.onUp({ ...pointer, type: "pointerup", clientX: 206 });
     expect(onInteract).toHaveBeenCalledTimes(1);
+    expect(walk.camera.getWorldDirection(new THREE.Vector3())).toEqual(direction);
   } finally {
     walk.dispose();
   }
@@ -1467,8 +1469,12 @@ test.each(["locked", "hover"])("empty-hand selection and left click use the late
   const status = { roomPlay: true };
   let receivePlay;
   const press = (key, code) => container.dispatchEvent(new KeyboardEvent("keydown", { key, code }));
-  const down = (pointerType = "mouse") => walk.onDown({ currentTarget: canvas, button: 0, pointerType, pointerId: 1, clientX: 100, clientY: 100 });
-  const click = () => owner ? container.dispatchEvent(new MouseEvent("mousedown", { button: 0 })) : down();
+  const pressScene = (pointerType = "mouse") => {
+    const pointer = { currentTarget: canvas, button: 0, pointerType, pointerId: 1, clientX: 100, clientY: 100 };
+    walk.onDown(pointer);
+    walk.onUp({ ...pointer, type: "pointerup" });
+  };
+  const click = () => owner ? container.dispatchEvent(new MouseEvent("mousedown", { button: 0 })) : pressScene();
   const settle = async () => { await Promise.resolve(); await Promise.resolve(); };
   try {
     walk.update("firstPerson", "#536bd6", true, { playing: true });
@@ -1477,7 +1483,7 @@ test.each(["locked", "hover"])("empty-hand selection and left click use the late
       subscribePlay: listener => { receivePlay = listener; } } });
     walk.applyRealtimeState(state);
     expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ playAction: "PUNCH" }));
-    down();
+    pressScene();
     expect(command).not.toHaveBeenCalled();
     press("2", "Digit2");
     expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ playAction: "THROW_SNOWBALL" }));
@@ -1496,7 +1502,7 @@ test.each(["locked", "hover"])("empty-hand selection and left click use the late
     receivePlay({ actorId: "1", kind: "SNOWBALL_THROW" });
     press("1", "Digit1");
     press("q", "KeyQ");
-    down();
+    pressScene();
     expect(command).toHaveBeenCalledTimes(1);
     advance(519);
     click();
@@ -1523,7 +1529,7 @@ test.each(["locked", "hover"])("empty-hand selection and left click use the late
     move.mockReturnValueOnce(false);
     walk.command("play");
     expect(command).toHaveBeenCalledTimes(2);
-    down("touch");
+    pressScene("touch");
     walk.setInputBlocked(true);
     click();
     walk.command("play");
@@ -1658,13 +1664,17 @@ test("sharing restores mouse look only after the presenter returns to the room",
   }
 });
 
-test.each(["firstPerson", "thirdPerson"])("Q releases %s mouse look and the next scene click immediately resumes it", (view) => {
+test.each(["firstPerson", "thirdPerson"])("Q keeps %s in cursor mode until a scene click resumes mouse look", (view) => {
   const onPointerLockChange = jest.fn();
   const { walk, container } = setup([], "climbing", { onPointerLockChange });
   const canvas = container.appendChild(document.createElement("canvas"));
   canvas.setPointerCapture = jest.fn();
   canvas.hasPointerCapture = () => false;
   const command = jest.fn().mockResolvedValue(undefined);
+  const mouse = { currentTarget: canvas, button: 0, pointerType: "mouse", pointerId: 1, clientX: 100, clientY: 100 };
+  const mouseMotion = new MouseEvent("mousemove", { bubbles: true });
+  Object.defineProperty(mouseMotion, "movementX", { value: 35 });
+  const direction = () => walk.camera.getWorldDirection(new THREE.Vector3());
   const actor = { memberId: "1", position: { x: 0, y: 0, z: 8 }, yaw: 0, seat: null, heldItemId: "cookie" };
   const state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", participants: [actor],
     items: [{ id: "cookie", kind: "cookie", remaining: 1 }], assets: {} };
@@ -1677,9 +1687,11 @@ test.each(["firstPerson", "thirdPerson"])("Q releases %s mouse look and the next
   document.exitPointerLock = () => changeOwner(null);
   container.requestPointerLock = jest.fn(() => changeOwner(container));
   try {
-    walk.update(view, "#536bd6");
+    walk.update(view, "#536bd6", true, { playing: true });
     walk.setRealtime({ connection: { command, move: jest.fn() }, store: { getState: () => state, serverNow: () => 1000 } });
     walk.applyRealtimeState(state);
+    walk.command("resumeMouseLook");
+    expect(container.requestPointerLock).not.toHaveBeenCalled();
     walk.command("lockPointer");
     expect(owner).toBe(container);
 
@@ -1687,11 +1699,26 @@ test.each(["firstPerson", "thirdPerson"])("Q releases %s mouse look and the next
     expect(owner).toBeNull();
     expect(onPointerLockChange).toHaveBeenLastCalledWith("free");
 
-    walk.onDown({ currentTarget: canvas, button: 0, pointerType: "mouse", pointerId: 1, clientX: 100, clientY: 100 });
+    walk.setInputBlocked(true);
+    walk.setInputBlocked(false);
+    walk.command("resumeMouseLook");
+    window.dispatchEvent(new Event("focus"));
+    const releasedDirection = direction();
+    canvas.dispatchEvent(mouseMotion);
+    walk.onDown(mouse);
+    walk.onMove({ ...mouse, clientX: 140, clientY: 125 });
+    walk.onUp({ ...mouse, type: "pointerup", clientX: 140, clientY: 125 });
+    expect(direction()).toEqual(releasedDirection);
+    expect(container.requestPointerLock).toHaveBeenCalledTimes(1);
+
+    walk.onDown(mouse);
+    walk.onUp({ ...mouse, type: "pointerup" });
     expect(command).not.toHaveBeenCalled();
     expect(container.requestPointerLock).toHaveBeenCalledTimes(2);
     expect(owner).toBe(container);
     expect(onPointerLockChange).toHaveBeenLastCalledWith("locked");
+    canvas.dispatchEvent(mouseMotion);
+    expect(direction()).not.toEqual(releasedDirection);
 
     container.dispatchEvent(new MouseEvent("mousedown", { button: 0, bubbles: true }));
     expect(command).toHaveBeenCalledWith({ action: "CONSUME", itemId: "cookie" });

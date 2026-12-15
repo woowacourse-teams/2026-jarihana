@@ -42,7 +42,7 @@
   background: rgba(255, 253, 249, .95);
   font-size: .75rem;
 }
-.room-canvas__shared-tools button, .room-canvas__connection-notice button {
+.room-canvas__shared-tools button {
   padding: .5rem .65rem;
   border: 1px solid #d8d3e0;
   border-radius: .5rem;
@@ -68,16 +68,33 @@
 }
 .room-canvas__connection-notice {
   position: absolute;
-  z-index: 5;
-  top: 5rem;
-  left: 1rem;
-  right: 1rem;
-  padding: .75rem;
-  border-radius: .75rem;
-  background: #fff8e7;
-  color: #514531;
-  font-size: .875rem;
+  z-index: 9;
+  top: calc(var(--clubhouse-hud-top, 12px) + 56px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: min(420px, calc(100% - 144px));
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--christmas-hud-line, var(--studio-line));
+  border-radius: 12px;
+  background: var(--christmas-hud-surface, var(--studio-panel));
+  color: var(--christmas-hud-text, var(--studio-ink));
+  box-shadow: var(--christmas-hud-shadow, var(--studio-shadow));
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
+.room-canvas__connection-notice[role="alert"] { padding: 0 0 0 12px; }
+.room-canvas__connection-notice > svg { flex: none; color: var(--christmas-hud-gold, #a34332); }
+.room-canvas__connection-notice > span { padding-block: 8px; text-wrap: balance; }
+.space-studio .room-canvas__connection-notice button { background: transparent; border: 0; box-shadow: none; color: inherit; }
+.room-canvas__connection-notice button:hover { background: var(--christmas-hud-raised, var(--studio-accent-soft)); }
 .room-photo-preview { display: block; width: 100%; max-height: 65vh; object-fit: contain; border-radius: .75rem; }
 .room-photo-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
 

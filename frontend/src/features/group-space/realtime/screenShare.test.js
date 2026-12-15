@@ -1,12 +1,13 @@
 import { createScreenShare } from "./screenShare.js";
 import { createRoomStore } from "./roomStore.js";
-import { parseRoomMessage } from "./protocol.js";
+import { parseRoomMessage, RoomConnectionError } from "./protocol.js";
 
 const credentials = { shareId: "first", livekitUrl: "ws://localhost:7880", token: "private" };
 const share = { assetId: "projector", shareId: "first", presenterMemberId: "1", status: "LIVE" };
 const originalStream = global.MediaStream;
 const originalDevices = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
 const originalCaptureController = Object.getOwnPropertyDescriptor(window, "CaptureController");
+const originalFeaturePolicy = Object.getOwnPropertyDescriptor(document, "featurePolicy");
 
 function snapshot(screenShare) {
   return parseRoomMessage(JSON.stringify({ type: "ROOM_SNAPSHOT", protocolVersion: 1, roomId: "42",
@@ -31,12 +32,13 @@ function setup(initialShare = null) {
     return next;
   }), Track: { Source: { ScreenShare: "screen_share", ScreenShareAudio: "screen_share_audio" } },
     RoomEvent: { Disconnected: "disconnected", TrackSubscribed: "subscribed", TrackUnsubscribed: "unsubscribed" } };
-  const controller = createScreenShare({ connection: { command, ready }, store }, async () => sdk);
+  const loadSdk = jest.fn().mockResolvedValue(sdk);
+  const controller = createScreenShare({ connection: { command, ready }, store }, loadSdk);
   const dispose = controller.observe();
   const track = Object.assign(new EventTarget(), { stop: jest.fn() });
   const stream = new MediaStream([track]);
   navigator.mediaDevices.getDisplayMedia.mockResolvedValue(stream);
-  return { controller, store, dispose, command, ready, room, rooms, handlers: room.handlers, track };
+  return { controller, store, dispose, command, ready, room, rooms, handlers: room.handlers, track, loadSdk };
 }
 
 beforeEach(() => {
@@ -57,6 +59,8 @@ afterEach(() => {
   else delete navigator.mediaDevices;
   if (originalCaptureController) Object.defineProperty(window, "CaptureController", originalCaptureController);
   else delete window.CaptureController;
+  if (originalFeaturePolicy) Object.defineProperty(document, "featurePolicy", originalFeaturePolicy);
+  else delete document.featurePolicy;
 });
 
 test("starting opens the picker immediately and browser stop releases the presentation", async () => {
@@ -110,12 +114,94 @@ test("optional settings cap video and publish display audio as its own source", 
   expect(audio.stop).toHaveBeenCalledTimes(1);
 });
 
-test("cancelling the screen picker does not reserve the presentation", async () => {
-  const { controller, command } = setup();
-  navigator.mediaDevices.getDisplayMedia.mockRejectedValue(new DOMException("cancelled", "NotAllowedError"));
-  await controller.start("projector");
-  expect(controller.getState()).toMatchObject({ local: null, sessions: {}, error: expect.stringContaining("취소") });
+test("cancelling the screen picker returns to idle silently and can retry from the same seat", async () => {
+  const { controller, command, store } = setup();
+  sit(store, { assetId: "sofa", slot: 0 });
+  navigator.mediaDevices.getDisplayMedia.mockRejectedValueOnce(new DOMException("Permission denied", "NotAllowedError"));
+  await controller.start("sofa", { seatSlot: 0 });
+  expect(controller.getState()).toMatchObject({ local: null, sessions: {}, error: null });
   expect(command).not.toHaveBeenCalled();
+  await controller.start("sofa", { seatSlot: 0 });
+  expect(command).toHaveBeenCalledWith({ action: "START_SCREEN_SHARE", assetId: "sofa", seatSlot: 0 });
+  expect(controller.getState().local.phase).toBe("presenting");
+});
+
+test("a known display capture policy block explains why sharing cannot start", async () => {
+  Object.defineProperty(document, "featurePolicy", { configurable: true, value: {
+    features: () => ["display-capture"], allowsFeature: () => false
+  } });
+  const { controller, command } = setup();
+  navigator.mediaDevices.getDisplayMedia.mockRejectedValueOnce(new DOMException("Permission denied", "NotAllowedError"));
+  await controller.start("projector");
+  expect(controller.getState()).toMatchObject({ local: null, error: expect.stringContaining("차단") });
+  expect(command).not.toHaveBeenCalled();
+});
+
+test("a browser capture failure after selecting a screen reports how to check permissions", async () => {
+  const { controller, command } = setup();
+  navigator.mediaDevices.getDisplayMedia.mockRejectedValueOnce(new DOMException("Capture failed", "NotReadableError"));
+  await controller.start("projector");
+  expect(controller.getState()).toMatchObject({ local: null, error: expect.stringContaining("화면 기록 권한") });
+  expect(command).not.toHaveBeenCalled();
+});
+
+test("a publish rejection surfaces an error and releases the presentation", async () => {
+  const { controller, command, room, track } = setup();
+  room.localParticipant.publishTrack.mockRejectedValueOnce(new DOMException("Permission denied", "NotAllowedError"));
+  await controller.start("projector");
+  expect(controller.getState()).toMatchObject({ local: null, error: expect.stringContaining("다시 시도") });
+  expect(command).toHaveBeenLastCalledWith({ action: "STOP_SCREEN_SHARE", shareId: "first" });
+  expect(track.stop).toHaveBeenCalledTimes(1);
+});
+
+test("a transient chunk failure retries without a second picker or seat reservation", async () => {
+  const { controller, command, store, loadSdk } = setup();
+  sit(store, { assetId: "sofa", slot: 0 });
+  loadSdk.mockRejectedValueOnce(Object.assign(new Error(), { name: "ChunkLoadError" }));
+  await controller.start("sofa", { seatSlot: 0 });
+  expect(loadSdk).toHaveBeenCalledTimes(2);
+  expect(navigator.mediaDevices.getDisplayMedia).toHaveBeenCalledTimes(1);
+  expect(command).toHaveBeenCalledTimes(1);
+  expect(controller.getState().local.phase).toBe("presenting");
+});
+
+test("a missing share module releases the seat and suggests refreshing", async () => {
+  const { controller, command, store, track, loadSdk } = setup();
+  sit(store, { assetId: "sofa", slot: 0 });
+  loadSdk.mockRejectedValue(Object.assign(new Error(), { name: "ChunkLoadError" }));
+  await controller.start("sofa", { seatSlot: 0 });
+  expect(loadSdk).toHaveBeenCalledTimes(2);
+  expect(command).toHaveBeenLastCalledWith({ action: "STOP_SCREEN_SHARE", shareId: "first" });
+  expect(track.stop).toHaveBeenCalledTimes(1);
+  expect(controller.getState()).toMatchObject({ local: null, error: expect.stringContaining("새로고침") });
+});
+
+test("a missing token releases the reservation and identifies the failed step", async () => {
+  const { controller, command, loadSdk } = setup();
+  command.mockResolvedValueOnce({ data: { shareId: "first" } });
+  await controller.start("projector");
+  expect(loadSdk).not.toHaveBeenCalled();
+  expect(command).toHaveBeenLastCalledWith({ action: "STOP_SCREEN_SHARE", shareId: "first" });
+  expect(controller.getState().error).toContain("접속 정보");
+});
+
+test("a failed media connection reports a connection error even when Disconnected fires first", async () => {
+  const { controller, room, command } = setup();
+  room.connect.mockImplementationOnce(async () => {
+    room.handlers.disconnected();
+    throw Object.assign(new Error("internal details"), { code: 1 });
+  });
+  await controller.start("projector");
+  expect(controller.getState().error).toContain("서버에 연결하지 못했어요");
+  expect(command).toHaveBeenLastCalledWith({ action: "STOP_SCREEN_SHARE", shareId: "first" });
+  expect(command).toHaveBeenCalledTimes(2);
+});
+
+test("room permissions retain the actionable server message", async () => {
+  const { controller, command } = setup();
+  command.mockRejectedValueOnce(new RoomConnectionError("SCREEN_SHARE_FORBIDDEN"));
+  await controller.start("projector");
+  expect(controller.getState().error).toContain("공유를 사용할 권한이 없어요");
 });
 
 test("a reservation returned after stopping is released", async () => {
@@ -331,7 +417,7 @@ test("cancelling a new capture leaves the remote video playing", async () => {
   navigator.mediaDevices.getDisplayMedia.mockRejectedValue(new DOMException("cancelled", "NotAllowedError"));
   await controller.start("sofa", { seatSlot: 1 });
   expect(controller.getState().local).toBeNull();
-  expect(controller.getState().error).toContain("취소");
+  expect(controller.getState().error).toBeNull();
   expect(controller.getState().sessions.other.projection.video.srcObject.getTracks()).toEqual([otherTrack]);
   expect(command).toHaveBeenCalledTimes(1);
 });
