@@ -1,12 +1,29 @@
 import * as THREE from "three";
 import { getDioramaBounds } from "./islandLayout";
 import { DEFAULT_ATMOSPHERE } from "./roomState";
+import { gridLookup } from "./roomLightGrid";
 
 const directLighting = THREE.ShaderChunk.lights_fragment_begin.replace(
-  /(get(?:Point|Spot)LightInfo\([^;]+;[\s\S]*?)(RE_Direct\([^;]+;)/g,
-  // Three already computes whether these lights reach the fragment. Skip the BRDF when their contribution is zero.
-  "$1if (directLight.visible) { $2 }"
+  /(get(?:Point|Spot)LightInfo\(\s*(\w+),[^;]+;[\s\S]*?)(RE_Direct\([^;]+;)/g,
+  // Avoid computing attenuation and shadows for lights with zero irradiance.
+  // Clearcoat has its own normal, and distance zero denotes an unlimited light.
+  (_, setup, light, shade) => `
+    if (
+      #ifdef ROOM_LIGHT_GRID
+        (roomMask & (1u << (UNROLLED_LOOP_INDEX + ${light === "spotLight" ? 16 : 0}))) != 0u
+      #else
+        (${light}.distance <= 0.0 || distance(${light}.position, geometryPosition) < ${light}.distance)
+      #endif
+      #ifndef USE_CLEARCOAT
+        && dot(${light}.position - geometryPosition, geometryNormal) > 0.0
+      #endif
+    ) {
+      ${setup}
+      if (directLight.visible) { ${shade} }
+    }`
 );
+
+const clusteredLighting = directLighting.replace("IncidentLight directLight;", "$&" + gridLookup);
 
 function createBandAcousticBounce() {
   const direction = new THREE.Vector3(1, -1, 0).normalize();
@@ -24,7 +41,7 @@ function createBandAcousticBounce() {
   return probe;
 }
 
-export function createRoomLighting(scene) {
+export function createRoomLighting(scene, lightGrid) {
   const ambient = new THREE.HemisphereLight(0xfff4e2, 0xb69b83, 1.65);
   ambient.name = "room-skylight";
   const sun = new THREE.DirectionalLight(0xffe1b4, 2.1);
@@ -75,7 +92,6 @@ export function createRoomLighting(scene) {
 uniform float startrackDaylight, startrackShadows;
 uniform sampler2D startrackLighting;
 uniform vec4 terraceBounds;\n${shader.fragmentShader}`
-      .replace("#include <lights_fragment_begin>", directLighting)
       .replace(
         "#include <lights_fragment_end>",
         `#include <lights_fragment_end>
@@ -135,13 +151,18 @@ uniform vec4 terraceBounds;\n${shader.fragmentShader}`
       );
   }
 
-  function applyMaterial(material) {
-    if (Array.isArray(material)) { material.forEach(applyMaterial); return; }
+  function applyMaterial(material, directOnly = false) {
     if (!(material?.isMeshStandardMaterial || material?.isMeshLambertMaterial) || fillMaterials.has(material)) return;
     const prepare = material.onBeforeCompile;
     const cacheKey = material.customProgramCacheKey();
     material.onBeforeCompile = (shader, renderer) => {
       prepare.call(material, shader, renderer);
+      if (lightGrid) {
+        Object.assign(shader.uniforms, lightGrid.uniforms);
+        shader.fragmentShader = "uniform highp usampler3D roomLightGrid;\nuniform vec2 roomLightCounts;\n" + shader.fragmentShader;
+      }
+      shader.fragmentShader = shader.fragmentShader.replace("#include <lights_fragment_begin>", lightGrid ? clusteredLighting : directLighting);
+      if (directOnly) return;
       addDiffuseFill(shader, material);
       if (material.userData.receivesWindowLight) {
         shader.uniforms.windowIrradiance = windowIrradiance;
@@ -156,7 +177,9 @@ uniform vec4 terraceBounds;\n${shader.fragmentShader}`
         );
       }
     };
-    material.customProgramCacheKey = () => `${cacheKey}|room-diffuse-fill${material.userData.receivesWindowLight ? "|window" : ""}`;
+    const program = cacheKey + (lightGrid ? "|room-grid" : "");
+    material.customProgramCacheKey = () => directOnly ? program :
+      `${program}|room-diffuse-fill${material.userData.receivesWindowLight ? "|window" : ""}`;
     material.needsUpdate = true;
     fillMaterials.add(material);
   }
@@ -285,6 +308,7 @@ uniform vec4 terraceBounds;\n${shader.fragmentShader}`
             material.aoMapIntensity = atmosphere.shadows ? 0.8 : 0;
           }
           if (material.isMeshStandardMaterial) applyMaterial(material);
+          else if (lightGrid && material.isMeshLambertMaterial) applyMaterial(material, true);
         }
       }
       if (object.userData.roomLamp) {
@@ -314,6 +338,9 @@ uniform vec4 terraceBounds;\n${shader.fragmentShader}`
     });
   }
 
-  update.applyMaterial = applyMaterial;
+  update.applyMaterial = (material) => {
+    if (Array.isArray(material)) material.forEach(part => applyMaterial(part));
+    else applyMaterial(material);
+  };
   return update;
 }

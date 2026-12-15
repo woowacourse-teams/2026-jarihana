@@ -8,7 +8,7 @@ import { createRoomStillFrame } from "./roomStillFrame.js";
 import { createRoomSilhouette } from "./roomSilhouette.js";
 
 // Optical glow is limited to HDR emitters; the room itself remains sharp.
-export function createRoomRendering(renderer, scene, camera, backdropScene, backdropCamera, { compact = false } = {}) {
+export function createRoomRendering(renderer, scene, camera, backdropScene, backdropCamera, { compact = false, postProcessing = true } = {}) {
   // Default framebuffer antialiasing does not apply to these offscreen scene passes.
   const samples = compact ? 0 : Math.min(renderer.capabilities?.maxSamples ?? 0, 2);
   // Highlight depth tests use the multisample buffer directly. Postprocessing only samples color.
@@ -50,13 +50,13 @@ export function createRoomRendering(renderer, scene, camera, backdropScene, back
   beauty.render = (activeRenderer, outputBuffer, sceneBuffer) => {
     if (staticRoots) stillFrame.render(activeRenderer, scene, beauty.camera, sceneBuffer, staticRoots);
     else renderBeauty(activeRenderer, outputBuffer, sceneBuffer);
-    renderHighlight(beauty.camera, sceneBuffer);
+    renderHighlight(beauty.camera, sceneBuffer, highlighted);
   };
 
-  function renderHighlight(activeCamera, target) {
-    if (!highlighted) return;
+  function renderHighlight(activeCamera, target, highlight) {
+    if (!highlight) return;
     silhouette ??= createRoomSilhouette();
-    silhouette.render(renderer, target, activeCamera, highlighted.object);
+    silhouette.render(renderer, target, activeCamera, highlight.object);
   }
 
   function resizeComposer(size) {
@@ -76,19 +76,24 @@ export function createRoomRendering(renderer, scene, camera, backdropScene, back
     return flightTarget;
   }
 
-  function renderLayers(activeCamera, target, showHighlight = false) {
+  // Even an empty render resolves the full multisampled HDR target.
+  function hasBackdrop() {
+    return Boolean(backdrop && (backdropScene.background || backdropScene.children.some(child => child.visible)));
+  }
+
+  function renderLayers(activeCamera, target, highlight) {
     const previousTarget = renderer.getRenderTarget();
     const autoClear = renderer.autoClear;
     renderer.autoClear = false;
     try {
       renderer.setRenderTarget(target);
       renderer.clear();
-      if (backdrop) {
+      if (hasBackdrop()) {
         renderer.render(backdropScene, backdropCamera);
         renderer.clearDepth();
       }
       renderer.render(scene, activeCamera);
-      if (showHighlight) renderHighlight(activeCamera, target);
+      renderHighlight(activeCamera, target, highlight);
     } finally {
       renderer.setRenderTarget(previousTarget);
       renderer.autoClear = autoClear;
@@ -99,13 +104,24 @@ export function createRoomRendering(renderer, scene, camera, backdropScene, back
     resize(w, h) {
       stillFrame?.invalidate();
       displaySize.set(w, h);
-      resizeComposer(displaySize);
+      if (postProcessing) resizeComposer(displaySize);
+    },
+    setPostProcessing(enabled) {
+      if (enabled === postProcessing) return false;
+      postProcessing = enabled;
+      stillFrame?.invalidate();
+      if (!enabled) {
+        flightTarget.setSize(1, 1);
+        composerSize.set(1, 1);
+        composer.setSize(1, 1);
+      } else resizeComposer(displaySize);
+      return true;
     },
     compile(activeCamera) {
       const previousTarget = renderer.getRenderTarget();
       try {
-        // Compile for the same linear HDR output used by every room render path.
-        renderer.setRenderTarget(flightTarget);
+        // Direct draws compile the screen color conversion into the scene materials.
+        renderer.setRenderTarget(postProcessing ? flightTarget : null);
         return Promise.all([
           renderer.compileAsync(scene, activeCamera),
           backdrop && renderer.compileAsync(backdropScene, backdropCamera)
@@ -128,6 +144,11 @@ export function createRoomRendering(renderer, scene, camera, backdropScene, back
       }
     },
     prepareFlight(activeCamera, width, height, { warmShadows = false } = {}) {
+      if (!postProcessing) {
+        // Never expose the temporarily expanded scene during asset upload.
+        if (!warmShadows) return;
+        width = height = 1;
+      }
       const target = motionTarget(width, height);
       // Reserve the full-size HDR target in idle time while warming shaders over one pixel.
       target.viewport.set(0, 0, 1, 1);
@@ -143,6 +164,11 @@ export function createRoomRendering(renderer, scene, camera, backdropScene, back
       }
     },
     render(activeCamera, atmosphere, { moving = false, flying = false, preview = false, continuousGlow = false, highlight, stillRoots, walking } = {}) {
+      if (!highlight) silhouette?.clear();
+      if (!postProcessing) {
+        renderLayers(activeCamera, null, highlight);
+        return;
+      }
       // A resolved depth texture cannot preserve subpixel MSAA coverage.
       // Keep the additional HDR color and depth storage within the mobile pixel budget.
       const cacheable = walking && stillRoots && !samples && backdrop && !moving && !flying && !preview &&
@@ -154,23 +180,23 @@ export function createRoomRendering(renderer, scene, camera, backdropScene, back
         composer.writeBuffer.dispose();
         composer.writeBuffer.depthTexture = null;
       }
-      if (!highlight) silhouette?.clear();
       if (!continuousGlow && (flying || (moving && !preview))) {
         // Keep motion on the warmed linear material path; direct screen rendering needs different shaders.
         renderer.getDrawingBufferSize(flightSize);
         const target = motionTarget(flightSize.x, flightSize.y);
-        highlighted = highlight;
-        try {
-          renderLayers(activeCamera, target, true);
-        } finally {
-          highlighted = undefined;
-        }
+        renderLayers(activeCamera, target, highlight);
         output.uniforms.roomGlow.value = null;
         output.renderToScreen = true;
         output.render(renderer, null, target);
         return;
       }
       if (preview) flightTarget.setSize(1, 1);
+      if (backdrop) {
+        // Cached frames composite onto the initial pass, even with a transparent sky.
+        backdrop.enabled = cacheable || hasBackdrop();
+        beauty.clear = !backdrop.enabled;
+        beauty.clearDepth = backdrop.enabled;
+      }
       beauty.camera = activeCamera;
       // Startrack keeps the same effects while walking. Adaptive resolution still limits the cost.
       resizeComposer(continuousGlow && moving && !preview ? renderer.getDrawingBufferSize(flightSize) : displaySize);

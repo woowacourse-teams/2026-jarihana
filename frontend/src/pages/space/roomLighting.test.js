@@ -553,8 +553,11 @@ test("point and spot lights skip shading outside their range or cone", () => {
 
   const guard = "if (directLight.visible) { ";
   expect(shader.fragmentShader.split(guard)).toHaveLength(3);
-  expect(shader.fragmentShader.replaceAll(guard, "").replaceAll("; }", ";"))
-    .toContain(THREE.ShaderChunk.lights_fragment_begin);
+  for (const light of ["pointLight", "spotLight"]) {
+    expect(shader.fragmentShader).toContain(`${light}.distance <= 0.0 || distance(${light}.position, geometryPosition) < ${light}.distance`);
+    expect(shader.fragmentShader).toContain(`dot(${light}.position - geometryPosition, geometryNormal) > 0.0`);
+  }
+  expect(shader.fragmentShader).toContain("getDirectionalLightInfo");
   rig.dispose();
 });
 

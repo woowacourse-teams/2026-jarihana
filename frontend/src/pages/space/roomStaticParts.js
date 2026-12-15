@@ -1,5 +1,21 @@
 import { InstancedMesh } from "three";
 
+function sameAttribute(a, b) {
+  return a === b || (a && b && !a.isInterleavedBufferAttribute && !b.isInterleavedBufferAttribute &&
+    a.itemSize === b.itemSize && a.normalized === b.normalized && a.gpuType === b.gpuType &&
+    a.array.constructor === b.array.constructor && a.array.length === b.array.length &&
+    a.array.every((value, i) => value === b.array[i]));
+}
+
+// Constructor parameters do not account for UV edits or baked transforms.
+function sameGeometry(a, b) {
+  if (a === b) return true;
+  const attributes = Object.keys(a.attributes);
+  return a.drawRange.start === b.drawRange.start && a.drawRange.count === b.drawRange.count &&
+    sameAttribute(a.index, b.index) && attributes.length === Object.keys(b.attributes).length &&
+    attributes.every(name => sameAttribute(a.attributes[name], b.attributes[name]));
+}
+
 // Run after the per-face occlusion bake. Only plain, fixed siblings may share a draw.
 // Keep named parts, interactive surfaces and per-object atlas coordinates independent.
 export function batchRoomDetails(root) {
@@ -11,12 +27,12 @@ export function batchRoomDetails(root) {
       Object.keys(mesh.userData).length) return;
     const { geometry, material, parent } = mesh;
     if (!parent || !material?.isMeshStandardMaterial || material.transparent || geometry.hasAttribute("uv1")) return;
-    // Room boxes have the same grid and face UVs for each set of dimensions.
-    // Other shapes must already share the very same geometry.
-    const shape = geometry.type === "RoundedBoxGeometry" ? JSON.stringify(geometry.parameters) : geometry.id;
+    const primitive = ["RoundedBoxGeometry", "BoxGeometry", "CylinderGeometry"].includes(geometry.type);
+    const shape = primitive ? geometry.type + JSON.stringify(geometry.parameters) : geometry.id;
     const key = [parent.id, material.id, shape, mesh.castShadow, mesh.receiveShadow, mesh.layers.mask, mesh.renderOrder].join(":");
     if (!batches.has(key)) batches.set(key, []);
-    batches.get(key).push(mesh);
+    const group = batches.get(key);
+    if (!group.length || sameGeometry(geometry, group[0].geometry)) group.push(mesh);
   });
   for (const parts of batches.values()) {
     if (parts.length < 2 || parts.some(part => part.scale.x <= 0 || part.scale.y <= 0 || part.scale.z <= 0)) continue;

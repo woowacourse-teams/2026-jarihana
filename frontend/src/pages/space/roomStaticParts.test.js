@@ -3,6 +3,23 @@ import { createRoomBox } from "./roomBoxGeometry";
 import { pickRoomItem } from "./roomPicking";
 import { batchRoomDetails } from "./roomStaticParts";
 
+test.each([THREE.BoxGeometry, THREE.CylinderGeometry])("batches matching %p parts without changing edited vertices", (Geometry) => {
+  const parent = new THREE.Group();
+  const paint = new THREE.MeshStandardMaterial();
+  const add = geometry => {
+    const part = new THREE.Mesh(geometry, paint);
+    parent.add(part);
+    return part;
+  };
+  add(new Geometry()).position.x = 1;
+  add(new Geometry()).position.x = 2;
+  const adjusted = add(new Geometry().translate(0, 0.1, 0));
+  batchRoomDetails(parent);
+  expect(parent.children).toHaveLength(2);
+  expect(adjusted.parent).toBe(parent);
+  expect(parent.children.find(part => part.isInstancedMesh)?.count).toBe(2);
+});
+
 test("draws fixed siblings together without combining interactions, baked lighting or different parents", () => {
   const group = new THREE.Group();
   group.userData.itemId = "seat";

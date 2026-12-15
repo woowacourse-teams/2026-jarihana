@@ -58,6 +58,10 @@
 .clubhouse-play-hud__view-tools .nearby-media--below-settings { top: calc(var(--clubhouse-action-size) + var(--clubhouse-tool-gap)); }
 .nearby-media__buttons { display: flex; gap: var(--clubhouse-tool-gap); pointer-events: auto; }
 @media (max-width: 460px) {
+  .clubhouse-play-hud:has(.clubhouse-play-hud__settings:not([hidden])) .clubhouse-play-hud__decorate { visibility: hidden; }
+  .clubhouse-play-hud__view-tools .clubhouse-play-hud__settings {
+    max-width: calc(100vw - var(--clubhouse-hud-left) - var(--clubhouse-hud-right) - 2 * (var(--clubhouse-action-size) + var(--clubhouse-tool-gap)));
+  }
   .clubhouse-play-hud__view-tools .nearby-media { top: calc(var(--clubhouse-action-size) + var(--clubhouse-tool-gap)); }
   .clubhouse-play-hud:has(.nearby-media) .clubhouse-play-hud__intro {
     top: calc(var(--clubhouse-hud-top) + 2 * (var(--clubhouse-action-size) + var(--clubhouse-tool-gap)));
