@@ -323,11 +323,11 @@ test("the resized 13th-floor stage fits a wider 16:9 screen without feet", () =>
     expect(geometry.building.height).toBeCloseTo(5.25);
     expect(geometry.compactStage).toBe(true);
     expect(screen.z / screen.y).toBeCloseTo(16 / 9);
-    expect(frame.max.z - frame.min.z).toBeCloseTo(7.2);
+    expect(frame.max.z - frame.min.z).toBeCloseTo(7.5);
     expect(deck.max.z - deck.min.z).toBeCloseTo(8.2);
     expect(frame.min.z).toBeLessThan(kitchen.min.z);
     expect(frame.max.z).toBeGreaterThan(kitchen.max.z);
-    expect(kitchen.max.z - kitchen.min.z).toBeCloseTo(6.96);
+    expect(kitchen.max.z - kitchen.min.z).toBeCloseTo(7.26);
   } finally {
     if (root) disposeObject(root);
     canvas.mockRestore();

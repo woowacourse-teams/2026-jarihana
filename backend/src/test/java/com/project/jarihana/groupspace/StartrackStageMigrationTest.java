@@ -142,7 +142,7 @@ class StartrackStageMigrationTest {
                        SELECT FROM jsonb_array_elements(resized.geometry->'facilityWalk') AS entries(area)
                        WHERE abs(((area->>'minX')::numeric + (area->>'maxX')::numeric) / 2
                                  - ((resized.geometry#>>'{grandstandCamera,x}')::numeric + 0.55)) < 0.001
-                         AND abs((area->>'maxZ')::numeric - (area->>'minZ')::numeric - 7.2) < 0.001
+                         AND abs((area->>'maxZ')::numeric - (area->>'minZ')::numeric - 7.5) < 0.001
                          AND resized.geometry->'facilityPlacement' @> jsonb_build_array(area)
                    )
                 FROM source, resized

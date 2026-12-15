@@ -39,7 +39,7 @@ export function createStartrackModel(compactStage = false) {
     }
     return rail;
   });
-  const cabinetWidth = compactStage ? 6.96 : pantryCabinetWidth;
+  const cabinetWidth = compactStage ? 7.26 : pantryCabinetWidth;
   const facilityWalk = stagePlan.facilityWalk.map(area => area.id === "screen-plinth" ? {
     ...area,
     ...(compactStage ? { stageMounted: true, walkSurface: { ...area.walkSurface, halfWidth: 4.1 } } : {}),
