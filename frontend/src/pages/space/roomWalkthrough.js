@@ -486,6 +486,8 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       approaching = seat;
       syncCamera();
       frame = requestAnimationFrame(tick);
+    } else if (target.primaryChoice) {
+      performChoice(target, target.primaryChoice);
     } else if (target.choices?.length) {
       stop();
       menu = { target, choices: target.choices };
@@ -512,17 +514,28 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     publishInteraction();
   }
 
-  function chooseInteraction(selection) {
-    const choices = seated ? sharedPoseChoices() : menu?.choices;
+  function performChoice(target, choice) {
+    if (choice.command?.action === "CAPTURE") onCapture?.();
+    else if (realtime) {
+      if (choice.command) sharedCommand(choice.command);
+    } else {
+      const message = onInteract?.(target, choice);
+      if (message) showFeedback(message);
+    }
+  }
+
+  function chooseInteraction(selection, assetId) {
+    if (!acceptsInput()) return;
+    const target = menu?.target ?? (!seated && nearby?.primaryChoice ? interactionInView() : null);
+    if (assetId && target?.id !== assetId) return;
+    const choices = seated ? sharedPoseChoices() : menu?.choices ?? (target?.primaryChoice ? target.choices : null);
     const choice = typeof selection === "number" ? choices?.[selection] : choices?.find(({ id }) => id === selection);
-    if (!acceptsInput() || !choice) return;
+    if (!choice) return;
     const { id } = choice;
-    const target = menu?.target;
     menu = null;
     if (realtime) {
       if (seated) sharedCommand({ action: "POSE", pose: id });
-      else if (choice.command?.action === "CAPTURE") onCapture?.();
-      else if (choice.command) sharedCommand(choice.command);
+      else performChoice(target, choice);
       syncCamera(); publishInteraction();
       return;
     }
@@ -533,10 +546,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     } else if (target.carry) {
       setHeld(id);
       showFeedback(choice.label + " 준비했어요.");
-    } else {
-      const message = onInteract?.(target, choice);
-      if (message) showFeedback(message);
-    }
+    } else performChoice(target, choice);
     syncCamera();
     publishInteraction();
     if (needsAnimation() && !frame) frame = requestAnimationFrame(tick);
@@ -872,10 +882,13 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     if (realtime && event.code === "KeyH") {
       event.preventDefault(); if (!event.repeat) sharedCommand({ action: "EMOTE", kind: "wave" }); return;
     }
-    if ((menu || seated) && /^[1-9]$/.test(event.key)) {
-      event.preventDefault();
-      if (!event.repeat) chooseInteraction(Number(event.key) - 1);
-      return;
+    if (/^[1-9]$/.test(event.key)) {
+      const index = Number(event.key) - 1;
+      if (menu || seated || (nearby?.primaryChoice && nearby.choices?.[index])) {
+        event.preventDefault();
+        if (!event.repeat) chooseInteraction(index);
+        return;
+      }
     }
     if (menu || approaching) return;
     if (handlePlayKey(event)) return;

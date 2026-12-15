@@ -1,7 +1,8 @@
 import { capabilitiesFor, portableDefinition } from "../../features/group-space/furnitureCatalog.js";
 import { projectorReservation } from "../../features/group-space/realtime/protocol.js";
 import { seatedAvatarPlacement } from "./seatedAvatar.js";
-import { nearestSeat } from "./walkInteractions.js";
+import { CAPTURE, nearestSeat, WATER } from "./walkInteractions.js";
+import { ROOM_LIGHT_TOGGLE_ACTION } from "./clubhouseInteractions.js";
 import propSurfaceAnchors from "./propSurfaceAnchors.json";
 
 const LABELS = { cup: "빈 컵", coffee: "아메리카노", latte: "라테", tea: "차", cookie: "쿠키", book: "책", camera: "카메라" };
@@ -46,15 +47,21 @@ export function sharedInteractionTarget(target, state) {
   const caps = definition.capabilities;
   if (!caps.length) return target.feature && target.feature !== "light" ? target : null;
   const asset = state.assets[target.id] ?? {};
+  if (caps.length === 1 && caps[0] === "switchable" && (!target.feature || target.feature === "light")) {
+    const name = target.feature === "light" ? "전체 조명" : "조명";
+    return {
+      ...target, label: `${name} ${asset.on === false ? "켜기" : "끄기"}`, action: ROOM_LIGHT_TOGGLE_ACTION,
+      primaryChoice: { command: { action: "TOGGLE", assetId: target.id } }
+    };
+  }
   const actor = state.participants.find((entry) => entry.memberId === state.selfId);
   const held = state.items.find((entry) => entry.id === actor?.heldItemId);
   const canPlaceHeld = Boolean(portableDefinition(held?.kind));
   const choices = [];
   const producing = asset.production;
   const add = (id, label, command, action) => choices.push({ id, label, command: { assetId: target.id, ...command }, action });
-  if (caps.includes("openable")) add(asset.open ? "close" : "open", asset.open ? "문 닫기" : "문 열기",
-    { action: asset.open ? "CLOSE" : "OPEN" }, "space_storage_toggle");
-  const accessible = !caps.includes("openable") || asset.open;
+  const openable = caps.includes("openable");
+  const accessible = !openable || asset.open;
   if (accessible && definition.storage) {
     if (!held) for (const kind of definition.storage.kinds.filter(portableDefinition)) {
       add(`take-${kind}`, `${LABELS[kind] ?? kind} 꺼내기`, { action: "TAKE", kind }, "space_item_take");
@@ -88,14 +95,25 @@ export function sharedInteractionTarget(target, state) {
       }
     }
   }
-  if (caps.includes("careable")) add("water", "물 주기", { action: "WATER" }, "space_plant_water");
-  if (caps.includes("switchable")) add("toggle", asset.on === false ? "조명 켜기" : "조명 끄기", { action: "TOGGLE" }, "space_general_lighting_toggle");
-  if (caps.includes("camera")) add("capture", "사진 찍기", { action: "CAPTURE" }, "space_camera_capture");
+  if (caps.includes("careable")) add(WATER.id, WATER.label, WATER.command, WATER.action);
+  if (caps.includes("switchable")) add("toggle", asset.on === false ? "조명 켜기" : "조명 끄기", { action: "TOGGLE" }, ROOM_LIGHT_TOGGLE_ACTION);
+  if (caps.includes("camera")) add(CAPTURE.id, CAPTURE.label, CAPTURE.command, CAPTURE.action);
   if (caps.length === 1 && caps[0] === "surface" && !choices.length) return null;
+
+  let primaryChoice;
+  if (openable) {
+    primaryChoice = {
+      label: asset.open ? "문 닫기" : "문 열기", action: "space_storage_toggle",
+      command: { action: asset.open ? "CLOSE" : "OPEN", assetId: target.id }
+    };
+  } else if (!target.feature && caps.length === 1 && (caps[0] === "careable" || caps[0] === "camera")) {
+    primaryChoice = choices.shift();
+  }
   return {
-    ...target, choices, carry: false,
+    ...target, choices, carry: false, primaryChoice,
+    ...(primaryChoice && { action: primaryChoice.action }),
     ...(target.seatAnchors && { occupiedSlots: occupiedSeatSlots(target, state) }),
     hint: definition.producer && !cup ? "빈 컵을 들거나 기계 위에 놓고 사용해 주세요." : "지금 사용할 수 있는 물건이 없어요.",
-    label: target.seatCount ? "앉기" : choices.length ? "사용하기" : target.label
+    label: target.seatCount ? "앉기" : primaryChoice?.label ?? (choices.length ? "사용하기" : target.label)
   };
 }

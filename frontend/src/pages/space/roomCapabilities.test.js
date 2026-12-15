@@ -330,6 +330,21 @@ test("disabling a portable kind removes it from storage, production and solo opt
   }
 });
 
+test.each([
+  ["cafeFridge", ["tea", "cookie"]], ["kitchenFridge", ["tea", "cookie"]],
+  ["kitchenCounter", ["cup", "cookie"]], ["cafeCabinet", ["cup", "tea", "cookie"]],
+  ["studyCabinet", ["book"]]
+])("%s offers a door shortcut and numbers for the contents once open", (kind, contents) => {
+  const storage = itemInteraction({ ...item, kind }, 0, false, room);
+  const closed = sharedInteractionTarget(storage, state);
+  expect(closed).toMatchObject({
+    label: "문 열기", action: "space_storage_toggle", primaryChoice: { command: { action: "OPEN", assetId: storage.id } }, choices: []
+  });
+  const opened = sharedInteractionTarget(storage, { ...state, assets: { [storage.id]: { open: true } } });
+  expect(opened).toMatchObject({ label: "문 닫기", primaryChoice: { command: { action: "CLOSE", assetId: storage.id } } });
+  expect(opened.choices.map(({ command }) => [command.action, command.kind])).toEqual(contents.map(kind => ["TAKE", kind]));
+});
+
 test("tables offer placing a held item and picking up a placed item", () => {
   const cookie = { id: "cookie", kind: "cookie", location: "HELD", holderId: "1" };
   const holding = { ...state, participants: [{ memberId: "1", heldItemId: cookie.id }], items: [cookie] };

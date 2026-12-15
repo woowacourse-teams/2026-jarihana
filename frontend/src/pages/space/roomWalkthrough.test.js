@@ -883,6 +883,155 @@ test("E toggles the nearest reachable seat and number keys change seated poses a
   }
 });
 
+test.each([
+  ["wall switch", null, "전체 조명"],
+  ["floor lamp", "floorLamp", "조명"],
+  ["stage light", "stageLight", "조명"]
+])("E toggles the shared %s without opening a menu", async (_name, kind, label) => {
+  const room = { ...createInitialRoom("lounge"), items: [] };
+  const position = { ...PLAYER.spawn, y: 0 };
+  const location = { x: position.x, z: position.z - 1.05 };
+  const target = kind
+    ? itemInteraction({ id: kind, kind, ...location, rotation: 0 }, 0, false, room)
+    : lightInteraction({ ...location, y: PLAYER.eyeHeight });
+  const command = jest.fn().mockResolvedValue(undefined);
+  const actor = { memberId: "1", avatarColor: room.avatarColor, position, yaw: 0, locomotion: "idle", pose: "relaxed" };
+  let state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", participants: [actor], items: [], assets: {} };
+  const onInteractionChange = jest.fn();
+  const { walk, container } = setup([], "lounge", { getRoom: () => room, getInteractionTargets: () => [target], onInteractionChange });
+  const pressE = (repeat = false) => container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyE", repeat }));
+  try {
+    walk.setRealtime({
+      connection: { command, move: jest.fn() },
+      store: { getState: () => state, serverNow: () => 1000 }
+    });
+    walk.update("firstPerson", room.avatarColor);
+    walk.applyRealtimeState(state);
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({
+      target: expect.objectContaining({ label: `${label} 끄기`, action: "space_general_lighting_toggle" }), menu: null
+    }));
+
+    pressE();
+    expect(command).toHaveBeenCalledTimes(1);
+    expect(command).toHaveBeenLastCalledWith({ action: "TOGGLE", assetId: target.id });
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ menu: null }));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    state = { ...state, type: "ROOM_STATE", assets: { [target.id]: { on: false } } };
+    walk.applyRealtimeState(state);
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({
+      target: expect.objectContaining({ label: `${label} 켜기` }), menu: null
+    }));
+    pressE(true);
+    expect(command).toHaveBeenCalledTimes(1);
+    pressE();
+    expect(command).toHaveBeenCalledTimes(2);
+    expect(command).toHaveBeenLastCalledWith({ action: "TOGGLE", assetId: target.id });
+  } finally {
+    walk.dispose();
+  }
+});
+
+test("E opens and closes a shared fridge while numbers follow the server's door and item state", async () => {
+  const room = { ...createInitialRoom("lounge"), items: [] };
+  const position = { ...PLAYER.spawn, y: 0 };
+  const target = itemInteraction({ id: "fridge", kind: "cafeFridge", x: position.x, z: position.z - 1.05, rotation: 0 }, 0, false, room);
+  const command = jest.fn().mockResolvedValue(undefined);
+  const actor = { memberId: "1", avatarColor: room.avatarColor, position, yaw: 0, locomotion: "idle", pose: "relaxed" };
+  let state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", participants: [actor], items: [], assets: {} };
+  const onInteractionChange = jest.fn();
+  const { walk, container } = setup([], "lounge", { getRoom: () => room, getInteractionTargets: () => [target], onInteractionChange });
+  const press = (key, code) => container.dispatchEvent(new KeyboardEvent("keydown", { key, code }));
+  const updateDoor = (open) => {
+    state = { ...state, type: "ROOM_STATE", assets: { fridge: { open } } };
+    walk.applyRealtimeState(state);
+  };
+  try {
+    walk.setRealtime({ connection: { command, move: jest.fn() }, store: { getState: () => state, serverNow: () => 1000 } });
+    walk.update("firstPerson", room.avatarColor);
+    walk.applyRealtimeState(state);
+
+    press("1", "Digit1");
+    expect(command).not.toHaveBeenCalled();
+    press("e", "KeyE");
+    expect(command).toHaveBeenLastCalledWith({ action: "OPEN", assetId: "fridge" });
+    press("2", "Digit2");
+    expect(command).toHaveBeenCalledTimes(1);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    updateDoor(true);
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({
+      menu: null, target: expect.objectContaining({ label: "문 닫기", choices: [
+        expect.objectContaining({ id: "take-tea" }), expect.objectContaining({ id: "take-cookie" })
+      ] })
+    }));
+    press("2", "Digit2");
+    expect(command).toHaveBeenLastCalledWith({ action: "TAKE", assetId: "fridge", kind: "cookie" });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    press("e", "KeyE");
+    expect(command).toHaveBeenLastCalledWith({ action: "CLOSE", assetId: "fridge" });
+    await Promise.resolve();
+    await Promise.resolve();
+    updateDoor(false);
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({
+      menu: null, target: expect.objectContaining({ label: "문 열기", choices: [] })
+    }));
+
+    updateDoor(true);
+    walk.command("turnRight");
+    walk.command("turnRight");
+    walk.command("turnRight");
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ target: null }));
+    press("1", "Digit1");
+    expect(command).toHaveBeenCalledTimes(3);
+  } finally {
+    walk.dispose();
+  }
+});
+
+test.each([
+  ["leafyPlant", false, "물 주기"],
+  ["leafyPlant", true, "물 주기"],
+  ["plant", true, "물 주기"],
+  ["photoTripod", false, "사진 찍기"],
+  ["photoTripod", true, "사진 찍기"]
+])("E performs the single action on %s (shared: %s)", (kind, shared, label) => {
+  const room = { ...createInitialRoom("lounge"), items: [] };
+  const position = { ...PLAYER.spawn, y: 0 };
+  const target = itemInteraction({ id: kind, kind, x: position.x, z: position.z - 1.05, rotation: 0 }, 0, false, room);
+  const command = jest.fn().mockResolvedValue(undefined);
+  const onInteract = jest.fn();
+  const onCapture = jest.fn();
+  const onInteractionChange = jest.fn();
+  const actor = { memberId: "1", avatarColor: room.avatarColor, position, yaw: 0, locomotion: "idle", pose: "relaxed" };
+  const state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", participants: [actor], items: [], assets: {} };
+  const { walk, container } = setup([], "lounge", { getRoom: () => room, getInteractionTargets: () => [target],
+    onInteract, onCapture, onInteractionChange });
+  try {
+    if (shared) walk.setRealtime({ connection: { command, move: jest.fn() },
+      store: { getState: () => state, serverNow: () => 1000 } });
+    walk.update("firstPerson", room.avatarColor);
+    if (shared) walk.applyRealtimeState(state);
+    if (target.maxY < PLAYER.eyeHeight) walk.command("lookDown");
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({
+      menu: null, target: expect.objectContaining({ label })
+    }));
+    container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyE" }));
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ menu: null }));
+    if (kind === "photoTripod") {
+      expect(onCapture).toHaveBeenCalledTimes(1);
+      expect(command).not.toHaveBeenCalled();
+    } else if (shared) expect(command).toHaveBeenCalledWith({ action: "WATER", assetId: kind });
+    else expect(onInteract).toHaveBeenCalledWith(target, expect.objectContaining({ id: "water" }));
+  } finally {
+    walk.dispose();
+  }
+});
+
 test("E toggles asset menus, numbers choose drinks or garden actions and R clears held items", () => {
   const room = createInitialRoom("lounge");
   const item = { id: "qa-counter", kind: "cafeCounter", rotation: 0, x: PLAYER.spawn.x, z: PLAYER.spawn.z - 1.2 };

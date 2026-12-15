@@ -94,6 +94,31 @@ test("the seated F control starts and stops sharing independently of standing", 
   expect(runtime.command).toHaveBeenLastCalledWith("interact");
 });
 
+test("an open fridge shows its numbered buttons with the E close prompt", async () => {
+  const runtime = { update: jest.fn(), command: jest.fn(), chooseWalkInteraction: jest.fn(), dispose: jest.fn() };
+  createRoomScene.mockReturnValue(runtime);
+  render(<RoomCanvas {...props()} view="firstPerson" playMode />);
+  await waitFor(() => expect(createRoomScene).toHaveBeenCalledTimes(1));
+  const { onWalkInteraction } = createRoomScene.mock.calls[0][1];
+  const fridge = { id: "fridge", name: "아지트 냉장고", action: "space_storage_toggle", label: "문 닫기",
+    primaryChoice: { command: { action: "CLOSE", assetId: "fridge" } },
+    choices: [{ id: "take-tea", label: "차 꺼내기", action: "space_item_take" }, { id: "take-cookie", label: "쿠키 꺼내기", action: "space_item_take" }] };
+  act(() => onWalkInteraction({ target: fridge }));
+  const close = screen.getByRole("button", { name: /문 닫기/ });
+  const cookie = screen.getByRole("button", { name: /쿠키 꺼내기/ });
+  expect(close).toHaveAttribute("data-ph-capture-attribute-action", "space_storage_toggle");
+  expect(cookie).toHaveAttribute("aria-keyshortcuts", "2");
+  expect(cookie).toHaveAttribute("data-ph-capture-attribute-action", "space_item_take");
+  fireEvent.keyDown(close, { code: "Digit2", key: "2" });
+  expect(runtime.chooseWalkInteraction).toHaveBeenLastCalledWith(1, "fridge");
+  fireEvent.click(cookie);
+  expect(runtime.chooseWalkInteraction).toHaveBeenLastCalledWith("take-cookie", "fridge");
+  fireEvent.click(close);
+  expect(runtime.command).toHaveBeenLastCalledWith("interact");
+  act(() => onWalkInteraction({ target: { ...fridge, label: "문 열기", choices: [] } }));
+  expect(screen.queryByRole("button", { name: /쿠키 꺼내기/ })).not.toBeInTheDocument();
+});
+
 test("play slots select without firing and expose the current touch action", async () => {
   const scene = { update: jest.fn(), command: jest.fn(), dispose: jest.fn() };
   createRoomScene.mockReturnValue(scene);
