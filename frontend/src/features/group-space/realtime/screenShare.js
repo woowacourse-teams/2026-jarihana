@@ -1,4 +1,4 @@
-import { screenSharesOf } from "./protocol.js";
+import { RoomConnectionError, screenSharesOf } from "./protocol.js";
 
 function stillSeated(state, assetId, seatSlot) {
   const seat = state.participants.find(actor => actor.memberId === state.selfId)?.seat;
@@ -88,25 +88,39 @@ export function createScreenShare(runtime, loadSdk = () => import("livekit-clien
   }
 
   async function connect(session, command) {
+    const connectionError = "화면 공유 서버에 연결하지 못했어요. 다시 시도해 주세요.";
     try {
       const { data, controlSeq } = await runtime.connection.command(command);
       if (!active(session)) {
         if (session.presenting) release(data?.shareId);
         return;
       }
-      if (!data?.shareId || !data.token || !data.livekitUrl || !session.presenting && session.shareId !== data.shareId) {
-        throw new Error("화면 공유 접속 정보를 받지 못했어요.");
+      if (session.presenting) session.shareId = data?.shareId;
+      if (!data?.shareId || !data.token || !data.livekitUrl || session.shareId !== data.shareId) {
+        close(session, { error: "화면 공유 접속 정보를 받지 못했어요. 다시 시도해 주세요." });
+        return;
       }
-      session.shareId = data.shareId;
       session.grantControlSeq = controlSeq;
       if (session.presenting) notify();
-      const { Room, RoomEvent, Track } = await loadSdk();
+      let sdk;
+      try {
+        sdk = await loadSdk().catch(error => {
+          if (error?.name === "ChunkLoadError" && active(session)) return loadSdk();
+          throw error;
+        });
+      } catch {
+        close(session, { error: "화면 공유 기능을 불러오지 못했어요. 새로고침해 주세요." });
+        return;
+      }
       if (!active(session)) return;
+      const { Room, RoomEvent, Track } = sdk;
       const room = new Room();
       session.room = room;
       session.source = Track.Source.ScreenShare;
       session.audioSource = Track.Source.ScreenShareAudio;
-      room.on(RoomEvent.Disconnected, () => close(session, { error: "화면 공유 연결이 종료됐어요." }));
+      room.on(RoomEvent.Disconnected, () => close(session, {
+        error: session.phase === "connecting" ? connectionError : "화면 공유 연결이 종료됐어요."
+      }));
       room.on(RoomEvent.TrackSubscribed, (track, publication) => {
         if (!active(session) || session.presenting) return;
         if (publication.source === session.source && track.kind === "video") showTrack(session, track.mediaStreamTrack);
@@ -136,7 +150,7 @@ export function createScreenShare(runtime, loadSdk = () => import("livekit-clien
       if (!active(session)) { await room.disconnect(); return; }
       return true;
     } catch (error) {
-      close(session, { error: error.code ? error.message : "화면 공유 서버에 연결하지 못했어요. 다시 시도해 주세요." });
+      close(session, { error: error instanceof RoomConnectionError ? error.message : connectionError });
     }
   }
 
@@ -199,7 +213,21 @@ export function createScreenShare(runtime, loadSdk = () => import("livekit-clien
         notify();
       }
     } catch (error) {
-      close(session, { error: error.name === "NotAllowedError" ? "화면 선택이 취소되었거나 공유 권한이 없어요." : "화면을 공유할 수 없어요. 다시 시도해 주세요." });
+      if (session.phase === "selecting" && error?.name === "NotAllowedError") {
+        // The picker uses the same error for dismissal and denial.
+        const policy = document.featurePolicy;
+        if (policy?.features().includes("display-capture") && !policy.allowsFeature("display-capture")) {
+          close(session, { error: "이 페이지에서는 화면 공유가 차단되어 있어요." });
+        } else {
+          close(session);
+        }
+        return;
+      }
+      if (session.phase === "selecting" && error?.name === "NotReadableError") {
+        close(session, { error: "선택한 화면을 가져오지 못했어요. 시스템의 화면 기록 권한을 확인해 주세요." });
+        return;
+      }
+      close(session, { error: "화면을 공유할 수 없어요. 다시 시도해 주세요." });
     }
   }
 

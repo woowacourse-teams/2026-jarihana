@@ -18,23 +18,47 @@ test("clubhouse advertises Q during mouse look and displays the resume button wh
   const { onWalkPointerLock } = createRoomScene.mock.calls[0][1];
 
   act(() => onWalkPointerLock("locked"));
-  expect(screen.getByRole("status")).toHaveTextContent(/Q\s*마우스 선택/);
+  expect(screen.getByRole("status")).toHaveTextContent("Q를 누르면 커서가 나타나요");
 
   act(() => onWalkPointerLock("free"));
-  fireEvent.click(screen.getByRole("button", { name: "마우스로 둘러보기" }));
+  const resume = screen.getByRole("button", { name: "클릭해서 둘러보기" });
+  expect(resume).toHaveAttribute("data-ph-capture-attribute-action", "space_walk_lock_pointer");
+  fireEvent.click(resume);
   expect(runtime.command).toHaveBeenCalledWith("lockPointer");
 });
 
-test("the Christmas event hides the top mouse-look control when free and locked", async () => {
-  createRoomScene.mockReturnValue({ update: jest.fn(), dispose: jest.fn() });
-  render(<RoomCanvas {...props()} view="firstPerson" playMode christmasEvent={{ configuration: {} }} />);
+test("closing help preserves button focus, but returning from the screen picker resumes looking", async () => {
+  const runtime = { update: jest.fn(), command: jest.fn(), dispose: jest.fn() };
+  createRoomScene.mockReturnValue(runtime);
+  const options = { ...props(), view: "firstPerson", playMode: true };
+  const draw = blocked => <><button type="button">도움말</button><RoomCanvas {...options} walkInputBlocked={blocked} /></>;
+  const { rerender } = render(draw(true));
   const canvas = screen.getByRole("application");
   await waitFor(() => expect(canvas).toHaveAttribute("data-canvas-status", "ready"));
-  expect(screen.queryByRole("button", { name: "마우스로 둘러보기" })).not.toBeInTheDocument();
+  screen.getByRole("button", { name: "도움말" }).focus();
+  rerender(draw(false));
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  expect(runtime.command).not.toHaveBeenCalledWith("resumeMouseLook");
 
-  act(() => createRoomScene.mock.calls[0][1].onWalkPointerLock("locked"));
+  rerender(draw(true));
+  canvas.focus();
+  rerender(draw(false));
+  await waitFor(() => expect(runtime.command).toHaveBeenCalledWith("resumeMouseLook"));
+});
+
+test("the Christmas event keeps the mouse guide until a dialog blocks walking", async () => {
+  createRoomScene.mockReturnValue({ update: jest.fn(), dispose: jest.fn() });
+  const options = { ...props(), view: "firstPerson", playMode: true, christmasEvent: { configuration: {} } };
+  const { rerender } = render(<RoomCanvas {...options} />);
+  const canvas = screen.getByRole("application");
+  await waitFor(() => expect(canvas).toHaveAttribute("data-canvas-status", "ready"));
+  expect(screen.getByRole("button", { name: "클릭해서 둘러보기" })).toBeInTheDocument();
+
+  act(() => createRoomScene.mock.calls[0][1].onWalkPointerLock("hover"));
   expect(canvas).toHaveAttribute("data-mouse-look", "active");
-  expect(screen.queryByText("마우스 선택")).not.toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("Q를 누르면 커서가 나타나요");
+  rerender(<RoomCanvas {...options} walkInputBlocked />);
+  expect(screen.queryByText(/누르면 커서가 나타나요/)).not.toBeInTheDocument();
 });
 
 test.each([["cookie", "쿠키 먹기"], ["tea", "마시기"], ["camera", "사진 찍기"]])(

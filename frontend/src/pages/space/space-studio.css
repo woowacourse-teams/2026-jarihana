@@ -74,7 +74,11 @@
 .space-studio__stage > .room-canvas { position: absolute; inset: 0; }
 .room-canvas canvas { display: block; width: 100%; height: 100%; cursor: grab; }
 .room-canvas:focus-visible { outline: none; }
-.room-canvas[tabindex="0"]:focus-visible:not([data-mouse-look="active"])::after {
+.space-studio--clubhouse-play .room-canvas:focus-visible:not([data-mouse-look="active"]) {
+  outline: 2px solid var(--studio-accent);
+  outline-offset: -2px;
+}
+.space-studio:not(.space-studio--clubhouse-play) .room-canvas[tabindex="0"]:focus-visible:not([data-mouse-look="active"])::after {
   content: "키보드 조작";
   position: absolute;
   top: var(--clubhouse-hud-top, 12px);
@@ -89,7 +93,7 @@
   pointer-events: none;
 }
 .space-studio__look-mode { display: none; }
-@media (any-pointer: fine) and (min-width: 768px) {
+@media (any-pointer: fine) {
   .space-studio__look-mode {
     position: absolute;
     z-index: 7;
@@ -100,18 +104,27 @@
     pointer-events: none;
   }
   .space-studio__look-mode > * {
-    padding: 6px 11px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 40px;
+    padding: 6px 13px;
     border: 1px solid var(--studio-line);
-    border-radius: 10px;
+    border-radius: 12px;
     background: var(--studio-panel);
     color: var(--studio-ink);
-    font-size: 12px;
-    font-weight: 750;
+    box-shadow: var(--studio-shadow);
     white-space: nowrap;
   }
+  .space-studio .space-studio__look-mode > * { font-size: 13px; font-weight: 700; }
+  .space-studio__look-mode svg { color: var(--christmas-hud-gold, var(--studio-accent)); }
   .space-studio__look-mode button { pointer-events: auto; }
   .space-studio__look-mode button:hover { background: var(--studio-accent-soft); }
-  .space-studio__look-mode kbd { margin-right: 3px; }
+  .space-studio__look-mode kbd { margin-right: 2px; vertical-align: middle; }
+}
+@media (any-pointer: fine) and (max-width: 360px) {
+  .space-studio__look-mode > * { max-width: calc(100vw - 144px); white-space: normal; word-break: keep-all; }
+  .space-studio__look-mode svg { flex: none; }
 }
 .space-studio__interaction {
   position: absolute;
@@ -147,8 +160,8 @@
 .space-studio__interaction-prompt[aria-keyshortcuts="E"] { padding-block: 1px; }
 .space-studio__held-action svg { width: 19px; height: 19px; flex: none; }
 .space-studio__held-action small { font: inherit; font-weight: 500; }
-.space-studio__interaction kbd {
-  display: grid;
+.space-studio__interaction kbd, .space-studio__look-mode kbd {
+  display: inline-grid;
   flex: none;
   place-items: center;
   width: 19px;

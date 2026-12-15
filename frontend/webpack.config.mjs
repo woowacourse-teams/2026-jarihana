@@ -38,7 +38,8 @@ export default (_, arguments_) => {
             authToken: process.env.SENTRY_AUTH_TOKEN,
             org: "jarihana",
             project: "jarihana-frontend",
-            release: { name: process.env.APP_SENTRY_RELEASE },
+            // Sentry.init already sets the release. Keep unchanged lazy chunks usable in tabs open across deploys.
+            release: { name: process.env.APP_SENTRY_RELEASE, inject: false },
             sourcemaps: {
               assets: path.resolve(directory, "dist/**"),
               filesToDeleteAfterUpload: path.resolve(directory, "dist/**/*.map")
