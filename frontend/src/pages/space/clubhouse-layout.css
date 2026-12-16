@@ -1,10 +1,37 @@
 body:has(.group-clubhouse[data-hud-layout]) {
   --clubhouse-control-size: 14px;
+  --clubhouse-control-pad: 12px;
+  --clubhouse-control-trim: 4px;
+  --clubhouse-control-gap: 8px;
   --clubhouse-icon-size: 21px;
   --clubhouse-edge: max(24px, env(safe-area-inset-left), env(safe-area-inset-right));
   --clubhouse-top: max(24px, env(safe-area-inset-top));
   --clubhouse-base: max(28px, env(safe-area-inset-bottom));
   --clubhouse-home-gap: env(safe-area-inset-bottom);
+}
+/* The editor, header music portal and dialogs share the same touch metrics. */
+@media (pointer: coarse), (max-width: 720px) {
+  body:has(.group-clubhouse[data-hud-layout]) {
+    --clubhouse-control-size: 12px;
+    --clubhouse-control-pad: 10px;
+    --clubhouse-control-trim: 5px;
+    --clubhouse-control-gap: 5px;
+    --clubhouse-icon-size: 18px;
+  }
+  body:has(.group-clubhouse--expanded[data-hud-layout]) :is(
+    .group-music--expanded button:not(.group-music__icon-button),
+    .ui-dialog.clubhouse-dialog .ui-button:not(.ui-dialog__close, .ui-icon-button),
+    .clubhouse-notice button:not(:has(> svg:only-child))
+  ) {
+    min-width: 44px;
+    min-height: 44px;
+    font-size: var(--clubhouse-control-size);
+    line-height: 1.4;
+    padding: 0 var(--clubhouse-control-pad);
+    gap: var(--clubhouse-control-gap);
+    border: var(--clubhouse-control-trim) solid transparent;
+    background-clip: padding-box;
+  }
 }
 .app-shell:has(.group-clubhouse[data-hud-layout]) > .app-header {
   visibility: hidden;
@@ -46,11 +73,25 @@ body:has(.group-clubhouse[data-hud-layout]) {
   .group-music-player__now small { color: var(--clubhouse-accent); }
   .group-music-player__controls { gap: 4px; }
   button { border-radius: var(--clubhouse-control-radius); padding: 0 10px; gap: 4px; }
-  .group-music__add, .group-music__form-actions button {
-    font-size: 13px;
-    padding-inline: 9px;
-    border-block: 6px solid transparent;
-    background-clip: padding-box;
+  @media (pointer: fine) and (min-width: 721px) {
+    .group-music__add, .group-music__form-actions button {
+      font-size: 13px;
+      padding-inline: 9px;
+      border-block: 6px solid transparent;
+      background-clip: padding-box;
+    }
+  }
+  @media (pointer: coarse), (max-width: 720px) {
+    & > button { align-self: center; }
+    .group-music-player__now button { justify-self: start; }
+    .group-music__form-actions {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
+      width: max-content;
+      margin: var(--clubhouse-control-gap) 0 0 auto;
+      gap: 0;
+    }
   }
   .group-music__form :is(input, button) { border-radius: max(0px, var(--clubhouse-radius) - 7px); }
   @media (hover: hover) {
@@ -105,7 +146,7 @@ body:has(.group-clubhouse[data-hud-layout]) {
       right: 58px;
       margin: 0;
       label { margin-left: 6px; }
-      button { padding: 0; border: 4px solid transparent; background-clip: padding-box; }
+      button { padding: 0; border: var(--clubhouse-control-trim) solid transparent; background-clip: padding-box; }
     }
     .group-music__queue {
       margin: 0;
@@ -452,10 +493,6 @@ body:has(.group-clubhouse[data-hud-layout]) {
   [data-hud-layout="d"] .clubhouse-play-hud__hint { top: calc(var(--clubhouse-top) + 65px); }
 }
 @media (max-width: 720px), (max-height: 510px) and (pointer: coarse) {
-  body:has(.group-clubhouse[data-hud-layout]) {
-    --clubhouse-control-size: 12px;
-    --clubhouse-icon-size: 18px;
-  }
   [data-hud-layout] .room-chat { bottom: calc(var(--clubhouse-base) + 94px); width: min(300px, 36%); }
   [data-hud-layout] .room-chat--open {
     bottom: calc(var(--clubhouse-base) + 62px);
@@ -469,7 +506,7 @@ body:has(.group-clubhouse[data-hud-layout]) {
   }
   [data-hud-layout] .room-chat form input { font-size: 16px; }
   [data-hud-layout] .room-chat form input::placeholder { font-size: 13px; }
-  .clubhouse-play-hud .clubhouse-surface.clubhouse-tool { gap: 5px; padding: 0 10px; height: 44px; font-size: var(--clubhouse-control-size); }
+  .clubhouse-play-hud .clubhouse-surface.clubhouse-tool { gap: var(--clubhouse-control-gap); padding: 0 var(--clubhouse-control-pad); height: 44px; font-size: var(--clubhouse-control-size); }
   .clubhouse-play-hud__dock { gap: 0; --clubhouse-inset: 5px; }
   .clubhouse-play-hud__dock .clubhouse-tool { min-width: 46px; height: 44px; padding: 0 6px; gap: 2px; font-size: 11px; }
   .clubhouse-play-hud__dock .nearby-media__device { min-width: 70px; gap: 5px; }

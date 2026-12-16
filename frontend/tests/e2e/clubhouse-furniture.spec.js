@@ -1,6 +1,7 @@
 import { expect, test } from "playwright/test";
 import seeds from "../fixtures/clubhouse-seeds.cjs";
 import { group, installApiFixture } from "./api-fixture.js";
+import { expectMobileClubhouseAction } from "./clubhouse-actions.js";
 
 test.describe("모바일 꾸미기", () => {
   test.use({ isMobile: true, hasTouch: true, viewport: { width: 844, height: 390 } });
@@ -170,7 +171,7 @@ test.describe("모바일 꾸미기", () => {
       // The transparent border extends the hit target past the colored face on all sides.
       for (const selector of [".clubhouse-editor-submit", ".clubhouse-editor-dock button:first-child"]) {
         const button = page.locator(selector);
-        await expect(button).toHaveCSS("background-clip", "padding-box");
+        await expectMobileClubhouseAction(button);
         const metrics = await button.evaluate(el => {
           const frame = el.parentElement;
           const rect = frame.getBoundingClientRect();
