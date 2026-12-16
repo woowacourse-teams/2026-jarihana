@@ -105,7 +105,6 @@
 .invitation-search .ui-field__control {
   height: var(--invitation-search-control-height);
   min-height: var(--invitation-search-control-height);
-  border-radius: var(--radius-sm);
 }
 
 .invitation-selected {

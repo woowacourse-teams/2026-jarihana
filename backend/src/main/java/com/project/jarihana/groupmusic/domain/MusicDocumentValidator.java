@@ -47,8 +47,7 @@ public class MusicDocumentValidator {
         return mapper.writeValueAsString(music);
     }
 
-    public String validateQueueEntry(String title, String url) {
-        require(title != null && !title.isBlank() && title.length() <= 80);
+    public String validateQueueEntry(String url) {
         require(url != null && !url.isBlank() && url.length() <= 500);
         validateUrl(url);
         return videoId(url).orElseThrow(() -> new BusinessException(ErrorCode.INVALID_PARAMETER,

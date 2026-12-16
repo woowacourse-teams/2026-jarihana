@@ -263,20 +263,23 @@
 
 .group-music .group-music__add,
 .group-music .group-music__primary {
+  padding: 0 var(--space-3);
+  border-block: 5px solid transparent;
+  background-clip: padding-box;
   color: var(--music-accent-ink);
-  background: var(--music-accent);
+  background-color: var(--music-accent);
   border-radius: var(--radius-pill);
   white-space: nowrap;
 }
 
 .group-music .group-music__add:hover:not(:disabled),
 .group-music .group-music__primary:hover:not(:disabled) {
-  background: var(--music-ink);
+  background-color: var(--music-ink);
 }
 
 .group-music .group-music__add:active:not(:disabled),
 .group-music .group-music__primary:active:not(:disabled) {
-  background: color-mix(in srgb, var(--music-accent) 85%, var(--music-accent-ink));
+  background-color: color-mix(in srgb, var(--music-accent) 85%, var(--music-accent-ink));
 }
 
 .group-music__library {
@@ -364,15 +367,6 @@
   border-radius: var(--radius-sm);
 }
 
-.group-music__form fieldset {
-  display: grid;
-  gap: var(--space-3);
-  min-width: 0;
-  margin: 0 0 var(--space-3);
-  padding: 0;
-  border: 0;
-}
-
 .group-music__form label {
   display: grid;
   gap: var(--space-2);
@@ -392,6 +386,7 @@
   border: var(--border-thin) solid var(--music-line);
   border-radius: var(--radius-sm);
   font: inherit;
+  font-size: max(16px, 1em);
 }
 
 .group-music__form input::placeholder {
@@ -400,6 +395,7 @@
 }
 
 .group-music__form-actions {
+  margin-top: var(--space-2);
   display: flex;
   justify-content: flex-end;
   gap: var(--space-2);

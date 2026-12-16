@@ -13,13 +13,17 @@ import { ClubhouseContentDialog } from "./ClubhouseContentDialog.jsx";
 import { useClubhouseContent } from "./useClubhouseContent.js";
 import { useClubhouseLandscape } from "./useClubhouseLandscape.js";
 import { useClubhousePresence } from "./useClubhousePresence.js";
-import { hasSeenControlGuide } from "../space/clubhouseGuideSeen.js";
+import { clubhouseLayout, readClubhouseLayout, saveClubhouseLayout } from "../space/clubhouseLayouts.js";
 import { RoomSky } from "../space/RoomSky.jsx";
 import { OUTDOOR_PHASES, OUTDOOR_WEATHER } from "../space/roomOutdoors.js";
 import { meetingTypeLabel, typeBadgeTone, typeLabel } from "./pageUtils.js";
 import "../space/studio-hud-theme.css";
 import "./group-clubhouse.css";
 import "../space/christmas/christmas-visit-hud.css";
+import "../space/clubhouse-theme.css";
+import "../space/clubhouseSurfaces.css";
+import "../space/clubhouse-layout.css";
+import "../space/clubhouse-touch.css";
 
 const GroupSpaceLoader = lazyNamed(() => import("../space/GroupSpacePage.jsx"), "GroupSpaceLoader");
 const CAMERA_FLIGHT_MS = 720;
@@ -103,20 +107,21 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
   const [lensOpen, setLensOpen] = useState(false);
   const [backdrop, setBackdrop] = useState(null);
   const [mode, setMode] = useState("use");
-  const [playView, setPlayView] = useState("firstPerson");
+  const [hudLayout, setHudLayout] = useState(readClubhouseLayout);
+  const { initialView, board, prompt, tools } = clubhouseLayout(hudLayout);
+  const [playView, setPlayView] = useState(initialView);
   const [contentDialog, setContentDialog] = useState(null);
   const [pinnedIds, setPinnedIds] = useState([]);
   const [displayRecord, setDisplayRecord] = useState(null);
   const frameRef = useRef(null);
   const frontageRef = useRef(null);
   const sceneRef = useRef(null);
-  const visitPointerLockRef = useRef(null);
   const webScroll = useRef(0);
   const expandButton = useRef(null);
   const wasExpanded = useRef(expanded);
-  const unsavedSpace = useRef({ dirty: false, saving: false });
   const { openMusic, musicOpen, muted, toggleMuted } = useGroupMusic();
   const rotated = portrait && expanded && mode === "use";
+  const coverViewport = expanded && (mode === "use" || Boolean(iPhoneTop));
   const safariVisit = preferNativeLandscape && !fullscreenSupported && expanded && mode === "use";
   const chatSession = useChatSession();
   const chatOpen = new URLSearchParams(location.search).has("chat");
@@ -126,7 +131,6 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
     useClubhousePresence(group, auth, { listen: expanded, isMember, previewSeats });
 
   const updateBackdrop = useCallback((color, style, outdoors) => setBackdrop({ color, style, outdoors }), []);
-  const updateUnsavedSpace = useCallback((dirty, saving) => { unsavedSpace.current = { dirty, saving }; }, []);
   const ackDisplay = useCallback((requestId) => {
     setDisplayRecord((current) => current?.requestId === requestId ? null : current);
   }, []);
@@ -187,14 +191,14 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
     if (!expanded && wasExpanded.current && window.scrollY !== webScroll.current) window.scrollTo(0, webScroll.current);
   }, [expanded]);
   useLayoutEffect(() => {
-    if (!expanded || mode !== "use" || !window.matchMedia?.("(pointer: coarse)")?.matches) return undefined;
+    if (!coverViewport || !window.matchMedia?.("(pointer: coarse)")?.matches) return undefined;
     const viewport = document.querySelector('meta[name="viewport"]');
     if (!viewport) return undefined;
     const previous = viewport.content;
     const directives = previous.split(",").filter((directive) => !/^\s*viewport-fit\s*=/.test(directive));
     viewport.content = [...directives, "viewport-fit=cover"].join(", ");
     return () => { viewport.content = previous; };
-  }, [expanded, mode]);
+  }, [coverViewport]);
   useEffect(() => {
     if (expanded) wasExpanded.current = true;
     if (cameraFlight) return;
@@ -214,7 +218,7 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
     setContentDialog(null);
     if (next) {
       setMode("use");
-      setPlayView("firstPerson");
+      setPlayView(initialView);
     } else {
       releaseLandscape();
     }
@@ -231,21 +235,7 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
       setCameraFlight(flight);
     }
     setExpanded(next);
-  }, [portrait, releaseLandscape]);
-
-  useEffect(() => {
-    function guardNavigation(event) {
-      const { dirty, saving } = unsavedSpace.current;
-      if ((!dirty && !saving) || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      const link = event.target.closest?.("a[href]");
-      if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
-      const destination = new URL(link.href, window.location.href);
-      if (destination.origin === window.location.origin && destination.pathname === window.location.pathname) return;
-      if (saving || !window.confirm("저장하지 않은 공간 변경이 있어요. 저장하지 않고 나갈까요?")) event.preventDefault();
-    }
-    document.addEventListener("click", guardNavigation, true);
-    return () => document.removeEventListener("click", guardNavigation, true);
-  }, []);
+  }, [initialView, portrait, releaseLandscape]);
 
   function openWebTab(tab, link) {
     if (link) {
@@ -293,22 +283,31 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
     changeMode("decorate");
   }
 
+  function changeHudLayout(layout) {
+    setHudLayout(layout);
+    saveClubhouseLayout(layout);
+  }
+
   const clubhouse = {
+    name: group.name, hudLayout, onHudLayoutChange: changeHudLayout, onExit: () => switchPresentation(false),
     mode, playView, onPlayViewChange: setPlayView, canDecorate, onModeChange: changeMode, onOpenFeature: openFeature, activityExhibit: exhibit,
     inputBlocked: Boolean(chatOpen || contentDialog || musicOpen), unreadCount, muted, toggleMuted,
     onRequestFullscreen: fullscreenSupported ? lockLandscape : undefined,
     onActivityLinksChange: updateActivityLinks, canChat: isMember, canShareScreen: isMember,
-    presentation: expanded ? "immersive" : "web", previewExterior, previewWideAngle, cameraFlight, visitPointerLockRef, onBackdropChange: updateBackdrop,
-    onDirtyChange: updateUnsavedSpace, onSceneStatus: setSceneStatus,
+    presentation: expanded ? "immersive" : "web", previewExterior, previewWideAngle, cameraFlight, onBackdropChange: updateBackdrop,
+    onSceneStatus: setSceneStatus,
     speechMessages, greetingMembers, onPreviewSeats: setPreviewSeats, onPreviewTemplateChange: setPreviewTemplate, avatarAppearance, displayRecord, onRecordDisplayed: ackDisplay,
     announcementText: announcements.records[0]?.title ?? "",
     onOpenAnnouncements: () => openWebTab("announcements")
   };
 
   return <div ref={frameRef} className={`group-clubhouse${expanded ? " group-clubhouse--expanded" : " group-clubhouse--web"}`}
+    data-hud-layout={expanded ? hudLayout : undefined}
+    data-hud-prompt={expanded ? prompt : undefined}
+    data-hud-tools={expanded ? tools : undefined}
     data-theme={previewTemplate === CHRISTMAS_TEMPLATE ? "christmas" : undefined}
     data-safari-visit={safariVisit || undefined}
-    data-iphone-top={expanded && mode === "use" ? iPhoneTop : undefined}
+    data-iphone-top={expanded ? iPhoneTop : undefined}
     data-mode={mode} data-clubhouse-rotated={rotated || undefined} data-camera-flight={cameraFlight ? expanded ? "opening" : "closing" : undefined}
     data-background-style={backdrop?.style}
     style={{ "--clubhouse-background": backgroundColor, "--clubhouse-flight-duration": `${CAMERA_FLIGHT_MS}ms`,
@@ -350,12 +349,9 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
         </div>
         <button ref={expandButton} type="button" aria-controls="group-clubhouse-scene" aria-expanded={expanded}
           aria-busy={sceneStatus === "loading"} disabled={sceneStatus !== "ready"} className="group-clubhouse__expand group-clubhouse__visit"
-          data-ph-capture-attribute-action="group_space_expand" onClick={(event) => {
+          data-ph-capture-attribute-action="group_space_expand" onClick={() => {
             webScroll.current = window.scrollY;
             void lockLandscape();
-            if (!portrait && event.nativeEvent.pointerType !== "touch" && hasSeenControlGuide()) {
-              visitPointerLockRef.current?.();
-            }
             switchPresentation(true);
           }}>
           <DoorOpen size={20} aria-hidden="true" />
@@ -363,13 +359,13 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
         </button>
       </section>
       {expanded && sceneStatus === "ready" && <RotationHint rotated={rotated} />}
-      <button type="button" hidden={!expanded} disabled={Boolean(cameraFlight)} className="group-clubhouse__collapse" aria-label="웹 상세로 돌아가기" title="웹 상세로 돌아가기"
+      <button type="button" hidden={!expanded || sceneStatus === "ready" || mode === "decorate"} disabled={Boolean(cameraFlight)} className="group-clubhouse__collapse" aria-label="웹 상세로 돌아가기" title="웹 상세로 돌아가기"
         data-ph-capture-attribute-action="group_space_collapse" onClick={() => switchPresentation(false)}>
         <ArrowLeft size={19} aria-hidden="true" />
       </button>
     </div>
     <div className="group-clubhouse__web" hidden={expanded} inert={Boolean(cameraFlight)}>{children}</div>
-    <ClubhouseContentDialog selection={expanded && mode === "use" ? contentDialog : null} groupId={groupId} auth={auth}
+    <ClubhouseContentDialog compact={board === "compact"} selection={expanded && mode === "use" ? contentDialog : null} groupId={groupId} auth={auth}
       exhibit={exhibit} announcements={announcements} onRetry={retryExhibit} onRetryAnnouncements={retryAnnouncements}
       onClose={() => setContentDialog(null)} onSelect={openFeature}
       onOpen={(feature, item) => openWebTab(feature, item?.link)} onDisplayRecord={canDecorate ? displayActivity : undefined} />

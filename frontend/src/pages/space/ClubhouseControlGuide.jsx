@@ -1,37 +1,26 @@
-import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Crosshair, Gamepad2, Keyboard, Move } from "lucide-react";
-import { clubhouseViewport } from "./clubhouseViewport.js";
+import { clubhouseViewport, useClubhouseTouch } from "./clubhouseViewport.js";
 
-const TOUCH = "(pointer: coarse)";
 const COMMON_STEP = {
-  title: "도움말 다시 보기", text: "오른쪽 위 물음표를 누르면 이 안내를 다시 볼 수 있어요.",
+  title: "도움말 다시 보기", text: "메뉴의 조작 도움말에서 이 안내를 다시 볼 수 있어요.",
   targets: "[data-guide-target=help]", point: [.86, .25]
 };
 
-function subscribeTouch(change) {
-  const query = window.matchMedia?.(TOUCH);
-  query?.addEventListener?.("change", change);
-  return () => query?.removeEventListener?.("change", change);
-}
-
-function touchControls() {
-  return Boolean(window.matchMedia?.(TOUCH)?.matches);
-}
-
-function getSteps(touch, snowball, greet) {
+function getSteps(touch, snowball, greet, dragLook) {
   if (touch) return [
     { title: "왼쪽을 눌러 이동", text: "왼쪽에서 손을 댄 곳에 조이스틱이 생겨요. 살짝 밀면 걷고, 끝까지 밀면 달려요.",
       point: [.23, .62], Icon: Gamepad2, panel: "right" },
-    { title: "오른쪽을 밀어 둘러보기", text: "오른쪽 빈 공간을 밀면 시선이 돌아요. 가까운 대상을 바라보고 화면에 뜨는 행동을 누르세요.",
+    { title: "오른쪽을 밀어 둘러보기", text: "오른쪽 빈 공간을 밀면 시선이 돌아요. 가까이 가면 손가락 표시가 있는 행동 버튼을 누를 수 있어요.",
       point: [.75, .53], Icon: Move },
-    { title: "점프와 인사", text: `오른쪽 아래 위쪽 화살표는 점프, 손 아이콘은 인사예요.${snowball ? " 눈송이를 누르고 빈 곳을 탭하면 눈덩이를 던져요." : ""}`,
+    { title: "점프와 인사", text: `오른쪽 아래에서 점프하거나 손 모양을 눌러 인사해요.${snowball ? " 눈덩이를 고르고 빈 곳을 탭하면 던져요." : ""}`,
       targets: "[data-guide-target=touch-actions], [data-guide-target=jump]", point: [.85, .78] },
     COMMON_STEP
   ];
   return [
     { title: "키보드로 이동", text: "W · A · S · D로 걷고 Shift를 함께 누르면 달려요. Space는 점프예요.",
       point: [.24, .53], Icon: Keyboard, panel: "right" },
-    { title: "마우스로 둘러보고 행동하기", text: "빈 곳을 클릭한 뒤 마우스로 둘러보세요. 대상 가까이에서 바라보고 E를 누르면 행동할 수 있어요. Q로 마우스 커서를 꺼낼 수 있어요.",
+    { title: "마우스로 둘러보고 행동하기", text: dragLook ? "빈 곳을 드래그해 둘러보세요. 가까운 대상의 행동 버튼을 누르거나 E로 행동하세요." : "빈 곳을 클릭한 뒤 마우스로 둘러보세요. 대상 가까이에서 바라보고 E를 누르면 행동할 수 있어요. Q로 마우스 커서를 꺼낼 수 있어요.",
       detail: [greet && "H로 인사", snowball && "1은 맨손, 2는 눈덩이, 좌클릭으로 사용"].filter(Boolean).join(" · "),
       point: [.68, .49], Icon: Crosshair },
     COMMON_STEP
@@ -60,9 +49,9 @@ function edgeToward(box, point) {
   return { x: mid.x + dx / scale, y: mid.y + dy / scale };
 }
 
-export function ClubhouseControlGuide({ onClose, roomConnected, roomPlay, practicePlay }) {
-  const touch = useSyncExternalStore(subscribeTouch, touchControls, () => false);
-  const steps = getSteps(touch, touch ? roomPlay || practicePlay : roomPlay, roomConnected);
+export function ClubhouseControlGuide({ onClose, roomConnected, roomPlay, practicePlay, dragLook }) {
+  const touch = useClubhouseTouch();
+  const steps = getSteps(touch, touch ? roomPlay || practicePlay : roomPlay, roomConnected, dragLook);
   const [index, setIndex] = useState(0);
   const stepIndex = Math.min(index, steps.length - 1);
   const { title, text, detail, targets, point, Icon, panel } = steps[stepIndex];

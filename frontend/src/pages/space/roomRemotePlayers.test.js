@@ -146,7 +146,7 @@ test("portable proximity outlines opt in by kind and track changes to the room's
     expect(nearest()).toBeUndefined();
     expect(players.setProximityHighlights({ "portable:cup": true })).toBe(true);
     expect(nearest()?.id).toBe("shared-cup");
-    expect(players.targets().find(target => target.itemId === "cup").customHighlight).toBe(true);
+    expect(players.targets().find(target => target.itemId === "cup").id).toBe(nearest().id);
 
     store.apply(state({ items: [{ ...cup, position: { ...cup.position, x: 5 } }, cookie] }));
     players.refresh();

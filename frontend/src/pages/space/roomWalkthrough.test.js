@@ -438,6 +438,20 @@ test("functional sprites never participate in third-person wall collision", () =
   } finally { walk.dispose(); wall.geometry.dispose(); wall.material.dispose(); sprite.material.dispose(); }
 });
 
+test("a third-person visitor starts at the same entrance as a first-person visitor", () => {
+  const { walk } = setup([], "boardgame");
+  try {
+    const options = { playing: true, preservePose: true };
+    walk.update("front", "#536bd6");
+    walk.update("thirdPerson", "#536bd6", true, options);
+    walk.update("firstPerson", "#536bd6", true, options);
+    const arrival = walk.camera.position.clone();
+    walk.update("front", "#536bd6");
+    walk.update("firstPerson", "#536bd6", true, options);
+    expect(arrival.toArray()).toEqual(walk.camera.position.toArray());
+  } finally { walk.dispose(); }
+});
+
 test("visiting from the web hero starts in the yard facing the entrance and pauses input during the flight", () => {
   const { walk, container } = setup([], "boardgame");
   walk.update("front", "#536bd6");
@@ -907,6 +921,10 @@ test("the cursor highlights the neighboring Startrack seat and E sits in the hig
       currentTarget: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 400 }) } };
     walk.onMove(pointer);
     expect(onInteractionChange.mock.lastCall[0].target.id).toBe(neighbor.id);
+    const prompt = document.createElement("button");
+    prompt.className = "space-studio__interaction-prompt";
+    walk.onLeave({ relatedTarget: prompt });
+    expect(onInteractionChange.mock.lastCall[0].target.id).toBe(neighbor.id);
     walk.onLeave();
     expect(onInteractionChange.mock.lastCall[0].target.id).toBe(closest.id);
     walk.onMove(pointer);
@@ -1180,6 +1198,10 @@ test("E toggles the nearest reachable seat and number keys change seated poses a
   expect(itemInteraction(bench, 0, true, room)).toBeNull();
   const scene = new THREE.Scene();
   const container = document.createElement("div");
+  const stage = document.createElement("div");
+  stage.className = "group-clubhouse";
+  stage.dataset.hudPrompt = "bubble";
+  stage.append(container);
   let interaction;
   const walk = createWalkthrough(scene, container, {
     getRoom: () => room, getObstacles: () => [], render: jest.fn(),
@@ -1192,7 +1214,7 @@ test("E toggles the nearest reachable seat and number keys change seated poses a
     for (let step = 0; step < 5; step += 1) walk.command("turnLeft");
     walk.command("lookDown");
     walk.command("lookDown");
-    expect(interaction.target).toBe(target);
+    expect(interaction.target).toMatchObject({ id: target.id, aimedSeat: target.modelSeats[1] });
     const direction = walk.camera.getWorldDirection(new THREE.Vector3());
     press("e", "KeyE");
     expect(walk.camera.getWorldDirection(new THREE.Vector3()).toArray()).toEqual(direction.toArray());
@@ -1208,7 +1230,8 @@ test("E toggles the nearest reachable seat and number keys change seated poses a
     expect(interaction.held).toBe("cup");
     press("2", "Numpad2");
     expect(interaction.held).toBe("book");
-    walk.update("thirdPerson", room.avatarColor);
+    walk.update("thirdPerson", room.avatarColor, true, { playing: true });
+    expect(parseFloat(stage.style.getPropertyValue("--interaction-y"))).toBeLessThan(50);
     expect(scene.getObjectByName("mascot").visible).toBe(true);
     expect(scene.getObjectByName("walk-prop").visible).toBe(true);
     press("3", "Digit3");
@@ -1377,6 +1400,140 @@ test.each([
   }
 });
 
+test.each(["touch", "mouse", "joystick"])("%s picks the indicated bench slot, never a replacement if it becomes occupied", source => {
+  const pointerType = source === "joystick" ? "touch" : source;
+  const room = createInitialRoom("lounge");
+  const bench = { id: "near-bench", kind: "bench", rotation: 0, x: PLAYER.spawn.x - 0.39, z: PLAYER.spawn.z - 1.2 };
+  room.items = [bench];
+  const target = itemInteraction(bench, 0, false, room);
+  const scene = new THREE.Scene();
+  const hud = document.createElement("div");
+  hud.className = "group-clubhouse";
+  const container = hud.appendChild(document.createElement("div"));
+  const stick = hud.appendChild(document.createElement("button"));
+  stick.className = "clubhouse-walk-joystick";
+  const surface = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 844, height: 390 }),
+    setPointerCapture: jest.fn(), hasPointerCapture: () => true, releasePointerCapture: jest.fn() };
+  const state = { participants: [], items: [], assets: {} };
+  const command = jest.fn().mockResolvedValue({});
+  const walk = createWalkthrough(scene, container, { getRoom: () => room, getObstacles: () => [], dragLook: () => true,
+    getInteractionTargets: () => [target], render: jest.fn() });
+  try {
+    walk.update("thirdPerson", room.avatarColor, true, { playing: true });
+    walk.resize(844, 390);
+    walk.setRealtime({ connection: { command, move: jest.fn() }, store: { getState: () => state, serverNow: () => 0 } });
+    walk.refreshInteractions();
+    const markers = () => scene.getObjectsByProperty("name", "walk-seat-marker").filter(ring => ring.visible);
+    expect(markers()).toHaveLength(2);
+    expect(markers()[1].material).toBe(markers()[0].material);
+    const seat = target.modelSeats[0];
+    const ndc = new THREE.Vector3(seat.x, seat.y + 0.025, seat.z).project(walk.camera);
+    const down = { button: 0, pointerId: 8, pointerType, currentTarget: surface,
+      clientX: (ndc.x + 1) * 422, clientY: (1 - ndc.y) * 195 };
+    const up = { ...down, type: "pointerup" };
+    if (source === "joystick") {
+      container.getBoundingClientRect = surface.getBoundingClientRect;
+      const send = (type, dx = 0) => stick.dispatchEvent(Object.assign(new MouseEvent(type, {
+        bubbles: true, clientX: down.clientX + dx, clientY: down.clientY
+      }), { pointerType, pointerId: 8 }));
+      send("pointerdown");
+      send("pointermove", 6);
+      send("pointerup");
+      send("pointerdown");
+      send("pointerup", 6);
+      expect(command).not.toHaveBeenCalled();
+      send("pointerdown");
+      send("pointerup");
+      expect(command).toHaveBeenCalledWith({ action: "SIT", assetId: bench.id, slot: 0 });
+      return;
+    }
+    walk.onDown(down);
+    state.participants.push({ memberId: "2", seat: { assetId: bench.id, slot: 0 } });
+    walk.refreshInteractions();
+    expect(markers()).toHaveLength(1);
+    walk.onUp(up);
+    expect(command).not.toHaveBeenCalled();
+    // A new tap on the now occupied seat must not fall back to its empty neighbour.
+    walk.onDown(down);
+    walk.onUp(up);
+    expect(command).not.toHaveBeenCalledWith(expect.objectContaining({ action: "SIT" }));
+    state.participants.pop();
+    walk.refreshInteractions();
+    walk.onDown(down);
+    walk.onUp({ ...up, type: "pointercancel" });
+    expect(command).not.toHaveBeenCalled();
+    walk.onDown(down);
+    walk.onUp(up);
+    expect(command).toHaveBeenCalledWith({ action: "SIT", assetId: bench.id, slot: 0 });
+  } finally { walk.dispose(); }
+  expect(scene.getObjectByName("walk-seat-marker")).toBeUndefined();
+});
+
+test("the ring marks the same unoccupied bench slot that E takes and follows the HUD palette", () => {
+  const room = createInitialRoom("lounge");
+  const bench = { id: "near-bench", kind: "bench", rotation: 0, x: PLAYER.spawn.x, z: PLAYER.spawn.z - 1.2 };
+  room.items = [bench];
+  const target = itemInteraction(bench, 0, false, room);
+  const scene = new THREE.Scene();
+  const container = document.createElement("div");
+  const hud = document.createElement("div");
+  hud.className = "group-clubhouse";
+  hud.dataset.hudLayout = "e";
+  hud.style.setProperty("--clubhouse-seat-ring", "#28f2ca");
+  hud.append(container);
+  document.body.append(hud);
+  const command = jest.fn().mockResolvedValue({});
+  const state = { participants: [{ memberId: "2", seat: { assetId: bench.id, slot: 0 } }], items: [], assets: {} };
+  const walk = createWalkthrough(scene, container, { getRoom: () => room, getObstacles: () => [],
+    getInteractionTargets: () => [target], render: jest.fn() });
+  try {
+    walk.update("thirdPerson", room.avatarColor, true, { playing: true });
+    walk.setRealtime({ connection: { command, move: jest.fn() }, store: { getState: () => state, serverNow: () => 0 } });
+    walk.refreshInteractions();
+    const ring = scene.getObjectByName("walk-seat-marker");
+    const seat = target.modelSeats[1];
+    expect(ring.position.toArray()).toEqual([seat.x, seat.y + 0.025, seat.z]);
+    expect(ring.isMesh).toBe(true);
+    expect(ring.children).toHaveLength(0);
+    expect(ring.material).toMatchObject({ transparent: true, depthWrite: false });
+    expect(ring.material.uniforms.tint.value.getHexString()).toBe("28f2ca");
+    hud.dataset.hudLayout = "a";
+    hud.style.setProperty("--clubhouse-seat-ring", "#25eace");
+    walk.refreshInteractions();
+    expect(ring.visible).toBe(true);
+    expect(container.querySelector(".room-canvas__seat-pin").hidden).toBe(true);
+    expect(ring.material.uniforms.tint.value.getHexString()).toBe("25eace");
+    walk.command("interact");
+    expect(command).toHaveBeenCalledWith({ action: "SIT", assetId: bench.id, slot: 1 });
+    state.participants.push({ memberId: "3", seat: { assetId: bench.id, slot: 1 } });
+    walk.refreshInteractions();
+    expect(ring.visible).toBe(false);
+  } finally {
+    walk.dispose();
+    hud.remove();
+  }
+});
+
+test("the third-person notice prompt opens the board without a wireframe box", () => {
+  const board = itemInteraction({
+    id: "notice", kind: "clubDashboard", rotation: 0, x: PLAYER.spawn.x, z: PLAYER.spawn.z - 1.2
+  }, 0, false, createInitialRoom("lounge"));
+  const onInteract = jest.fn();
+  const onInteractionChange = jest.fn();
+  const { scene, walk, container } = setup([], "lounge", {
+    getInteractionTargets: () => [board], onInteractionChange, onInteract
+  });
+  try {
+    walk.update("thirdPerson", "#336699", true, { playing: true });
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ target: board }));
+    expect(scene.getObjectByName("walk-interaction-highlight")).toBeUndefined();
+    container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyE" }));
+    expect(onInteract).toHaveBeenCalledWith(board);
+  } finally {
+    walk.dispose();
+  }
+});
+
 test("E toggles asset menus, numbers choose drinks or garden actions and R clears held items", () => {
   const room = createInitialRoom("lounge");
   const item = { id: "qa-counter", kind: "cafeCounter", rotation: 0, x: PLAYER.spawn.x, z: PLAYER.spawn.z - 1.2 };
@@ -1395,14 +1552,12 @@ test("E toggles asset menus, numbers choose drinks or garden actions and R clear
     const press = (key, code) => container.dispatchEvent(new KeyboardEvent("keydown", { key, code }));
     walk.update("thirdPerson", room.avatarColor, true, { playing: true });
     expect(interaction.target.label).toBe("커피 내리기");
-    const highlight = scene.getObjectByName("walk-interaction-highlight");
-    expect(highlight.visible).toBe(true);
+    expect(scene.getObjectByName("walk-interaction-highlight")).toBeUndefined();
     press("e", "KeyE");
     expect(interaction.menu.target).toBe(counter);
-    expect(highlight.visible).toBe(false);
     press("e", "KeyE");
     expect(interaction.menu).toBeNull();
-    expect(highlight.visible).toBe(true);
+    expect(interaction.target).toBe(counter);
     press("2", "Digit2");
     expect(interaction.held).toBeNull();
     press("e", "KeyE");
@@ -1412,7 +1567,6 @@ test("E toggles asset menus, numbers choose drinks or garden actions and R clear
     expect(scene.getObjectByName("walk-prop").visible).toBe(true);
     for (let step = 0; step < 3; step += 1) walk.command("backward");
     expect(interaction.target).toBeNull();
-    expect(highlight.visible).toBe(false);
     press("r", "KeyR");
     expect(interaction.held).toBeNull();
     expect(scene.getObjectByName("walk-prop")).toBeUndefined();
@@ -1572,7 +1726,9 @@ test.each([
     walk.refreshInteractions();
     expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ target: expect.objectContaining({ id: light.id }) }));
     expect(pin.hidden).toBe(true);
-    expect(ring.visible).toBe(false);
+    // The light owns E, while nearby seats remain available for direct clicks.
+    expect(ring.visible).toBe(true);
+    expect(ring.scale.x).toBeLessThan(0.72);
   } finally { walk.dispose(); }
 });
 

@@ -290,7 +290,6 @@ export function createRoomScene(container, callbacks) {
   let walkMenuOpen = false;
   let nearbyRoomHighlights;
   let portableHighlightsEnabled;
-  const customHighlightTargets = new Set();
   let realtime = null;
   let unsubscribeRealtime;
   const appliedAssets = new Map();
@@ -340,6 +339,7 @@ export function createRoomScene(container, callbacks) {
   const hasProximityHighlights = () => christmasWorld || nearbyRoomHighlights || portableHighlightsEnabled;
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const walkthrough = createWalkthrough(scene, container, {
+    dragLook: callbacks.dragLook,
     getRoom: () => room,
     getObstacles: () => [shell, objectLayer].filter(Boolean),
     prepareAvatarMaterial: updateLighting.applyMaterial,
@@ -825,15 +825,9 @@ export function createRoomScene(container, callbacks) {
     for (const bed of islandGround?.getObjectByName("island-garden")?.userData.flowerBeds || []) {
       interactionTargets.push({ ...bed, bed, minY: 0, maxY: bed.y, name: "정원 화단", label: "화단 돌보기", choices: GARDEN_CHOICES });
     }
-    if (customHighlightTargets.size) {
-      for (const target of interactionTargets) {
-        if (customHighlightTargets.has(target.id)) target.customHighlight = true;
-      }
-    }
   }
 
   function rebuildProximityHighlights(settings) {
-    customHighlightTargets.clear();
     nearbyRoomHighlights = undefined;
     portableHighlightsEnabled = remotePlayers.setProximityHighlights(settings);
     if (!settings) return;
@@ -845,7 +839,6 @@ export function createRoomScene(container, callbacks) {
         const radius = highlightRadius(settings, Object.hasOwn(settings, key) ? key : `furniture:${item.kind}`);
         const object = objects.get(item.id);
         if (!radius || !object) continue;
-        customHighlightTargets.add(item.id);
         candidates.push({ id: item.id, object, radius, x: item.x, z: item.z, y: itemElevation(item, room) });
       }
     }
@@ -863,7 +856,6 @@ export function createRoomScene(container, callbacks) {
         const baseY = bounds.isEmpty() ? center.y : bounds.min.y;
         const upperFloor = mezzanine && baseY >= mezzanine.height - 0.2 &&
           x >= mezzanine.minX && x <= mezzanine.maxX && z >= mezzanine.minZ && z <= mezzanine.maxZ;
-        customHighlightTargets.add(object.name);
         candidates.push({ id: object.name, object, radius, x, z, y: upperFloor ? mezzanine.height : groundElevation });
       }
       shell.traverse(addNamedModel);
@@ -1460,15 +1452,32 @@ export function createRoomScene(container, callbacks) {
   }
 
   function floorPoint(event, elevation = 0) {
-    const bounds = renderer.domElement.getBoundingClientRect();
-    pointer.set((event.clientX - bounds.left) / bounds.width * 2 - 1, -(event.clientY - bounds.top) / bounds.height * 2 + 1);
+    const { width, height, toLocal } = clubhouseViewport(renderer.domElement);
+    const { x, y } = toLocal(event.clientX, event.clientY);
+    pointer.set(x / width * 2 - 1, -y / height * 2 + 1);
     raycaster.setFromCamera(pointer, walkthrough.active() ? walkthrough.camera : activePreviewCamera());
     plane.constant = -elevation;
     return raycaster.ray.intersectPlane(plane, new THREE.Vector3());
   }
 
+  function restoreFurniture() {
+    room.items.forEach(item => objects.get(item.id)?.position.set(item.x, placedItemElevation(item, room), item.z));
+    showSelection(room.items.find(item => item.id === selectedId));
+  }
+
   function onDown(event) {
-    if (callbacks.canInteract?.() === false || !room || drag || ![0, 1, 2].includes(event.button)) return;
+    if (callbacks.canInteract?.() === false || !room || ![0, 1, 2].includes(event.button)) return;
+    if (!walkthrough.active() && view !== "front" && (callbacks.canEdit?.() ?? true) && cameraControls.onTouchDown(event)) {
+      if (drag?.moved) {
+        restoreFurniture();
+        sceneLights.refresh();
+        renderer.shadowMap.needsUpdate = true;
+        render();
+      }
+      drag = null;
+      return;
+    }
+    if (drag) return;
     if (event.isPrimary === false && !(event.pointerType === "touch" && walkthrough.active())) return;
     if (view === "front") {
       if (event.button === 0 && !event.shiftKey && event.pointerType === "mouse" && cameraControls.onDown(event)) {
@@ -1493,6 +1502,10 @@ export function createRoomScene(container, callbacks) {
       cameraControls.onDown(event, id);
       return;
     }
+    if (event.pointerType === "touch" && item.id !== selectedId) {
+      cameraControls.onDown(event, item.id);
+      return;
+    }
     callbacks.onSelect(item.id);
     const point = floorPoint(event, placedItemElevation(item, room));
     if (!point) return;
@@ -1504,7 +1517,7 @@ export function createRoomScene(container, callbacks) {
   function onMove(event) {
     if (callbacks.canInteract?.() === false) return;
     if (walkthrough.onMove(event)) return;
-    if (cameraControls.onMove(event)) return;
+    if (cameraControls.onMove(event, zoom)) return;
     if (!drag || drag.pointerId !== event.pointerId) return;
     if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5 && !drag.moved) return;
     const point = floorPoint(event, placedItemElevation(drag.start, room));
@@ -1542,8 +1555,7 @@ export function createRoomScene(container, callbacks) {
       callbacks.onMove(previous.id, previous.candidate.x, previous.candidate.z);
     } else {
       if (previous.moved && !cancelled) callbacks.onInvalid();
-      room.items.forEach((item) => objects.get(item.id)?.position.set(item.x, placedItemElevation(item, room), item.z));
-      showSelection(room.items.find((item) => item.id === selectedId));
+      restoreFurniture();
     }
     sceneLights.refresh();
     render();
@@ -1643,12 +1655,12 @@ export function createRoomScene(container, callbacks) {
   });
   signObserver?.observe(container);
   reduceMotion?.addEventListener?.("change", onSignMotionChange);
+  // A window resize can still see the pre-rotation layout. Measure the settled canvas instead.
   const observer = new ResizeObserver(resize);
   observer.observe(container);
   container.addEventListener("keydown", onPreviewKeyDown);
   container.addEventListener("keyup", onPreviewKeyUp);
   container.addEventListener("blur", stopPreviewMovement);
-  window.addEventListener("resize", resize);
   window.addEventListener("blur", stopPreviewMovement);
   document.addEventListener("visibilitychange", stopPreviewMovement);
   document.addEventListener("visibilitychange", onSceneVisibilityChange);
@@ -1769,7 +1781,6 @@ export function createRoomScene(container, callbacks) {
       container.removeEventListener("keydown", onPreviewKeyDown);
       container.removeEventListener("keyup", onPreviewKeyUp);
       container.removeEventListener("blur", stopPreviewMovement);
-      window.removeEventListener("resize", resize);
       window.removeEventListener("blur", stopPreviewMovement);
       document.removeEventListener("visibilitychange", stopPreviewMovement);
       document.removeEventListener("visibilitychange", onSceneVisibilityChange);
@@ -1800,8 +1811,9 @@ export function createRoomScene(container, callbacks) {
 
 const furnitureThumbnailCache = new Map();
 
-export async function createFurnitureThumbnails(signal) {
-  const missingKinds = CATALOG.filter(({ kind, placeable }) => placeable && !furnitureThumbnailCache.has(kind));
+export async function createFurnitureThumbnails(signal, { kind: onlyKind, onPreview } = {}) {
+  const missingKinds = CATALOG.filter(({ kind, placeable }) =>
+    placeable && (!onlyKind || onlyKind === kind) && !furnitureThumbnailCache.has(kind));
   if (signal?.aborted || missingKinds.length === 0) return Object.fromEntries(furnitureThumbnailCache);
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setSize(180, 140);
@@ -1815,7 +1827,7 @@ export async function createFurnitureThumbnails(signal) {
   scene.add(light);
   const camera = new THREE.OrthographicCamera(-1.8, 1.8, 1.4, -1.4, 0.1, 30);
   try {
-    for (const { kind } of missingKinds) {
+    for (const [index, { kind }] of missingKinds.entries()) {
       await new Promise((resolve) => window.setTimeout(resolve, 16));
       if (signal?.aborted) break;
       if (furnitureThumbnailCache.has(kind)) continue;
@@ -1840,6 +1852,7 @@ export async function createFurnitureThumbnails(signal) {
       furnitureThumbnailCache.set(kind, renderer.domElement.toDataURL("image/png"));
       scene.remove(object);
       disposeObject(object);
+      if (index === 3 && missingKinds.length > 4) onPreview?.(Object.fromEntries(furnitureThumbnailCache));
     }
   } finally { renderer.dispose(); renderer.forceContextLoss(); }
   return Object.fromEntries(furnitureThumbnailCache);

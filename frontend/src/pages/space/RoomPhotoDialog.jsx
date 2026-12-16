@@ -9,9 +9,9 @@ export function RoomPhotoDialog({ file, group, onClose }) {
   const [composing, setComposing] = useState(false);
   const createPost = useCreateActivityPost();
   useEffect(() => () => URL.revokeObjectURL(preview), [preview]);
-  if (composing) return <ActivityPostComposer open initialFile={file} fixedGroup={group} onClose={onClose}
+  if (composing) return <ActivityPostComposer open panelClassName="clubhouse-dialog" initialFile={file} fixedGroup={group} onClose={onClose}
     savePending={createPost.isPending} onSave={({ groupId, ...values }) => createPost.mutateAsync({ groupId, values })} />;
-  return <Modal open title="아지트 사진" closeAction="space_camera_preview_close" onClose={onClose}>
+  return <Modal open panelClassName="clubhouse-dialog" title="아지트 사진" closeAction="space_camera_preview_close" onClose={onClose}>
     <img className="room-photo-preview" src={preview} alt="방금 촬영한 아지트" />
     <div className="room-photo-actions">
       {group && <Button data-ph-capture-attribute-action="space_camera_activity_attach" onClick={() => setComposing(true)}>활동 기록에 첨부</Button>}

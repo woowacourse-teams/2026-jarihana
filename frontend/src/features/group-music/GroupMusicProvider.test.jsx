@@ -291,15 +291,15 @@ test("an offscreen video waits to start and resumes from the shared position whe
   }
 });
 
-test("poll errors preserve the same mounted player and dirty settings", async () => {
+test("poll errors preserve the same mounted player and draft link", async () => {
   const view = setup(); await loaded(); openQueue(); const frame = screen.getByTitle("실제 유튜브 플레이어");
   fireEvent.click(screen.getByRole("button", { name: "곡 추가" }));
-  fireEvent.change(screen.getByLabelText("곡 이름"), { target: { value: "미저장 설정 초안" } });
+  fireEvent.change(screen.getByLabelText("유튜브 링크"), { target: { value: "https://youtu.be/draft" } });
   fetchGroupMusic.mockRejectedValue({ status: 503 });
   await act(async () => { await view.refetch(); });
   expect(await screen.findByText(/실시간 연결을 복구/)).toBeInTheDocument();
   expect(screen.getByTitle("실제 유튜브 플레이어")).toBe(frame);
-  expect(screen.getByLabelText("곡 이름")).toHaveValue("미저장 설정 초안");
+  expect(screen.getByLabelText("유튜브 링크")).toHaveValue("https://youtu.be/draft");
 });
 test("stale poll response cannot overwrite a newer playback command", async () => {
   const view = setup(); await loaded(); openQueue();
@@ -320,11 +320,12 @@ test("an ordinary member can append without changing the current track, and sees
   expect(screen.queryByLabelText("유튜브 링크")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "곡 추가" }));
   fireEvent.change(screen.getByLabelText("유튜브 링크"), { target: { value: url } });
-  fireEvent.change(screen.getByLabelText("곡 이름"), { target: { value: track.title } });
-  fireEvent.click(screen.getByRole("button", { name: "대기열에 추가" }));
+  expect(screen.queryByLabelText("곡 이름")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "곡 추가" }));
   const next = screen.getByRole("region", { name: "다음 곡" });
   expect(await within(next).findByText(track.title)).toBeInTheDocument();
-  expect(enqueueGroupMusic).toHaveBeenCalledWith("41", { title: track.title, url });
+  expect(enqueueGroupMusic).toHaveBeenCalledWith("41", url);
+  expect(screen.getByRole("button", { name: "곡 추가" })).toHaveFocus();
   expect(currentPlayer.destroy).not.toHaveBeenCalled();
   server = { ...server, music: { ...music, title: track.title, url, currentQueueId: track.id, queue: [] }, revision: 4,
     playback: { ...server.playback, revision: 4 } };
@@ -334,15 +335,13 @@ test("an ordinary member can append without changing the current track, and sees
   expect(currentPlayer.destroy).toHaveBeenCalledTimes(1);
 });
 
-test("an unsuccessful member append keeps both fields for a retry", async () => {
+test("an unsuccessful member append keeps the link for a retry", async () => {
   enqueueGroupMusic.mockRejectedValueOnce({ status: 503 });
   setup(); await loaded(); openQueue();
   fireEvent.click(screen.getByRole("button", { name: "곡 추가" }));
   fireEvent.change(screen.getByLabelText("유튜브 링크"), { target: { value: "https://youtu.be/abcdefghijk" } });
-  fireEvent.change(screen.getByLabelText("곡 이름"), { target: { value: "다시 추가할 곡" } });
-  fireEvent.click(screen.getByRole("button", { name: "대기열에 추가" }));
+  fireEvent.click(screen.getByRole("button", { name: "곡 추가" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("곡을 추가하지 못했어요.");
-  expect(screen.getByLabelText("곡 이름")).toHaveValue("다시 추가할 곡");
   expect(screen.getByLabelText("유튜브 링크")).toHaveValue("https://youtu.be/abcdefghijk");
 });
 test("visitor explicitly opening unset music sees an empty state with no settings", async () => {
@@ -399,12 +398,11 @@ test.each([5, 153])("local playback error %s never skips the shared queue", asyn
 test("playlist-only enqueue stays in the draft and shows a video-link instruction", async () => {
   setup(); await loaded(); openQueue();
   fireEvent.click(screen.getByRole("button", { name: "곡 추가" }));
-  fireEvent.change(screen.getByLabelText("곡 이름"), { target: { value: "재즈 목록" } });
   fireEvent.change(screen.getByLabelText("유튜브 링크"), { target: { value: music.url } });
-  fireEvent.click(screen.getByRole("button", { name: "대기열에 추가" }));
+  fireEvent.click(screen.getByRole("button", { name: "곡 추가" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("유튜브 영상 링크");
   expect(enqueueGroupMusic).not.toHaveBeenCalled();
-  expect(screen.getByLabelText("곡 이름")).toHaveValue("재즈 목록");
+  expect(screen.getByLabelText("유튜브 링크")).toHaveValue(music.url);
 });
 test("advance CAS conflict refreshes the room instead of displaying an error loop", async () => {
   advanceMusicPlayback.mockRejectedValue({ status: 409 }); setup(); const p = await loaded();

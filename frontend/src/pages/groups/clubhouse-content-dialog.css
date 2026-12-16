@@ -87,3 +87,32 @@
 .clubhouse-content-dialog__notice-body {
   white-space: pre-wrap;
 }
+
+.clubhouse-content-dialog .clubhouse-menu-segments .ui-button {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 750;
+}
+.clubhouse-content-dialog .clubhouse-menu-segments + .clubhouse-content-dialog__activity {
+  text-align: center;
+}
+body:has(.group-clubhouse[data-hud-layout]) .clubhouse-menu-segments + .clubhouse-content-dialog__announcements .group-announcement-card {
+  color: var(--clubhouse-ink);
+  padding: 12px 0 6px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  gap: 8px;
+}
+.clubhouse-menu-segments + .clubhouse-content-dialog__announcements .group-announcement-card__title {
+  font-size: 18px;
+  font-weight: 800;
+}
+.clubhouse-menu-segments + .clubhouse-content-dialog__announcements .clubhouse-content-dialog__notice {
+  padding: 0;
+}
+.clubhouse-menu-segments + .clubhouse-content-dialog__announcements .clubhouse-content-dialog__notice-body {
+  line-height: 1.6;
+  color: var(--clubhouse-ink);
+}

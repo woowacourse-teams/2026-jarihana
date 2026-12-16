@@ -30,7 +30,26 @@ public class YoutubeMusicClient {
     }
 
     public Optional<Duration> findPlayableDuration(String videoId) {
-        JsonNode items = fetchItems("videos", "contentDetails,status", "id", videoId, null);
+        return findPlayableVideoNode(videoId, "contentDetails,status").map(this::duration);
+    }
+
+    public Optional<PlayableVideo> findPlayableVideo(String videoId) {
+        return findPlayableVideoNode(videoId, "contentDetails,status,snippet").map(video -> {
+            JsonNode titleNode = video.path("snippet").path("title");
+            if (!titleNode.isString() || titleNode.asString().isBlank()) {
+                throw unavailable();
+            }
+            String title = titleNode.asString().strip();
+            int end = Math.min(title.length(), 80);
+            if (end < title.length() && Character.isHighSurrogate(title.charAt(end - 1))) {
+                end--;
+            }
+            return new PlayableVideo(title.substring(0, end), duration(video));
+        });
+    }
+
+    private Optional<JsonNode> findPlayableVideoNode(String videoId, String parts) {
+        JsonNode items = fetchItems("videos", parts, "id", videoId, null);
         if (items.isEmpty()) {
             return Optional.empty();
         }
@@ -43,10 +62,14 @@ public class YoutubeMusicClient {
         if (!embeddable.booleanValue() || "private".equals(privacy)) {
             return Optional.empty();
         }
+        return Optional.of(video);
+    }
+
+    private Duration duration(JsonNode video) {
         try {
             Duration duration = Duration.parse(video.path("contentDetails").path("duration").asString());
             if (duration.isPositive()) {
-                return Optional.of(duration);
+                return duration;
             }
         } catch (DateTimeParseException exception) {
             throw unavailable();
@@ -122,6 +145,8 @@ public class YoutubeMusicClient {
     private BusinessException unavailable() {
         return new BusinessException(ErrorCode.GROUP_MUSIC_VERIFICATION_UNAVAILABLE, "유튜브 영상 정보를 잠시 확인할 수 없습니다.");
     }
+
+    public record PlayableVideo(String title, Duration duration) {}
 
     public record PlaylistTrack(String videoId, boolean hasNext) {
     }

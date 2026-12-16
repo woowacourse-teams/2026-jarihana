@@ -31,7 +31,31 @@ test("조합을 마친 한글만 전송하고 거절된 메시지는 다시 입�
   await user.keyboard("{Enter}");
   expect(send).toHaveBeenCalledTimes(2);
   expect(send).toHaveBeenLastCalledWith("안녕");
+  expect(input).toHaveFocus();
+  expect(input).toHaveValue("");
+  await user.keyboard("{Enter}");
   expect(room).toHaveFocus();
+  expect(send).toHaveBeenCalledTimes(2);
+});
+
+test("전송 버튼과 Enter로 연속 전송한 뒤 빈 입력에서 Enter로 이동에 복귀한다", async () => {
+  const user = userEvent.setup();
+  const send = jest.fn().mockResolvedValue({});
+  render(<ChatVisit sendChat={send} />);
+  await user.keyboard("{Enter}");
+  const input = screen.getByRole("textbox");
+  await user.type(input, "하나");
+  await user.click(screen.getByRole("button", { name: "보내기" }));
+  expect(input).toHaveFocus();
+  await user.keyboard("둘{Enter}");
+  expect(input).toHaveValue("");
+  expect(input).toHaveFocus();
+  fireEvent.keyDown(input, { key: "Enter", repeat: true });
+  fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+  expect(input).toHaveFocus();
+  await user.keyboard("  {Enter}");
+  expect(screen.getByTestId("room")).toHaveFocus();
+  expect(send.mock.calls).toEqual([["하나"], ["둘"]]);
 });
 
 test("평소에는 최근 세 건을 보여주고 입력란을 열면 이번 입장의 모든 대화를 보여준다", async () => {

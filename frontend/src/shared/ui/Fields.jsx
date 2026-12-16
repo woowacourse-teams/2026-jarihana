@@ -152,13 +152,15 @@ export function Radio(properties) {
   return <Choice {...properties} type="radio" />;
 }
 
+const SearchInput = createField("input", "ui-field__control--underline");
+
 export const SearchField = forwardRef(function SearchField(properties, reference) {
   return (
     <div className="ui-search">
       <span aria-hidden="true" className="ui-search__icon">
         ⌕
       </span>
-      <TextField {...properties} ref={reference} type="search" />
+      <SearchInput {...properties} ref={reference} type="search" />
     </div>
   );
 });

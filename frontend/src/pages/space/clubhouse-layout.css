@@ -1,0 +1,502 @@
+body:has(.group-clubhouse[data-hud-layout]) {
+  --clubhouse-control-size: 14px;
+  --clubhouse-icon-size: 21px;
+  --clubhouse-edge: max(24px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --clubhouse-top: max(24px, env(safe-area-inset-top));
+  --clubhouse-base: max(28px, env(safe-area-inset-bottom));
+  --clubhouse-home-gap: env(safe-area-inset-bottom);
+}
+.app-shell:has(.group-clubhouse[data-hud-layout]) > .app-header {
+  visibility: hidden;
+  background: transparent;
+  pointer-events: none;
+}
+.group-clubhouse[data-hud-layout] .space-studio--clubhouse-play .room-canvas:focus-visible:not([data-mouse-look]) { outline-color: transparent; }
+.app-shell:has(.group-clubhouse[data-hud-layout]) > .app-header .group-music__header-slot:not([data-music-hud]) .group-music--compact,
+.app-shell:has(.room-chat-sheet[open]) > .app-header .group-music__header-slot[data-music-hud] > .group-music.group-music--compact { visibility: hidden; }
+.app-shell:has(.group-clubhouse[data-hud-layout]:not([data-clubhouse-rotated="true"])) > .app-header .group-music--expanded {
+  inset: var(--clubhouse-top) var(--clubhouse-edge) auto auto;
+  width: 344px;
+  max-height: calc(100dvh - var(--clubhouse-top) - var(--clubhouse-base));
+}
+.app-shell:has(.group-clubhouse[data-hud-layout]) > .app-header .group-music--expanded {
+  position: fixed;
+  margin: 0;
+  border-radius: var(--clubhouse-dialog-radius);
+  visibility: visible;
+  pointer-events: auto;
+  overflow: hidden;
+  font: 650 14px/1.4 "Apple SD Gothic Neo", var(--font-sans);
+  .group-music__header { padding: 2px 6px 2px 14px; }
+  .group-music__header h2 { font-size: 18px; color: var(--clubhouse-title, var(--clubhouse-ink)); font-weight: 800; letter-spacing: -.05em; }
+  .group-music__body { max-height: none; padding: 10px 12px; }
+  .group-music__queue { margin-top: 8px; padding-top: 6px; }
+  .group-music__section-head { margin: 0; }
+  .group-music__form {
+    margin: 2px 0 0;
+    padding: 6px 8px;
+    border-radius: var(--clubhouse-radius);
+  }
+  .group-music__form-actions { margin-top: 2px; }
+  .group-music__form label { gap: 2px; line-height: 1.25; }
+  .group-music__form input::placeholder { font-size: 13px; }
+  .group-music__empty { padding: 6px 0; }
+  .group-music__row { gap: 8px; padding-block: 7px; }
+  .group-music__row-art { width: 36px; height: 36px; flex-basis: 36px; }
+  .group-music-player__now small { color: var(--clubhouse-accent); }
+  .group-music-player__controls { gap: 4px; }
+  button { border-radius: var(--clubhouse-control-radius); padding: 0 10px; gap: 4px; }
+  .group-music__add, .group-music__form-actions button {
+    font-size: 13px;
+    padding-inline: 9px;
+    border-block: 6px solid transparent;
+    background-clip: padding-box;
+  }
+  .group-music__form :is(input, button) { border-radius: max(0px, var(--clubhouse-radius) - 7px); }
+  @media (hover: hover) {
+    button:enabled:hover { background-color: var(--clubhouse-hover); color: var(--clubhouse-ink); }
+  }
+  button:enabled:active { background-color: var(--clubhouse-pressed); color: var(--clubhouse-ink); }
+  button:is(.group-music__primary, .group-music__add, [aria-pressed="true"]), & > button {
+    background-color: var(--music-accent);
+    color: var(--music-accent-ink);
+  }
+  &:not(:has(.group-music__body)) {
+    padding: 0 12px 12px;
+    .group-music__header { padding-inline: 2px 0; }
+  }
+  @media (pointer: coarse) {
+    container: clubhouse-music / inline-size;
+    font-size: 13px;
+    --text-label: 13px;
+    --text-caption: 12px;
+    --text-body: 14px;
+    .group-music__header h2 { font-size: 17px; }
+    .group-music__body { padding: 6px 10px; }
+    .group-music__current > h2 { display: none; }
+    .group-music-player__now { margin: 0 0 3px; gap: 0; }
+    .group-music-player__progress { padding: 3px 0 0; line-height: 1.1; }
+    .group-music-player__controls { margin-top: 4px; }
+    &:has(.group-music-player) { width: min(536px, 100dvmax - 24px); }
+    &:has(.group-music__form):not(:has(.group-music-player)) {
+      .group-music__current { display: none; }
+      .group-music__queue { padding: 0; margin: 0; border: 0; }
+    }
+  }
+  /* Keep the 200px player visible while the queue scrolls. */
+  @container clubhouse-music (min-width: 466px) {
+    .group-music__body {
+      display: grid;
+      grid-template-columns: 200px minmax(0, 1fr);
+      align-items: start;
+      column-gap: 12px;
+      & > [role="status"] { grid-column: 1 / -1; margin: 0 0 6px; }
+    }
+    .group-music-player__now {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+      strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    }
+    .group-music-player__controls {
+      position: absolute;
+      top: 2px;
+      right: 58px;
+      margin: 0;
+      label { margin-left: 6px; }
+      button { padding: 0; border: 4px solid transparent; background-clip: padding-box; }
+    }
+    .group-music__queue {
+      margin: 0;
+      padding: 0 0 0 12px;
+      border: 0;
+      border-left: 1px solid var(--music-line);
+      align-self: stretch;
+    }
+  }
+}
+.group-clubhouse__collapse[hidden] { display: none; }
+
+.group-clubhouse[data-hud-layout] .space-studio {
+  --clubhouse-hud-top: var(--clubhouse-top);
+  --clubhouse-hud-left: var(--clubhouse-edge);
+  --clubhouse-hud-right: var(--clubhouse-edge);
+  --clubhouse-hud-bottom: var(--clubhouse-base);
+}
+[data-hud-layout] .clubhouse-play-hud {
+  z-index: 15;
+  font: 650 15px/1.4 "Apple SD Gothic Neo", var(--font-sans);
+  letter-spacing: -.025em;
+  word-break: keep-all;
+  color: var(--clubhouse-ink);
+}
+.clubhouse-play-hud .clubhouse-tool {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--clubhouse-control-radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 750;
+  font-size: 14px;
+  letter-spacing: inherit;
+  white-space: nowrap;
+  transition: background-color .15s, transform .15s;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+:is([data-hud-layout="c"], [data-hud-layout="d"]) .clubhouse-tool { font-weight: 800; }
+.clubhouse-tool svg { width: var(--clubhouse-icon-size); height: var(--clubhouse-icon-size); flex: none; stroke-width: 2.15; }
+.clubhouse-tool:has(> svg:only-child) { padding: 0; }
+.clubhouse-tool:disabled { opacity: .48; cursor: default; }
+.clubhouse-tool:focus-visible { outline: 3px solid var(--clubhouse-accent); outline-offset: 3px; }
+.clubhouse-play-hud .clubhouse-surface, [data-hud-layout] .room-chat--open {
+  background: var(--clubhouse-surface);
+  box-shadow: var(--clubhouse-shadow);
+  border: var(--clubhouse-outline);
+  border-radius: var(--clubhouse-radius);
+  pointer-events: auto;
+}
+.clubhouse-play-hud .clubhouse-tool[aria-pressed="true"] {
+  background: var(--clubhouse-highlight);
+  color: var(--clubhouse-on-highlight);
+}
+@media (hover: hover) {
+  .clubhouse-play-hud :is(.clubhouse-tool, .clubhouse-chat-toggle):not(:disabled, [aria-pressed=true]):hover { background-color: var(--clubhouse-hover); }
+  .clubhouse-tool.clubhouse-surface:hover { translate: 0 -2px; }
+}
+.clubhouse-play-hud__identity,
+.clubhouse-play-hud__dock, .clubhouse-play-tools__choices, .clubhouse-play-tools__held {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.clubhouse-play-hud__identity {
+  position: absolute;
+  top: var(--clubhouse-top);
+  gap: 10px;
+}
+.clubhouse-play-hud__identity { left: var(--clubhouse-edge); max-width: min(48%, 420px); }
+.clubhouse-play-hud .clubhouse-surface.clubhouse-tool {
+  height: 50px;
+  padding: 0 18px;
+  font-size: 15px;
+}
+.clubhouse-play-hud .clubhouse-hud-name { min-width: 0; flex-shrink: 1; }
+.clubhouse-hud-name > span:first-of-type { overflow: hidden; text-overflow: ellipsis; }
+.clubhouse-surface.clubhouse-tool > svg { color: var(--clubhouse-accent); }
+.clubhouse-hud-count {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border-left: 1px solid var(--clubhouse-line);
+  padding-left: 12px;
+  margin-left: 5px;
+  font-size: 13px;
+}
+.clubhouse-hud-count svg { width: 16px; }
+.clubhouse-menu-unread {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff635d;
+}
+
+/* Keep the viewport as the containing block for the detached B rail and C pocket. */
+.clubhouse-play-hud__bar {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 var(--clubhouse-edge) var(--clubhouse-base);
+  pointer-events: none;
+}
+.clubhouse-play-hud__dock, .clubhouse-play-tools__choices, .clubhouse-play-tools__held {
+  --clubhouse-inset: 7px;
+  padding: calc(var(--clubhouse-inset) - var(--clubhouse-stroke));
+}
+[data-hud-tools="dock"] .clubhouse-play-hud__dock { gap: 0; }
+.clubhouse-play-hud__dock .nearby-media__buttons { gap: 5px; }
+.clubhouse-play-hud__dock .clubhouse-tool {
+  flex-direction: column;
+  gap: 4px;
+  min-width: 63px;
+  height: 58px;
+  font-size: 12px;
+}
+.clubhouse-play-hud__dock .nearby-media__device { flex-direction: row; gap: 10px; min-width: 101px; }
+.nearby-media__device-label { text-align: left; font-size: 14px; }
+.nearby-media__device-state { display: block; font-size: 11px; font-weight: 600; }
+.nearby-media__device :is(svg:first-child, small) { color: var(--clubhouse-muted); }
+.nearby-media__device[aria-pressed=true] :is(svg:first-child, small) { color: var(--clubhouse-on-highlight); }
+.clubhouse-play-hud .nearby-media__device[aria-busy=true] { background: var(--clubhouse-subtle); }
+.nearby-media__device svg:last-child:not(:first-child) { width: 15px; }
+@media (prefers-reduced-motion: no-preference) {
+  .clubhouse-editor-submit[aria-busy=true] svg, .room-connection-toast .lucide-loader-circle, .room-chat button[aria-busy=true] svg,
+  .nearby-media__device[aria-busy=true] svg:first-child { animation: clubhouse-device-loading .85s linear infinite; }
+  @keyframes clubhouse-device-loading { to { transform: rotate(360deg); } }
+}
+.nearby-media__buttons[hidden], .clubhouse-play-hud__play-target:empty { display: none; }
+.clubhouse-play-hud__dock:not(:has(.clubhouse-chat-toggle, .clubhouse-play-tools__trigger)) { display: contents; }
+.clubhouse-play-hud__dock > .clubhouse-tool { color: var(--clubhouse-accent); }
+.clubhouse-chat-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--clubhouse-control-radius);
+  background: transparent;
+  color: var(--clubhouse-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: var(--clubhouse-weight);
+  cursor: pointer;
+  touch-action: manipulation;
+  pointer-events: auto;
+}
+.clubhouse-chat-toggle svg { width: 18px; height: 18px; color: var(--clubhouse-accent); }
+/* Only the lower 30px are visible. The transparent top still receives taps. */
+.clubhouse-chat-toggle[aria-expanded=false] {
+  margin-top: -14px;
+  border-top: 14px solid transparent;
+  padding-inline: 10px;
+  border-radius: inherit;
+  background-clip: padding-box;
+}
+.clubhouse-chat-toggle .clubhouse-device-off { width: 17px; height: 17px; color: var(--clubhouse-ink); }
+.clubhouse-chat-toggle[aria-expanded=false] > svg:last-child { width: 16px; height: 16px; stroke-width: 2.5; }
+.clubhouse-chat-toggle:focus-visible { outline: 2px solid var(--clubhouse-accent); outline-offset: -2px; }
+.clubhouse-chat-toggle span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border-radius: 8px;
+  padding: 3px 5px;
+  background: var(--clubhouse-highlight);
+  color: var(--clubhouse-on-highlight);
+  font-size: 11px;
+}
+.clubhouse-chat-toggle span svg { color: inherit; width: 16px; height: 16px; }
+.clubhouse-play-hud__bar:has([data-folded]) { padding-bottom: 0; }
+.group-clubhouse[data-hud-layout] .clubhouse-play-hud__dock[data-folded] {
+  /* Leave room for the home indicator outside the painted handle. */
+  --bottom-radius: min(16px, var(--clubhouse-home-gap));
+  margin-bottom: var(--clubhouse-home-gap);
+  padding: 0;
+  gap: 0;
+  height: auto;
+  border-bottom-width: min(1px, var(--clubhouse-home-gap));
+  border-radius: 16px 16px var(--bottom-radius) var(--bottom-radius);
+}
+[data-hud-tools="dock"] .clubhouse-play-hud__dock[data-folded] .clubhouse-play-tools__trigger { display: none; }
+[data-hud-tools="dock"] .clubhouse-play-hud__dock:not([data-folded]):has(.clubhouse-chat-toggle) .clubhouse-play-hud__play-target:not(:empty) {
+  border-left: 1px solid var(--clubhouse-line);
+  margin-left: 4px;
+}
+.clubhouse-play-tools__choices, .clubhouse-play-tools__held {
+  position: absolute;
+  bottom: calc(var(--clubhouse-base) + 86px);
+  left: calc(50% + 36px);
+}
+.clubhouse-play-tools__held {
+  bottom: calc(var(--clubhouse-base) + 90px);
+  left: 50%;
+  transform: translateX(-50%);
+  gap: 0;
+  --clubhouse-inset: 5px;
+}
+.clubhouse-play-tools__held .clubhouse-tool { flex-direction: row; gap: 8px; min-width: 44px; height: 44px; font-size: 14px; }
+.clubhouse-play-tools__held .clubhouse-tool:last-child { border-left: 1px solid var(--clubhouse-line); padding: 0; }
+:is([data-hud-layout="b"],[data-hud-layout="c"]) .clubhouse-play-hud__bar { justify-content: flex-start; }
+[data-hud-layout="b"] .clubhouse-play-tools__choices {
+  right: var(--clubhouse-edge);
+  left: auto;
+  bottom: var(--clubhouse-base);
+  flex-direction: column;
+}
+[data-hud-layout="c"] .clubhouse-play-hud__dock { --clubhouse-inset: 6px; gap: 0; }
+[data-hud-layout="c"] .clubhouse-play-hud__dock .nearby-media__device { min-width: 88px; height: 48px; }
+[data-hud-layout="c"] .nearby-media__device > svg { color: var(--clubhouse-accent); }
+[data-hud-layout="c"] .clubhouse-play-tools .clubhouse-play-tools__trigger {
+  position: absolute;
+  right: var(--clubhouse-edge);
+  bottom: var(--clubhouse-base);
+  height: 66px;
+  width: 66px;
+  padding: 0;
+  border: var(--clubhouse-outline);
+  border-radius: 45%;
+  rotate: 6deg;
+  background: var(--clubhouse-highlight);
+  color: var(--clubhouse-on-highlight);
+  box-shadow: var(--clubhouse-shadow);
+}
+[data-hud-layout="c"] .clubhouse-play-tools__trigger svg { width: 31px; height: 31px; rotate: -6deg; }
+[data-hud-layout="c"] .clubhouse-play-tools__choices {
+  right: var(--clubhouse-edge);
+  left: auto;
+  bottom: calc(var(--clubhouse-base) + 82px);
+  --clubhouse-inset: 10px;
+}
+.clubhouse-play-hud__hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--clubhouse-base) + 90px);
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  margin: 0;
+  color: white;
+  background: #172338ce;
+  border-radius: 25px;
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.clubhouse-play-hud__hint kbd { font: 700 12px system-ui; letter-spacing: .08em; }
+.clubhouse-play-hud__hint i { border-right: 1px solid #ffffff66; margin: 0 12px; }
+[data-hud-layout="b"] .clubhouse-play-hud__hint { bottom: calc(var(--clubhouse-base) + 74px); }
+[data-hud-layout="c"] .clubhouse-play-hud__hint { bottom: calc(var(--clubhouse-base) + 8px); }
+[data-hud-layout="d"] .clubhouse-play-hud__hint { top: calc(var(--clubhouse-top) + 8px); bottom: auto; }
+.clubhouse-play-hud:has(.room-chat--open) :is(.clubhouse-play-tools__held, .clubhouse-play-tools__choices) { display: none; }
+.space-studio__stage:has(.space-studio__notice, .room-canvas__connection-notice, .christmas-progress, .nearby-media__notice, .clubhouse-play-tools__trigger[aria-expanded=true], .clubhouse-play-tools__held, .room-connection-toast[data-visible=true]) .clubhouse-play-hud__hint { display: none; }
+.clubhouse-play-hud__dock .nearby-media__preview {
+  position: absolute;
+  left: var(--clubhouse-edge);
+  top: calc(var(--clubhouse-top) + 68px);
+}
+.clubhouse-media-notices:empty { display: none; }
+.clubhouse-media-notices {
+  position: relative;
+  z-index: 15;
+  order: -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: min(480px, 94%);
+  pointer-events: auto;
+}
+.clubhouse-media-notices .nearby-media__notice { max-width: 100%; }
+.group-clubhouse[data-hud-layout] .room-canvas__shared-tools {
+  bottom: calc(var(--clubhouse-base) + 96px);
+  right: var(--clubhouse-edge);
+  left: auto;
+  transform: none;
+}
+[data-hud-layout] .room-chat {
+  position: absolute;
+  left: var(--clubhouse-edge);
+  bottom: calc(var(--clubhouse-base) + 88px);
+  width: min(370px, 42%);
+  pointer-events: none;
+  color: var(--clubhouse-ink);
+  --chat-text-shadow: none;
+  --chat-surface: transparent;
+}
+[data-hud-layout] .room-chat__log { position: static; font-size: 14px; }
+[data-hud-layout] .room-chat:not(.room-chat--open) .room-chat__log p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--clubhouse-surface) 88%, transparent);
+  user-select: none;
+}
+[data-hud-layout] .room-chat--open {
+  display: grid;
+  width: min(390px, 100% - 2 * var(--clubhouse-edge));
+  --clubhouse-inset: 8px;
+  padding: calc(var(--clubhouse-inset) - var(--clubhouse-stroke));
+  pointer-events: auto;
+}
+@media (min-width: 1160px) and (pointer: fine) {
+  [data-hud-tools="dock"] .room-chat { bottom: var(--clubhouse-base); width: min(370px, 30%); }
+}
+[data-hud-layout] .room-chat__log strong { color: var(--clubhouse-accent); margin-right: 8px; }
+[data-hud-layout] .room-chat__log strong::after { content: none; }
+[data-hud-layout] .room-chat form { display: flex; gap: 5px; padding: 0; background: none; box-shadow: none; }
+[data-hud-layout] .room-chat form input {
+  border-radius: var(--clubhouse-control-radius);
+  padding: 10px;
+  height: 44px;
+  background: var(--clubhouse-subtle);
+  font-size: 15px;
+}
+[data-hud-layout] .room-chat form button { width: 44px; height: 44px; color: inherit; }
+[data-hud-layout] .room-chat form button svg { filter: none; }
+@media (max-width: 900px) {
+  body:has(.group-clubhouse[data-hud-layout]) {
+    --clubhouse-edge: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
+    --clubhouse-top: max(12px, env(safe-area-inset-top));
+    --clubhouse-base: max(16px, env(safe-area-inset-bottom));
+  }
+  [data-hud-layout="d"] .clubhouse-play-hud__hint { top: calc(var(--clubhouse-top) + 65px); }
+}
+@media (max-width: 720px), (max-height: 510px) and (pointer: coarse) {
+  body:has(.group-clubhouse[data-hud-layout]) {
+    --clubhouse-control-size: 12px;
+    --clubhouse-icon-size: 18px;
+  }
+  [data-hud-layout] .room-chat { bottom: calc(var(--clubhouse-base) + 94px); width: min(300px, 36%); }
+  [data-hud-layout] .room-chat--open {
+    bottom: calc(var(--clubhouse-base) + 62px);
+    width: min(340px, 100% - 2 * var(--clubhouse-edge));
+    padding: 5px 8px;
+  }
+  [data-hud-layout] .room-chat__log { font-size: 12px; }
+  [data-hud-layout] .room-chat:not(.room-chat--open) .room-chat__log p {
+    -webkit-line-clamp: 1;
+    padding: 2px 6px;
+  }
+  [data-hud-layout] .room-chat form input { font-size: 16px; }
+  [data-hud-layout] .room-chat form input::placeholder { font-size: 13px; }
+  .clubhouse-play-hud .clubhouse-surface.clubhouse-tool { gap: 5px; padding: 0 10px; height: 44px; font-size: var(--clubhouse-control-size); }
+  .clubhouse-play-hud__dock { gap: 0; --clubhouse-inset: 5px; }
+  .clubhouse-play-hud__dock .clubhouse-tool { min-width: 46px; height: 44px; padding: 0 6px; gap: 2px; font-size: 11px; }
+  .clubhouse-play-hud__dock .nearby-media__device { min-width: 70px; gap: 5px; }
+  [data-hud-layout="c"] .clubhouse-play-hud__dock .nearby-media__device { min-width: 70px; height: 44px; }
+  [data-hud-layout="c"] .clubhouse-play-tools .clubhouse-play-tools__trigger { width: 52px; height: 52px; }
+  [data-hud-layout="c"] .clubhouse-play-tools__trigger svg { width: 24px; height: 24px; }
+  .nearby-media__device-label { font-size: 12px; }
+  [data-hud-layout="b"] .clubhouse-play-tools__choices { gap: 0; --clubhouse-inset: 4px; }
+  [data-hud-layout="c"] .clubhouse-play-hud__hint { bottom: calc(var(--clubhouse-base) + 84px); }
+}
+@media (max-width: 500px) {
+  [data-hud-layout] .clubhouse-play-hud__hint { bottom: calc(var(--clubhouse-base) + 110px); top: auto; padding: 7px; font-size: 12px; }
+  .clubhouse-play-tools__held { bottom: calc(var(--clubhouse-base) + 144px); }
+  .nearby-media__device[aria-busy=true] svg:last-child { display: none; }
+  .nearby-media__device[aria-busy=true] small::after { content: " ×"; }
+  [data-hud-layout="b"] .clubhouse-play-hud__dock .nearby-media__device { min-width: 69px; }
+  [data-hud-tools="dock"] .clubhouse-play-tools__choices {
+    right: var(--clubhouse-edge);
+    left: auto;
+    bottom: calc(var(--clubhouse-base) + 155px);
+  }
+}
+@media (max-height: 510px), (max-width: 510px) and (orientation: portrait) and (pointer: coarse) {
+  body:has(.group-clubhouse[data-hud-layout]) {
+    --clubhouse-top: max(7px, env(safe-area-inset-top));
+    --clubhouse-base: max(10px, env(safe-area-inset-bottom));
+    --clubhouse-edge: max(10px, env(safe-area-inset-left), env(safe-area-inset-right));
+  }
+  .clubhouse-play-hud__hint { display: none; }
+}

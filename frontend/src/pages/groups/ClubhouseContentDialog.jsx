@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { ClubhouseNotice } from "../space/ClubhouseNotice.jsx";
 import { ChevronLeft, ChevronRight, Image, Megaphone } from "lucide-react";
 
 import { useAnnouncementDetail } from "../../features/announcement/hooks.js";
@@ -8,11 +9,11 @@ import "./announcements.css";
 import "./clubhouse-content-dialog.css";
 
 function ContentState({ status, onRetry, kind, retryAction }) {
-  if (status === "loading") return <p role="status">{kind} 불러오는 중…</p>;
-  if (status === "denied") return <p role="alert">로그인과 모임 참여 상태를 확인한 뒤 다시 열어 주세요.</p>;
+  if (status === "loading") return <ClubhouseNotice as="p" tone="loading">{kind} 불러오는 중…</ClubhouseNotice>;
+  if (status === "denied") return <ClubhouseNotice as="p" tone="error">로그인과 모임 참여 상태를 확인한 뒤 다시 열어 주세요.</ClubhouseNotice>;
   return (
     <div>
-      <p role="alert">{kind}을 불러오지 못했어요.</p>
+      <ClubhouseNotice as="p" tone="error">{kind}을 불러오지 못했어요.</ClubhouseNotice>
       <Button variant="secondary" data-ph-capture-attribute-action={retryAction} onClick={() => void onRetry()}>
         다시 시도
       </Button>
@@ -84,8 +85,8 @@ function AnnouncementBody({ groupId, noticeId, auth, onOpen }) {
     groupId, String(noticeId), auth.member?.id, auth.sessionVersion,
     auth.status !== "loading" && !auth.logoutPending
   );
-  if (auth.logoutPending || detail.isPending) return <p role="status">공지 본문 불러오는 중…</p>;
-  if ([401, 403, 404].includes(detail.error?.status)) return <p role="alert">삭제되었거나 현재 계정으로 볼 수 없는 공지예요.</p>;
+  if (auth.logoutPending || detail.isPending) return <ClubhouseNotice as="p" tone="loading">공지 본문 불러오는 중…</ClubhouseNotice>;
+  if ([401, 403, 404].includes(detail.error?.status)) return <ClubhouseNotice as="p" tone="error">삭제되었거나 현재 계정으로 볼 수 없는 공지예요.</ClubhouseNotice>;
   if (detail.isError || !detail.data) return <ContentState status="error" onRetry={detail.refetch} kind="공지 본문" retryAction="group_announcement_detail_retry" />;
   const notice = detail.data;
   return (
@@ -100,9 +101,10 @@ function AnnouncementBody({ groupId, noticeId, auth, onOpen }) {
   );
 }
 
-function Announcements({ groupId, auth, announcements, onRetry, onOpen }) {
+function Announcements({ compact, groupId, auth, announcements, onRetry, onOpen }) {
   const rowId = useId();
-  const [selected, setSelected] = useState(null);
+  const [selection, setSelected] = useState();
+  const selected = compact && selection === undefined ? announcements.records[0]?.id : selection;
   return (
     <section className="clubhouse-content-dialog__announcements" aria-label="모임 공지" data-ph-private>
       {announcements.status !== "ready" ? (
@@ -139,23 +141,24 @@ function Announcements({ groupId, auth, announcements, onRetry, onOpen }) {
   );
 }
 
-export function ClubhouseContentDialog({ selection, groupId, auth, exhibit, announcements, onRetry, onRetryAnnouncements, onClose, onSelect, onOpen, onDisplayRecord }) {
+export function ClubhouseContentDialog({ compact, selection, groupId, auth, exhibit, announcements, onRetry, onRetryAnnouncements, onClose, onSelect, onOpen, onDisplayRecord }) {
   const showingAnnouncements = selection?.feature === "dashboard";
+  const title = compact ? "모임 소식" : "모임 소식·추억";
   return (
-    <Modal open={Boolean(selection)} title="모임 소식·추억" panelClassName="clubhouse-content-dialog"
-      closeLabel="모임 소식·추억 닫기" closeAction="group_panel_close" onClose={onClose}>
-      <nav className="clubhouse-content-dialog__tabs" aria-label="모임 소식·추억 메뉴">
+    <Modal open={Boolean(selection)} title={title} panelClassName="clubhouse-content-dialog clubhouse-dialog"
+      closeLabel={title + " 닫기"} closeAction="group_panel_close" onClose={onClose}>
+      <nav className={compact ? "clubhouse-menu-segments" : "clubhouse-content-dialog__tabs"} aria-label={title + " 메뉴"}>
         <Button variant={showingAnnouncements ? "primary" : "secondary"} aria-pressed={showingAnnouncements}
           data-ph-capture-attribute-action="group_dashboard_open" onClick={() => onSelect("dashboard")}>
-          <Megaphone size={18} aria-hidden="true" />공지사항
+          {compact ? "공지" : <><Megaphone size={18} aria-hidden="true" />공지사항</>}
         </Button>
         <Button variant={showingAnnouncements ? "secondary" : "primary"} aria-pressed={!showingAnnouncements}
           data-ph-capture-attribute-action="group_activities_open" onClick={() => onSelect("activities")}>
-          <Image size={18} aria-hidden="true" />활동 기록
+          {!compact && <Image size={18} aria-hidden="true" />}활동 기록
         </Button>
       </nav>
       {selection && (showingAnnouncements ? (
-        <Announcements groupId={groupId} auth={auth} announcements={announcements} onRetry={onRetryAnnouncements} onOpen={onOpen} />
+        <Announcements compact={compact} groupId={groupId} auth={auth} announcements={announcements} onRetry={onRetryAnnouncements} onOpen={onOpen} />
       ) : (
         <ActivityRecords key={selection.recordId || "recent"} groupId={groupId} recordId={selection.recordId} exhibit={exhibit}
           onRetry={onRetry} onOpen={onOpen} onDisplayRecord={onDisplayRecord} />

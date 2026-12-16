@@ -259,7 +259,7 @@ test("the rotated notice board uses the whole model and shows live hunt progress
   runtime = createChristmasWorld(scene, { ...configuration, noticeBoard }, jest.fn());
 
   const target = runtime.targets().find(({ christmasId }) => christmasId === "notice-board");
-  expect(target).toMatchObject({ x: 5, z: 3, floor: 0, action: "christmas_progress_open", customHighlight: true });
+  expect(target).toMatchObject({ x: 5, z: 3, floor: 0, action: "christmas_progress_open" });
   expect(target.depth).toBeCloseTo(3.74);
   expect(target.width).toBeCloseTo(0.46);
 

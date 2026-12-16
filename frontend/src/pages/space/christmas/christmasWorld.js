@@ -249,15 +249,14 @@ export function createChristmasWorld(scene, configuration, onReady, { compact = 
     label: "크리스마스 현황판 보기",
     minY: board.y + NOTICE_BOARD_SIZE.bottom,
     depth: boardSin * NOTICE_BOARD_SIZE.width + boardCos * NOTICE_BOARD_SIZE.depth,
-    width: boardCos * NOTICE_BOARD_SIZE.width + boardSin * NOTICE_BOARD_SIZE.depth,
-    customHighlight: true
+    width: boardCos * NOTICE_BOARD_SIZE.width + boardSin * NOTICE_BOARD_SIZE.depth
   };
   if (noticeBoard) group.add(noticeBoard.group);
   const treeSign = configuration.treeSign && createChristmasTreeSign(configuration.treeSign);
   if (treeSign) group.add(treeSign.group);
   const huntModels = new Map();
-  const giftTargets = configuration.gifts.map(placement => ({ ...interaction("gift", placement, .65, .75), customHighlight: true }));
-  const snowmanTargets = configuration.snowmen.map(placement => ({ ...interaction("snowman", placement, 1.15, 1.65), customHighlight: true }));
+  const giftTargets = configuration.gifts.map(placement => interaction("gift", placement, .65, .75));
+  const snowmanTargets = configuration.snowmen.map(placement => interaction("snowman", placement, 1.15, 1.65));
   const snowmen = createSnowmen(configuration.snowmen, huntModels, compact);
   group.add(snowmen);
   const giftLids = new Map();
@@ -302,7 +301,7 @@ export function createChristmasWorld(scene, configuration, onReady, { compact = 
     addMesh(placeholder, new THREE.ConeGeometry(2.2 - tier * .48, 3.3, 12), foliage, 0, 2.4 + tier * 1.65, 0);
   }
   tree.add(placeholder);
-  const treeTarget = { ...interaction("tree", configuration.tree, 3.8, configuration.tree.height ?? 10), customHighlight: true };
+  const treeTarget = interaction("tree", configuration.tree, 3.8, configuration.tree.height ?? 10);
   const rules = configuration.proximityHighlights ?? LEGACY_HIGHLIGHTS;
   function highlight(target, object, key, available) {
     return { id: target.id, x: target.x, y: target.floor, z: target.z, object,
@@ -333,8 +332,7 @@ export function createChristmasWorld(scene, configuration, onReady, { compact = 
         ornament,
         target: {
           id: `christmas:letter:${record.slot}`, christmasKind: "letter", christmasId: record.slot,
-          feature: "christmas", action: "christmas_yard_letter_open", label: `${record.author} 님의 편지 읽기`,
-          customHighlight: true
+          feature: "christmas", action: "christmas_yard_letter_open", label: `${record.author} 님의 편지 읽기`
         }
       });
     }

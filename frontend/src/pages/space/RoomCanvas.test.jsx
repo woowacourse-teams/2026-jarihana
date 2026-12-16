@@ -132,6 +132,53 @@ test("the seated F control starts and stops sharing independently of standing", 
   expect(runtime.command).toHaveBeenLastCalledWith("interact");
 });
 
+test.each(["a", "b", "c", "e"])("%s keeps the target action separate from sharing, poses and held items", async (layout) => {
+  const scene = { update: jest.fn(), command: jest.fn(), chooseWalkInteraction: jest.fn(), dispose: jest.fn() };
+  createRoomScene.mockReturnValue(scene);
+  render(<RoomCanvas {...props()} view="thirdPerson" playMode hudLayout={layout}
+    realtime={{ canShareScreen: true, connection: { ready: () => true } }} />);
+  await waitFor(() => expect(createRoomScene).toHaveBeenCalledTimes(1));
+  const { onWalkInteraction } = createRoomScene.mock.calls[0][1];
+  const seatScreen = { type: "startSeatScreenShare", assetId: "bench", seatSlot: 1 };
+  act(() => onWalkInteraction({
+    target: { id: "current-seat", label: "일어서기", action: "space_seat_stand" },
+    held: "book", seatScreen, poseChoices: [{ id: "empty", label: "편히 앉기", action: "space_seat_relax" }]
+  }));
+  const stand = screen.getByRole("button", { name: "일어서기" });
+  const prompt = stand.closest("[data-anchored]");
+  expect(prompt).toHaveTextContent("일어서기");
+  expect(prompt.querySelectorAll("button")).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "내려놓기" })).toBeVisible();
+  fireEvent.keyDown(stand, { code: "KeyF", key: "f" });
+  expect(scene.command).toHaveBeenLastCalledWith(seatScreen);
+  fireEvent.click(screen.getByRole("button", { name: "편히 앉기" }));
+  expect(scene.chooseWalkInteraction).toHaveBeenLastCalledWith("empty", undefined);
+  fireEvent.click(stand);
+  expect(scene.command).toHaveBeenLastCalledWith("interact");
+});
+
+test.each([true, false])("the same action button shows the current input hint (touch %s)", async touch => {
+  const previous = Object.getOwnPropertyDescriptor(window, "matchMedia");
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true, value: query => ({ matches: touch && query === "(pointer: coarse)" })
+  });
+  try {
+    const runtime = { update: jest.fn(), command: jest.fn(), dispose: jest.fn() };
+    createRoomScene.mockReturnValue(runtime);
+    render(<RoomCanvas {...props()} view="thirdPerson" playMode hudLayout="e" />);
+    await waitFor(() => expect(createRoomScene).toHaveBeenCalledTimes(1));
+    const { onWalkInteraction } = createRoomScene.mock.calls[0][1];
+    act(() => onWalkInteraction({ target: { id: "bench", label: "앉기", action: "space_seat_sit" } }));
+    const button = screen.getByRole("button", { name: "앉기" });
+    expect(button.querySelector(touch ? ".room-canvas__tap" : "kbd")).toHaveAttribute("aria-hidden", "true");
+    expect(button.querySelector(touch ? "kbd" : ".room-canvas__tap")).toBeNull();
+    fireEvent.click(button);
+    expect(runtime.command).toHaveBeenCalledWith("interact");
+  } finally {
+    Object.defineProperty(window, "matchMedia", previous);
+  }
+});
+
 test("an open fridge shows its numbered buttons with the E close prompt", async () => {
   const runtime = { update: jest.fn(), command: jest.fn(), chooseWalkInteraction: jest.fn(), dispose: jest.fn() };
   createRoomScene.mockReturnValue(runtime);
