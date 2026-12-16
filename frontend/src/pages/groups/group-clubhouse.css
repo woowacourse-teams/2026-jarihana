@@ -470,7 +470,6 @@ body:has(.group-clubhouse[data-clubhouse-rotated="true"]) :is(.ui-overlay > .ui-
   inset: 50% auto auto 50%;
   width: min(34rem, calc(100dvh - 24px));
   max-width: none;
-  max-height: calc(100vw - 24px);
-  overflow: auto;
+  max-height: calc(100vw - 16px);
   transform: translate(-50%, -50%) rotate(90deg);
 }

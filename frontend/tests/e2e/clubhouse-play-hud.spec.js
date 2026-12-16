@@ -466,6 +466,20 @@ test.describe("touch devices", () => {
       const expandedVideoBox = await expandedVideo.boundingBox();
       expect(expandedVideoBox.width).toBeCloseTo(200);
       expect(expandedVideoBox.height).toBeCloseTo(200);
+      const panel = page.locator(".group-music--expanded");
+      const add = panel.getByRole("button", { name: "곡 추가", exact: true });
+      await expect(add).toBeInViewport({ ratio: 1 });
+      await add.tap();
+      const link = panel.getByLabel("유튜브 링크");
+      await expect(link).toBeFocused();
+      await expect(link).toHaveCSS("font-size", "16px");
+      await expect(link).toBeInViewport({ ratio: 1 });
+      await expect(panel.getByRole("textbox")).toHaveCount(1);
+      await expect(add).toHaveCount(1);
+      await expect(add).toHaveAttribute("type", "submit");
+      await expect(add).toBeInViewport({ ratio: 1 });
+      await panel.getByRole("button", { name: "취소", exact: true }).tap();
+      await expect(add).toBeFocused();
       await page.getByRole("button", { name: "음악 패널 접기" }).tap();
       await expect(frame).toHaveAttribute("data-playing", "true");
     }

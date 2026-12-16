@@ -11,14 +11,6 @@ body:has(.group-clubhouse[data-hud-layout]) {
   background: transparent;
   pointer-events: none;
 }
-.app-shell:has(.group-clubhouse[data-hud-layout]) > .app-header .group-music--expanded {
-  position: fixed;
-  margin: 0;
-  border-radius: var(--clubhouse-dialog-radius);
-  font: 650 15px/1.4 "Apple SD Gothic Neo", var(--font-sans);
-  visibility: visible;
-  pointer-events: auto;
-}
 .group-clubhouse[data-hud-layout] .space-studio--clubhouse-play .room-canvas:focus-visible:not([data-mouse-look]) { outline-color: transparent; }
 .app-shell:has(.group-clubhouse[data-hud-layout]) > .app-header .group-music__header-slot:not([data-music-hud]) .group-music--compact,
 .app-shell:has(.room-chat-sheet[open]) > .app-header .group-music__header-slot[data-music-hud] > .group-music.group-music--compact { visibility: hidden; }
@@ -27,8 +19,103 @@ body:has(.group-clubhouse[data-hud-layout]) {
   width: 344px;
   max-height: calc(100dvh - var(--clubhouse-top) - var(--clubhouse-base));
 }
-.app-shell:has(.group-clubhouse[data-hud-layout]) .group-music__header h2 { font-size: 21px; color: var(--clubhouse-title, var(--clubhouse-ink)); font-weight: 800; letter-spacing: -.05em; }
-.app-shell:has(.group-clubhouse[data-hud-layout]) .group-music button { border-radius: var(--clubhouse-control-radius); }
+.app-shell:has(.group-clubhouse[data-hud-layout]) > .app-header .group-music--expanded {
+  position: fixed;
+  margin: 0;
+  border-radius: var(--clubhouse-dialog-radius);
+  visibility: visible;
+  pointer-events: auto;
+  overflow: hidden;
+  font: 650 14px/1.4 "Apple SD Gothic Neo", var(--font-sans);
+  .group-music__header { padding: 2px 6px 2px 14px; }
+  .group-music__header h2 { font-size: 18px; color: var(--clubhouse-title, var(--clubhouse-ink)); font-weight: 800; letter-spacing: -.05em; }
+  .group-music__body { max-height: none; padding: 10px 12px; }
+  .group-music__queue { margin-top: 8px; padding-top: 6px; }
+  .group-music__section-head { margin: 0; }
+  .group-music__form {
+    margin: 2px 0 0;
+    padding: 6px 8px;
+    border-radius: var(--clubhouse-radius);
+  }
+  .group-music__form-actions { margin-top: 2px; }
+  .group-music__form label { gap: 2px; line-height: 1.25; }
+  .group-music__form input::placeholder { font-size: 13px; }
+  .group-music__empty { padding: 6px 0; }
+  .group-music__row { gap: 8px; padding-block: 7px; }
+  .group-music__row-art { width: 36px; height: 36px; flex-basis: 36px; }
+  .group-music-player__now small { color: var(--clubhouse-accent); }
+  .group-music-player__controls { gap: 4px; }
+  button { border-radius: var(--clubhouse-control-radius); padding: 0 10px; gap: 4px; }
+  .group-music__add, .group-music__form-actions button {
+    font-size: 13px;
+    padding-inline: 9px;
+    border-block: 6px solid transparent;
+    background-clip: padding-box;
+  }
+  .group-music__form :is(input, button) { border-radius: max(0px, var(--clubhouse-radius) - 7px); }
+  @media (hover: hover) {
+    button:enabled:hover { background-color: var(--clubhouse-hover); color: var(--clubhouse-ink); }
+  }
+  button:enabled:active { background-color: var(--clubhouse-pressed); color: var(--clubhouse-ink); }
+  button:is(.group-music__primary, .group-music__add, [aria-pressed="true"]), & > button {
+    background-color: var(--music-accent);
+    color: var(--music-accent-ink);
+  }
+  &:not(:has(.group-music__body)) {
+    padding: 0 12px 12px;
+    .group-music__header { padding-inline: 2px 0; }
+  }
+  @media (pointer: coarse) {
+    container: clubhouse-music / inline-size;
+    font-size: 13px;
+    --text-label: 13px;
+    --text-caption: 12px;
+    --text-body: 14px;
+    .group-music__header h2 { font-size: 17px; }
+    .group-music__body { padding: 6px 10px; }
+    .group-music__current > h2 { display: none; }
+    .group-music-player__now { margin: 0 0 3px; gap: 0; }
+    .group-music-player__progress { padding: 3px 0 0; line-height: 1.1; }
+    .group-music-player__controls { margin-top: 4px; }
+    &:has(.group-music-player) { width: min(536px, 100dvmax - 24px); }
+    &:has(.group-music__form):not(:has(.group-music-player)) {
+      .group-music__current { display: none; }
+      .group-music__queue { padding: 0; margin: 0; border: 0; }
+    }
+  }
+  /* Keep the 200px player visible while the queue scrolls. */
+  @container clubhouse-music (min-width: 466px) {
+    .group-music__body {
+      display: grid;
+      grid-template-columns: 200px minmax(0, 1fr);
+      align-items: start;
+      column-gap: 12px;
+      & > [role="status"] { grid-column: 1 / -1; margin: 0 0 6px; }
+    }
+    .group-music-player__now {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+      strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    }
+    .group-music-player__controls {
+      position: absolute;
+      top: 2px;
+      right: 58px;
+      margin: 0;
+      label { margin-left: 6px; }
+      button { padding: 0; border: 4px solid transparent; background-clip: padding-box; }
+    }
+    .group-music__queue {
+      margin: 0;
+      padding: 0 0 0 12px;
+      border: 0;
+      border-left: 1px solid var(--music-line);
+      align-self: stretch;
+    }
+  }
+}
 .group-clubhouse__collapse[hidden] { display: none; }
 
 .group-clubhouse[data-hud-layout] .space-studio {

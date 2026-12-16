@@ -47,14 +47,11 @@ export function advanceMusicPlayback(groupId, command) {
   return apiRequest(`groups/${groupId}/music/playback/advance`, { method: "post", json: command, schema: groupMusicSchema }).then(stampMusicSnapshot);
 }
 
-export function enqueueGroupMusic(groupId, item) {
-  const source = parseYoutubeUrl(item.url);
+export function enqueueGroupMusic(groupId, url) {
+  const source = parseYoutubeUrl(url);
   if (!source?.videoId) throw new Error("유튜브 영상 링크를 입력해 주세요.");
-  const parsed = playlistSchema.safeParse({
-    ...item, url: `https://www.youtube.com/watch?v=${source.videoId}`
-  });
-  if (!parsed.success) throw new Error(parsed.error.issues[0].message);
-  return apiRequest(`groups/${groupId}/music/queue`, { method: "post", json: parsed.data, schema: groupMusicSchema }).then(stampMusicSnapshot);
+  const json = { url: `https://www.youtube.com/watch?v=${source.videoId}` };
+  return apiRequest(`groups/${groupId}/music/queue`, { method: "post", json, schema: groupMusicSchema }).then(stampMusicSnapshot);
 }
 
 export function skipGroupMusic(groupId, expectedRevision, expectedCurrentQueueId) {

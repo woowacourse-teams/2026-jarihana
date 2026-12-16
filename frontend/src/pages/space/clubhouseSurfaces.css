@@ -157,7 +157,7 @@ body:has(.group-clubhouse--expanded[data-hud-layout="d"]) .clubhouse-dialog {
 body:has(.group-clubhouse--expanded) .clubhouse-dialog .group-announcement-card__meta { color: currentColor; opacity: .8; }
 
 .group-clubhouse--expanded .space-studio .christmas-progress {
-  --clubhouse-inset: 5px;
+  --clubhouse-inset: 3px;
   gap: 4px;
   padding: calc(var(--clubhouse-inset) - var(--clubhouse-stroke));
   border: var(--clubhouse-outline);
@@ -279,7 +279,14 @@ body:has(.group-clubhouse--expanded[data-hud-layout]) .group-music.group-music--
   box-shadow: none;
 }
 
-.group-clubhouse--expanded .clubhouse-notice[data-state="reconnecting"] { --notice-surface: #38405e; }
+.group-clubhouse--expanded .room-connection-toast[data-visible="true"]:not([data-tone="error"]) {
+  --notice-surface: var(--clubhouse-panel);
+  color: var(--clubhouse-ink);
+  border: var(--clubhouse-outline);
+  border-radius: var(--clubhouse-radius);
+  & > svg { color: var(--clubhouse-accent); }
+}
+
 .group-clubhouse--expanded .clubhouse-notice:is([data-tone="error"], [role="alert"]) {
   --notice-surface: var(--clubhouse-danger);
 }

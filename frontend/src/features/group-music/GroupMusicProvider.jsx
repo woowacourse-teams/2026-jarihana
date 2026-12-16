@@ -74,7 +74,7 @@ function MusicPanel({ groupId, memberId, snapshot, onSnapshot, refresh, connecti
   const canEdit = Boolean(memberId && snapshot.canEdit);
   const canAdd = Boolean(memberId && (snapshot.canAdd ?? canEdit));
   const queue = music.queue ?? [];
-  const [draft, setDraft] = useState(null);
+  const [adding, setAdding] = useState(false);
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -85,7 +85,7 @@ function MusicPanel({ groupId, memberId, snapshot, onSnapshot, refresh, connecti
   const panelToggle = useRef(null);
   const restoreToggleFocus = useRef(false);
   const queueId = useId();
-  const addForm = useRef(null);
+  const restoreAddFocus = useRef(false);
   const urlInput = useRef(null);
   const queueFull = queue.length >= 50;
 
@@ -110,16 +110,15 @@ function MusicPanel({ groupId, memberId, snapshot, onSnapshot, refresh, connecti
 
   async function addTrack(event) {
     event.preventDefault();
-    if (!draft || !canAdd || queueFull) return;
-    const title = draft.title.trim();
-    const url = draft.url.trim();
-    if (!title || !parseYoutubeUrl(url)?.videoId) {
-      setError(!title ? "곡 이름을 입력해 주세요." : "유튜브 영상 링크를 입력해 주세요.");
+    if (!adding || !canAdd || queueFull) return;
+    const url = urlInput.current.value.trim();
+    if (!parseYoutubeUrl(url)?.videoId) {
+      setError("유튜브 영상 링크를 입력해 주세요.");
       return;
     }
-    if (await changeMusic("add", () => enqueueGroupMusic(groupId, { title, url }))) {
-      setDraft(null); setNotice("곡을 추가했어요.");
-      addButton.current?.focus();
+    if (await changeMusic("add", () => enqueueGroupMusic(groupId, url))) {
+      closeDraft();
+      setNotice("곡을 추가했어요.");
     }
   }
 
@@ -151,14 +150,14 @@ function MusicPanel({ groupId, memberId, snapshot, onSnapshot, refresh, connecti
   }, [groupId, canAdd, onSnapshot, refresh]);
 
   const closeDraft = useCallback(() => {
-    setDraft(null); setError("");
-    addButton.current?.focus();
+    restoreAddFocus.current = true;
+    setAdding(false);
+    setError("");
   }, []);
   const togglePanel = useCallback(() => {
     restoreToggleFocus.current = true;
     setExpanded((value) => !value);
   }, [setExpanded]);
-  const adding = Boolean(draft);
   useEffect(() => {
     if (!restoreToggleFocus.current) return;
     restoreToggleFocus.current = false;
@@ -168,9 +167,13 @@ function MusicPanel({ groupId, memberId, snapshot, onSnapshot, refresh, connecti
     }
   }, [expanded, headerSlot, hudArtwork]);
   useEffect(() => {
-    if (!expanded || !adding) return;
-    addForm.current?.scrollIntoView?.({ block: "nearest" });
-    urlInput.current?.focus({ preventScroll: true });
+    if (expanded && adding) {
+      urlInput.current?.form?.scrollIntoView?.({ block: "nearest" });
+      urlInput.current?.focus({ preventScroll: true });
+    } else if (restoreAddFocus.current) {
+      restoreAddFocus.current = false;
+      if (expanded) addButton.current?.focus();
+    }
   }, [expanded, adding]);
   useEffect(() => {
     if (!expanded || pending === "add") return undefined;
@@ -219,23 +222,20 @@ function MusicPanel({ groupId, memberId, snapshot, onSnapshot, refresh, connecti
         <section id={queueId} className="group-music__queue" aria-label="다음 곡" hidden={!expanded}>
           <div className="group-music__section-head">
             <h2>다음 곡 {queue.length > 0 && <small>{queue.length}</small>}</h2>
-            {canAdd && <button type="button" className="group-music__add" aria-expanded={Boolean(draft)} disabled={Boolean(pending) || queueFull} ref={addButton}
+            {canAdd && !adding && <button type="button" className="group-music__add" disabled={Boolean(pending) || queueFull} ref={addButton}
               data-ph-capture-attribute-action="group_music_queue_open"
-              onClick={() => {
-                if (draft) closeDraft();
-                else { setDraft({ title: "", url: "" }); setError(""); setNotice(""); }
-              }}>
-              <Plus size={16} aria-hidden="true" /> 곡 추가
+              onClick={() => { setAdding(true); setError(""); setNotice(""); }}>
+              <Plus size={15} aria-hidden="true" /> 곡 추가
             </button>}
           </div>
-          {draft && <form ref={addForm} className="group-music__form" onSubmit={addTrack} data-ph-capture-attribute-action="group_music_queue_submit">
-            <fieldset disabled={Boolean(pending) || !canAdd}>
-              <label>유튜브 링크<input ref={urlInput} type="url" maxLength={500} placeholder="https://youtu.be/…" required value={draft.url} data-ph-capture-attribute-action="group_music_queue_url" onChange={(event) => setDraft({ ...draft, url: event.target.value })} /></label>
-              <label>곡 이름<input maxLength={80} required placeholder="함께 들을 곡 이름" value={draft.title} data-ph-capture-attribute-action="group_music_queue_title" onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></label>
-            </fieldset>
+          {adding && <form className="group-music__form" onSubmit={addTrack} data-ph-capture-attribute-action="group_music_queue_submit">
+            <label>유튜브 링크
+              <input ref={urlInput} type="url" maxLength={500} placeholder="https://youtu.be/…" required
+                disabled={Boolean(pending) || !canAdd || queueFull} data-ph-capture-attribute-action="group_music_queue_url" />
+            </label>
             <div className="group-music__form-actions">
               <button type="button" disabled={pending === "add"} data-ph-capture-attribute-action="group_music_queue_cancel" onClick={closeDraft}>취소</button>
-              <button type="submit" className="group-music__primary" disabled={Boolean(pending) || !canAdd || queueFull} data-ph-capture-attribute-action="group_music_queue_add">{pending === "add" ? "추가 중…" : "대기열에 추가"}</button>
+              <button type="submit" className="group-music__primary" disabled={Boolean(pending) || !canAdd || queueFull} data-ph-capture-attribute-action="group_music_queue_add">{pending === "add" ? "추가 중…" : "곡 추가"}</button>
             </div>
           </form>}
           {notice && <p role="status">{notice}</p>}
@@ -247,7 +247,7 @@ function MusicPanel({ groupId, memberId, snapshot, onSnapshot, refresh, connecti
               <span className="group-music__row-text"><strong>{item.title}</strong><small>{parseYoutubeUrl(item.url)?.playlistId ? "YouTube 재생목록" : "YouTube"}</small></span>
               <span className="group-music__row-order" aria-hidden="true">{index + 1}</span>
             </li>)}
-          </ol> : !draft && <p className="group-music__empty">대기 중인 곡이 없어요.</p>}
+          </ol> : !adding && <p className="group-music__empty">대기 중인 곡이 없어요.</p>}
         </section>
       </div>
     </aside>
