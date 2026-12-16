@@ -394,11 +394,16 @@ test.describe("touch devices", () => {
       await expect(frame).toHaveAttribute("data-playing", "true");
       const expand = page.getByRole("button", { name: "음악 위젯 펼치기", exact: true });
       await expect(expand).toHaveText("");
-      const camera = page.getByRole("button", { name: "시점 설정", exact: true });
-      const cameraBox = await camera.boundingBox();
+      const menu = page.getByRole("button", { name: "메뉴 펼치기" });
+      const menuBox = await menu.boundingBox();
       const musicBox = await expand.boundingBox();
-      if (portrait) expect(musicBox.x).toBeGreaterThan(cameraBox.x + cameraBox.width);
-      else expect(musicBox.y + musicBox.height).toBeLessThan(cameraBox.y);
+      if (portrait) {
+        expect(musicBox.y).toBeGreaterThan(menuBox.y + menuBox.height);
+        expect(musicBox.x + musicBox.width / 2).toBeCloseTo(menuBox.x + menuBox.width / 2);
+      } else {
+        expect(musicBox.x).toBeGreaterThan(menuBox.x + menuBox.width);
+        expect(musicBox.y + musicBox.height / 2).toBeCloseTo(menuBox.y + menuBox.height / 2);
+      }
       await expect.poll(async () => {
         const video = await frame.boundingBox();
         const button = await expand.boundingBox();
@@ -416,6 +421,12 @@ test.describe("touch devices", () => {
 
       await expand.tap();
       const pause = page.getByRole("button", { name: "나만 잠시 멈춤", exact: true });
+      // The thumbnail moves to the start of the bar and must leave the collapse icon visible.
+      await expect.poll(async () => {
+        const video = await frame.boundingBox();
+        const bar = await page.locator(".clubhouse-music__bar").boundingBox();
+        return Math.round(portrait ? video.y - bar.y : video.x - bar.x);
+      }).toBe(6);
       const pauseBox = await pause.boundingBox();
       const jumpBox = await jump.boundingBox();
       expect(pauseBox.width).toBeCloseTo(44);
@@ -423,6 +434,7 @@ test.describe("touch devices", () => {
       if (portrait) expect(pauseBox.x).toBeGreaterThan(jumpBox.x + jumpBox.width);
       else expect(pauseBox.y + pauseBox.height).toBeLessThan(jumpBox.y);
       await jump.tap({ trial: true });
+      await menu.tap({ trial: true });
       await pause.tap();
       await expect(frame).toHaveAttribute("data-playing", "false");
       await page.getByRole("button", { name: "함께 듣기", exact: true }).tap();

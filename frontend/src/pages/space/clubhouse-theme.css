@@ -128,8 +128,9 @@ body:has(.group-clubhouse--expanded) :is(
   -webkit-tap-highlight-color: transparent;
 }
 
+/* A filter on the music toggle would anchor the moving thumbnail to the button during a tap. */
 body:has(.group-clubhouse--expanded) :is(.space-studio, .clubhouse-dialog, .christmas-tree-dialog, .group-music--expanded)
-  button:enabled:active:not(.clubhouse-walk-joystick, .room-chat-sheet__backdrop) {
+  button:enabled:active:not(.clubhouse-walk-joystick, .room-chat-sheet__backdrop, .clubhouse-music__bar > button) {
   transition-duration: 0s;
   filter: brightness(.88);
 }

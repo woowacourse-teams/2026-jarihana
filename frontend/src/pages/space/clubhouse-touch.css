@@ -172,7 +172,7 @@
   .group-clubhouse[data-hud-layout] .room-canvas__shared-tools { bottom: calc(var(--clubhouse-base) + 138px); }
 
   .space-studio__stage:has(.room-chat-sheet[open]) :is(
-    .clubhouse-play-hud__bar, .clubhouse-play-hud__identity,
+    .clubhouse-play-hud__bar, .clubhouse-play-hud__identity, .clubhouse-music,
     .space-studio__walk-dock, .christmas-progress, .room-canvas__play-interaction, .clubhouse-media-notices
   ) { visibility: hidden; }
 }

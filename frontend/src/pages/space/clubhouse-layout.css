@@ -19,7 +19,8 @@ body:has(.group-clubhouse[data-hud-layout]) {
   pointer-events: auto;
 }
 .group-clubhouse[data-hud-layout] .space-studio--clubhouse-play .room-canvas:focus-visible:not([data-mouse-look]) { outline-color: transparent; }
-.app-shell:has(.group-clubhouse[data-hud-layout]) > .app-header .group-music--compact { visibility: hidden; }
+.app-shell:has(.group-clubhouse[data-hud-layout]) > .app-header .group-music__header-slot:not([data-music-hud]) .group-music--compact,
+.app-shell:has(.room-chat-sheet[open]) > .app-header .group-music__header-slot[data-music-hud] > .group-music.group-music--compact { visibility: hidden; }
 .app-shell:has(.group-clubhouse[data-hud-layout]:not([data-clubhouse-rotated="true"])) > .app-header .group-music--expanded {
   inset: var(--clubhouse-top) var(--clubhouse-edge) auto auto;
   width: 344px;

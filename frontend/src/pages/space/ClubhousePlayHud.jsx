@@ -15,6 +15,9 @@ import { ClubhouseSettings } from "./ClubhouseSettings.jsx";
 import { hasSeenControlGuide, markControlGuideSeen } from "./clubhouseGuideSeen.js";
 import "./clubhouse-play-hud.css";
 
+const MEDIA_DIALOGS = new Set(["camera", "microphone"]);
+const MENU_TITLES = { menu: "아지트 메뉴", people: "함께 있는 사람", settings: "화면과 소리", help: "조작 도움말" };
+
 function MusicButton({ widget }) {
   const [open, setOpen] = useState(false);
   const controlsId = useId();
@@ -53,9 +56,6 @@ function MusicButton({ widget }) {
     </div>
   </div>;
 }
-
-const MEDIA_DIALOGS = new Set(["camera", "microphone"]);
-const MENU_TITLES = { menu: "아지트 메뉴", people: "함께 있는 사람", settings: "화면과 소리", help: "조작 도움말" };
 
 function RoomPeople({ store, connected }) {
   // Re-render on membership updates, not movement frames.
@@ -211,7 +211,7 @@ export default function ClubhousePlayHud({
           <dt>상호작용</dt><dd>물건에 다가가 표시된 행동을 누르세요. <span className="clubhouse-play-hud__keyboard-copy">E로도 할 수 있어요.</span></dd>
           <dt>놀이</dt><dd>{roomPlay || practicePlay ? <>눈덩이를 들고 빈 곳을 누르면 던져요. <span className="clubhouse-play-hud__keyboard-copy">H 인사 · 1 맨손 · 2 눈덩이</span></> :
             <>인사를 눌러 손을 흔들어요. <span className="clubhouse-play-hud__keyboard-copy">H로도 할 수 있어요.</span></>}</dd>
-          {roomMessages && <><dt>대화</dt><dd>대화는 나가면 사라져요. <span className="clubhouse-play-hud__touch-copy">화면 아래 가운데의 ‘대화’를 눌러 입력해요.</span> <span className="clubhouse-play-hud__keyboard-copy">Enter로 입력하고 보내요. 빈칸에서 Enter를 누르거나 Esc를 누르면 접혀요.</span></dd></>}
+          {roomMessages && <><dt>대화</dt><dd>대화는 나가면 사라져요. <span className="clubhouse-play-hud__touch-copy">화면 아래의 도구를 펼치고 ‘대화’를 눌러 입력해요.</span> <span className="clubhouse-play-hud__keyboard-copy">Enter로 입력하고 보내요. 빈칸에서 Enter를 누르거나 Esc를 누르면 접혀요.</span></dd></>}
           <dt className="clubhouse-play-hud__touch-copy clubhouse-play-help__browser">브라우저 화면</dt>
           <dd className="clubhouse-play-hud__touch-copy clubhouse-play-help__browser">
             {onRequestFullscreen ? <>
