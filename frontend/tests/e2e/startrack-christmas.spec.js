@@ -167,6 +167,15 @@ test.describe("mobile Christmas visit", () => {
     const stick = page.getByRole("button", { name: "이동 조이스틱" });
     await expect(stick).toBeVisible({ timeout: 50_000 });
     await expect(header).toBeHidden();
+    const progress = page.getByRole("group", { name: "크리스마스 이벤트 현황" });
+    const tree = page.getByRole("button", { name: /트리 꾸미기/ });
+    await expect(tree).toBeVisible();
+    for (const viewport of [{ width: 568, height: 320 }, { width: 844, height: 390 }]) {
+      await page.setViewportSize(viewport);
+      const strip = await progress.boundingBox();
+      expect((await tree.boundingBox()).y).toBeGreaterThan(strip.y + strip.height);
+      await tree.tap({ trial: true });
+    }
     const backBounds = await back.boundingBox();
     expect(backBounds.width).toBeGreaterThanOrEqual(44);
     expect(backBounds.height).toBeGreaterThanOrEqual(44);

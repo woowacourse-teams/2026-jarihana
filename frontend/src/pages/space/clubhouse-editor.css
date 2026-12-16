@@ -104,7 +104,7 @@
   min-width: 44px;
   min-height: 44px;
   color: var(--clubhouse-ink);
-  font-size: 14px;
+  font-size: var(--clubhouse-control-size);
   font-family: inherit;
   letter-spacing: inherit;
   font-weight: 750;
@@ -125,8 +125,8 @@
   gap: var(--editor-gap);
 }
 .space-studio--immersive-editor :is(.clubhouse-editor-mode, .clubhouse-editor-dock, .clubhouse-editor-save, .clubhouse-editor-zoom, .clubhouse-editor-menu) svg {
-  width: 21px;
-  height: 21px;
+  width: var(--clubhouse-icon-size);
+  height: var(--clubhouse-icon-size);
   stroke-width: 2.15;
 }
 .space-studio--immersive-editor :is(.clubhouse-editor-mode button, button.clubhouse-editor-menu, .clubhouse-editor-save, .clubhouse-editor-dock, .clubhouse-editor-zoom) {
@@ -207,7 +207,7 @@
 body:has(.group-clubhouse--expanded) .clubhouse-editor-dialog-options .ui-button {
   min-height: 48px;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--clubhouse-control-size);
   font-weight: 800;
   letter-spacing: inherit;
   line-height: 1.65;
@@ -265,18 +265,19 @@ body:has(.group-clubhouse--expanded) .clubhouse-editor-dialog-options .ui-button
 @media (max-width: 539px) {
   .space-studio--immersive-editor .clubhouse-editor-save { top: calc(var(--clubhouse-top) + 56px); }
 }
-@media (max-width: 720px) {
-  .space-studio--immersive-editor { --editor-corner: 44px; }
+@media (max-width: 720px), (max-height: 510px) and (pointer: coarse) {
+  .space-studio--immersive-editor { --editor-corner: 44px; --editor-pad: 8px; --editor-gap: 5px; }
   .space-studio--immersive-editor .clubhouse-editor-name .lucide-chevron-down { width: 15px; }
   .space-studio--immersive-editor .clubhouse-editor-mode { gap: 6px; }
   .space-studio--immersive-editor .clubhouse-editor-mode .clubhouse-editor-name {
-    --editor-gap: 5px;
-    padding: 0 12px;
-    font-size: 14px;
+    padding: 0 10px;
+    font-size: var(--clubhouse-control-size);
   }
   .space-studio--immersive-editor .clubhouse-editor-name .lucide-paintbrush,
   .clubhouse-editor-dock strong { display: none; }
-  .space-studio--immersive-editor .clubhouse-editor-dock { padding: 5px; gap: 0; --editor-pad: 8px; --editor-gap: 4px; }
+  .space-studio--immersive-editor .clubhouse-editor-dock { padding: 3px; gap: 0; }
+}
+@media (max-width: 720px) {
   .space-studio--immersive-editor .clubhouse-editor-zoom { top: 48%; }
   .group-clubhouse .space-studio--immersive-editor[data-mode]:has(.clubhouse-editor-dock) .space-studio__inventory {
     bottom: calc(var(--clubhouse-base) + 76px);

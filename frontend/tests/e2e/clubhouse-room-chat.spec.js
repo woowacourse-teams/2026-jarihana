@@ -3,7 +3,8 @@ import { group, installApiFixture, leader } from "./api-fixture.js";
 
 test("아지트 대화를 Enter로 주고받고 새로고침한 참가자만 빈 내역으로 돌아온다", async ({ browser, page }) => {
   test.setTimeout(150_000);
-  const guest = await browser.newPage({ baseURL: test.info().project.use.baseURL });
+  const guest = await browser.newPage({ baseURL: test.info().project.use.baseURL,
+    isMobile: true, hasTouch: true, viewport: { width: 844, height: 390 } });
   const peers = new Map();
   let generation = 0;
   let sequence = 0;
@@ -59,9 +60,16 @@ test("아지트 대화를 Enter로 주고받고 새로고침한 참가자만 빈
     await expect(input).toBeFocused();
     await input.fill(text);
     await input.press("Enter");
+    await expect(input).toHaveValue("");
+    await expect(input).toBeFocused();
+    await input.press("Enter");
     await expect(input).toBeHidden();
     await expect(canvas).toBeFocused();
     await expect(chatLog(tab)).toContainText(text);
+    const recent = chatLog(tab).locator("p").last();
+    await expect(recent).toBeInViewport({ ratio: 1 });
+    const bounds = await recent.boundingBox();
+    expect(bounds.x + bounds.width).toBeLessThan(tab.viewportSize().width / 2);
   }
   try {
     await enter(page, leader);
@@ -70,6 +78,16 @@ test("아지트 대화를 Enter로 주고받고 새로고침한 참가자만 빈
     await expect(chatLog(guest)).toBeEmpty();
     await say(guest, "안녕하세요");
     await expect(chatLog(page)).toContainText("하나 안녕하세요");
+    const line = await chatLog(guest).locator("p").last().boundingBox();
+    const point = { x: line.x + line.width / 2, y: line.y + line.height / 2, id: 1 };
+    const touch = await guest.context().newCDPSession(guest);
+    const stick = guest.getByRole("button", { name: "이동 조이스틱" });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...point, y: point.y - 35 }] });
+    await expect(stick).toHaveAttribute("data-active", "");
+    await expect(stick).toHaveAttribute("data-running", "");
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect(guest.getByRole("textbox", { name: "아지트 대화 입력" })).toBeHidden();
     await expect.poll(() => page.evaluate(() => window.drawnRoomSpeech)).toContain("안녕하세요");
     const lastMessage = chatLog(page).locator("p").last();
     const hint = page.getByRole("button", { name: "아지트 대화 열기" });

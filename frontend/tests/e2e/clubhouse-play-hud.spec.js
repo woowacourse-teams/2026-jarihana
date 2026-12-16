@@ -453,6 +453,12 @@ test.describe("touch devices", () => {
     await menu.tap();
     await page.getByRole("button", { name: "화면과 소리" }).tap();
     await expect(thirdPerson).toHaveAttribute("aria-pressed", "true", { timeout: 90_000 });
+    const design = page.getByRole("combobox", { name: "조작 화면 디자인" });
+    await expect(design).toBeInViewport({ ratio: 1 });
+    await design.selectOption("a");
+    await expect(clubhouse).toHaveAttribute("data-hud-layout", "a");
+    await design.selectOption("e");
+    await expect(clubhouse).toHaveAttribute("data-hud-layout", "e");
     await firstPerson.tap();
     await expect(firstPerson).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("dialog", { name: "화면과 소리" }).getByRole("button", { name: "닫기" }).tap();

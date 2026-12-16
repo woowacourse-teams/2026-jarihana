@@ -172,7 +172,11 @@
 }
 
 @media (pointer: coarse) {
-  .group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction .space-studio__interaction-prompt { padding: 10px 17px; }
+  .group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction :is(.space-studio__interaction-prompt, .space-studio__interaction-choices > button),
+  .group-clubhouse[data-hud-layout] .space-studio .room-canvas__primary-action {
+    font-size: 13px;
+  }
+  .group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction .space-studio__interaction-prompt { padding: 6px 12px; }
   .group-clubhouse[data-hud-layout="b"] .space-studio .room-canvas__play-interaction [data-anchored] .space-studio__interaction-prompt { padding: 8px 14px; }
   .group-clubhouse[data-hud-layout="d"] .space-studio .room-canvas__play-interaction .space-studio__interaction-prompt {
     min-height: 44px;

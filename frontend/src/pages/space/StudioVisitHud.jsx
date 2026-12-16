@@ -167,7 +167,7 @@ export default function StudioVisitHud({
       <dl className="clubhouse-play-help">
         <dt>이동</dt><dd><span className="clubhouse-play-hud__keyboard-copy">WASD로 걷기 · Shift를 누른 채 달리기 · Space로 점프</span><span className="clubhouse-play-hud__touch-copy">왼쪽을 누른 채 살짝 밀면 걷고, 끝까지 밀면 달려요. 오른쪽 아래에 점프 버튼이 있어요.</span></dd>
         <dt>둘러보기</dt><dd><span className="clubhouse-play-hud__keyboard-copy">마우스를 움직여 둘러보세요. Q를 누르면 커서가 나타나서 버튼을 클릭할 수 있어요. 빈 곳을 클릭하면 다시 둘러볼 수 있어요.</span><span className="clubhouse-play-hud__touch-copy">오른쪽 화면을 밀어 시선을 돌려요.</span></dd>
-        {roomMessages && <><dt>아지트 대화</dt><dd><span className="clubhouse-play-hud__keyboard-copy">Enter로 입력·전송하고 Esc로 접어요.</span><span className="clubhouse-play-hud__touch-copy">왼쪽 아래 대화 안내를 탭하세요.</span> 새로고침하거나 나가면 내역이 사라져요.</dd></>}
+        {roomMessages && <><dt>아지트 대화</dt><dd><span className="clubhouse-play-hud__keyboard-copy">Enter로 입력하고 보내요. 빈칸에서 Enter를 누르거나 Esc를 누르면 접혀요.</span><span className="clubhouse-play-hud__touch-copy">왼쪽 아래 대화 안내를 탭하세요.</span> 새로고침하거나 나가면 내역이 사라져요.</dd></>}
         <dt className={roomConnected ? undefined : "clubhouse-play-hud__touch-copy"}>인사</dt><dd className={roomConnected ? undefined : "clubhouse-play-hud__touch-copy"}>{roomConnected && <span className="clubhouse-play-hud__keyboard-copy">H를 눌러 인사해요.</span>}<span className="clubhouse-play-hud__touch-copy">오른쪽 손 아이콘을 눌러 인사해요.</span></dd>
         <dt>상호작용</dt><dd><span className="clubhouse-play-hud__keyboard-copy">대상 가까이에서 바라보고 E · 숫자키로 행동 선택 · R로 소품 내려놓기</span><span className="clubhouse-play-hud__touch-copy">가까이에서 대상을 바라보고 화면에 나타나는 행동을 눌러요.</span></dd>
         {(roomPlay || practicePlay) && <>

@@ -188,7 +188,7 @@ export default function ClubhousePlayHud({
           <MenuBack ref={menuAction} onClick={() => setOverlay("menu")} />}
         {overlay === "menu" && <nav aria-label="아지트 메뉴">
           <MenuRow ref={menuAction} icon={Settings2} title="화면과 소리"
-            detail={["시점", onToggleLighting && "조명", onToggleMusicMuted && "음악", onToggleEffectsMuted && "효과음", nearby?.media.enabled && "통화 설정"].filter(Boolean).join(" · ")}
+            detail={[onHudLayoutChange && "화면 디자인", "시점", onToggleMusicMuted && "음악", nearby?.media.enabled && "통화 설정"].filter(Boolean).join(" · ")}
             action="space_play_settings_toggle" onClick={() => setOverlay("settings")} />
           {onOpenFeature && <>
             <MenuRow icon={Megaphone} title="모임 소식" detail="공지 · 활동 기록"
@@ -218,7 +218,7 @@ export default function ClubhousePlayHud({
           <dt>상호작용</dt><dd>물건에 다가가 표시된 행동을 누르세요. <span className="clubhouse-play-hud__keyboard-copy">E로도 할 수 있어요.</span></dd>
           <dt>놀이</dt><dd>{roomPlay || practicePlay ? <>눈덩이를 들고 빈 곳을 누르면 던져요. <span className="clubhouse-play-hud__keyboard-copy">H 인사 · 1 맨손 · 2 눈덩이</span></> :
             <>인사를 눌러 손을 흔들어요. <span className="clubhouse-play-hud__keyboard-copy">H로도 할 수 있어요.</span></>}</dd>
-          {roomMessages && <><dt>대화</dt><dd>대화는 나가면 사라져요. <span className="clubhouse-play-hud__keyboard-copy">Enter로 열고 Esc로 닫아요.</span></dd></>}
+          {roomMessages && <><dt>대화</dt><dd>대화는 나가면 사라져요. <span className="clubhouse-play-hud__keyboard-copy">Enter로 입력하고 보내요. 빈칸에서 Enter를 누르거나 Esc를 누르면 접혀요.</span></dd></>}
           <dt className="clubhouse-play-hud__touch-copy clubhouse-play-help__browser">브라우저 화면</dt>
           <dd className="clubhouse-play-hud__touch-copy clubhouse-play-help__browser">
             {onRequestFullscreen ? <>

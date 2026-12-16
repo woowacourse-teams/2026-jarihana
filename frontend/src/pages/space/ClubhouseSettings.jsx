@@ -26,6 +26,7 @@ export function ClubhouseSettings({
         <NearbyCallSettings {...nearby} inline />
       </>}
     </> : <>
+      {onLayoutChange && <ClubhouseLayoutSettings value={layout} onChange={onLayoutChange} />}
       {view && <div className="clubhouse-menu-segments clubhouse-menu-views" role="group" aria-label="시점">
         <button type="button" aria-pressed={view === "firstPerson"} data-ph-capture-attribute-action="space_mode_first_person"
           onClick={() => onViewChange("firstPerson")}><Eye aria-hidden="true" />1인칭</button>
@@ -36,7 +37,6 @@ export function ClubhouseSettings({
       {lighting.change && <MenuSwitch icon={Lightbulb} label="전체 조명" value={lighting.value}
         action={ROOM_LIGHT_TOGGLE_ACTION} onClick={lighting.change} />}
       {postProcessingControl}
-      {onLayoutChange && <ClubhouseLayoutSettings value={layout} onChange={onLayoutChange} />}
     </>}
   </>;
 }

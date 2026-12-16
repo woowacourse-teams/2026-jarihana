@@ -134,7 +134,7 @@ function EditorDialog({ dialog, open, onSelect, onExit, onMusic, onHide, setting
       <MenuBack ref={menuAction} onClick={() => open("menu")} />}
     {dialog === "menu" && <nav aria-label="아지트 메뉴">
       <MenuRow ref={menuAction} icon={Settings2} title="화면과 소리"
-        detail={["시점", settings.lighting.change && "조명", settings.music.change && "음악", "효과음"].filter(Boolean).join(" · ")}
+        detail={[settings.onLayoutChange && "화면 디자인", "시점", settings.lighting.change && "조명", settings.music.change && "음악", "효과음"].filter(Boolean).join(" · ")}
         action="space_play_settings_toggle" onClick={() => open("settings")} />
       <MenuRow icon={CircleHelp} title="조작 도움말" action="space_play_help_open" onClick={() => open("help")} />
       <MenuRow icon={Music} title="모임 음악" action="space_music_open" onClick={onMusic} />

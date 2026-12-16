@@ -46,13 +46,13 @@ export function RoomChat({ messages, sendChat, connected, open, onOpen, onClose,
     event.preventDefault();
     const text = draft.trim();
     if (!text || composing.current || !connected || pending.current) return;
+    input.current?.focus({ preventScroll: true });
     pending.current = true;
     setSending(true);
     setError("");
     try {
       await sendChat(text);
       setDraft("");
-      if (panel.current && (panel.current.contains(document.activeElement) || document.activeElement === document.body)) close();
     } catch (failure) {
       setError(failure.message || "메시지를 보내지 못했어요.");
     } finally {
@@ -82,7 +82,13 @@ export function RoomChat({ messages, sendChat, connected, open, onOpen, onClose,
               if (event.key === "Enter") event.preventDefault();
               return;
             }
-            if (event.key === "Enter" && event.repeat) event.preventDefault();
+            if (event.key === "Enter" && (event.repeat || !draft.trim())) {
+              event.preventDefault();
+              if (!event.repeat && !pending.current) {
+                setDraft("");
+                close();
+              }
+            }
             if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); }
           }} />
         <button type="submit" disabled={!connected || sending || !draft.trim()} aria-label="보내기"
