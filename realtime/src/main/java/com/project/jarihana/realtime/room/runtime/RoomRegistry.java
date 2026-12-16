@@ -75,7 +75,7 @@ public final class RoomRegistry {
         socketMetrics = new RealtimeSocketMetrics(metrics);
         roomWorkers = pool("room-", Math.min(8, Math.max(2, Runtime.getRuntime().availableProcessors())), properties.maxRooms() * 2);
         databaseWorkers = pool("room-db-", 8, 128);
-        writers = pool("socket-writer-", 16, properties.maxConnections());
+        writers = Executors.newVirtualThreadPerTaskExecutor();
         closers = pool("socket-close-", 8, properties.maxConnections());
         scheduler = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("room-tick-", 0).factory());
         metrics.gauge("realtime.connections", peers, Map::size);
@@ -133,7 +133,10 @@ public final class RoomRegistry {
                 if (!(chatFlag instanceof Boolean roomChat)) throw new RuleViolation("INVALID_MESSAGE");
                 Object mediaFlag = message.getOrDefault("nearbyMediaRoster", false);
                 if (!(mediaFlag instanceof Boolean nearbyMedia)) throw new RuleViolation("INVALID_MESSAGE");
-                if (!peer.beginAuth(seatRefs, roomChat, nearbyMedia)) throw new RuleViolation("ALREADY_AUTHENTICATED");
+                if (!(message.getOrDefault("movementAck", false) instanceof Boolean movementAck)) {
+                    throw new RuleViolation("INVALID_MESSAGE");
+                }
+                if (!peer.beginAuth(seatRefs, roomChat, nearbyMedia, movementAck)) throw new RuleViolation("ALREADY_AUTHENTICATED");
                 Object raw = message.get("token");
                 if (!(raw instanceof String token) || token.length() > 4096) throw new RuleViolation("INVALID_TOKEN");
                 submit(() -> authenticate(peer, token), () -> reject(peer, "OVERLOADED"));

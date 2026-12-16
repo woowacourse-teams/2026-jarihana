@@ -93,6 +93,8 @@ export function createRoomConnection({ groupId, store, admission = requestRoomAd
       socket = new Socket(ticket.websocketUrl);
       const activeSocket = socket;
       let joined = false;
+      let movementAck = false;
+      let receivedFrames = 0;
       function refreshTicket() {
         if (joined || refreshedTicket) return false;
         refreshedTicket = true;
@@ -105,7 +107,7 @@ export function createRoomConnection({ groupId, store, admission = requestRoomAd
         if (!active()) { activeSocket.close(); return; }
         // Only preempt once. A client clock ahead of the server must not trap us in a retry loop.
         if (ticket.expiresAt <= now() && refreshTicket()) return;
-        send({ type: "AUTH_JOIN", protocolVersion: 1, token: ticket.token, seatRefs: true, roomChat: true, nearbyMediaRoster: true });
+        send({ type: "AUTH_JOIN", protocolVersion: 1, token: ticket.token, seatRefs: true, roomChat: true, nearbyMediaRoster: true, movementAck: true });
         clearTimeout(authTimer);
         authTimer = setTimeout(() => reconnect(activeSocket), 10000);
         lastReceived = now();
@@ -121,9 +123,17 @@ export function createRoomConnection({ groupId, store, admission = requestRoomAd
         try { message = parseRoomMessage(data); } catch (error) { finish(error); return; }
         if (["ROOM_SNAPSHOT", "ROOM_STATE", "MOVEMENT_FRAME"].includes(message.type)) {
           if (message.roomId !== String(groupId)) { finish(new RoomConnectionError("ROOM_MISMATCH", "공간 연결을 다시 확인해 주세요.")); return; }
+          // Acknowledge receipt even during resync so the snapshot behind a waiting frame can arrive.
+          if (movementAck && message.type === "MOVEMENT_FRAME" &&
+              message.connectionGeneration === store.getState().connectionGeneration &&
+              message.roomEpoch === store.getState().roomEpoch) {
+            receivedFrames += 1;
+            if (receivedFrames % 2 === 0) send({ type: "MOVEMENT_ACK", ...context(), frameSeq: message.frameSeq });
+          }
           if (resyncPending && message.type !== "ROOM_SNAPSHOT") return;
           if (message.type === "ROOM_SNAPSHOT") {
             clearTimeout(authTimer); clearTimeout(resyncTimer); attempts = 0; resyncPending = false;
+            movementAck = message.movementAck === true;
             joined = true; refreshedTicket = false;
           }
           const result = store.apply(message);
