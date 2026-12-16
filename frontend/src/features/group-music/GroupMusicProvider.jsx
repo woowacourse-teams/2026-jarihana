@@ -1,4 +1,4 @@
-import { createContext, useContext, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, ListMusic, Music, Plus } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -13,8 +13,45 @@ import "./groupMusic.css";
 const MusicContext = createContext({ openMusic: () => {}, musicOpen: false, muted: false, toggleMuted: undefined });
 export const useGroupMusic = () => useContext(MusicContext);
 export function GroupMusicHeaderSlot() {
-  const { groupId, setHeaderSlot } = useGroupMusic();
-  return groupId ? <div className="group-music__header-slot" ref={setHeaderSlot} /> : null;
+  const { groupId, setHeaderSlot, hudArtwork } = useGroupMusic();
+  const slotRef = useRef(null);
+  const attachSlot = useCallback((node) => {
+    slotRef.current = node;
+    setHeaderSlot(node);
+  }, [setHeaderSlot]);
+  useLayoutEffect(() => {
+    const headerSlot = slotRef.current;
+    if (!headerSlot || !hudArtwork) return undefined;
+    const clubhouse = hudArtwork.closest(".group-clubhouse");
+    if (!clubhouse) return undefined;
+
+    function alignWithHudMusic() {
+      const { left, top, width, height } = hudArtwork.getBoundingClientRect();
+      headerSlot.style.setProperty("--music-hud-x", `${left + width / 2}px`);
+      headerSlot.style.setProperty("--music-hud-y", `${top + height / 2}px`);
+      headerSlot.style.setProperty("--music-thumbnail-scale", width / 200);
+    }
+    alignWithHudMusic();
+    const resize = new ResizeObserver(alignWithHudMusic);
+    resize.observe(clubhouse);
+    resize.observe(hudArtwork);
+    // Folding moves the thumbnail without changing its size.
+    const bar = hudArtwork.closest(".clubhouse-music__bar");
+    if (bar) resize.observe(bar);
+    const position = new MutationObserver(alignWithHudMusic);
+    position.observe(clubhouse, { attributeFilter: ["style", "data-iphone-top", "data-clubhouse-rotated"] });
+    window.addEventListener("resize", alignWithHudMusic);
+    return () => {
+      resize.disconnect();
+      position.disconnect();
+      window.removeEventListener("resize", alignWithHudMusic);
+      headerSlot.style.removeProperty("--music-hud-x");
+      headerSlot.style.removeProperty("--music-hud-y");
+      headerSlot.style.removeProperty("--music-thumbnail-scale");
+    };
+  }, [hudArtwork, groupId]);
+  return groupId ? <div className="group-music__header-slot" ref={attachSlot}
+    data-music-hud={hudArtwork ? "" : undefined} /> : null;
 }
 export function musicGroupId(pathname) {
   const id = /^\/groups\/([1-9]\d*)(?:\/space)?\/?$/.exec(pathname)?.[1];
@@ -32,7 +69,7 @@ function QueueArtwork({ url }) {
 }
 
 function MusicPanel({ groupId, memberId, snapshot, onSnapshot, refresh, connectionError, headerSlot,
-  expanded, setExpanded, audioPreferences, setAudioPreferences, muteControlRef }) {
+  expanded, setExpanded, audioPreferences, setAudioPreferences, muteControlRef, hudArtwork, hudControls }) {
   const { music } = snapshot;
   const canEdit = Boolean(memberId && snapshot.canEdit);
   const canAdd = Boolean(memberId && (snapshot.canAdd ?? canEdit));
@@ -126,7 +163,10 @@ function MusicPanel({ groupId, memberId, snapshot, onSnapshot, refresh, connecti
     if (!restoreToggleFocus.current) return;
     restoreToggleFocus.current = false;
     panelToggle.current?.focus({ preventScroll: true });
-  }, [expanded]);
+    if (!expanded && document.activeElement !== panelToggle.current) {
+      (hudArtwork?.closest("button") ?? headerSlot.querySelector(".group-music__mini--header .group-music__icon-button"))?.focus({ preventScroll: true });
+    }
+  }, [expanded, headerSlot, hudArtwork]);
   useEffect(() => {
     if (!expanded || !adding) return;
     addForm.current?.scrollIntoView?.({ block: "nearest" });
@@ -170,7 +210,7 @@ function MusicPanel({ groupId, memberId, snapshot, onSnapshot, refresh, connecti
         <section className="group-music__current" aria-label="현재 재생">
           {expanded && <h2>현재 재생</h2>}
           {music.enabled
-            ? <YoutubePlayer muteControlRef={muteControlRef} audioPreferences={audioPreferences} onAudioPreferencesChange={setAudioPreferences}
+            ? <YoutubePlayer hudControls={hudControls} muteControlRef={muteControlRef} audioPreferences={audioPreferences} onAudioPreferencesChange={setAudioPreferences}
                 snapshot={snapshot} canEdit={canEdit} commandPending={Boolean(pending)} onCommand={commandPlayback}
                 onSkip={skip} onAdvance={advance} expanded={expanded} queueId={queueId} queueToggle={panelToggle}
                 onToggleQueue={togglePanel} headerSlot={headerSlot} canListenLocally={canAdd} />
@@ -274,14 +314,18 @@ function MusicSession({ groupId, memberId, authReady, children }) {
   const [snapshot, setSnapshot] = useState(null);
   const scheduledSnapshot = useScheduledPlayback(snapshot);
   const [headerSlot, setHeaderSlot] = useState(null);
+  const [hudArtwork, setHudArtwork] = useState(null);
+  const [hudControls, setHudControls] = useState(null);
+  const showMusicWidget = Boolean(scheduledSnapshot?.music.enabled && !musicOpen);
   const openMusic = useCallback(() => setMusicOpen(true), []);
   const toggleMuted = useCallback(() => {
     if (muteControlRef.current) muteControlRef.current();
     else setAudioPreferences((current) => ({ ...current, muted: !current.muted }));
   }, []);
   const { muted } = audioPreferences;
-  const context = useMemo(() => ({ groupId, setHeaderSlot, openMusic, musicOpen, muted, toggleMuted }),
-    [groupId, openMusic, musicOpen, muted, toggleMuted]);
+  const context = useMemo(() => ({ groupId, setHeaderSlot, openMusic, musicOpen, muted, toggleMuted,
+    hudArtwork, musicWidget: showMusicWidget ? { setHudArtwork, setHudControls } : null }),
+    [groupId, openMusic, musicOpen, muted, toggleMuted, showMusicWidget, hudArtwork]);
   const accept = useCallback((incoming) => {
     const stamped = Number.isFinite(incoming.receivedAt) ? incoming : stampMusicSnapshot(incoming);
     setSnapshot((current) => acceptMusicSnapshot(current, stamped));
@@ -300,7 +344,7 @@ function MusicSession({ groupId, memberId, authReady, children }) {
     {headerSlot && scheduledSnapshot && createPortal(
       <MusicPanel groupId={groupId} memberId={memberId} snapshot={scheduledSnapshot} headerSlot={headerSlot}
         expanded={musicOpen} setExpanded={setMusicOpen} audioPreferences={audioPreferences} setAudioPreferences={setAudioPreferences}
-        muteControlRef={muteControlRef}
+        muteControlRef={muteControlRef} hudArtwork={hudArtwork} hudControls={hudControls}
         onSnapshot={accept} refresh={query.refetch} connectionError={!connected && query.isError} />,
       headerSlot
     )}

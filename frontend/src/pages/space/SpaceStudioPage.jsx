@@ -238,7 +238,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   }, [groupSpeech, roomChatEnabled, roomMessages]);
   const canToggleLighting = !shared || capabilitiesFor(ROOM_LIGHT_SWITCH_ID).capabilities.includes("switchable");
   const [capturedPhoto, setCapturedPhoto] = useState(null);
-  const { openMusic } = useGroupMusic();
+  const { openMusic, musicWidget } = useGroupMusic();
   const [initial] = useState(() => initialRoom ? { room: initialRoom, warning: "" } : readInitialRoom(initialBlueprint));
   const [history, dispatch] = useReducer(historyReducer, { past: [], present: initial.room, future: [] });
   const [savedRoom, setSavedRoom] = useState(initial.room);
@@ -1200,7 +1200,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
           roomConnected={realtimeStatus.status === "connected"} roomPlay={shared && realtimeStatus.roomPlay}
           practicePlay={christmasVisit && !sceneRealtime}
           onDecorate={editPermission && clubhouse?.canDecorate !== false ? toggleSpaceMode : undefined}
-          musicMuted={clubhouse?.muted} onToggleMusicMuted={clubhouse?.toggleMuted}
+          musicWidget={musicWidget} musicMuted={clubhouse?.muted} onToggleMusicMuted={clubhouse?.toggleMuted}
           effectsMuted={effectsMuted} onToggleEffectsMuted={() => setEffectsMuted(muted => !muted)} postProcessingControl={postProcessingControl}
           generalLighting={generalLighting} onToggleLighting={canToggleLighting ? toggleGeneralLighting : undefined}
           inputBlocked={Boolean(clubhouse?.inputBlocked || capturedPhoto || openProjector || shareListOpen || media.local?.phase === "selecting" || christmas.dialog)} onOverlayChange={setPlayOverlay} ready={sceneReady} />}
