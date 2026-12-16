@@ -44,7 +44,7 @@ export function createNearbyMedia(runtime, loadSdk = () => import("livekit-clien
   }
   function activeRoster() {
     const list = store?.getNearbyMedia();
-    return enabled() && list && (!session || (list.mediaSeq > session.initialMediaSeq &&
+    return enabled() && runtime.connection.ready() && list && (!session || (list.mediaSeq > session.initialMediaSeq &&
       Date.now() - list.receivedAt < MAX_LIST_AGE_MS)) ? list.peers : null;
   }
   function nearby() {
@@ -258,7 +258,10 @@ export function createNearbyMedia(runtime, loadSdk = () => import("livekit-clien
   }
   function sync() {
     if (!observing) return;
-    if (!enabled() || !runtime.connection.ready()) { close(); return; }
+    const { status, nearbyMedia } = store.getStatus();
+    if (!nearbyMedia || (status !== "connected" && status !== "syncing")) { close(); return; }
+    const syncing = status === "syncing" || !runtime.connection.ready();
+    if (syncing && !session) return;
     if (session) {
       const now = Date.now();
       // A suspended tab may receive queued messages before its timer fires.
@@ -272,7 +275,8 @@ export function createNearbyMedia(runtime, loadSdk = () => import("livekit-clien
       const currentList = list && list.mediaSeq > session.initialMediaSeq;
       if (currentList) session.lastListAt = list.receivedAt;
       const age = now - session.lastListAt;
-      const paused = age >= MAX_LIST_AGE_MS;
+      // A snapshot clears the roster. Keep capture paused until the same connection supplies a fresh list.
+      const paused = syncing || (session.paused && !currentList) || age >= MAX_LIST_AGE_MS;
       clearTimeout(expiryTimer);
       expiryTimer = setTimeout(sync, (paused ? DEVICE_TIMEOUT_MS : MAX_LIST_AGE_MS) - age);
       applyPermissions();

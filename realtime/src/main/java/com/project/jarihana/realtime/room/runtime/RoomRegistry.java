@@ -151,6 +151,11 @@ public final class RoomRegistry {
         if (peer != null) reject(peer, "INVALID_MESSAGE");
     }
 
+    public void transportError(String socketId) {
+        Peer peer = peers.get(socketId);
+        if (peer != null) peer.close(4004, "TRANSPORT_ERROR");
+    }
+
     public void disconnected(String socketId) {
         disconnected(socketId, CloseStatus.NO_CLOSE_FRAME);
     }
