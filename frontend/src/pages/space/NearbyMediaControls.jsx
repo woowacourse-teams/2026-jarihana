@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CircleAlert, CircleCheck, Headphones, HeadphoneOff, LoaderCircle, Mic, MicOff, Video, VideoOff, X } from "lucide-react";
+import { ChevronDown, ChevronUp, CircleAlert, CircleCheck, Headphones, HeadphoneOff, LoaderCircle, MessageCircle, Mic, MicOff, Video, VideoOff, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { Modal } from "../../shared/ui/index.js";
 import { ClubhouseConfirm, MenuSwitch } from "./ClubhouseMenu.jsx";
@@ -10,6 +10,29 @@ const devices = [
   { id: "camera", label: "웹캠", action: "space_webcam_toggle", onIcon: Video, offIcon: VideoOff }
 ];
 
+export function ChatToolsToggle({ open, media, onClick }) {
+  const active = open ? [] : devices.filter(({ id }) => media?.[id] || media?.[id + "Pending"]);
+  const title = open ? "아지트 대화 도구 접기" : "아지트 대화 도구 펼치기";
+  const status = active.map(({ id, label }) => `${label} ${deviceStatus(media, id)}`);
+  return <button type="button" className="clubhouse-chat-toggle" aria-expanded={open}
+    aria-label={[title, ...status].join(" · ")}
+    title={title} data-ph-capture-attribute-action="space_chat_tools_toggle" onClick={onClick}>
+    {open ? <ChevronDown aria-hidden="true" /> : <>
+      <MessageCircle aria-hidden="true" />대화
+      {active.map(({ id, onIcon: Icon }) => <span key={id} aria-hidden="true">
+        <Icon />{deviceStatus(media, id)}
+      </span>)}
+      <ChevronUp aria-hidden="true" />
+    </>}
+  </button>;
+}
+
+function deviceStatus(media, id) {
+  if (media[id + "Pending"]) return "연결 중";
+  if (!media[id]) return "꺼짐";
+  return media.paused ? "일시 중지" : "켜짐";
+}
+
 function LocalPreview({ video }) {
   const preview = useRef(null);
   useEffect(() => {
@@ -19,13 +42,13 @@ function LocalPreview({ video }) {
   return <div className="nearby-media__preview" ref={preview} role="img" aria-label="내 웹캠 미리보기" />;
 }
 
-function DeviceButton({ device, docked, on, pending, paused, disabled, onClick }) {
+function DeviceButton({ device, docked, media, disabled, onClick }) {
+  const on = media[device.id];
+  const pending = media[device.id + "Pending"];
   const { label, action, onIcon, offIcon } = device;
   const Icon = pending ? LoaderCircle : on ? onIcon : offIcon;
   const title = label + (pending ? " 요청 취소" : on ? " 끄기" : " 켜기");
-  let status = "꺼짐";
-  if (pending) status = docked ? "연결 중" : "연결 중 · 취소";
-  else if (on) status = paused ? "일시 중지" : "켜짐";
+  const status = pending && !docked ? "연결 중 · 취소" : deviceStatus(media, device.id);
   return <button type="button" className={`${docked ? "clubhouse-tool" : "space-studio__edge-button"} nearby-media__device`}
     disabled={disabled && !on && !pending} aria-pressed={Boolean(on)} aria-busy={pending || undefined}
     title={title} aria-label={title} data-ph-capture-attribute-action={action} onClick={onClick}>
@@ -51,7 +74,7 @@ export function NearbyCallSettings({ controller, media, inline = false }) {
   </>;
 }
 
-export function NearbyMediaControls({ controller, media, firstPerson, docked, disabled, dialog, onDialogChange, noticeTarget }) {
+export function NearbyMediaControls({ controller, media, firstPerson, docked, collapsed, disabled, dialog, onDialogChange, noticeTarget }) {
   const [informed, setInformed] = useState(false);
   const { audioBlocked, audioMuted, error, errorDevice, localVideo, paused } = media;
   const [feedback, setFeedback] = useState(null);
@@ -131,12 +154,9 @@ export function NearbyMediaControls({ controller, media, firstPerson, docked, di
   </>;
 
   return <div className="nearby-media" role="group" aria-label="주변 사람과 대화">
-    <div className="nearby-media__buttons">
-      {devices.map(device => {
-        const { id } = device;
-        return <DeviceButton key={id} docked={docked} device={device} on={media[id]} pending={media[id + "Pending"]}
-          paused={paused} disabled={disabled || paused} onClick={() => request(device)} />;
-      })}
+    <div className="nearby-media__buttons" hidden={collapsed}>
+      {devices.map(device => <DeviceButton key={device.id} docked={docked} device={device} media={media}
+        disabled={disabled || paused} onClick={() => request(device)} />)}
     </div>
     {firstPerson && localVideo && <LocalPreview video={localVideo} />}
     {noticeTarget ? createPortal(notices, noticeTarget) : notices}

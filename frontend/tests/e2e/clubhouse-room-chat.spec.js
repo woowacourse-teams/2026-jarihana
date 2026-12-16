@@ -99,6 +99,8 @@ test("아지트 대화를 Enter로 주고받고 새로고침한 참가자만 빈
     await expect.poll(() => page.evaluate(() => window.drawnRoomSpeech)).toContain("안녕하세요");
     const lastMessage = chatLog(page).locator("p").last();
     const hint = page.getByRole("button", { name: "아지트 대화 열기" });
+    await expect(hint).toBeHidden();
+    await page.getByRole("button", { name: /대화 도구 펼치기/ }).click();
     await expect(hint).toHaveAttribute("aria-keyshortcuts", "Enter");
     await hint.click();
     const input = page.getByRole("textbox", { name: "아지트 대화 입력" });
@@ -115,6 +117,11 @@ test("아지트 대화를 Enter로 주고받고 새로고침한 참가자만 빈
     await say(page, "다시 왔어요");
     await expect(chatLog(guest)).toContainText("자리 다시 왔어요");
 
+    const tools = guest.getByRole("button", { name: /대화 도구 (펼치기|접기)/ });
+    await expect(tools).toHaveAttribute("aria-expanded", "false");
+    await tools.tap();
+    await expect(tools).toHaveAttribute("aria-expanded", "true");
+    await expect(guest.getByRole("button", { name: "인사", exact: true })).toBeVisible();
     const composer = guest.getByRole("textbox", { name: "아지트 대화 입력" });
     for (const [width, height, available] of [[844, 390, 152], [390, 844, 398]]) {
       await guest.setViewportSize({ width, height });
@@ -151,6 +158,9 @@ test("아지트 대화를 Enter로 주고받고 새로고침한 참가자만 빈
         delete window.visualViewport.offsetTop;
       });
     }
+    await tools.tap();
+    await expect(guest.getByRole("button", { name: "아지트 대화 열기" })).toBeHidden();
+    await expect(chatLog(guest)).toContainText("모바일에서 보내기");
   } finally {
     await guest.close();
   }

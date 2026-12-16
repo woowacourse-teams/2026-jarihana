@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
-import { NearbyMediaControls } from "./NearbyMediaControls.jsx";
+import { ChatToolsToggle, NearbyMediaControls } from "./NearbyMediaControls.jsx";
 
 function setup(docked = false) {
   const controller = { toggleCamera: jest.fn(), toggleMicrophone: jest.fn(), toggleAudio: jest.fn(),
@@ -22,6 +22,26 @@ function setup(docked = false) {
 }
 
 const button = name => screen.getByRole("button", { name });
+
+test("collapsed tools identify live devices without stopping the preview or capture", () => {
+  const localVideo = document.createElement("video");
+  const media = { camera: true, localVideo, microphonePending: true };
+  const controller = { toggleMicrophone: jest.fn(), toggleCamera: jest.fn() };
+  const controls = open => <>
+    <ChatToolsToggle media={media} open={open} />
+    <NearbyMediaControls media={media} controller={controller} firstPerson docked collapsed={!open} />
+  </>;
+  const { rerender } = render(controls(true));
+  expect(button("웹캠 끄기")).toBeVisible();
+  rerender(controls(false));
+  expect(button(/대화 도구 펼치기 · 마이크 연결 중 · 웹캠 켜짐/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "웹캠 끄기" })).toBeNull();
+  expect(screen.getByRole("img", { name: "내 웹캠 미리보기" })).toContainElement(localVideo);
+  rerender(controls(true));
+  expect(button("마이크 요청 취소")).toBeVisible();
+  expect(controller.toggleCamera).not.toHaveBeenCalled();
+  expect(controller.toggleMicrophone).not.toHaveBeenCalled();
+});
 
 test("call settings show the echo preference, pending and failure states without starting capture", () => {
   const { controller, update } = setup();

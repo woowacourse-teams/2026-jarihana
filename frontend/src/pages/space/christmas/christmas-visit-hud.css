@@ -1,4 +1,5 @@
-.group-clubhouse:is([data-theme="christmas"], [data-hud-layout="e"]) {
+body:has(.group-clubhouse--expanded[data-hud-layout="e"]),
+.group-clubhouse[data-theme="christmas"] {
   --christmas-hud-surface: #102125f2;
   --christmas-hud-raised: #284b46;
   --christmas-hud-text: #fdf2d6;

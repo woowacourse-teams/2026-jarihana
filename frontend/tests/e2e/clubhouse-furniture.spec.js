@@ -17,6 +17,9 @@ test.describe("모바일 꾸미기", () => {
     await page.getByRole("button", { name: "메뉴 펼치기" }).tap({ timeout: 90_000 });
     await page.getByRole("button", { name: "아지트 꾸미기", exact: true }).tap();
     const inventory = page.locator(".space-studio__inventory summary");
+    const panel = "rgb(16, 33, 37)";
+    const hover = { a: "rgb(239, 244, 245)", b: "rgb(43, 54, 80)", c: "rgb(244, 234, 214)",
+      d: "rgb(255, 226, 165)", e: "rgb(40, 75, 70)" };
     await expect(inventory).toBeVisible();
     for (const [width, height] of [[844, 390], [568, 320], [390, 844]]) {
       await page.setViewportSize({ width, height });
@@ -45,6 +48,7 @@ test.describe("모바일 꾸미기", () => {
       await inventory.tap({ trial: true });
       await page.getByRole("button", { name: "가구 추가", exact: true }).tap();
       const catalog = page.locator(".space-studio__dock");
+      await expect(catalog).toHaveCSS("background-color", panel);
       expect((await catalog.boundingBox()).height).toBeLessThan(height * .25);
       await page.getByRole("button", { name: "가구·조명" }).tap();
       await expect(page.getByRole("group", { name: "에셋 모음" })).toBeHidden();
@@ -59,8 +63,13 @@ test.describe("모바일 꾸미기", () => {
       await page.getByRole("button", { name: "화면과 소리" }).tap();
       const settings = page.getByRole("dialog", { name: "화면과 소리" });
       await settings.getByRole("combobox", { name: "조작 화면 디자인" }).selectOption(layout);
+      if (layout === "e") await expect(settings).toHaveCSS("background-color", panel);
       await settings.getByRole("button", { name: "닫기", exact: true }).tap();
-      await page.getByRole("button", { name: "완료", exact: true }).tap({ trial: true });
+      // Touch browsers can keep :hover after a tap even though (hover: hover) is false.
+      const done = page.getByRole("button", { name: "완료", exact: true });
+      await done.hover();
+      await expect(done).toHaveCSS("background-color", hover[layout]);
+      await done.tap({ trial: true });
       const menu = await page.locator(".clubhouse-editor-name").boundingBox();
       const zoom = await page.locator(".clubhouse-editor-zoom").boundingBox();
       expect(zoom.x + zoom.width).toBe(568 - menu.x);

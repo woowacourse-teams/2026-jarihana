@@ -7,8 +7,8 @@ import { Modal } from "../../shared/ui/index.js";
 import { ClubhouseHint } from "./ClubhouseHint.jsx";
 import { clubhouseLayout } from "./clubhouseLayouts.js";
 import { ClubhouseConfirm, ClubhouseMenuButton, ExitMenuRow, MenuBack, MenuRow } from "./ClubhouseMenu.jsx";
-import { NearbyMediaControls } from "./NearbyMediaControls.jsx";
-import { ChatTool } from "./ClubhousePlayTools.jsx";
+import { ChatToolsToggle, NearbyMediaControls } from "./NearbyMediaControls.jsx";
+import { ClubhouseTool } from "./ClubhousePlayTools.jsx";
 import { RoomChat } from "./RoomChat.jsx";
 import { ClubhouseControlGuide } from "./ClubhouseControlGuide.jsx";
 import { ClubhouseSettings } from "./ClubhouseSettings.jsx";
@@ -95,10 +95,12 @@ export default function ClubhousePlayHud({
   const guideOpen = overlay === "guide" && ready && !inputBlocked;
   const visibleOverlay = overlay === "guide" && !guideOpen ? null : overlay;
   const hasUnread = unreadCount > 0;
-  const roomChatAvailable = Boolean(roomMessages);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const media = nearby?.media.enabled ? nearby.media : null;
+  const hasTools = Boolean(roomMessages || media);
   const setPlayToolsOutlet = useCallback((node) => {
-    playToolsRef(node ? { node, layout: toolLayout, openChat: roomChatAvailable ? () => setOverlay("roomChat") : undefined } : null);
-  }, [playToolsRef, roomChatAvailable, toolLayout]);
+    playToolsRef(node ? { node, layout: toolLayout } : null);
+  }, [playToolsRef, toolLayout]);
 
   if (shareDialog && screenShare?.active !== (overlay === "stopShare")) setOverlay(null);
   if (overlay && overlay !== "guide" && (inputBlocked || (mediaDialog && !nearby?.media.enabled) || (roomChatOpen && !roomMessages))) setOverlay(null);
@@ -143,14 +145,15 @@ export default function ClubhousePlayHud({
         <ClubhouseHint ready={dragLook && ready} hidden={visibleOverlay || inputBlocked} />
 
         <div className="clubhouse-play-hud__bar" inert={inputBlocked || roomChatOpen}>
-          <div className="clubhouse-play-hud__dock clubhouse-surface" role="group" aria-label="아지트 도구">
-            {nearby?.media.enabled && <NearbyMediaControls {...nearby} noticeTarget={noticeTarget} firstPerson={view === "firstPerson"} docked
-              disabled={!ready}
+          <div className="clubhouse-play-hud__dock clubhouse-surface" role="group" aria-label="아지트 도구"
+            data-folded={(hasTools && !toolsOpen) || undefined}>
+            {hasTools && <ChatToolsToggle open={toolsOpen} media={media} onClick={() => setToolsOpen(!toolsOpen)} />}
+            {media && <NearbyMediaControls {...nearby} noticeTarget={noticeTarget} firstPerson={view === "firstPerson"} docked
+              collapsed={!toolsOpen} disabled={!ready}
               dialog={mediaDialog ? overlay : null} onDialogChange={setOverlay} />}
-            <div className="clubhouse-play-hud__social">
-              {roomChatAvailable && toolLayout !== "pocket" && <ChatTool onClick={() => setOverlay("roomChat")} />}
-              <div className="clubhouse-play-hud__play-target" ref={setPlayToolsOutlet} />
-            </div>
+            {toolsOpen && roomMessages && <ClubhouseTool icon={MessageCircle} label="아지트 대화 열기" caption="대화"
+              action="space_chat_open" aria-keyshortcuts="Enter" onClick={() => setOverlay("roomChat")} />}
+            <div className="clubhouse-play-hud__play-target" ref={setPlayToolsOutlet} />
           </div>
         </div>
         {roomMessages && <RoomChat hideToggle touch={touch} blocked={inputBlocked || (visibleOverlay && !roomChatOpen)}

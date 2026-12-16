@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Hand, MessageCircle, Smile, Snowflake, X } from "lucide-react";
+import { Hand, Smile, Snowflake, X } from "lucide-react";
 
 export function ClubhouseTool({ icon: Icon, label, action, caption, children, className = "", ...props }) {
   return <button type="button" className={`clubhouse-tool ${className}`} aria-label={label} title={label}
@@ -10,12 +10,7 @@ export function ClubhouseTool({ icon: Icon, label, action, caption, children, cl
   </button>;
 }
 
-export function ChatTool({ onClick, onKeyDown }) {
-  return <ClubhouseTool icon={MessageCircle} label="아지트 대화 열기" caption="대화"
-    action="space_chat_open" aria-keyshortcuts="Enter" onClick={onClick} onKeyDown={onKeyDown} />;
-}
-
-export function ClubhousePlayTools({ layout, canGreet, canPlay, snow, onCommand, openChat, inert }) {
+export function ClubhousePlayTools({ layout, canGreet, canPlay, snow, onCommand, inert }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef(null);
   const compact = layout === "pocket";
@@ -45,10 +40,9 @@ export function ClubhousePlayTools({ layout, canGreet, canPlay, snow, onCommand,
     inert={inert}
     onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
     {!direct && <ClubhouseTool ref={trigger} onKeyDown={closeOnEscape} className="clubhouse-play-tools__trigger"
-      icon={compact && open ? X : Smile} label={compact ? (open ? "접기" : "대화와 놀이") : "놀이"}
+      icon={compact && open ? X : Smile} label={compact && open ? "접기" : "놀이"}
       caption={!compact && "놀이"} action="space_play_tools_toggle" aria-expanded={open} onClick={() => setOpen(!open)} />}
     {(open || direct) && <div className="clubhouse-play-tools__choices clubhouse-surface" role="group" aria-label="놀이">
-      {compact && openChat && <ChatTool onKeyDown={closeOnEscape} onClick={() => { setOpen(false); openChat(); }} />}
       {direct && throwing ? held : <>
         <ClubhouseTool className="clubhouse-play-tools__secondary" onKeyDown={closeOnEscape} icon={Hand} label="인사" caption="인사" action="space_member_greet"
           aria-keyshortcuts="H" disabled={!canGreet} onClick={() => run("greet")} />

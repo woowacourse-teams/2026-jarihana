@@ -20,6 +20,7 @@ import { meetingTypeLabel, typeBadgeTone, typeLabel } from "./pageUtils.js";
 import "../space/studio-hud-theme.css";
 import "./group-clubhouse.css";
 import "../space/christmas/christmas-visit-hud.css";
+import "../space/clubhouse-theme.css";
 import "../space/clubhouseSurfaces.css";
 import "../space/clubhouse-layout.css";
 import "../space/clubhouse-touch.css";

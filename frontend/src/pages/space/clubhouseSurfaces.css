@@ -1,113 +1,5 @@
-/* Modal portals are siblings of the app, so they inherit the same HUD palette from body. */
-body:has(.group-clubhouse--expanded) {
-  --clubhouse-ink: #452e2b;
-  --clubhouse-muted: #79605a;
-  --clubhouse-accent: #973c26;
-  --clubhouse-mark: #e6724f;
-  --clubhouse-highlight: #ffce68;
-  --clubhouse-on-highlight: #492810;
-  --clubhouse-surface: #fff9eb;
-  --clubhouse-panel: #fff9eb;
-  --clubhouse-subtle: #f4ead6;
-  --clubhouse-line: #5c351b21;
-  --clubhouse-outline: 2px solid #744b37;
-  --clubhouse-shadow: 0 4px #895e46, 0 9px 20px #56342238;
-  --clubhouse-radius: 32px;
-  --clubhouse-control-radius: 22px;
-  --clubhouse-dialog-radius: 34px;
-  --clubhouse-danger: #612f34;
-  --clubhouse-danger-line: #ffb7a7;
-  --clubhouse-danger-soft: #f9e4df;
-  --clubhouse-scrim: #111b354d;
-  --clubhouse-close: var(--clubhouse-subtle);
-  --clubhouse-weight: 800;
-}
-
-body:has(.group-clubhouse--expanded[data-hud-layout="a"]) {
-  --clubhouse-ink: #152f37;
-  --clubhouse-muted: #526771;
-  --clubhouse-accent: #107269;
-  --clubhouse-mark: #177e73;
-  --clubhouse-highlight: #b1f7df;
-  --clubhouse-on-highlight: #103e38;
-  --clubhouse-surface: #fffffffa;
-  --clubhouse-panel: #fff;
-  --clubhouse-subtle: #eff4f5;
-  --clubhouse-line: #152e391a;
-  --clubhouse-outline: 1px solid #ffffffab;
-  --clubhouse-shadow: 0 3px 4px #18284a12, 0 9px 32px #1b2b5024;
-  --clubhouse-radius: 24px;
-  --clubhouse-control-radius: 16px;
-  --clubhouse-dialog-radius: 30px;
-  --clubhouse-close: transparent;
-  --clubhouse-weight: 750;
-}
-
-body:has(.group-clubhouse--expanded[data-hud-layout="b"]) {
-  --clubhouse-ink: #f8faff;
-  --clubhouse-muted: #c2c9df;
-  --clubhouse-accent: #e2ff90;
-  --clubhouse-mark: #d5f883;
-  --clubhouse-highlight: #d5f883;
-  --clubhouse-on-highlight: #203116;
-  --clubhouse-surface: #17213bf5;
-  --clubhouse-panel: #19223a;
-  --clubhouse-subtle: #2b3650;
-  --clubhouse-line: #ffffff26;
-  --clubhouse-outline: 1px solid #e9f1ff40;
-  --clubhouse-shadow: 0 5px 25px #0c113343;
-  --clubhouse-dialog-shadow: 0 10px 50px #080c2955;
-  --clubhouse-radius: 16px;
-  --clubhouse-control-radius: 11px;
-  --clubhouse-dialog-radius: 22px;
-  --clubhouse-close: transparent;
-  --clubhouse-weight: 750;
-  --clubhouse-title: var(--clubhouse-highlight);
-  --clubhouse-scheme: dark;
-}
-
-/* E uses paper for dialogs and the existing Christmas colors for controls over the scene. */
-body:has(.group-clubhouse--expanded[data-hud-layout="e"]) {
-  --clubhouse-ink: #26372d;
-  --clubhouse-muted: #6d5844;
-  --clubhouse-accent: #274c3e;
-  --clubhouse-accent-soft: #f3d89e;
-  --clubhouse-title: var(--clubhouse-accent);
-  --clubhouse-mark: #843a35;
-  --clubhouse-highlight: var(--clubhouse-accent);
-  --clubhouse-on-highlight: #fcf4e2;
-  --clubhouse-panel: #fcf4e2;
-  --clubhouse-surface: var(--clubhouse-panel);
-  --clubhouse-subtle: #efe4cc;
-  --clubhouse-line: #cdbb9a;
-  --clubhouse-outline: 1px solid #b59259;
-  --clubhouse-shadow: 0 4px 16px #07121440;
-  --clubhouse-dialog-shadow: 0 0 0 2px #634631, 0 8px 28px #07121442;
-  --clubhouse-radius: 16px;
-  --clubhouse-control-radius: 12px;
-  --clubhouse-dialog-radius: 18px;
-  --clubhouse-danger: var(--clubhouse-mark);
-  --clubhouse-danger-line: #e1bc83;
-  --clubhouse-weight: 750;
-}
 body:has(.group-clubhouse--expanded[data-hud-layout="e"]) .clubhouse-dialog .ui-dialog__title {
   font-family: "Noto Serif KR", AppleMyungjo, Georgia, serif;
-}
-.group-clubhouse[data-hud-layout="e"] :is(
-  .clubhouse-play-hud, .christmas-progress, .room-canvas__play-interaction, .space-studio__walk-dock,
-  .clubhouse-editor-mode, .clubhouse-editor-save, .clubhouse-editor-dock,
-  .clubhouse-editor-zoom, .space-studio__view-toggle, .space-studio__inventory summary
-) {
-  --clubhouse-ink: var(--christmas-hud-text);
-  --clubhouse-muted: #dfd2b8;
-  --clubhouse-accent: var(--christmas-hud-gold);
-  --clubhouse-highlight: var(--christmas-hud-gold);
-  --clubhouse-on-highlight: #192b26;
-  --clubhouse-surface: var(--christmas-hud-surface);
-  --clubhouse-subtle: var(--christmas-hud-raised);
-  --clubhouse-line: var(--christmas-hud-line);
-  --clubhouse-outline: 1px solid var(--clubhouse-line);
-  --clubhouse-shadow: var(--christmas-hud-shadow), inset 0 1px #fff3cb1a;
 }
 .group-clubhouse[data-hud-layout="e"] .clubhouse-tool:not([aria-pressed="true"]) > svg {
   color: var(--clubhouse-accent);
@@ -137,20 +29,6 @@ body:has(.group-clubhouse--expanded) .ui-overlay:has(> .clubhouse-dialog) {
 body:has(.group-clubhouse--expanded) :is(
   .ui-dialog.clubhouse-dialog, .christmas-tree-dialog, .tree-crew-note, .tree-decoration-confirm
 ) {
-  --studio-panel: var(--clubhouse-panel);
-  --studio-panel-inset: var(--clubhouse-subtle);
-  --studio-line: var(--clubhouse-line);
-  --studio-accent: var(--clubhouse-accent);
-  --studio-accent-hover: var(--clubhouse-accent);
-  --studio-accent-soft: var(--clubhouse-accent-soft, var(--clubhouse-highlight));
-  --studio-ink: var(--clubhouse-ink);
-  --studio-muted: var(--clubhouse-muted);
-  --color-ink: var(--clubhouse-ink);
-  --color-text-muted: var(--clubhouse-muted);
-  --color-muted-ink: var(--clubhouse-muted);
-  --color-surface: var(--clubhouse-panel);
-  --color-surface-sunken: var(--clubhouse-subtle);
-  color-scheme: var(--clubhouse-scheme, light);
   border: var(--clubhouse-outline);
   border-radius: var(--clubhouse-dialog-radius);
   background: var(--clubhouse-panel);
@@ -296,6 +174,7 @@ body:has(.group-clubhouse--expanded) .clubhouse-dialog .group-announcement-card_
 }
 .group-clubhouse--expanded .christmas-progress__count { color: inherit; font-size: 14px; }
 .group-clubhouse--expanded :is(.christmas-progress__label, .christmas-progress__count small) { color: var(--clubhouse-muted); }
+.group-clubhouse--expanded .christmas-progress__tile:hover :is(.christmas-progress__label, .christmas-progress__count small) { color: inherit; }
 .group-clubhouse--expanded .christmas-progress__tile:focus-visible { outline: 2px solid var(--clubhouse-accent); }
 
 body:has(.group-clubhouse--expanded) .christmas-guide.clubhouse-dialog {
@@ -485,7 +364,7 @@ body:has(.group-clubhouse--expanded) :is(.clubhouse-dialog, .group-music, .tree-
   padding: 8px 12px;
   border-radius: 14px;
   background: var(--clubhouse-danger-soft);
-  color: var(--clubhouse-danger);
+  color: var(--clubhouse-danger-ink, var(--clubhouse-danger));
 }
 
 /* D keeps editing and placement feedback lighter than call and connection notices. */
@@ -658,8 +537,8 @@ body:has(.group-clubhouse--expanded) .clubhouse-dialog:has(.clubhouse-menu-back)
 .clubhouse-hud-menu .clubhouse-menu-row:disabled { opacity: .6; cursor: default; }
 .clubhouse-hud-menu .clubhouse-menu-row[aria-busy="true"] { opacity: 1; cursor: wait; }
 .clubhouse-hud-menu h3 { font-size: 15px; margin: 18px 0 8px; }
-.clubhouse-dialog :is(.clubhouse-menu-back, .clubhouse-menu-row):hover:not(:disabled) {
-  background: var(--clubhouse-subtle);
+.clubhouse-dialog :is(.clubhouse-menu-back, .clubhouse-menu-row:not([data-exit])):hover:not(:disabled) {
+  background: var(--clubhouse-hover);
 }
 
 .clubhouse-menu-segments {
@@ -897,7 +776,7 @@ body:has(.group-clubhouse--expanded[data-hud-layout="e"]) .clubhouse-gift__previ
 
 .clubhouse-hud-menu .clubhouse-menu-row[data-exit] {
   margin-top: 6px;
-  color: var(--clubhouse-danger);
+  color: var(--clubhouse-danger-ink, var(--clubhouse-danger));
   background: var(--clubhouse-danger-soft);
 }
 @media (min-width: 520px) and (max-height: 510px) {

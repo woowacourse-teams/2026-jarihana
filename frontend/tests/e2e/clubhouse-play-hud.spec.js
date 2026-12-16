@@ -103,6 +103,13 @@ test("the actual clubhouse shares five layouts and preserves settings, drafts an
 
   const devices = page.getByRole("group", { name: "주변 사람과 대화" });
   const notices = clubhouse.locator(".clubhouse-media-notices");
+  const toggle = page.getByRole("button", { name: /대화 도구 (펼치기|접기)/ });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(toggle).toHaveAttribute("data-ph-capture-attribute-action", "space_chat_tools_toggle");
+  await expect(page.getByRole("button", { name: "웹캠 켜기" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "놀이", exact: true })).toBeVisible();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(devices).toBeVisible();
   for (const name of ["웹캠 켜기", "마이크 켜기"]) {
     const button = devices.getByRole("button", { name });
@@ -112,6 +119,8 @@ test("the actual clubhouse shares five layouts and preserves settings, drafts an
       return buttonBounds.height >= 44 && labelBounds.left >= buttonBounds.left && labelBounds.right <= buttonBounds.right;
     })).toBe(true);
   }
+  const pressed = { a: "rgb(177, 247, 223)", b: "rgb(69, 85, 112)", c: "rgb(248, 214, 156)",
+    d: "rgb(255, 202, 106)", e: "rgb(62, 101, 89)" };
   for (const layout of ["a", "b", "c", "d", "e"]) {
     const settings = await openPlaySettings(page);
     await settings.getByRole("combobox", { name: "조작 화면 디자인" }).selectOption(layout);
@@ -120,7 +129,16 @@ test("the actual clubhouse shares five layouts and preserves settings, drafts an
     await expect(menu).toBeFocused();
     await expect(canvas).toHaveAttribute("data-canvas-status", "ready");
     const dock = await page.getByRole("group", { name: "아지트 도구" }).boundingBox();
-    const microphone = await devices.getByRole("button", { name: "마이크 켜기" }).boundingBox();
+    const micButton = devices.getByRole("button", { name: "마이크 켜기" });
+    await micButton.hover();
+    await page.mouse.down();
+    try {
+      await expect(micButton).toHaveCSS("background-color", pressed[layout]);
+    } finally {
+      await page.mouse.move(640, 410);
+      await page.mouse.up();
+    }
+    const microphone = await micButton.boundingBox();
     expect(microphone.height).toBe(layout === "c" ? 48 : 58);
     expect(dock.y + dock.height).toBe(820 - 28);
     if (["a", "d", "e"].includes(layout)) {
@@ -147,11 +165,12 @@ test("the actual clubhouse shares five layouts and preserves settings, drafts an
       await page.getByRole("button", { name: "맨손으로 돌아가기" }).click();
     }
     if (layout === "c") {
-      await expect(page.getByRole("button", { name: "아지트 대화 열기" })).toBeHidden();
-      const pocket = page.getByRole("button", { name: "대화와 놀이" });
+      const pocket = page.getByRole("button", { name: "놀이", exact: true });
       const box = await pocket.boundingBox();
       expect(box.x + box.width / 2).toBeCloseTo(1280 - 24 - 33, 0);
       await pocket.click();
+      await expect(page.getByRole("button", { name: "인사", exact: true })).toBeVisible();
+      await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "아지트 대화 열기", exact: true }).click();
       const compose = page.getByRole("textbox", { name: "아지트 대화 입력" });
       await expect(compose).toBeFocused();
@@ -171,8 +190,13 @@ test("the actual clubhouse shares five layouts and preserves settings, drafts an
   await page.screenshot({ animations: "disabled", path: testInfo.outputPath("visit-device-consent.png") });
   await consent.getByRole("button", { name: "웹캠 켜기" }).click();
   await expect(devices.getByRole("button", { name: "웹캠 요청 취소" })).toHaveAttribute("aria-busy", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAccessibleName(/웹캠 연결 중/);
+  await expect(devices.getByRole("button", { name: "웹캠 요청 취소" })).toBeHidden();
   await page.evaluate(() => window.denyClubhouseMedia());
   await expect(notices.getByRole("alert")).toContainText("웹캠 사용 권한");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
   const noticeBox = await notices.boundingBox();
   const menuBox = await menu.boundingBox();
   expect(noticeBox.y).toBeGreaterThan(menuBox.y + menuBox.height);

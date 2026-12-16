@@ -107,10 +107,11 @@
     height: var(--play-size);
     gap: 0;
   }
-  [data-hud-layout] .clubhouse-play-hud__dock:not(:has(.nearby-media, .clubhouse-play-hud__social > button)),
+  .group-clubhouse[data-hud-layout] .clubhouse-play-hud__bar:has([data-folded]) { padding-bottom: 0; }
+  .group-clubhouse[data-clubhouse-rotated] .clubhouse-play-hud__dock[data-folded] { padding-bottom: env(safe-area-inset-left); }
+  .clubhouse-chat-toggle { order: -1; }
   [data-hud-layout] .clubhouse-play-hud__play-target { display: contents; }
   .clubhouse-play-hud__dock .nearby-media__buttons { gap: 0; }
-  .clubhouse-play-hud__dock .clubhouse-play-hud__social::before { display: none; }
   .group-clubhouse[data-hud-layout] .clubhouse-play-hud__dock .clubhouse-tool {
     min-width: 48px;
     height: 44px;
@@ -119,7 +120,6 @@
     line-height: 1.2;
     gap: 3px;
   }
-  .clubhouse-play-hud__social > .clubhouse-tool { color: var(--clubhouse-accent); }
   .clubhouse-play-hud__dock .nearby-media__device:not([aria-busy=true]) { flex-direction: column; }
   .clubhouse-play-hud__dock .nearby-media__device-label { font-size: inherit; text-align: center; }
   .nearby-media__device[aria-pressed=false]:not([aria-busy=true]) .nearby-media__device-state { display: none; }
