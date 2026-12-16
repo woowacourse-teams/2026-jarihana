@@ -665,10 +665,10 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
     if (!frame) frame = requestAnimationFrame(tick);
   }
 
-  function highlightInteraction(target) {
-    const seat = !menu && target?.aimedSeat;
-    if (seat && !seatMarker) seatMarker = createWalkSeatMarker(scene, container);
-    seatMarker?.update(seat, camera, position, view);
+  function highlightInteraction(target, selectedSeat) {
+    const seat = !menu && selectedSeat;
+    if (seat && !seatMarker) seatMarker = createWalkSeatMarker(scene, container, hud);
+    seatMarker?.update(seat, camera, position, view, Boolean(target?.seatAnchors));
     if (seat || !playMode || view !== "thirdPerson" || menu || target?.customHighlight || !Number.isFinite(target?.minY)) {
       if (targetOutline) targetOutline.visible = false;
       return;
@@ -869,9 +869,8 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
     render(moving);
   }
 
-  function positionPrompt(target) {
-    const point = target.aimedSeat ?? target;
-    const height = point.maxY ?? point.y;
+  function positionPrompt(target, point = target) {
+    const height = target.modelSeats ? target.maxY : point.maxY ?? point.y;
     if (seated && view === "thirdPerson") {
       promptAnchor.copy(avatar.position);
       promptAnchor.y += 2.08 * avatar.scale.y;
@@ -891,9 +890,16 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
   }
 
   function updateInteractionTarget() {
-    const next = interactionInView();
-    if (next && playMode && hud?.dataset.hudPrompt && hud.dataset.hudPrompt !== "dock") positionPrompt(next);
-    highlightInteraction(next);
+    let next = interactionInView();
+    let seat = next?.aimedSeat;
+    if (next?.modelSeats) {
+      const room = getRoom();
+      const slot = realtime ? availableSeat(next, position, realtime.store.getState(), room) : nearestSeat(next, position, room)?.slot;
+      seat = next.modelSeats[slot];
+      if (!seat) next = null;
+    }
+    if (next && playMode && hud?.dataset.hudPrompt && hud.dataset.hudPrompt !== "dock") positionPrompt(next, seat);
+    highlightInteraction(next, seat);
     if (next === nearby || (next?.aimedSeat && next.aimedSeat === nearby?.aimedSeat)) return false;
     nearby = next;
     publishInteraction();

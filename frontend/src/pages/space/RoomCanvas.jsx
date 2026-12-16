@@ -1,7 +1,7 @@
-import { Camera, Coffee, Cookie, Crosshair, Hand, MonitorPlay, Send, Snowflake } from "lucide-react";
+import { Camera, Coffee, Cookie, Crosshair, Hand, MonitorPlay, Mouse, MousePointerClick, Pointer, Send, Snowflake } from "lucide-react";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Mouse, MousePointerClick } from "lucide-react";
+import { useClubhouseTouch } from "./clubhouseViewport.js";
 import { isFixedMapItem } from "./roomState";
 import { activeSpeechMessages } from "./clubhouseInteractions";
 import { clubhouseLayout } from "./clubhouseLayouts.js";
@@ -75,6 +75,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
     command: "screenShareSettings", label: "공유 설정", action: "space_screen_share_settings_open"
   } : null;
 
+  const touch = useClubhouseTouch();
   const { prompt } = clubhouseLayout(hudLayout);
   const showReticle = view === "firstPerson" || (prompt === "reticle" && interaction?.target);
 
@@ -298,7 +299,10 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
     <button type="button" className="space-studio__interaction-prompt" aria-keyshortcuts="E"
       data-ph-capture-attribute-action={interaction.target.action || "space_walk_interact"}
       onKeyDown={interactionKey} onClick={() => interactionCommand("interact")}>
-      <kbd aria-hidden="true">E</kbd>{(playMode && PLAY_FEATURE_LABELS[interaction.target.feature]) || interaction.target.label}
+      {playMode && touch
+        ? <span className="room-canvas__tap" aria-hidden="true"><Pointer size={16} strokeWidth={2.3} /></span>
+        : <kbd aria-hidden="true">E</kbd>}
+      {(playMode && PLAY_FEATURE_LABELS[interaction.target.feature]) || interaction.target.label}
     </button>
   );
   const separatePrompt = playMode && Boolean(hudLayout) && prompt === "bubble";

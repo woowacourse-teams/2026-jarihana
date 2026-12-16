@@ -2,13 +2,13 @@ import * as THREE from "three";
 import { disposeObject } from "./roomModels";
 
 // The marker follows the same world-space seat anchor as the interaction prompt.
-export function createWalkSeatMarker(scene, container) {
+export function createWalkSeatMarker(scene, container, hud) {
   const ring = new THREE.Group();
   ring.name = "walk-seat-marker";
   ring.rotation.x = -Math.PI / 2;
-  for (const [inner, outer, color] of [[0.23, 0.32, "#173c3b"], [0.25, 0.30, "#71ffdc"]]) {
+  for (const [inner, outer] of [[0.241, 0.372], [0.267, 0.346]]) {
     const band = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 48),
-      new THREE.MeshBasicMaterial({ color, toneMapped: false }));
+      new THREE.MeshBasicMaterial({ toneMapped: false, side: THREE.DoubleSide }));
     band.position.z = ring.children.length * 0.003;
     ring.add(band);
   }
@@ -18,12 +18,22 @@ export function createWalkSeatMarker(scene, container) {
   pin.setAttribute("aria-hidden", "true");
   container.appendChild(pin);
   const point = new THREE.Vector3();
+  let layout;
 
-  function update(seat, camera, visitor, view) {
+  function update(seat, camera, visitor, view, numbered) {
     ring.visible = Boolean(seat);
-    pin.hidden = !seat;
+    pin.hidden = !seat || !numbered;
     if (!seat) return;
+    const currentLayout = hud?.dataset.hudLayout ?? "";
+    if (layout !== currentLayout) {
+      layout = currentLayout;
+      const palette = getComputedStyle(hud ?? container);
+      ring.children[0].material.color.set(palette.getPropertyValue("--clubhouse-on-highlight").trim() || "#173c3b");
+      ring.children[1].material.color.set(palette.getPropertyValue("--clubhouse-highlight").trim() || "#71ffdc");
+    }
     ring.position.set(seat.x, seat.y + 0.025, seat.z);
+    ring.scale.setScalar(view === "firstPerson" ? 0.72 : 1);
+    if (!numbered) return;
     point.copy(ring.position).applyMatrix4(camera.matrixWorldInverse);
     const behind = point.z >= -camera.near;
     // Keep directions stable across the near plane when the visitor stands over the seat.

@@ -40,7 +40,7 @@
   pointer-events: none;
 }
 
-.group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction kbd {
+.group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction :is(kbd, .room-canvas__tap) {
   width: 30px;
   height: 30px;
   border: 0;
@@ -122,7 +122,7 @@
   transform: none;
 }
 
-.group-clubhouse[data-hud-layout="b"] .space-studio .room-canvas__play-interaction kbd { border-radius: 9px; }
+.group-clubhouse[data-hud-layout="b"] .space-studio .room-canvas__play-interaction :is(kbd, .room-canvas__tap) { border-radius: 9px; }
 .group-clubhouse[data-hud-layout="b"] .space-studio .room-canvas__play-interaction:has([data-anchored]) { bottom: var(--clubhouse-base); }
 .group-clubhouse[data-hud-layout="b"] .room-canvas__play-interaction .space-studio__interaction-actions { display: contents; }
 .group-clubhouse[data-hud-layout="b"] .room-canvas__play-interaction [data-anchored] { order: 1; }
@@ -167,11 +167,28 @@
   .group-clubhouse[data-hud-layout="d"] .space-studio .room-canvas__play-interaction:has(.space-studio__interaction-poses) {
     bottom: calc(var(--clubhouse-base) + 205px);
   }
-  .group-clubhouse[data-hud-layout="d"] .space-studio .room-canvas__play-interaction kbd { display: none; }
+
   .group-clubhouse[data-hud-layout="d"] .space-studio .room-canvas__play-interaction .space-studio__interaction-prompt { padding: 10px 18px; }
 }
 
+.room-canvas__tap {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  pointer-events: none;
+}
+
 @media (pointer: coarse) {
+  .group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction .room-canvas__tap {
+    width: 26px;
+    height: 26px;
+    margin-left: -4px;
+  }
+  .group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction .space-studio__interaction-prompt:has(.room-canvas__tap) {
+    gap: 6px;
+    min-height: 44px;
+    padding: 5px 12px;
+  }
   .group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction :is(.space-studio__interaction-prompt, .space-studio__interaction-choices > button),
   .group-clubhouse[data-hud-layout] .space-studio .room-canvas__primary-action {
     font-size: 13px;
@@ -231,7 +248,7 @@
   border-right: 1px solid var(--clubhouse-accent);
   border-bottom: 1px solid var(--clubhouse-accent);
 }
-.group-clubhouse[data-hud-layout="e"] .space-studio .room-canvas__play-interaction kbd {
+.group-clubhouse[data-hud-layout="e"] .space-studio .room-canvas__play-interaction :is(kbd, .room-canvas__tap) {
   background: var(--clubhouse-highlight);
   color: var(--clubhouse-on-highlight);
   border-radius: 9px;

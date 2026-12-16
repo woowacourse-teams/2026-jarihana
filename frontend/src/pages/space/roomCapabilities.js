@@ -1,6 +1,5 @@
 import { capabilitiesFor, portableDefinition } from "../../features/group-space/furnitureCatalog.js";
 import { projectorReservation } from "../../features/group-space/realtime/protocol.js";
-import { seatedAvatarPlacement } from "./seatedAvatar.js";
 import { CAPTURE, nearestSeat, WATER } from "./walkInteractions.js";
 import { ROOM_LIGHT_TOGGLE_ACTION } from "./clubhouseInteractions.js";
 import propSurfaceAnchors from "./propSurfaceAnchors.json";
@@ -23,11 +22,10 @@ function occupiedSeatSlots(target, state) {
 
 export function availableSeat(target, position, state, room) {
   const occupied = occupiedSeatSlots(target, state);
-  if (capabilitiesFor(target.item.kind).seatPositions) return nearestSeat(target, position, room, occupied)?.slot;
-  const distance = ({ x, z }) => Math.hypot(x - position.x, z - position.z);
-  return Array.from({ length: target.seatCount }, (_, slot) => seatedAvatarPlacement(target.item, slot, room))
-    .filter((seat) => seat && !occupied.has(seat.slot))
-    .sort((a, b) => distance(a.position) - distance(b.position))[0]?.slot;
+  if (!target.modelSeats) return nearestSeat(target, position, room, occupied)?.slot;
+  const distance = seat => Math.hypot(seat.x - position.x, seat.z - position.z);
+  return target.modelSeats.filter(seat => !occupied.has(seat.slot))
+    .sort((a, b) => distance(a) - distance(b))[0]?.slot;
 }
 
 export function sharedInteractionTarget(target, state) {
@@ -43,6 +41,8 @@ export function sharedInteractionTarget(target, state) {
     return { ...target, label: "화면 공유", action: "space_screen_share_start",
       screenShareSettings: process.env.APP_SCREEN_SHARE_SETTINGS_ENABLED === "true" };
   }
+  const occupiedSlots = target.seatCount ? occupiedSeatSlots(target, state) : null;
+  if (target.modelSeats?.every(seat => occupiedSlots.has(seat.slot))) return null;
   const definition = capabilitiesFor(target.item?.kind ?? target.id);
   const caps = definition.capabilities;
   if (!caps.length) return target.feature && target.feature !== "light" ? target : null;
@@ -112,7 +112,7 @@ export function sharedInteractionTarget(target, state) {
   return {
     ...target, choices, carry: false, primaryChoice,
     ...(primaryChoice && { action: primaryChoice.action }),
-    ...(target.seatAnchors && { occupiedSlots: occupiedSeatSlots(target, state) }),
+    ...(target.seatAnchors && { occupiedSlots }),
     hint: definition.producer && !cup ? "빈 컵을 들거나 기계 위에 놓고 사용해 주세요." : "지금 사용할 수 있는 물건이 없어요.",
     label: target.seatCount ? "앉기" : primaryChoice?.label ?? (choices.length ? "사용하기" : target.label)
   };

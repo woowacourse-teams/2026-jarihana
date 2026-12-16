@@ -157,6 +157,28 @@ test.each(["a", "b", "c", "e"])("%s keeps the target action separate from sharin
   expect(scene.command).toHaveBeenLastCalledWith("interact");
 });
 
+test.each([true, false])("the same action button shows the current input hint (touch %s)", async touch => {
+  const previous = Object.getOwnPropertyDescriptor(window, "matchMedia");
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true, value: query => ({ matches: touch && query === "(pointer: coarse)" })
+  });
+  try {
+    const runtime = { update: jest.fn(), command: jest.fn(), dispose: jest.fn() };
+    createRoomScene.mockReturnValue(runtime);
+    render(<RoomCanvas {...props()} view="thirdPerson" playMode hudLayout="e" />);
+    await waitFor(() => expect(createRoomScene).toHaveBeenCalledTimes(1));
+    const { onWalkInteraction } = createRoomScene.mock.calls[0][1];
+    act(() => onWalkInteraction({ target: { id: "bench", label: "앉기", action: "space_seat_sit" } }));
+    const button = screen.getByRole("button", { name: "앉기" });
+    expect(button.querySelector(touch ? ".room-canvas__tap" : "kbd")).toHaveAttribute("aria-hidden", "true");
+    expect(button.querySelector(touch ? "kbd" : ".room-canvas__tap")).toBeNull();
+    fireEvent.click(button);
+    expect(runtime.command).toHaveBeenCalledWith("interact");
+  } finally {
+    Object.defineProperty(window, "matchMedia", previous);
+  }
+});
+
 test("an open fridge shows its numbered buttons with the E close prompt", async () => {
   const runtime = { update: jest.fn(), command: jest.fn(), chooseWalkInteraction: jest.fn(), dispose: jest.fn() };
   createRoomScene.mockReturnValue(runtime);

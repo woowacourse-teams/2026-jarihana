@@ -66,7 +66,13 @@ export function itemInteraction(item, elevation, occupied, room, canShareScreen 
   const seatAnchors = definition.seatPositions?.slice(0, seatCount).map(([x, z], slot) => ({
     ...localToWorld(item, x, z), y: seatedAvatarPlacement(item, slot, room).surfaceY, slot
   }));
+  // Ordinary chairs and sofas use the model's seat positions, not numbered floor anchors.
+  const modelSeats = seatCount && !seatAnchors ? Array.from({ length: seatCount }, (_, slot) => {
+    const { position, surfaceY } = seatedAvatarPlacement(item, slot, room);
+    return { x: position.x, y: surfaceY, z: position.z, slot };
+  }) : null;
   return {
+    ...(modelSeats && { modelSeats }),
     ...(seatAnchors?.length && { seatAnchors }),
     ...(platformHeight && { platformHeight }),
     ...(anchor && anchor.floor === anchor.surfaceY && { seatOnWalkSurface: true }),
@@ -187,7 +193,7 @@ export function nearbyInteraction(targets, position, direction, room) {
   let nearest = null;
   let nearestDistance = INTERACTION_REACH;
   for (const target of targets) {
-    if (target.seatCount || !withinInteractionHeight(target, floor)) continue;
+    if (target.seatAnchors || !withinInteractionHeight(target, floor)) continue;
     for (const { minX, maxX, minZ, maxZ } of target.hitAreas ?? [boundsForBox(target)]) {
       const x = Math.max(minX, Math.min(maxX, position.x));
       const z = Math.max(minZ, Math.min(maxZ, position.z));

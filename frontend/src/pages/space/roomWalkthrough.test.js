@@ -1400,6 +1400,48 @@ test.each([
   }
 });
 
+test("the ring marks the same unoccupied bench slot that E takes and follows the HUD palette", () => {
+  const room = createInitialRoom("lounge");
+  const bench = { id: "near-bench", kind: "bench", rotation: 0, x: PLAYER.spawn.x, z: PLAYER.spawn.z - 1.2 };
+  room.items = [bench];
+  const target = itemInteraction(bench, 0, false, room);
+  const scene = new THREE.Scene();
+  const container = document.createElement("div");
+  const hud = document.createElement("div");
+  hud.className = "group-clubhouse";
+  hud.dataset.hudLayout = "e";
+  hud.style.setProperty("--clubhouse-highlight", "#f3d89e");
+  hud.append(container);
+  document.body.append(hud);
+  const command = jest.fn().mockResolvedValue({});
+  const state = { participants: [{ memberId: "2", seat: { assetId: bench.id, slot: 0 } }], items: [], assets: {} };
+  const walk = createWalkthrough(scene, container, { getRoom: () => room, getObstacles: () => [],
+    getInteractionTargets: () => [target], render: jest.fn() });
+  try {
+    walk.update("thirdPerson", room.avatarColor, true, { playing: true });
+    walk.setRealtime({ connection: { command, move: jest.fn() }, store: { getState: () => state, serverNow: () => 0 } });
+    walk.refreshInteractions();
+    const ring = scene.getObjectByName("walk-seat-marker");
+    const seat = target.modelSeats[1];
+    expect(ring.position.toArray()).toEqual([seat.x, seat.y + 0.025, seat.z]);
+    expect(ring.children[1].material.color.getHexString()).toBe("f3d89e");
+    hud.dataset.hudLayout = "a";
+    hud.style.setProperty("--clubhouse-highlight", "#b1f7df");
+    walk.refreshInteractions();
+    expect(ring.visible).toBe(true);
+    expect(container.querySelector(".room-canvas__seat-pin").hidden).toBe(true);
+    expect(ring.children[1].material.color.getHexString()).toBe("b1f7df");
+    walk.command("interact");
+    expect(command).toHaveBeenCalledWith({ action: "SIT", assetId: bench.id, slot: 1 });
+    state.participants.push({ memberId: "3", seat: { assetId: bench.id, slot: 1 } });
+    walk.refreshInteractions();
+    expect(ring.visible).toBe(false);
+  } finally {
+    walk.dispose();
+    hud.remove();
+  }
+});
+
 test("E toggles asset menus, numbers choose drinks or garden actions and R clears held items", () => {
   const room = createInitialRoom("lounge");
   const item = { id: "qa-counter", kind: "cafeCounter", rotation: 0, x: PLAYER.spawn.x, z: PLAYER.spawn.z - 1.2 };

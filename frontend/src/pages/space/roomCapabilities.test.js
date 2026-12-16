@@ -1,6 +1,6 @@
 import { Ray, Vector3 } from "three";
 import { availableSeat, sharedInteractionTarget, usableSurfaceAnchor } from "./roomCapabilities";
-import { aimedInteraction, itemInteraction, nearbySeatInteraction, nearestSeat } from "./walkInteractions";
+import { aimedInteraction, itemInteraction, nearbyInteraction, nearbySeatInteraction, nearestSeat } from "./walkInteractions";
 import { createInitialRoom, placedItemElevation } from "./roomState";
 import { bindRoomBlueprint } from "./roomLayout";
 import { isWalkablePosition, moveWalker, walkFloorHeight } from "./roomNavigation";
@@ -116,6 +116,8 @@ test("the nearest available seat is selected from the advertised slots", () => {
   const participants = [{ memberId: "2", seat: { assetId: "sofa", slot: 2 } }];
   expect(availableSeat(sofaTarget, position, state, room)).toBe(2);
   expect(availableSeat(sofaTarget, position, { ...state, participants }, room)).toBe(1);
+  const { position: anchor, surfaceY } = seatedAvatarPlacement(sofa, 1, room);
+  expect(sofaTarget.modelSeats[1]).toMatchObject({ x: anchor.x, y: surfaceY, z: anchor.z, slot: 1 });
 });
 
 test.each([
@@ -288,6 +290,17 @@ test.each([0, 1])("all six planter seats face away from the tree after %s quarte
     expect(nearestSeat(target, approach, room)).toMatchObject({ slot });
     expect(availableSeat(target, approach, state, room)).toBe(slot);
   }
+});
+
+test("touch assistance skips a full bench without losing the next action", () => {
+  const bench = itemInteraction({ id: "bench", kind: "bench", x: 0, z: -1, rotation: 0 }, 0, false, room);
+  const lamp = { id: "lamp", x: 0, z: -1.5, width: 0.4, depth: 0.4, floor: 0, minY: 0, maxY: 1 };
+  const participants = bench.modelSeats.map(({ slot }) => ({ seat: { assetId: bench.id, slot } }));
+  const closest = () => nearbyInteraction([sharedInteractionTarget(bench, { ...state, participants }), lamp].filter(Boolean),
+    { x: 0, y: 0, z: 0 }, { x: 0, z: -1 }, room);
+  expect(closest()?.id).toBe(lamp.id);
+  participants.pop();
+  expect(closest()?.id).toBe(bench.id);
 });
 
 test("bench seat counts can change within the model but never expose a slot without an anchor", () => {

@@ -11,7 +11,7 @@ function getSteps(touch, snowball, greet, dragLook) {
   if (touch) return [
     { title: "왼쪽을 눌러 이동", text: "왼쪽에서 손을 댄 곳에 조이스틱이 생겨요. 살짝 밀면 걷고, 끝까지 밀면 달려요.",
       point: [.23, .62], Icon: Gamepad2, panel: "right" },
-    { title: "오른쪽을 밀어 둘러보기", text: "오른쪽 빈 공간을 밀면 시선이 돌아요. 가까운 대상을 바라보고 화면에 뜨는 행동을 누르세요.",
+    { title: "오른쪽을 밀어 둘러보기", text: "오른쪽 빈 공간을 밀면 시선이 돌아요. 가까이 가면 손가락 표시가 있는 행동 버튼을 누를 수 있어요.",
       point: [.75, .53], Icon: Move },
     { title: "점프와 인사", text: `오른쪽 아래에서 점프하거나 손 모양을 눌러 인사해요.${snowball ? " 눈덩이를 고르고 빈 곳을 탭하면 던져요." : ""}`,
       targets: "[data-guide-target=touch-actions], [data-guide-target=jump]", point: [.85, .78] },
