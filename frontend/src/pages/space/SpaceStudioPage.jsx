@@ -6,6 +6,7 @@ import { ThemeCatalogStatus, ThemePreview } from "./ClubhouseThemePicker.jsx";
 import { useFurnitureCatalog, useSpaceTemplates } from "../../features/group-space/hooks.js";
 import { Button, ErrorState, IconButton as SharedIconButton, Modal, Skeleton } from "../../shared/ui/index.js";
 import { clubhouseLayout } from "./clubhouseLayouts.js";
+import { useClubhouseTouch } from "./clubhouseViewport.js";
 import { ClubhouseSettings } from "./ClubhouseSettings.jsx";
 import { ClubhouseHint } from "./ClubhouseHint.jsx";
 import { EditorCatalog, EditorPaint } from "./ClubhouseEditorTools.jsx";
@@ -274,7 +275,8 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const playMode = !webPreview && !canEdit && Boolean(clubhouse || (isStandalone && mode === "use"));
   const immersiveEditor = immersive && canEdit;
   const hud = clubhouseLayout(clubhouse?.hudLayout);
-  const compactEditor = immersiveEditor && hud.editor === "compact";
+  const touch = useClubhouseTouch();
+  const compactEditor = immersiveEditor && (touch || hud.editor === "compact");
   const Root = clubhouse ? "section" : "main";
   const groupVisit = Boolean(groupContext && !webPreview && !canEdit);
   const sharedRequested = groupVisit && Boolean(memberId);
@@ -1470,7 +1472,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
           generalLighting={generalLighting} onTemplateTransition={setTemplateSwitching} />
 
         {playMode && !clubhouse?.cameraFlight && <PlayHud key={`${groupContext?.id}:${memberId}`}
-          playToolsRef={setPlayToolsTarget} view={playView} onViewChange={changeView} onExit={clubhouse?.onExit} name={room.name || clubhouse?.name} roomStore={roomRealtime.store} dragLook={immersive}
+          touch={touch} playToolsRef={setPlayToolsTarget} view={playView} onViewChange={changeView} onExit={clubhouse?.onExit} name={room.name || clubhouse?.name} roomStore={roomRealtime.store} dragLook={immersive}
           onResetView={walkInputBlocked ? null : () => commandWalk("reset")}
           hudLayout={clubhouse?.hudLayout} onHudLayoutChange={clubhouse?.onHudLayoutChange}
           onOpenFeature={clubhouse?.onOpenFeature} nearby={nearby} screenShare={screenShare}
@@ -1758,7 +1760,8 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
           <IconButton className="clubhouse-walk-jump" data-guide-target="jump" label="점프" action="space_walk_jump"
             onClick={() => commandWalk("jump")}>
             {immersive && hud.jump === "icon" ? <ArrowUpFromLine size={23} aria-hidden="true" /> :
-              <><ArrowUp size={23} strokeWidth={2.6} aria-hidden="true" /><span aria-hidden="true">점프</span></>}
+              <ArrowUp size={23} strokeWidth={2.6} aria-hidden="true" />}
+            <span aria-hidden="true">점프</span>
           </IconButton>
         </div> : <div className="space-studio__walk-pad" role="toolbar" aria-label="걷기 조작">
           <IconButton className="space-studio__walk-forward" label="앞으로 걷기" action="space_walk_forward" onClick={() => commandWalk("forward")}><ArrowUp size={22} /></IconButton>

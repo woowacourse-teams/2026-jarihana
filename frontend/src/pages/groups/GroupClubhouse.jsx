@@ -22,6 +22,7 @@ import "./group-clubhouse.css";
 import "../space/christmas/christmas-visit-hud.css";
 import "../space/clubhouseSurfaces.css";
 import "../space/clubhouse-layout.css";
+import "../space/clubhouse-touch.css";
 
 const GroupSpaceLoader = lazyNamed(() => import("../space/GroupSpacePage.jsx"), "GroupSpaceLoader");
 const CAMERA_FLIGHT_MS = 720;

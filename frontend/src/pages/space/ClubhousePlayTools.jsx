@@ -19,7 +19,8 @@ export function ClubhousePlayTools({ layout, canGreet, canPlay, snow, onCommand,
   const [open, setOpen] = useState(false);
   const trigger = useRef(null);
   const compact = layout === "pocket";
-  const direct = layout === "rail";
+  const touch = layout === "touch";
+  const direct = touch || layout === "rail";
 
   function run(command) {
     setOpen(false);
@@ -35,9 +36,9 @@ export function ClubhousePlayTools({ layout, canGreet, canPlay, snow, onCommand,
 
   const throwing = canPlay && snow;
   const held = <>
-    <ClubhouseTool icon={Snowflake} label="눈 던지기" caption="눈 던지기" action="space_play_throw_snowball"
+    <ClubhouseTool icon={Snowflake} label="눈 던지기" caption={touch ? "던지기" : "눈 던지기"} action="space_play_throw_snowball"
       onClick={() => run("play")} />
-    <ClubhouseTool icon={X} label="맨손으로 돌아가기" caption={direct && "맨손"} action="space_play_select_hand"
+    <ClubhouseTool className="clubhouse-play-tools__secondary" icon={X} label="맨손으로 돌아가기" caption={direct && "맨손"} action="space_play_select_hand"
       aria-keyshortcuts="1" onClick={() => run("toggleSnowball")} />
   </>;
   return <div className="clubhouse-play-tools" data-guide-target="touch-actions" role="group" aria-label="놀이 도구"
@@ -49,7 +50,7 @@ export function ClubhousePlayTools({ layout, canGreet, canPlay, snow, onCommand,
     {(open || direct) && <div className="clubhouse-play-tools__choices clubhouse-surface" role="group" aria-label="놀이">
       {compact && openChat && <ChatTool onKeyDown={closeOnEscape} onClick={() => { setOpen(false); openChat(); }} />}
       {direct && throwing ? held : <>
-        <ClubhouseTool onKeyDown={closeOnEscape} icon={Hand} label="인사" caption="인사" action="space_member_greet"
+        <ClubhouseTool className="clubhouse-play-tools__secondary" onKeyDown={closeOnEscape} icon={Hand} label="인사" caption="인사" action="space_member_greet"
           aria-keyshortcuts="H" disabled={!canGreet} onClick={() => run("greet")} />
         {canPlay && <ClubhouseTool onKeyDown={closeOnEscape} icon={Snowflake} label={snow ? "눈 던지기" : "눈덩이"} caption={snow ? "던지기" : "눈덩이"}
           action={snow ? "space_play_throw_snowball" : "space_play_select_snowball"} aria-pressed={snow}

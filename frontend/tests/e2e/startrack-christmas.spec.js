@@ -206,14 +206,13 @@ test.describe("mobile Christmas visit", () => {
     await expect(stick).toHaveAttribute("data-running", "");
     await touch("touchEnd", [look]);
 
-    const play = page.getByRole("button", { name: "놀이", exact: true });
-    const playBounds = await play.boundingBox();
-    const playFinger = { x: playBounds.x + playBounds.width / 2, y: playBounds.y + playBounds.height / 2, id: 3 };
-    await touch("touchStart", [ahead, playFinger]);
-    await touch("touchEnd", [playFinger]);
-    await expect(play).toHaveAttribute("aria-expanded", "true");
     const snow = page.getByRole("button", { name: "눈덩이", exact: true });
+    await expect(snow).toBeVisible();
     const box = await snow.boundingBox();
+    const jump = await page.getByRole("button", { name: "점프", exact: true }).boundingBox();
+    expect(box.x).toBeGreaterThan(width * 0.7);
+    expect(box.x + box.width).toBeLessThan(jump.x);
+    expect(box.width).toBeGreaterThanOrEqual(44);
     const finger = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 3 };
     await touch("touchStart", [ahead, finger]);
     await touch("touchMove", [ahead, { ...finger, x: finger.x - 12 }]);
@@ -224,7 +223,9 @@ test.describe("mobile Christmas visit", () => {
     await expect(stick).toHaveAttribute("data-active", "");
     await touch("touchStart", [ahead, finger]);
     await touch("touchEnd", [finger]);
-    await expect(play).toHaveAttribute("aria-expanded", "false");
+    const throwing = page.getByRole("button", { name: "눈 던지기", exact: true });
+    await expect(throwing).toBeVisible();
+    expect(await throwing.boundingBox()).toEqual(box);
     await expect(page.getByRole("button", { name: "맨손으로 돌아가기" })).toBeVisible();
     await touch("touchEnd", []);
     await expect(thumb).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");

@@ -75,7 +75,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
     command: "screenShareSettings", label: "공유 설정", action: "space_screen_share_settings_open"
   } : null;
 
-  const { prompt, tools } = clubhouseLayout(hudLayout);
+  const { prompt } = clubhouseLayout(hudLayout);
   const showReticle = view === "firstPerson" || (prompt === "reticle" && interaction?.target);
 
   useImperativeHandle(visitPointerLockRef, () => () => {
@@ -420,7 +420,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
         </div>
       )}
       {showPlayTools && playToolsTarget && createPortal(
-        <ClubhousePlayTools layout={tools} inert={walkInputBlocked} openChat={playToolsTarget.openChat}
+        <ClubhousePlayTools layout={playToolsTarget.layout} inert={walkInputBlocked} openChat={playToolsTarget.openChat}
           canGreet={!interaction?.pending && (realtime ? realtime.connection.ready() : !interaction?.held)}
           canPlay={Boolean(playAction || interaction?.canPracticeSnowball)} snow={Boolean(interaction?.snowballSelected)}
           onCommand={interactionCommand} />, playToolsTarget.node)}

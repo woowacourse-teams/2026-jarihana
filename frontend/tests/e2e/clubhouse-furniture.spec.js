@@ -2,6 +2,62 @@ import { expect, test } from "playwright/test";
 import seeds from "../fixtures/clubhouse-seeds.cjs";
 import { group, installApiFixture } from "./api-fixture.js";
 
+test.describe("모바일 꾸미기", () => {
+  test.use({ isMobile: true, hasTouch: true, viewport: { width: 844, height: 390 } });
+
+  test("상단 도구, 확대·축소와 가구 도구의 크기와 중심선을 맞춘다", async ({ page }) => {
+    test.setTimeout(120_000);
+    await installApiFixture(page);
+    const lounge = seeds.blueprint("lounge");
+    await page.route(`**/api/groups/${group.id}/space`, route => route.fulfill({
+      json: { success: true, data: { ...lounge, room: lounge.defaultRoom, revision: 1, canEdit: true, updatedAt: null }, error: null }
+    }));
+    await page.addInitScript(() => sessionStorage.setItem("clubhouse-control-guide-seen", "true"));
+    await page.goto(`/groups/${group.id}/space`);
+    await page.getByRole("button", { name: "꾸미기", exact: true }).tap({ timeout: 90_000 });
+    const inventory = page.locator(".space-studio__inventory summary");
+    await expect(inventory).toBeVisible();
+    for (const [width, height] of [[844, 390], [568, 320], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      const box = selector => page.locator(selector).boundingBox();
+      const back = await box(".clubhouse-editor-mode .ui-icon-button");
+      const save = await box(".clubhouse-editor-save");
+      const dock = await box(".clubhouse-editor-dock");
+      const menu = await box(".clubhouse-editor-menu");
+      expect(back.height).toBeGreaterThanOrEqual(44);
+      expect(menu.height).toBe(back.height);
+      expect(save.height).toBe(back.height);
+      expect(dock.height).toBe(back.height);
+      if (width > height) expect(save.y).toBe(back.y);
+      for (const selector of [".clubhouse-editor-mode .ui-icon-button", ".clubhouse-editor-menu"]) {
+        const icon = await box(selector + " svg");
+        expect(icon.y + icon.height / 2).toBeCloseTo(back.y + back.height / 2, 0);
+      }
+      const zoom = await box(".clubhouse-editor-zoom");
+      const placed = await inventory.boundingBox();
+      expect(zoom.width).toBe(menu.width);
+      expect(placed.height).toBe(dock.height);
+      expect(placed.y).toBeGreaterThan(zoom.y + zoom.height);
+      if (width > height) expect(placed.x).toBeGreaterThan(dock.x + dock.width);
+      await inventory.tap({ trial: true });
+      await page.getByRole("button", { name: "가구 추가", exact: true }).tap({ trial: true });
+    }
+    await page.setViewportSize({ width: 568, height: 320 });
+    for (const layout of ["a", "b", "c", "d", "e"]) {
+      await page.getByRole("button", { name: "메뉴", exact: true }).tap();
+      await page.getByRole("button", { name: "화면과 소리" }).tap();
+      const settings = page.getByRole("dialog", { name: "화면과 소리" });
+      await settings.getByRole("combobox", { name: "조작 화면 디자인" }).selectOption(layout);
+      await settings.getByRole("button", { name: "닫기", exact: true }).tap();
+      await page.getByRole("button", { name: "완료", exact: true }).tap({ trial: true });
+      const menu = await page.locator(".clubhouse-editor-menu").boundingBox();
+      const zoom = await page.locator(".clubhouse-editor-zoom").boundingBox();
+      expect(zoom.x).toBe(menu.x);
+      expect(zoom.width).toBe(menu.width);
+    }
+  });
+});
+
 test("a saved v9 room keeps a retired sofa across an edit and reload", { tag: "@core" }, async ({ page }) => {
   test.setTimeout(150_000);
   const retired = { ...seeds.furnitureCatalog.find(item => item.kind === "sofa"), name: "보관 소파", placeable: false };

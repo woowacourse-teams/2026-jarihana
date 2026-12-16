@@ -1,22 +1,11 @@
-import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Crosshair, Gamepad2, Keyboard, Move } from "lucide-react";
-import { clubhouseViewport } from "./clubhouseViewport.js";
+import { clubhouseViewport, useClubhouseTouch } from "./clubhouseViewport.js";
 
-const TOUCH = "(pointer: coarse)";
 const COMMON_STEP = {
   title: "도움말 다시 보기", text: "오른쪽 위 메뉴의 조작 도움말에서 이 안내를 다시 볼 수 있어요.",
   targets: "[data-guide-target=help]", point: [.86, .25]
 };
-
-function subscribeTouch(change) {
-  const query = window.matchMedia?.(TOUCH);
-  query?.addEventListener?.("change", change);
-  return () => query?.removeEventListener?.("change", change);
-}
-
-function touchControls() {
-  return Boolean(window.matchMedia?.(TOUCH)?.matches);
-}
 
 function getSteps(touch, snowball, greet, dragLook) {
   if (touch) return [
@@ -24,7 +13,7 @@ function getSteps(touch, snowball, greet, dragLook) {
       point: [.23, .62], Icon: Gamepad2, panel: "right" },
     { title: "오른쪽을 밀어 둘러보기", text: "오른쪽 빈 공간을 밀면 시선이 돌아요. 가까운 대상을 바라보고 화면에 뜨는 행동을 누르세요.",
       point: [.75, .53], Icon: Move },
-    { title: "점프와 인사", text: `오른쪽 아래 위쪽 화살표는 점프예요. 하단 도구에서 인사할 수 있어요.${snowball ? " 눈덩이를 고르고 빈 곳을 탭하면 던져요." : ""}`,
+    { title: "점프와 인사", text: `오른쪽 아래에서 점프하거나 손 모양을 눌러 인사해요.${snowball ? " 눈덩이를 고르고 빈 곳을 탭하면 던져요." : ""}`,
       targets: "[data-guide-target=touch-actions], [data-guide-target=jump]", point: [.85, .78] },
     COMMON_STEP
   ];
@@ -61,7 +50,7 @@ function edgeToward(box, point) {
 }
 
 export function ClubhouseControlGuide({ onClose, roomConnected, roomPlay, practicePlay, dragLook }) {
-  const touch = useSyncExternalStore(subscribeTouch, touchControls, () => false);
+  const touch = useClubhouseTouch();
   const steps = getSteps(touch, touch ? roomPlay || practicePlay : roomPlay, roomConnected, dragLook);
   const [index, setIndex] = useState(0);
   const stepIndex = Math.min(index, steps.length - 1);

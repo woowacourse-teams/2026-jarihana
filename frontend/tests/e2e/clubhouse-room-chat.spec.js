@@ -6,6 +6,7 @@ test("아지트 대화를 Enter로 주고받고 새로고침한 참가자만 빈
   const guest = await browser.newPage({ baseURL: test.info().project.use.baseURL,
     isMobile: true, hasTouch: true, viewport: { width: 844, height: 390 } });
   const peers = new Map();
+  let waitForAck;
   let generation = 0;
   let sequence = 0;
   async function enter(tab, member) {
@@ -29,7 +30,7 @@ test("아지트 대화를 Enter로 주고받고 새로고침한 참가자만 빈
         layoutRevision: 0, controlSeq: 1, frameSeq: 0 };
       function send(message) { socket.send(JSON.stringify({ ...context, serverTime: Date.now(), ...message })); }
       socket.onClose(() => { if (peers.get(selfId) === send) peers.delete(selfId); });
-      socket.onMessage((wire) => {
+      socket.onMessage(async (wire) => {
         const message = JSON.parse(wire);
         if (message.type === "AUTH_JOIN") {
           expect(message.roomChat).toBe(true);
@@ -43,6 +44,7 @@ test("아지트 대화를 Enter로 주고받고 새로고침한 참가자만 빈
         } else if (message.type === "CHAT_SEND") {
           const chat = { type: "ROOM_CHAT", senderId: selfId, displayName: member.crewName,
             text: message.payload.text, messageId: String(++sequence) };
+          if (waitForAck) await waitForAck.promise;
           for (const [id, receive] of peers) receive(id === selfId ? { ...chat, commandId: message.commandId } : chat);
         } else if (message.type === "PING") send({ type: "PONG" });
       });
@@ -106,6 +108,43 @@ test("아지트 대화를 Enter로 주고받고 새로고침한 참가자만 빈
     await expect(chatLog(guest)).toContainText("안녕하세요");
     await say(page, "다시 왔어요");
     await expect(chatLog(guest)).toContainText("자리 다시 왔어요");
+
+    const composer = guest.getByRole("textbox", { name: "아지트 대화 입력" });
+    for (const [width, height, available] of [[844, 390, 152], [390, 844, 398]]) {
+      await guest.setViewportSize({ width, height });
+      await guest.getByRole("button", { name: "아지트 대화 열기" }).tap();
+      await expect(composer).toBeFocused();
+      // Emulate the visual viewport shrinking and panning above a software keyboard.
+      await guest.evaluate((height) => {
+        Object.defineProperties(window.visualViewport, {
+          height: { configurable: true, value: height },
+          offsetTop: { configurable: true, value: 18 }
+        });
+        window.visualViewport.dispatchEvent(new Event("resize"));
+      }, available);
+      const bounds = await composer.boundingBox();
+      expect(bounds.width).toBeGreaterThan(200);
+      expect(bounds.height).toBeGreaterThanOrEqual(44);
+      expect(bounds.y + bounds.height).toBeLessThanOrEqual(available + 18);
+      expect(bounds.y + bounds.height).toBeGreaterThan(available - 10);
+      await expect(chatLog(guest).locator("p").last()).toBeInViewport();
+      waitForAck = Promise.withResolvers();
+      await composer.fill("모바일에서 보내기");
+      await guest.getByRole("button", { name: "보내기", exact: true }).tap();
+      await expect(composer).toHaveValue("");
+      await expect(composer).toBeFocused();
+      await composer.fill("다음 문장");
+      waitForAck.resolve();
+      await expect(chatLog(guest).locator("p").last()).toContainText("모바일에서 보내기");
+      await expect(composer).toHaveValue("다음 문장");
+      await composer.clear();
+      await guest.getByRole("button", { name: "아지트 대화 접기" }).tap();
+      await expect(stick).toBeVisible();
+      await guest.evaluate(() => {
+        delete window.visualViewport.height;
+        delete window.visualViewport.offsetTop;
+      });
+    }
   } finally {
     await guest.close();
   }

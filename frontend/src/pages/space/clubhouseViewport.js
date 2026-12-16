@@ -1,3 +1,21 @@
+import { useSyncExternalStore } from "react";
+
+const TOUCH = "(pointer: coarse)";
+
+function subscribeTouch(change) {
+  const query = window.matchMedia?.(TOUCH);
+  query?.addEventListener?.("change", change);
+  return () => query?.removeEventListener?.("change", change);
+}
+
+function touchControls() {
+  return Boolean(window.matchMedia?.(TOUCH)?.matches);
+}
+
+export function useClubhouseTouch() {
+  return useSyncExternalStore(subscribeTouch, touchControls, () => false);
+}
+
 function isRotated(element) {
   return Boolean(element.closest?.('[data-clubhouse-rotated="true"]'));
 }

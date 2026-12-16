@@ -96,7 +96,7 @@ body:has(.group-clubhouse--expanded[data-hud-layout="e"]) .clubhouse-dialog .ui-
 .group-clubhouse[data-hud-layout="e"] :is(
   .clubhouse-play-hud, .christmas-progress, .room-canvas__play-interaction, .space-studio__walk-dock,
   .clubhouse-editor-mode, .clubhouse-editor-menu, .clubhouse-editor-save, .clubhouse-editor-dock,
-  .clubhouse-editor-zoom, .space-studio__view-toggle
+  .clubhouse-editor-zoom, .space-studio__view-toggle, .space-studio__inventory summary
 ) {
   --clubhouse-ink: var(--christmas-hud-text);
   --clubhouse-muted: #dfd2b8;
