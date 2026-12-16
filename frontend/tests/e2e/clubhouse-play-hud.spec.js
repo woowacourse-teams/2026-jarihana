@@ -1,6 +1,7 @@
 import { expect, test } from "playwright/test";
 import seeds from "../fixtures/clubhouse-seeds.cjs";
 import { group, installApiFixture, leader } from "./api-fixture.js";
+import { expectMobileClubhouseAction } from "./clubhouse-actions.js";
 
 const chatRoom = {
   groupId: String(group.id),
@@ -15,6 +16,13 @@ const chatRoom = {
   lastMessage: null,
   updatedAt: "2026-08-21T19:00:00"
 };
+
+async function expectMobilePanelActions(panel) {
+  // The dialog close icon is a literal ×, so look for letters or numbers.
+  const actions = panel.getByRole("button").filter({ hasText: /[\p{L}\p{N}]/u });
+  await expect(actions.first()).toBeVisible();
+  for (const button of await actions.all()) await expectMobileClubhouseAction(button);
+}
 
 async function openPlaySettings(page) {
   await page.getByRole("button", { name: "메뉴 펼치기" }).click();
@@ -349,6 +357,19 @@ test("the actual clubhouse shares five layouts and preserves settings, drafts an
 test.describe("touch devices", () => {
   test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
 
+  test("keeps the music retry action compact when loading fails", async ({ page }) => {
+    await installApiFixture(page);
+    await page.route(`**/api/groups/${group.id}/music`, route => route.fulfill({ status: 503, json: { success: false } }));
+    await page.goto(`/groups/${group.id}/space`);
+    await page.getByRole("button", { name: "메뉴 펼치기" }).tap();
+    await page.getByRole("button", { name: "재생목록", exact: true }).tap();
+    const panel = page.locator(".group-music--expanded");
+    const retry = panel.getByRole("button", { name: "다시 시도" });
+    await expect(retry).toBeInViewport({ ratio: 1 });
+    await expectMobilePanelActions(panel);
+    expect(await retry.evaluate(button => button.offsetWidth < button.parentElement.clientWidth / 2)).toBe(true);
+  });
+
   test("keeps the mobile music thumbnail noninteractive and playing through rotation", async ({ page }) => {
     test.setTimeout(90_000);
     await page.addInitScript(() => {
@@ -469,6 +490,7 @@ test.describe("touch devices", () => {
       const panel = page.locator(".group-music--expanded");
       const add = panel.getByRole("button", { name: "곡 추가", exact: true });
       await expect(add).toBeInViewport({ ratio: 1 });
+      await expectMobilePanelActions(panel);
       await add.tap();
       const link = panel.getByLabel("유튜브 링크");
       await expect(link).toBeFocused();
@@ -478,7 +500,10 @@ test.describe("touch devices", () => {
       await expect(add).toHaveCount(1);
       await expect(add).toHaveAttribute("type", "submit");
       await expect(add).toBeInViewport({ ratio: 1 });
-      await panel.getByRole("button", { name: "취소", exact: true }).tap();
+      const cancel = panel.getByRole("button", { name: "취소", exact: true });
+      await expectMobilePanelActions(panel);
+      await expect(cancel).toHaveJSProperty("offsetWidth", await add.evaluate(button => button.offsetWidth));
+      await cancel.tap();
       await expect(add).toBeFocused();
       await page.getByRole("button", { name: "음악 패널 접기" }).tap();
       await expect(frame).toHaveAttribute("data-playing", "true");
@@ -545,6 +570,7 @@ test.describe("touch devices", () => {
     await expect(clubhouse).toHaveAttribute("data-clubhouse-rotated", "true");
     await menu.tap();
     await page.getByRole("button", { name: "아지트 나가기" }).tap();
+    await expectMobilePanelActions(page.getByRole("dialog", { name: "아지트에서 나갈까요?" }));
     await page.getByRole("button", { name: "나가기", exact: true }).click();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrollBeforeRotation);
     await visit.tap();

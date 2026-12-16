@@ -108,7 +108,7 @@ body:has(.group-clubhouse--expanded) .clubhouse-dialog .ui-button:hover:not(:dis
 }
 
 body:has(.group-clubhouse--expanded[data-hud-layout="d"]) .clubhouse-dialog .ui-button:hover:not(:disabled, .ui-button--danger) {
-  background: var(--clubhouse-highlight);
+  background-color: var(--clubhouse-highlight);
   color: var(--clubhouse-on-highlight);
   filter: none;
 }
@@ -745,7 +745,7 @@ body:has(.group-clubhouse--expanded) .screen-share-settings :is(
     --clubhouse-side-padding: 20px;
   }
   body:has(.group-clubhouse--expanded[data-hud-layout="d"]) .clubhouse-dialog .ui-button:hover:not(:disabled, .ui-button--danger) {
-    background: var(--clubhouse-highlight);
+    background-color: var(--clubhouse-highlight);
     color: var(--clubhouse-on-highlight);
     filter: none;
   }
@@ -787,7 +787,6 @@ body:has(.group-clubhouse--expanded) .screen-share-settings :is(
 }
 @media (max-width: 500px) {
   .clubhouse-hud-menu .clubhouse-menu-segments button { padding: 0 6px; }
-  .group-clubhouse--expanded .clubhouse-notice button { padding: 0 6px; }
 }
 
 body:has(.group-clubhouse--expanded[data-hud-layout="e"]) .clubhouse-gift__preview {
