@@ -129,36 +129,39 @@ function seatTarget(target, aimedSeat) {
 const seatSight = new Ray();
 const seatPoint = new Vector3();
 
-export function nearbySeatInteraction(targets, position, room) {
-  const candidates = [];
+function inFurnitureReach(target, position) {
+  const dx = Math.max(0, Math.abs(target.x - position.x) - target.width / 2);
+  const dz = Math.max(0, Math.abs(target.z - position.z) - target.depth / 2);
+  return Math.hypot(dx, dz) <= INTERACTION_REACH;
+}
+
+// Ordinary furniture is reached by its footprint. Grandstand seats have individual reach limits.
+export function nearbySeats(targets, position, room, shared = false) {
+  const seats = [];
+  seatSight.origin.set(position.x, (position.y ?? 0) + PLAYER.eyeHeight, position.z);
   for (const target of targets) {
-    if (!target.seatAnchors || !withinInteractionHeight(target, position.y ?? 0)) continue;
-    for (const anchor of target.seatAnchors) {
+    const anchors = target.seatAnchors ?? target.modelSeats;
+    if (!anchors || !withinInteractionHeight(target, position.y ?? 0)) continue;
+    if (target.modelSeats && !inFurnitureReach(target, position)) continue;
+    for (const anchor of anchors) {
       if (target.occupiedSlots?.has(anchor.slot)) continue;
-      const distance = Math.hypot(anchor.x - position.x, anchor.z - position.z);
-      if (distance <= SEAT_REACH) candidates.push({ target, anchor, distance });
+      if (target.seatAnchors && Math.hypot(anchor.x - position.x, anchor.z - position.z) > SEAT_REACH) continue;
+      seatPoint.set(anchor.x, anchor.y, anchor.z);
+      seatSight.direction.subVectors(seatPoint, seatSight.origin).normalize();
+      if (wallBlocks(room, seatSight, seatSight.origin.distanceToSquared(seatPoint))) continue;
+      const choice = target.seatAnchors ? seatTarget(target, anchor) : { ...target, aimedSeat: anchor };
+      if ((shared && target.modelSeats) || nearestSeat(choice, position, room)) seats.push(choice);
     }
   }
-  if (!candidates.length) return null;
-  candidates.sort((a, b) => a.distance - b.distance);
-  seatSight.origin.set(position.x, (position.y ?? 0) + PLAYER.eyeHeight, position.z);
-  for (const { target, anchor } of candidates) {
-    seatPoint.set(anchor.x, anchor.y, anchor.z);
-    seatSight.direction.subVectors(seatPoint, seatSight.origin).normalize();
-    if (wallBlocks(room, seatSight, seatSight.origin.distanceToSquared(seatPoint))) continue;
-    const selected = seatTarget(target, anchor);
-    if (nearestSeat(selected, position, room)) return selected;
-  }
-  return null;
+  const distance = ({ aimedSeat }) => (aimedSeat.x - position.x) ** 2 + (aimedSeat.z - position.z) ** 2;
+  return seats.sort((a, b) => distance(a) - distance(b));
 }
 
 export function aimedInteraction(targets, position, sight, room) {
   let nearest = null, nearestDistance = Infinity;
   for (const target of targets) {
     if (!withinInteractionHeight(target, position.y ?? 0)) continue;
-    const dx = target.x - position.x, dz = target.z - position.z;
-    const distance = Math.hypot(Math.max(0, Math.abs(dx) - target.width / 2), Math.max(0, Math.abs(dz) - target.depth / 2));
-    if (distance > INTERACTION_REACH) continue;
+    if (!inFurnitureReach(target, position)) continue;
     for (const { minX, maxX, minZ, maxZ } of target.hitAreas ?? [boundsForBox(target)]) {
       targetBounds.min.set(minX, target.minY, minZ);
       targetBounds.max.set(maxX, target.maxY, maxZ);

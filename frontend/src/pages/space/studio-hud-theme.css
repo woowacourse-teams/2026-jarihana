@@ -19,19 +19,21 @@ body:has(.group-clubhouse--expanded, .group-clubhouse[data-camera-flight], .spac
 
 :is(.group-clubhouse--expanded[data-mode="use"], .space-studio--clubhouse-play[data-standalone]) {
   touch-action: none;
+}
+:is(.group-clubhouse--expanded, .space-studio--overlay[data-standalone]) {
   -webkit-user-select: none;
   user-select: none;
 }
-:is(.group-clubhouse--expanded[data-mode="use"], .space-studio--clubhouse-play[data-standalone]) :is(.room-canvas, canvas, button) {
+:is(.group-clubhouse--expanded, .space-studio--overlay[data-standalone]) :is(.room-canvas, canvas, button, summary, img) {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
 }
-:is(.group-clubhouse--expanded[data-mode="use"], .space-studio--clubhouse-play[data-standalone]) :is(input, textarea, [contenteditable="true"]) {
+:is(.group-clubhouse--expanded, .space-studio--overlay[data-standalone]) :is(input, textarea, [contenteditable="true"]) {
   -webkit-user-select: text;
   user-select: text;
 }
-:is(.group-clubhouse--expanded[data-mode="use"], .space-studio--clubhouse-play[data-standalone]) :is(img, a) { -webkit-user-drag: none; }
+:is(.group-clubhouse--expanded, .space-studio--overlay[data-standalone]) :is(img, a) { -webkit-user-drag: none; }
 .space-studio--overlay[data-standalone]:has(.clubhouse-control-guide) { z-index: calc(var(--z-header) + 1); }
 @media (pointer: coarse) {
   .app-shell:has(.group-clubhouse--expanded[data-mode="use"], .space-studio--clubhouse-play[data-standalone]) {

@@ -1461,15 +1461,32 @@ export function createRoomScene(container, callbacks) {
   }
 
   function floorPoint(event, elevation = 0) {
-    const bounds = renderer.domElement.getBoundingClientRect();
-    pointer.set((event.clientX - bounds.left) / bounds.width * 2 - 1, -(event.clientY - bounds.top) / bounds.height * 2 + 1);
+    const { width, height, toLocal } = clubhouseViewport(renderer.domElement);
+    const { x, y } = toLocal(event.clientX, event.clientY);
+    pointer.set(x / width * 2 - 1, -y / height * 2 + 1);
     raycaster.setFromCamera(pointer, walkthrough.active() ? walkthrough.camera : activePreviewCamera());
     plane.constant = -elevation;
     return raycaster.ray.intersectPlane(plane, new THREE.Vector3());
   }
 
+  function restoreFurniture() {
+    room.items.forEach(item => objects.get(item.id)?.position.set(item.x, placedItemElevation(item, room), item.z));
+    showSelection(room.items.find(item => item.id === selectedId));
+  }
+
   function onDown(event) {
-    if (callbacks.canInteract?.() === false || !room || drag || ![0, 1, 2].includes(event.button)) return;
+    if (callbacks.canInteract?.() === false || !room || ![0, 1, 2].includes(event.button)) return;
+    if (!walkthrough.active() && view !== "front" && (callbacks.canEdit?.() ?? true) && cameraControls.onTouchDown(event)) {
+      if (drag?.moved) {
+        restoreFurniture();
+        sceneLights.refresh();
+        renderer.shadowMap.needsUpdate = true;
+        render();
+      }
+      drag = null;
+      return;
+    }
+    if (drag) return;
     if (event.isPrimary === false && !(event.pointerType === "touch" && walkthrough.active())) return;
     if (view === "front") {
       if (event.button === 0 && !event.shiftKey && event.pointerType === "mouse" && cameraControls.onDown(event)) {
@@ -1494,6 +1511,10 @@ export function createRoomScene(container, callbacks) {
       cameraControls.onDown(event, id);
       return;
     }
+    if (event.pointerType === "touch" && item.id !== selectedId) {
+      cameraControls.onDown(event, item.id);
+      return;
+    }
     callbacks.onSelect(item.id);
     const point = floorPoint(event, placedItemElevation(item, room));
     if (!point) return;
@@ -1505,7 +1526,7 @@ export function createRoomScene(container, callbacks) {
   function onMove(event) {
     if (callbacks.canInteract?.() === false) return;
     if (walkthrough.onMove(event)) return;
-    if (cameraControls.onMove(event)) return;
+    if (cameraControls.onMove(event, zoom)) return;
     if (!drag || drag.pointerId !== event.pointerId) return;
     if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5 && !drag.moved) return;
     const point = floorPoint(event, placedItemElevation(drag.start, room));
@@ -1543,8 +1564,7 @@ export function createRoomScene(container, callbacks) {
       callbacks.onMove(previous.id, previous.candidate.x, previous.candidate.z);
     } else {
       if (previous.moved && !cancelled) callbacks.onInvalid();
-      room.items.forEach((item) => objects.get(item.id)?.position.set(item.x, placedItemElevation(item, room), item.z));
-      showSelection(room.items.find((item) => item.id === selectedId));
+      restoreFurniture();
     }
     sceneLights.refresh();
     render();

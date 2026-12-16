@@ -64,7 +64,7 @@ test.describe("모바일 꾸미기", () => {
     const panel = "rgb(16, 33, 37)";
     const hover = { a: "rgb(239, 244, 245)", b: "rgb(43, 54, 80)", c: "rgb(244, 234, 214)",
       d: "rgb(255, 226, 165)", e: "rgb(40, 75, 70)" };
-    for (const [width, height] of [[844, 390], [568, 320], [390, 844]]) {
+    for (const [width, height] of [[844, 390], [568, 320], [390, 844], [320, 568]]) {
       await page.setViewportSize({ width, height });
       const box = selector => page.locator(selector).boundingBox();
       const menu = await box(".clubhouse-editor-name");
@@ -75,6 +75,9 @@ test.describe("모바일 꾸미기", () => {
       expect(history.height).toBe(menu.height);
       expect(save.height).toBe(menu.height);
       expect(dock.height).toBe(menu.height);
+      expect(dock.x).toBeGreaterThanOrEqual(menu.x);
+      expect(dock.x + dock.width).toBeLessThanOrEqual(width - menu.x);
+      await expect(page.locator(".clubhouse-editor-dock .ui-icon-button svg")).toBeVisible();
       expect(history.y).toBe(menu.y);
       expect(save.y).toBe(menu.y);
       expect(history.x).toBeGreaterThan(menu.x + menu.width);
@@ -89,6 +92,28 @@ test.describe("모바일 꾸미기", () => {
       expect(placed.y).toBeGreaterThan(zoom.y + zoom.height);
       if (width > height) expect(placed.x).toBeGreaterThan(dock.x + dock.width);
       await inventory.tap({ trial: true });
+      await page.getByRole("button", { name: "시점 도구 펼치기" }).tap();
+      const view = page.getByRole("group", { name: "층과 카메라 설정" });
+      const close = view.getByRole("button", { name: "보기 설정 닫기" });
+      for (const section of ["구도", "조절", "표시"]) {
+        const tab = view.getByRole("button", { name: section, exact: true });
+        await tab.tap();
+        await expect(tab).toHaveAttribute("aria-pressed", "true");
+        await expect(view).toBeInViewport({ ratio: 1 });
+        const frame = await view.boundingBox();
+        expect(frame.width).toBeLessThanOrEqual(304);
+        expect(frame.height).toBeLessThanOrEqual(width === 320 && section === "조절" ? 202 : 156);
+        const body = view.locator(".clubhouse-editor-camera-body");
+        expect(await body.evaluate(el => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight])).toEqual([0, 0]);
+        const targets = await view.locator("button, input").evaluateAll(els => els.map(el => {
+          const rect = el.getBoundingClientRect();
+          return Math.min(rect.width, rect.height);
+        }));
+        expect(Math.min(...targets)).toBeGreaterThanOrEqual(44);
+        await close.tap({ trial: true });
+      }
+      await close.tap();
+      await expect(view).toBeHidden();
       await page.getByRole("button", { name: "가구 추가", exact: true }).tap();
       const catalog = page.locator(".space-studio__dock");
       await expect(catalog).toHaveCSS("background-color", panel);
@@ -153,10 +178,16 @@ test.describe("모바일 꾸미기", () => {
           const style = getComputedStyle(el);
           const edge = parseFloat(style.borderTopWidth);
           const radius = Math.min(parseFloat(getComputedStyle(frame).borderTopLeftRadius), rect.height / 2);
+          const contents = document.createRange();
+          contents.selectNodeContents(el);
+          const end = Math.max(...Array.from(contents.getClientRects(), part => part.right));
           return { height: hit.height, left: hit.left - rect.left + edge, top: hit.top - rect.top + edge,
+            start: el.querySelector("svg").getBoundingClientRect().left - hit.left - edge, end: hit.right - end - edge,
             difference: radius - (parseFloat(style.borderTopLeftRadius) - edge) };
         });
         expect(metrics.height).toBeGreaterThanOrEqual(44);
+        expect(metrics.start).toBeGreaterThanOrEqual(9);
+        expect(Math.abs(metrics.start - metrics.end)).toBeLessThanOrEqual(1);
         expect(metrics.left).toBeGreaterThanOrEqual(6);
         expect(metrics.top).toBeCloseTo(metrics.left);
         expect(metrics.difference).toBeCloseTo(metrics.left);
@@ -168,8 +199,10 @@ test.describe("모바일 꾸미기", () => {
       const tap = name => page.getByRole("button", { name, exact: true }).tap();
       await tap("시점 도구 펼치기");
       const view = page.locator(".space-studio__view-content");
-      const colors = await view.locator('button[aria-pressed="true"]').evaluateAll(buttons =>
-        buttons.map(el => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]));
+      const active = view.locator('.clubhouse-editor-camera-body button[aria-pressed="true"]');
+      const colors = await active.evaluateAll(buttons => buttons.map(el =>
+        [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]));
+      for (const button of await active.all()) await expect(button).toHaveCSS("background-clip", "padding-box");
       await tap("시점 도구 접기");
       await tap("분위기");
       await tap("직접 꾸미기");

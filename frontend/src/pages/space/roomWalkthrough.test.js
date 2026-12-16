@@ -1214,7 +1214,7 @@ test("E toggles the nearest reachable seat and number keys change seated poses a
     for (let step = 0; step < 5; step += 1) walk.command("turnLeft");
     walk.command("lookDown");
     walk.command("lookDown");
-    expect(interaction.target).toBe(target);
+    expect(interaction.target).toMatchObject({ id: target.id, aimedSeat: target.modelSeats[1] });
     const direction = walk.camera.getWorldDirection(new THREE.Vector3());
     press("e", "KeyE");
     expect(walk.camera.getWorldDirection(new THREE.Vector3()).toArray()).toEqual(direction.toArray());
@@ -1398,6 +1398,74 @@ test.each([
   } finally {
     walk.dispose();
   }
+});
+
+test.each(["touch", "mouse", "joystick"])("%s picks the indicated bench slot, never a replacement if it becomes occupied", source => {
+  const pointerType = source === "joystick" ? "touch" : source;
+  const room = createInitialRoom("lounge");
+  const bench = { id: "near-bench", kind: "bench", rotation: 0, x: PLAYER.spawn.x - 0.39, z: PLAYER.spawn.z - 1.2 };
+  room.items = [bench];
+  const target = itemInteraction(bench, 0, false, room);
+  const scene = new THREE.Scene();
+  const hud = document.createElement("div");
+  hud.className = "group-clubhouse";
+  const container = hud.appendChild(document.createElement("div"));
+  const stick = hud.appendChild(document.createElement("button"));
+  stick.className = "clubhouse-walk-joystick";
+  const surface = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 844, height: 390 }),
+    setPointerCapture: jest.fn(), hasPointerCapture: () => true, releasePointerCapture: jest.fn() };
+  const state = { participants: [], items: [], assets: {} };
+  const command = jest.fn().mockResolvedValue({});
+  const walk = createWalkthrough(scene, container, { getRoom: () => room, getObstacles: () => [], dragLook: () => true,
+    getInteractionTargets: () => [target], render: jest.fn() });
+  try {
+    walk.update("thirdPerson", room.avatarColor, true, { playing: true });
+    walk.resize(844, 390);
+    walk.setRealtime({ connection: { command, move: jest.fn() }, store: { getState: () => state, serverNow: () => 0 } });
+    walk.refreshInteractions();
+    const markers = () => scene.getObjectsByProperty("name", "walk-seat-marker").filter(ring => ring.visible);
+    expect(markers()).toHaveLength(2);
+    const seat = target.modelSeats[0];
+    const ndc = new THREE.Vector3(seat.x, seat.y + 0.025, seat.z).project(walk.camera);
+    const down = { button: 0, pointerId: 8, pointerType, currentTarget: surface,
+      clientX: (ndc.x + 1) * 422, clientY: (1 - ndc.y) * 195 };
+    const up = { ...down, type: "pointerup" };
+    if (source === "joystick") {
+      container.getBoundingClientRect = surface.getBoundingClientRect;
+      const send = (type, dx = 0) => stick.dispatchEvent(Object.assign(new MouseEvent(type, {
+        bubbles: true, clientX: down.clientX + dx, clientY: down.clientY
+      }), { pointerType, pointerId: 8 }));
+      send("pointerdown");
+      send("pointermove", 6);
+      send("pointerup");
+      send("pointerdown");
+      send("pointerup", 6);
+      expect(command).not.toHaveBeenCalled();
+      send("pointerdown");
+      send("pointerup");
+      expect(command).toHaveBeenCalledWith({ action: "SIT", assetId: bench.id, slot: 0 });
+      return;
+    }
+    walk.onDown(down);
+    state.participants.push({ memberId: "2", seat: { assetId: bench.id, slot: 0 } });
+    walk.refreshInteractions();
+    expect(markers()).toHaveLength(1);
+    walk.onUp(up);
+    expect(command).not.toHaveBeenCalled();
+    // A new tap on the now occupied seat must not fall back to its empty neighbour.
+    walk.onDown(down);
+    walk.onUp(up);
+    expect(command).not.toHaveBeenCalledWith(expect.objectContaining({ action: "SIT" }));
+    state.participants.pop();
+    walk.refreshInteractions();
+    walk.onDown(down);
+    walk.onUp({ ...up, type: "pointercancel" });
+    expect(command).not.toHaveBeenCalled();
+    walk.onDown(down);
+    walk.onUp(up);
+    expect(command).toHaveBeenCalledWith({ action: "SIT", assetId: bench.id, slot: 0 });
+  } finally { walk.dispose(); }
+  expect(scene.getObjectByName("walk-seat-marker")).toBeUndefined();
 });
 
 test("the ring marks the same unoccupied bench slot that E takes and follows the HUD palette", () => {
@@ -1637,7 +1705,9 @@ test.each([
     walk.refreshInteractions();
     expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ target: expect.objectContaining({ id: light.id }) }));
     expect(pin.hidden).toBe(true);
-    expect(ring.visible).toBe(false);
+    // The light owns E, while nearby seats remain available for direct clicks.
+    expect(ring.visible).toBe(true);
+    expect(ring.scale.x).toBeLessThan(0.72);
   } finally { walk.dispose(); }
 });
 

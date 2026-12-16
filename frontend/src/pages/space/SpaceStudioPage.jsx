@@ -24,7 +24,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, u
 import { Link } from "react-router";
 import {
   EyeOff, Camera, Armchair, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpFromLine, BookOpen, Box,
-  Check, CircleAlert, CircleHelp, Dices, Ellipsis, ExternalLink, Flower2, Grid2X2, House, Image, LampDesk, LampFloor, Lightbulb, LightbulbOff, List, Maximize, Paintbrush, Palette,
+  Check, CircleAlert, CircleHelp, Crosshair, Dices, Ellipsis, ExternalLink, Flower2, Grid2X2, House, Image, LampDesk, LampFloor, Lightbulb, LightbulbOff, List, Maximize, Paintbrush, Palette,
   LayoutDashboard, LoaderCircle, Minus, MousePointer2, Music, Plus, Redo2, RotateCcw, RotateCw, Save, Settings2, Users,
   Sofa, Sparkles, Sun, Trash2, Undo2, UserRound, Utensils, X
 } from "lucide-react";
@@ -123,7 +123,7 @@ function EditorCategoryButton({ entry, onSelect, disabled }) {
 
 const editorDialogTitles = { menu: "아지트 메뉴", settings: "화면과 소리", help: "조작 도움말", more: "꾸미기 더 보기" };
 
-function EditorDialog({ dialog, open, onSelect, onExit, onMusic, onHide, settings }) {
+function EditorDialog({ dialog, open, onSelect, onExit, onMusic, onHide, settings, touch }) {
   const menuAction = useRef(null);
   useLayoutEffect(() => {
     menuAction.current?.focus({ preventScroll: true });
@@ -145,9 +145,9 @@ function EditorDialog({ dialog, open, onSelect, onExit, onMusic, onHide, setting
     </nav>}
     {dialog === "settings" && <ClubhouseSettings {...settings} />}
     {dialog === "help" && <dl className="clubhouse-play-help">
-      <dt>가구 이동</dt><dd>가구를 끌거나 선택한 뒤 방향키를 눌러요.</dd>
+      <dt>가구 이동</dt><dd>{touch ? "가구를 눌러 선택한 뒤 한 손가락으로 밀어 옮겨요." : "가구를 끌거나 선택한 뒤 방향키를 눌러요."}</dd>
       <dt>회전과 색상</dt><dd>가구를 선택하면 편집 도구가 나타나요.</dd>
-      <dt>화면 조절</dt><dd>빈 곳을 끌어 돌리고, 휠이나 ＋ · －로 확대하고 축소해요.</dd>
+      <dt>화면 조절</dt><dd>{touch ? "두 손가락을 함께 밀어 화면을 옮기고, 벌리거나 모아 확대하고 축소해요." : "빈 곳을 끌어 돌리고, 휠이나 ＋ · －로 확대하고 축소해요."}</dd>
     </dl>}
     {dialog === "more" && <div className="clubhouse-editor-dialog-options">
       {moreEditorCategories.map(({ id, label, accessibleLabel }) =>
@@ -332,6 +332,8 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const [menuOpen, setMenuOpen] = useState(false);
   const [editorDialog, setEditorDialog] = useState(null);
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraSection, setCameraSection] = useState("view");
+  const mobileCamera = immersiveEditor && touch;
   const [playOverlay, setPlayOverlay] = useState(null);
   const [playToolsTarget, setPlayToolsTarget] = useState(null);
   const [sceneReady, setSceneReady] = useState(false);
@@ -1200,7 +1202,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
 
   function toggleCameraTools(open) {
     commitAtmosphereGesture();
-    if (open) setMenuOpen(false);
+    if (open) { setMenuOpen(false); setCameraSection("view"); }
     if (immersiveEditor || category === "clubhouse") setCategory(null);
     setCameraOpen(open);
   }
@@ -1325,7 +1327,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
             <IconButton label="카메라 왼쪽 회전" action="space_camera_turn_left" onClick={() => turnStudioCamera(-1)}><RotateCcw size={20} /></IconButton>
             <IconButton label="카메라 오른쪽 회전" action="space_camera_turn_right" onClick={() => turnStudioCamera(1)}><RotateCw size={20} /></IconButton>
           </div>}
-          <IconButton label="시점 초기화" action="space_camera_reset" onClick={() => { if (walking) commandWalk("reset"); else resetStudioCamera(); }}><RotateCcw size={22} /></IconButton>
+          <IconButton label="시점 초기화" action="space_camera_reset" onClick={() => { if (walking) commandWalk("reset"); else resetStudioCamera(); }}><Crosshair size={22} /></IconButton>
           {!walking && <div className="space-studio__zoom">{zoomButtons}</div>}
           {!walking && <IconButton label="공간 전체 보기" action="space_fit_view" onClick={() => { setFloorView("all"); setView(room.template === CHRISTMAS_TEMPLATE ? "top" : "site"); setZoom(DEFAULT_ROOM_ZOOM); setCameraReset((value) => value + 1); }}><Maximize size={21} /></IconButton>}
           {canEdit && <label className="space-studio__studio-lens">
@@ -1342,6 +1344,9 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
 
   return (
     <Root className={`space-studio space-studio--edge${webPreview ? " space-studio--web-preview" : " space-studio--overlay"} space-studio--clubhouse${playMode ? " space-studio--clubhouse-play" : ""}${hudHidden ? " space-studio--hud-hidden" : ""}${category && (!clubhouse || canEdit) ? " space-studio--panel-open" : ""}${walking ? " space-studio--walking" : ""}${climbing ? " space-studio--climbing" : ""}${immersiveEditor ? " space-studio--immersive-editor" : ""}`} aria-label={clubhouse ? "모임 아지트" : groupContext ? "모임 공간 꾸미기" : "아지트 꾸미기 체험"}
+      onDragStartCapture={canEdit ? event => {
+        if (!event.target.closest("input, textarea, [contenteditable=true]")) event.preventDefault();
+      } : undefined}
       data-mode={canEdit ? "decorate" : "use"} data-standalone={!clubhouse || undefined} onClickCapture={guardClubhouseNavigation} onKeyDownCapture={revealHudOnEscape} style={{ "--studio-background": backgroundColor }}>
       {!clubhouse && <Link className="space-studio__edge-button space-studio__exit" hidden={hudHidden}
         aria-label={groupContext ? "모임으로" : "자리하나"} to={groupContext?.backHref ?? "/"} onClick={confirmLeave}
@@ -1395,7 +1400,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
         onClose={() => setEditorDialog(null)} closeLabel="계속 꾸미기" closeAction="space_edit_exit_cancel"
         onCancel={discardAndExitEditor} cancelLabel="저장 안 함" cancelAction="space_cancel"
         onConfirm={() => { setEditorDialog(null); handleSave(editorDialog); }} confirmLabel="저장 후 나가기" confirmAction="space_save" />}
-      {immersiveEditor && <EditorDialog dialog={editorDialog} open={setEditorDialog}
+      {immersiveEditor && <EditorDialog touch={touch} dialog={editorDialog} open={setEditorDialog}
         onSelect={id => { setEditorDialog(null); selectEditorCategory(id); }}
         onMusic={() => { setEditorDialog(null); openMusic(); }}
         onHide={() => { setEditorDialog(null); toggleHud(); }}
@@ -1511,11 +1516,24 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
             <Camera size={20} aria-hidden="true" /><span>보기</span>
           </button>
           <div className="space-studio__view-content space-studio__view-content--editor" id="space-view-tools"
-            role="group" aria-label="층과 카메라 설정" hidden={!cameraOpen}>
-            {floorControls}{modeControls}{cameraControls}{!immersive && postProcessingControl}
+            role="group" aria-label="층과 카메라 설정" hidden={!cameraOpen} data-camera-section={mobileCamera ? cameraSection : undefined}>
+            {mobileCamera ? <>
+              <nav className="clubhouse-editor-camera-tabs" aria-label="보기 설정 종류">
+                {[["view", "구도"], ["adjust", "조절"], ["display", "표시"]].map(([id, label]) =>
+                  <button key={id} type="button" aria-pressed={cameraSection === id}
+                    data-ph-capture-attribute-action="space_camera_section_select" onClick={() => setCameraSection(id)}>{label}</button>)}
+                <button className="clubhouse-editor-camera-close" type="button" aria-label="보기 설정 닫기"
+                  data-ph-capture-attribute-action="space_camera_tools_toggle" onClick={() => toggleCameraTools(false)}><X size={18} aria-hidden="true" /></button>
+              </nav>
+              <div className="clubhouse-editor-camera-body">
+                {cameraSection === "view" && <>{floorControls}{modeControls}</>}
+                {cameraSection === "adjust" && cameraControls}
+                {cameraSection === "display" && <div className="clubhouse-editor-camera-display">{viewOptions}</div>}
+              </div>
+            </> : <>{floorControls}{modeControls}{cameraControls}{!immersive && postProcessingControl}</>}
           </div>
-          {immersiveEditor ?
-            <div className="clubhouse-editor-view-options" hidden={!cameraOpen}>{viewOptions}</div> : viewOptions}
+          {!mobileCamera && (immersiveEditor ?
+            <div className="clubhouse-editor-view-options" hidden={!cameraOpen}>{viewOptions}</div> : viewOptions)}
         </section>
 
         {!walking && (!clubhouse || canEdit) && <details className="space-studio__inventory">

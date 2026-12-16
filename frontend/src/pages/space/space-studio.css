@@ -773,9 +773,9 @@
 .space-studio__view-content .space-studio__floor-info { display: none; }
 .space-studio__view-content .space-studio__floors nav { display: flex; gap: 3px; }
 .space-studio--clubhouse.space-studio--overlay .space-studio__view-content :is(.space-studio__floors nav button, .space-studio__mode-bar button, .space-icon-button) { flex: none; min-width: 44px; min-height: 44px; padding: 4px 7px; border: 0; border-radius: 8px; background: transparent; box-shadow: none; font-size: 11px; }
-.space-studio--clubhouse.space-studio--overlay .space-studio__view-content :is(.space-studio__floors nav button, .space-studio__mode-bar button, .space-icon-button):hover { background: var(--studio-accent-soft); }
+.space-studio--clubhouse.space-studio--overlay .space-studio__view-content :is(.space-studio__floors nav button, .space-studio__mode-bar button, .space-icon-button):hover { background-color: var(--studio-accent-soft); }
 .space-studio--clubhouse.space-studio--overlay .space-studio__view-content :is(.space-studio__floors nav button, .space-studio__mode-bar button, .space-icon-button)[aria-pressed="true"] {
-  background: var(--clubhouse-highlight, var(--studio-accent-soft));
+  background-color: var(--clubhouse-highlight, var(--studio-accent-soft));
   color: var(--clubhouse-on-highlight, var(--studio-ink));
 }
 .space-studio--clubhouse.space-studio--overlay .space-studio__view-content :is(.space-studio__zoom, .space-studio__camera-turn) { display: flex; flex-direction: row; gap: 3px; border: 0; box-shadow: none; background: transparent; }

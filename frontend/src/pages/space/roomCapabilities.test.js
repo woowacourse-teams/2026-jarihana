@@ -1,6 +1,6 @@
 import { Ray, Vector3 } from "three";
 import { availableSeat, sharedInteractionTarget, usableSurfaceAnchor } from "./roomCapabilities";
-import { aimedInteraction, itemInteraction, nearbyInteraction, nearbySeatInteraction, nearestSeat } from "./walkInteractions";
+import { aimedInteraction, itemInteraction, nearbyInteraction, nearbySeats, nearestSeat } from "./walkInteractions";
 import { createInitialRoom, placedItemElevation } from "./roomState";
 import { bindRoomBlueprint } from "./roomLayout";
 import { isWalkablePosition, moveWalker, walkFloorHeight } from "./roomNavigation";
@@ -55,9 +55,9 @@ test("a fixed floor seat uses its measured pose and can only be picked from the 
     });
     const target = itemInteraction(seat, 0, false, library);
     const approach = { x: 2, y: 0, z: 2 };
-    expect(nearbySeatInteraction([target], approach, library)).toMatchObject({ id: seat.id, aimedSeat: { slot: 0 } });
-    expect(nearbySeatInteraction([target], { ...approach, y: 3.8 }, library)).toBeNull();
-    expect(nearbySeatInteraction([{ ...target, occupiedSlots: new Set([0]) }], approach, library)).toBeNull();
+    expect(nearbySeats([target], approach, library)[0]).toMatchObject({ id: seat.id, aimedSeat: { slot: 0 } });
+    expect(nearbySeats([target], { ...approach, y: 3.8 }, library)).toEqual([]);
+    expect(nearbySeats([{ ...target, occupiedSlots: new Set([0]) }], approach, library)).toEqual([]);
   } finally {
     installFurnitureCatalog(currentCatalog);
   }
@@ -74,7 +74,7 @@ test.each([156, 166, 176])("Startrack bench seat %i is available from its row an
 
   for (const position of [front, { ...front, x: seat.x, y: target.floor }]) {
     expect(isWalkablePosition(position, plaza)).toBe(true);
-    expect(nearbySeatInteraction([target], position, plaza)?.id).toBe(seat.id);
+    expect(nearbySeats([target], position, plaza)[0]?.id).toBe(seat.id);
     const eye = new Vector3(position.x, position.y + 1.45, position.z);
     const ray = new Ray(eye, new Vector3(seat.x, target.maxY - 0.05, seat.z).sub(eye).normalize());
     const aimed = aimedInteraction([target], position, ray, plaza);
@@ -83,8 +83,8 @@ test.each([156, 166, 176])("Startrack bench seat %i is available from its row an
     expect(availableSeat(aimed, position, state, plaza)).toBe(0);
   }
 
-  expect(nearbySeatInteraction([target], { ...front, y: front.y - 0.84 }, plaza)).toBeNull();
-  expect(nearbySeatInteraction([target], { ...front, y: target.floor + 0.84 }, plaza)).toBeNull();
+  expect(nearbySeats([target], { ...front, y: front.y - 0.84 }, plaza)).toEqual([]);
+  expect(nearbySeats([target], { ...front, y: target.floor + 0.84 }, plaza)).toEqual([]);
 });
 
 test("all 33 plank seats keep the avatar full-size at their curved front edge", () => {
@@ -116,6 +116,9 @@ test("the nearest available seat is selected from the advertised slots", () => {
   const participants = [{ memberId: "2", seat: { assetId: "sofa", slot: 2 } }];
   expect(availableSeat(sofaTarget, position, state, room)).toBe(2);
   expect(availableSeat(sofaTarget, position, { ...state, participants }, room)).toBe(1);
+  const direct = { ...sofaTarget, aimedSeat: sofaTarget.modelSeats[0] };
+  expect(availableSeat(direct, position, state, room)).toBe(0);
+  expect(availableSeat(direct, position, { ...state, participants: [{ seat: { assetId: sofa.id, slot: 0 } }] }, room)).toBeUndefined();
   const { position: anchor, surfaceY } = seatedAvatarPlacement(sofa, 1, room);
   expect(sofaTarget.modelSeats[1]).toMatchObject({ x: anchor.x, y: surfaceY, z: anchor.z, slot: 1 });
 });
@@ -195,7 +198,7 @@ test("all 33 green plank seats can be targeted and occupied independently from t
       const ray = new Ray(eye, new Vector3(anchor.x, anchor.y, anchor.z).sub(eye).normalize());
       const shared = { ...state, participants };
       const interactive = targets.map(target => sharedInteractionTarget(target, shared));
-      expect(nearbySeatInteraction(interactive, position, plaza)).toMatchObject({ id: target.id, aimedSeat: { slot: anchor.slot } });
+      expect(nearbySeats(interactive, position, plaza)[0]).toMatchObject({ id: target.id, aimedSeat: { slot: anchor.slot } });
       const aimed = aimedInteraction(interactive, position, ray, plaza);
       expect(aimed).toMatchObject({ id: target.id, aimedSeat: { slot: anchor.slot } });
       expect(nearestSeat(aimed, position, plaza)?.approach).toEqual(position);
@@ -214,15 +217,15 @@ test("nearby seat prompts respect walls, reach, level and occupied slots", () =>
   const target = itemInteraction(bench, placedItemElevation(bench, plaza), false, plaza);
   const anchor = target.seatAnchors[4];
   const position = { x: anchor.x, y: 0, z: anchor.z - 1.2 };
-  expect(nearbySeatInteraction([target], position, plaza)?.aimedSeat.slot).toBe(4);
+  expect(nearbySeats([target], position, plaza)[0]?.aimedSeat.slot).toBe(4);
   const occupied = { ...target, occupiedSlots: new Set([3, 4, 5]) };
-  expect(nearbySeatInteraction([occupied], position, plaza)).toBeNull();
-  expect(nearbySeatInteraction([target], { ...position, z: anchor.z - 3 }, plaza)).toBeNull();
-  expect(nearbySeatInteraction([target], { ...position, y: 1.68 }, plaza)).toBeNull();
+  expect(nearbySeats([occupied], position, plaza)).toEqual([]);
+  expect(nearbySeats([target], { ...position, z: anchor.z - 3 }, plaza)).toEqual([]);
+  expect(nearbySeats([target], { ...position, y: 1.68 }, plaza)).toEqual([]);
   const wall = { x: anchor.x, z: position.z + 0.6, width: 7, depth: 0.1, height: 3 };
   const divided = bindRoomBlueprint(plaza, { ...plan, geometry: { ...plan.geometry, walls: [...plan.geometry.walls, wall] } });
   expect(isWalkablePosition(position, divided)).toBe(true);
-  expect(nearbySeatInteraction([target], position, divided)).toBeNull();
+  expect(nearbySeats([target], position, divided)).toEqual([]);
 });
 
 test("the empty space inside the grandstand curve cannot be aimed at as a seat", () => {

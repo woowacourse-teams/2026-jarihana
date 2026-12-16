@@ -23,6 +23,10 @@ function occupiedSeatSlots(target, state) {
 export function availableSeat(target, position, state, room) {
   const occupied = occupiedSeatSlots(target, state);
   if (!target.modelSeats) return nearestSeat(target, position, room, occupied)?.slot;
+  if (target.aimedSeat) {
+    const { slot } = target.aimedSeat;
+    return occupied.has(slot) ? undefined : target.modelSeats[slot]?.slot;
+  }
   const distance = seat => Math.hypot(seat.x - position.x, seat.z - position.z);
   return target.modelSeats.filter(seat => !occupied.has(seat.slot))
     .sort((a, b) => distance(a) - distance(b))[0]?.slot;
@@ -112,7 +116,7 @@ export function sharedInteractionTarget(target, state) {
   return {
     ...target, choices, carry: false, primaryChoice,
     ...(primaryChoice && { action: primaryChoice.action }),
-    ...(target.seatAnchors && { occupiedSlots }),
+    ...(occupiedSlots && { occupiedSlots }),
     hint: definition.producer && !cup ? "빈 컵을 들거나 기계 위에 놓고 사용해 주세요." : "지금 사용할 수 있는 물건이 없어요.",
     label: target.seatCount ? "앉기" : primaryChoice?.label ?? (choices.length ? "사용하기" : target.label)
   };

@@ -287,9 +287,6 @@ body:has(.group-clubhouse--expanded) .clubhouse-editor-dialog-options .ui-button
     max-height: max(134px, calc(100% - var(--clubhouse-base) - 278px));
   }
 }
-@media (max-width: 360px) {
-  .space-studio--immersive-editor .clubhouse-editor-dock { --editor-pad: 5px; }
-}
 @media (max-height: 510px) {
   .space-studio--immersive-editor .clubhouse-editor-zoom { top: 54%; }
   .group-clubhouse .space-studio--immersive-editor[data-mode]:has(.clubhouse-editor-dock) .space-studio__selection {
@@ -739,7 +736,7 @@ body:has(.group-clubhouse--expanded) .clubhouse-editor-dialog-options .ui-button
     --editor-panel-pad: 10px;
     --editor-panel-width: 300px;
     --editor-gap: 5px;
-    --editor-pad: 6px;
+    --editor-pad: 10px;
     --clubhouse-control-size: 12px;
     --clubhouse-icon-size: 18px;
   }
@@ -800,4 +797,115 @@ body:has(.group-clubhouse--expanded) .clubhouse-editor-dialog-options .ui-button
     left: var(--clubhouse-edge);
     transform: none;
   }
+}
+
+/* Touch view settings share one compact panel and show one section at a time. */
+.group-clubhouse .space-studio--immersive-editor[data-mode] .space-studio__view-content[data-camera-section] {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: 304px;
+  max-width: calc(var(--clubhouse-view-width, 100vw) - 2 * var(--clubhouse-edge) - var(--editor-corner) - 8px);
+  min-height: 0;
+  max-height: calc(var(--clubhouse-view-height, 100dvh) - var(--clubhouse-top) - var(--clubhouse-base) - 2 * var(--editor-corner) - 18px);
+  padding: 6px;
+  border-radius: min(20px, var(--clubhouse-dialog-radius));
+  overflow: hidden;
+}
+.group-clubhouse .space-studio--immersive-editor[data-mode] .space-studio__view-content[data-camera-section][hidden] { display: none; }
+.clubhouse-editor-camera-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr) 44px;
+  flex: none;
+  gap: 2px;
+  border-bottom: 1px solid var(--clubhouse-line);
+}
+.group-clubhouse .space-studio--immersive-editor[data-mode] .space-studio__view-content[data-camera-section] button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  flex: 1;
+  min-width: 44px;
+  min-height: 44px;
+  height: 44px;
+  padding: 0 4px;
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--clubhouse-ink);
+  border-radius: min(14px, var(--clubhouse-control-radius));
+  background: transparent;
+  background-clip: padding-box;
+  border: 4px solid transparent;
+  box-shadow: none;
+}
+.group-clubhouse .space-studio--immersive-editor[data-mode] .space-studio__view-content[data-camera-section] button[aria-pressed="true"] {
+  color: var(--clubhouse-on-highlight);
+  background-color: var(--clubhouse-highlight);
+}
+.group-clubhouse .space-studio--immersive-editor[data-mode] .space-studio__view-content[data-camera-section] .clubhouse-editor-camera-tabs button[aria-pressed="true"] {
+  color: var(--clubhouse-ink);
+  background-color: var(--clubhouse-subtle);
+  font-weight: 800;
+}
+.clubhouse-editor-camera-body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.group-clubhouse .space-studio--immersive-editor .space-studio__view-content[data-camera-section] :is(.space-studio__floors, .space-studio__mode-bar, .space-studio__camera) {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.group-clubhouse .space-studio--immersive-editor .space-studio__view-content[data-camera-section] .space-studio__floors nav {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+}
+.group-clubhouse .space-studio--immersive-editor .space-studio__view-content[data-camera-section] .space-studio__floors nav button {
+  white-space: normal;
+  padding-inline: 5px;
+}
+.group-clubhouse .space-studio--immersive-editor .space-studio__view-content[data-camera-section] :is(.space-studio__camera-turn, .space-studio__zoom) {
+  display: flex;
+  flex: 2;
+  gap: 2px;
+}
+.group-clubhouse .space-studio--immersive-editor .space-studio__view-content[data-camera-section] .space-studio__camera .space-studio__studio-lens {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  gap: 12px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+.group-clubhouse .space-studio--immersive-editor .space-studio__view-content[data-camera-section] .space-studio__studio-lens > span {
+  width: 88px;
+  flex: none;
+  font-size: 11px;
+}
+.group-clubhouse .space-studio--immersive-editor .space-studio__view-content[data-camera-section] .space-studio__studio-lens input { min-width: 0; min-height: 44px; }
+.clubhouse-editor-camera-display { display: flex; gap: 2px; }
+.group-clubhouse .space-studio--immersive-editor[data-mode] .space-studio__view-content[data-camera-section] .space-studio__edge-button {
+  width: auto;
+  flex-direction: row;
+  gap: 5px;
+}
+.group-clubhouse .space-studio--immersive-editor .space-studio__view-content[data-camera-section] button svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+@media (max-width: 370px) {
+  .space-studio--immersive-editor .clubhouse-editor-dock:not(:has(strong)) .ui-button:not(.ui-icon-button) svg { display: none; }
+  .group-clubhouse .space-studio--immersive-editor .space-studio__view-content[data-camera-section] .space-studio__camera {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    justify-items: center;
+  }
+  .group-clubhouse .space-studio--immersive-editor .space-studio__view-content[data-camera-section] :is(.space-studio__camera-turn, .space-studio__zoom) {
+    display: contents;
+  }
+  .clubhouse-editor-camera-body .space-studio__studio-lens { grid-column: 1 / -1; }
 }

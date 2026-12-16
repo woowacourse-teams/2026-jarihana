@@ -1119,3 +1119,39 @@ test("the immersive share menu confirms before browser capture and stops only th
     else delete navigator.mediaDevices;
   }
 });
+
+test("mobile editor view settings keep each group compact and preserve the selected camera", () => {
+  const matchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
+  Object.defineProperty(window, "matchMedia", { configurable: true,
+    value: query => ({ matches: query === "(pointer: coarse)" }) });
+  try {
+    const props = options();
+    props.clubhouse = { ...props.clubhouse, mode: "decorate", presentation: "immersive", hudLayout: "e" };
+    render(<SpaceStudioPage {...props} />);
+    const click = name => fireEvent.click(screen.getByRole("button", { name, exact: true }));
+    click("시점 도구 펼치기");
+    const panel = within(screen.getByRole("group", { name: "층과 카메라 설정" }));
+    expect(panel.getByRole("button", { name: "전체 보기" })).toBeVisible();
+    expect(panel.queryByLabelText("광각 시야")).toBeNull();
+    click("위에서 보기");
+    expect(sceneProps.view).toBe("top");
+    click("조절");
+    expect(panel.queryByRole("button", { name: "전체 보기" })).toBeNull();
+    fireEvent.change(panel.getByRole("slider", { name: "광각 시야" }), { target: { value: "25" } });
+    expect(sceneProps.studioWideAngle).toBe(25);
+    click("확대");
+    expect(sceneProps.zoom).toBeGreaterThan(DEFAULT_ROOM_ZOOM);
+    click("표시");
+    expect(panel.queryByLabelText("광각 시야")).toBeNull();
+    expect(panel.getByRole("button", { name: "UI 접기" })).toBeVisible();
+    expect(panel.getByRole("button", { name: "건물 외관" })).toBeVisible();
+    click("보기 설정 닫기");
+    expect(screen.queryByRole("group", { name: "층과 카메라 설정" })).toBeNull();
+    click("시점 도구 펼치기");
+    expect(panel.getByRole("button", { name: "위에서 보기", pressed: true })).toBeVisible();
+    expect(sceneProps.studioWideAngle).toBe(25);
+    expect(props.onSave).not.toHaveBeenCalled();
+  } finally {
+    Object.defineProperty(window, "matchMedia", matchMedia);
+  }
+});

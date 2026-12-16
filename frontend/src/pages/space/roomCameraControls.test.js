@@ -7,7 +7,7 @@ import { getRoomLayout } from "./roomLayout";
 function setup() {
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
   const element = document.createElement("canvas");
-  element.getBoundingClientRect = () => ({ width: 1000, height: 600 });
+  element.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 600 });
   const captures = new Set();
   element.setPointerCapture = (id) => captures.add(id);
   element.hasPointerCapture = (id) => captures.has(id);
@@ -125,4 +125,63 @@ test("wheel and buttons zoom far beyond the old bounds while remaining positive 
   for (let i = 0; i < 20; i += 1) controls.onWheel({ ...wheel, deltaY: 500 }, getZoom());
   expect(getZoom()).toBeLessThan(0.01);
   expect(camera.projectionMatrix.elements.every(Number.isFinite)).toBe(true);
+});
+
+test.each([false, true])("two fingers pan and pinch in logical canvas coordinates (rotated %s)", rotated => {
+  const { controls, element, camera, getZoom, onClick } = setup();
+  if (rotated) {
+    element.dataset.clubhouseRotated = "true";
+    element.getBoundingClientRect = () => ({ left: 0, top: 0, width: 600, height: 1000 });
+  }
+  const touch = (id, x, y, type = "pointermove") => pointer({ pointerType: "touch", pointerId: id, type,
+    clientX: rotated ? 600 - y : x, clientY: rotated ? x : y });
+  controls.onTouchDown(touch(1, 200, 200, "pointerdown"));
+  controls.onDown(touch(1, 200, 200, "pointerdown"), "sofa");
+  expect(controls.onTouchDown(touch(2, 400, 200, "pointerdown"))).toBe(true);
+  const before = projected(camera);
+  const direction = camera.quaternion.clone();
+  controls.onMove(touch(1, 220, 200), getZoom());
+  controls.onMove(touch(2, 420, 200), getZoom());
+  expect(projected(camera).x).toBeGreaterThan(before.x);
+  expect(getZoom()).toBeCloseTo(DEFAULT_ROOM_ZOOM);
+  controls.onMove(touch(2, 620, 200), getZoom());
+  expect(getZoom()).toBeCloseTo(DEFAULT_ROOM_ZOOM * 2);
+  expect(camera.quaternion.angleTo(direction)).toBeLessThan(1e-7);
+  controls.onUp(touch(2, 620, 200, "pointerup"));
+  const released = projected(camera);
+  expect(controls.onMove(touch(1, 300, 280), getZoom())).toBe(true);
+  expect(projected(camera).distanceTo(released)).toBeLessThan(1e-7);
+  controls.onUp(touch(1, 300, 280, "pointerup"));
+  expect(onClick).not.toHaveBeenCalled();
+  expect(controls.hasGesture()).toBe(false);
+  expect(element.hasPointerCapture(1)).toBe(false);
+  expect(element.hasPointerCapture(2)).toBe(false);
+});
+
+test("cancel and reset release multi-touch without a phantom selection", () => {
+  const { controls, element, getZoom, onClick } = setup();
+  controls.onTouchDown(pointer({ pointerType: "touch" }));
+  controls.onDown(pointer({ pointerType: "touch" }), "sofa");
+  controls.onTouchDown(pointer({ pointerType: "touch", pointerId: 2, clientX: 200 }));
+  controls.onMove(pointer({ pointerType: "touch", pointerId: 2, clientX: 250 }), getZoom());
+  controls.onUp(pointer({ pointerType: "touch", pointerId: 2, type: "pointercancel" }));
+  controls.reset();
+  controls.onUp(pointer({ pointerType: "touch", type: "lostpointercapture" }));
+  expect(onClick).not.toHaveBeenCalled();
+  expect(controls.hasGesture()).toBe(false);
+  expect(element.hasPointerCapture(1)).toBe(false);
+  expect(element.hasPointerCapture(2)).toBe(false);
+});
+
+
+test("a secondary finger entering from another control does not leave a stale camera gesture", () => {
+  const { controls, getZoom } = setup();
+  expect(controls.onTouchDown(pointer({ pointerType: "touch", isPrimary: false, pointerId: 2 }))).toBe(false);
+  expect(controls.hasGesture()).toBe(false);
+  expect(controls.onTouchDown(pointer({ pointerType: "touch" }))).toBe(false);
+  controls.onDown(pointer({ pointerType: "touch" }));
+  controls.onMove(pointer({ pointerType: "touch", clientX: 150 }), getZoom());
+  expect(getZoom()).toBe(DEFAULT_ROOM_ZOOM);
+  controls.onUp(pointer({ pointerType: "touch", type: "pointerup" }));
+  expect(controls.hasGesture()).toBe(false);
 });
