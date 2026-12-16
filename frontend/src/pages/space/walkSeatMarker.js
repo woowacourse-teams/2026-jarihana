@@ -1,17 +1,40 @@
 import * as THREE from "three";
 import { disposeObject } from "./roomModels";
 
-// The marker follows the same world-space seat anchor as the interaction prompt.
-export function createWalkSeatMarker(scene, container, hud) {
-  const ring = new THREE.Group();
+// Measure the edge in screen pixels so the near and far sides stay smooth at a low viewing angle.
+function createSeatRing() {
+  const material = new THREE.ShaderMaterial({
+    uniforms: { tint: { value: new THREE.Color() } },
+    vertexShader: `
+      varying vec2 offset;
+      void main() {
+        offset = uv - 0.5;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform vec3 tint;
+      varying vec2 offset;
+      void main() {
+        float radius = length(offset);
+        float pixel = max(length(vec2(dFdx(radius), dFdy(radius))), 0.00001);
+        float distanceToLine = abs(radius - 0.335) / pixel;
+        float halfWidth = clamp(0.012 / pixel, 0.95, 1.8);
+        float alpha = 1.0 - smoothstep(halfWidth - 0.7, halfWidth + 0.7, distanceToLine);
+        gl_FragColor = vec4(tint, alpha);
+        #include <colorspace_fragment>
+      }`,
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false
+  });
+  const ring = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
   ring.name = "walk-seat-marker";
   ring.rotation.x = -Math.PI / 2;
-  for (const [inner, outer] of [[0.241, 0.372], [0.267, 0.346]]) {
-    const band = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 48),
-      new THREE.MeshBasicMaterial({ toneMapped: false, side: THREE.DoubleSide }));
-    band.position.z = ring.children.length * 0.003;
-    ring.add(band);
-  }
+  return ring;
+}
+
+export function createWalkSeatMarker(scene, container, hud) {
+  const ring = createSeatRing();
   const rings = [ring];
   const group = new THREE.Group();
   group.add(ring);
@@ -47,8 +70,7 @@ export function createWalkSeatMarker(scene, container, hud) {
     if (layout !== currentLayout) {
       layout = currentLayout;
       const palette = getComputedStyle(hud ?? container);
-      ring.children[0].material.color.set(palette.getPropertyValue("--clubhouse-on-highlight").trim() || "#173c3b");
-      ring.children[1].material.color.set(palette.getPropertyValue("--clubhouse-highlight").trim() || "#71ffdc");
+      ring.material.uniforms.tint.value.set(palette.getPropertyValue("--clubhouse-seat-ring").trim() || "#28f2ca");
     }
     if (pin.hidden) return;
     point.copy(ring.position).applyMatrix4(camera.matrixWorldInverse);

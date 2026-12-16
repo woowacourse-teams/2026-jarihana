@@ -1425,6 +1425,7 @@ test.each(["touch", "mouse", "joystick"])("%s picks the indicated bench slot, ne
     walk.refreshInteractions();
     const markers = () => scene.getObjectsByProperty("name", "walk-seat-marker").filter(ring => ring.visible);
     expect(markers()).toHaveLength(2);
+    expect(markers()[1].material).toBe(markers()[0].material);
     const seat = target.modelSeats[0];
     const ndc = new THREE.Vector3(seat.x, seat.y + 0.025, seat.z).project(walk.camera);
     const down = { button: 0, pointerId: 8, pointerType, currentTarget: surface,
@@ -1478,7 +1479,7 @@ test("the ring marks the same unoccupied bench slot that E takes and follows the
   const hud = document.createElement("div");
   hud.className = "group-clubhouse";
   hud.dataset.hudLayout = "e";
-  hud.style.setProperty("--clubhouse-highlight", "#f3d89e");
+  hud.style.setProperty("--clubhouse-seat-ring", "#28f2ca");
   hud.append(container);
   document.body.append(hud);
   const command = jest.fn().mockResolvedValue({});
@@ -1492,13 +1493,16 @@ test("the ring marks the same unoccupied bench slot that E takes and follows the
     const ring = scene.getObjectByName("walk-seat-marker");
     const seat = target.modelSeats[1];
     expect(ring.position.toArray()).toEqual([seat.x, seat.y + 0.025, seat.z]);
-    expect(ring.children[1].material.color.getHexString()).toBe("f3d89e");
+    expect(ring.isMesh).toBe(true);
+    expect(ring.children).toHaveLength(0);
+    expect(ring.material).toMatchObject({ transparent: true, depthWrite: false });
+    expect(ring.material.uniforms.tint.value.getHexString()).toBe("28f2ca");
     hud.dataset.hudLayout = "a";
-    hud.style.setProperty("--clubhouse-highlight", "#b1f7df");
+    hud.style.setProperty("--clubhouse-seat-ring", "#25eace");
     walk.refreshInteractions();
     expect(ring.visible).toBe(true);
     expect(container.querySelector(".room-canvas__seat-pin").hidden).toBe(true);
-    expect(ring.children[1].material.color.getHexString()).toBe("b1f7df");
+    expect(ring.material.uniforms.tint.value.getHexString()).toBe("25eace");
     walk.command("interact");
     expect(command).toHaveBeenCalledWith({ action: "SIT", assetId: bench.id, slot: 1 });
     state.participants.push({ memberId: "3", seat: { assetId: bench.id, slot: 1 } });

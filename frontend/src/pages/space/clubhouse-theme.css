@@ -5,6 +5,7 @@ body:has(.group-clubhouse--expanded) {
   --clubhouse-accent: #973c26;
   --clubhouse-mark: #e6724f;
   --clubhouse-highlight: #ffce68;
+  --clubhouse-seat-ring: #ff7348;
   --clubhouse-pressed: #f8d69c;
   --clubhouse-hover: var(--clubhouse-subtle);
   --clubhouse-on-highlight: #492810;
@@ -32,6 +33,7 @@ body:has(.group-clubhouse--expanded[data-hud-layout="a"]) {
   --clubhouse-accent: #107269;
   --clubhouse-mark: #177e73;
   --clubhouse-highlight: #b1f7df;
+  --clubhouse-seat-ring: #25eace;
   --clubhouse-pressed: var(--clubhouse-highlight);
   --clubhouse-on-highlight: #103e38;
   --clubhouse-surface: #fffffffa;
@@ -56,6 +58,7 @@ body:has(.group-clubhouse--expanded[data-hud-layout="b"]) {
   --clubhouse-accent: #e2ff90;
   --clubhouse-mark: #d5f883;
   --clubhouse-highlight: #d5f883;
+  --clubhouse-seat-ring: #c4fc54;
   --clubhouse-pressed: #455570;
   --clubhouse-on-highlight: #203116;
   --clubhouse-surface: #17213bf5;
@@ -78,6 +81,7 @@ body:has(.group-clubhouse--expanded[data-hud-layout="b"]) {
 /* D shares C's cream palette, with a stronger amber hover. */
 body:has(.group-clubhouse--expanded[data-hud-layout="d"]) {
   --clubhouse-hover: #ffe2a5;
+  --clubhouse-seat-ring: #ffab16;
   --clubhouse-pressed: #ffca6a;
 }
 
@@ -88,6 +92,7 @@ body:has(.group-clubhouse--expanded[data-hud-layout="e"]) {
   --clubhouse-title: var(--clubhouse-accent);
   --clubhouse-mark: #ffaca3;
   --clubhouse-highlight: var(--christmas-hud-gold);
+  --clubhouse-seat-ring: #28f2ca;
   --clubhouse-on-highlight: #192b26;
   --clubhouse-panel: #102125;
   --clubhouse-surface: var(--christmas-hud-surface);
