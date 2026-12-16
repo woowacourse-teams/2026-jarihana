@@ -82,6 +82,9 @@ test("아지트 대화를 Enter로 주고받고 새로고침한 참가자만 빈
     await expect(chatLog(page)).toContainText("하나 안녕하세요");
     const dock = await guest.getByRole("group", { name: "아지트 도구" }).boundingBox();
     expect(dock.x + dock.width / 2).toBeCloseTo(guest.viewportSize().width / 2, 0);
+    expect(dock.y + dock.height).toBeCloseTo(guest.viewportSize().height, 0);
+    expect(dock.height).toBeLessThanOrEqual(32);
+    expect(dock.width).toBeLessThanOrEqual(72);
     const line = await chatLog(guest).locator("p").last().boundingBox();
     const point = { x: line.x + line.width / 2, y: line.y + line.height / 2, id: 1 };
     const touch = await guest.context().newCDPSession(guest);
@@ -119,7 +122,10 @@ test("아지트 대화를 Enter로 주고받고 새로고침한 참가자만 빈
 
     const tools = guest.getByRole("button", { name: /대화 도구 (펼치기|접기)/ });
     await expect(tools).toHaveAttribute("aria-expanded", "false");
-    await tools.tap();
+    const hit = await tools.boundingBox();
+    expect(hit.height).toBeGreaterThanOrEqual(44);
+    // The tap target extends above the visible handle.
+    await tools.tap({ position: { x: hit.width / 2, y: 4 } });
     await expect(tools).toHaveAttribute("aria-expanded", "true");
     await expect(guest.getByRole("button", { name: "인사", exact: true })).toBeVisible();
     const composer = guest.getByRole("textbox", { name: "아지트 대화 입력" });

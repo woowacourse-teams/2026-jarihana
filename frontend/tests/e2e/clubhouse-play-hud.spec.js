@@ -107,8 +107,13 @@ test("the actual clubhouse shares five layouts and preserves settings, drafts an
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(toggle).toHaveAttribute("data-ph-capture-attribute-action", "space_chat_tools_toggle");
   await expect(page.getByRole("button", { name: "웹캠 켜기" })).toBeHidden();
-  await expect(page.getByRole("button", { name: "놀이", exact: true })).toBeVisible();
+  const play = page.getByRole("button", { name: "놀이", exact: true });
+  await expect(play).toBeHidden();
+  const folded = await page.getByRole("group", { name: "아지트 도구" }).boundingBox();
+  expect(folded.height).toBeLessThanOrEqual(32);
+  expect(folded.width).toBeLessThanOrEqual(72);
   await toggle.click();
+  await expect(play).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(devices).toBeVisible();
   for (const name of ["웹캠 켜기", "마이크 켜기"]) {

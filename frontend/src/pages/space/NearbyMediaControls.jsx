@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, CircleAlert, CircleCheck, Headphones, HeadphoneOff, LoaderCircle, MessageCircle, Mic, MicOff, Video, VideoOff, X } from "lucide-react";
+import { ChevronDown, ChevronUp, CircleAlert, CircleCheck, Headphones, HeadphoneOff, LoaderCircle, MessageCircleMore, Mic, MicOff, Video, VideoOff, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { Modal } from "../../shared/ui/index.js";
 import { ClubhouseConfirm, MenuSwitch } from "./ClubhouseMenu.jsx";
@@ -18,7 +18,7 @@ export function ChatToolsToggle({ open, media, onClick }) {
     aria-label={[title, ...status].join(" · ")}
     title={title} data-ph-capture-attribute-action="space_chat_tools_toggle" onClick={onClick}>
     {open ? <ChevronDown aria-hidden="true" /> : <>
-      <MessageCircle aria-hidden="true" />대화
+      <MessageCircleMore aria-hidden="true" />
       {active.map(({ id, onIcon: Icon }) => <span key={id} aria-hidden="true">
         <Icon />{deviceStatus(media, id)}
       </span>)}
