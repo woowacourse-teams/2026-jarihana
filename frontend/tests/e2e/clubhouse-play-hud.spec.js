@@ -111,7 +111,10 @@ test("the actual clubhouse shares five layouts and preserves settings, drafts an
   await expect(play).toBeHidden();
   const folded = await page.getByRole("group", { name: "아지트 도구" }).boundingBox();
   expect(folded.height).toBeLessThanOrEqual(32);
-  expect(folded.width).toBeLessThanOrEqual(72);
+  expect(folded.width).toBeLessThanOrEqual(112);
+  await expect(toggle).toHaveAccessibleName(/마이크 꺼짐 · 웹캠 꺼짐/);
+  await expect(toggle.locator(".lucide-mic-off")).toBeVisible();
+  await expect(toggle.locator(".lucide-video-off")).toBeVisible();
   await toggle.click();
   await expect(play).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -196,7 +199,9 @@ test("the actual clubhouse shares five layouts and preserves settings, drafts an
   await consent.getByRole("button", { name: "웹캠 켜기" }).click();
   await expect(devices.getByRole("button", { name: "웹캠 요청 취소" })).toHaveAttribute("aria-busy", "true");
   await toggle.click();
-  await expect(toggle).toHaveAccessibleName(/웹캠 연결 중/);
+  await expect(toggle).toHaveAccessibleName(/마이크 꺼짐 · 웹캠 연결 중/);
+  await expect(toggle.locator(".lucide-mic-off")).toBeVisible();
+  await expect(toggle).toHaveText("연결 중");
   await expect(devices.getByRole("button", { name: "웹캠 요청 취소" })).toBeHidden();
   await page.evaluate(() => window.denyClubhouseMedia());
   await expect(notices.getByRole("alert")).toContainText("웹캠 사용 권한");

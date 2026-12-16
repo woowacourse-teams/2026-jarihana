@@ -147,7 +147,7 @@ export default function ClubhousePlayHud({
         <div className="clubhouse-play-hud__bar" inert={inputBlocked || roomChatOpen}>
           <div className="clubhouse-play-hud__dock clubhouse-surface" role="group" aria-label="아지트 도구"
             data-folded={(hasTools && !toolsOpen) || undefined}>
-            {hasTools && <ChatToolsToggle open={toolsOpen} media={media} onClick={() => setToolsOpen(!toolsOpen)} />}
+            {hasTools && <ChatToolsToggle open={toolsOpen} hasChat={Boolean(roomMessages)} media={media} onClick={() => setToolsOpen(!toolsOpen)} />}
             {media && <NearbyMediaControls {...nearby} noticeTarget={noticeTarget} firstPerson={view === "firstPerson"} docked
               collapsed={!toolsOpen} disabled={!ready}
               dialog={mediaDialog ? overlay : null} onDialogChange={setOverlay} />}

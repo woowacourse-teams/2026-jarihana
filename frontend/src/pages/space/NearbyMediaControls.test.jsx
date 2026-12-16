@@ -23,6 +23,21 @@ function setup(docked = false) {
 
 const button = name => screen.getByRole("button", { name });
 
+test("the folded handle shows available tools without starting either device", () => {
+  const onClick = jest.fn();
+  const { rerender } = render(<ChatToolsToggle open={false} hasChat media={{}} onClick={onClick} />);
+  const handle = button("아지트 대화 도구 펼치기 · 마이크 꺼짐 · 웹캠 꺼짐");
+  expect(handle).toHaveTextContent("");
+  fireEvent.click(handle);
+  expect(onClick).toHaveBeenCalledTimes(1);
+
+  rerender(<ChatToolsToggle open={false} hasChat />);
+  expect(handle).toHaveAccessibleName("아지트 대화 도구 펼치기");
+  rerender(<ChatToolsToggle open={false} media={{ microphone: true, paused: true }} />);
+  expect(handle).toHaveAccessibleName("아지트 대화 도구 펼치기 · 마이크 일시 중지 · 웹캠 꺼짐");
+  expect(handle).toHaveTextContent("일시 중지");
+});
+
 test("collapsed tools identify live devices without stopping the preview or capture", () => {
   const localVideo = document.createElement("video");
   const media = { camera: true, localVideo, microphonePending: true };

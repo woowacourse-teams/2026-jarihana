@@ -185,10 +185,11 @@ body:has(.group-clubhouse[data-hud-layout]) {
 .clubhouse-chat-toggle[aria-expanded=false] {
   margin-top: -14px;
   border-top: 14px solid transparent;
-  padding-inline: 12px;
+  padding-inline: 10px;
   border-radius: inherit;
   background-clip: padding-box;
 }
+.clubhouse-chat-toggle .clubhouse-device-off { width: 17px; height: 17px; color: var(--clubhouse-ink); }
 .clubhouse-chat-toggle[aria-expanded=false] > svg:last-child { width: 16px; height: 16px; stroke-width: 2.5; }
 .clubhouse-chat-toggle:focus-visible { outline: 2px solid var(--clubhouse-accent); outline-offset: -2px; }
 .clubhouse-chat-toggle span {
@@ -201,7 +202,7 @@ body:has(.group-clubhouse[data-hud-layout]) {
   color: var(--clubhouse-on-highlight);
   font-size: 11px;
 }
-.clubhouse-chat-toggle span svg { color: inherit; width: 14px; height: 14px; }
+.clubhouse-chat-toggle span svg { color: inherit; width: 16px; height: 16px; }
 .clubhouse-play-hud__bar:has([data-folded]) { padding-bottom: 0; }
 .group-clubhouse[data-hud-layout] .clubhouse-play-hud__dock[data-folded] {
   /* Leave room for the home indicator outside the painted handle. */

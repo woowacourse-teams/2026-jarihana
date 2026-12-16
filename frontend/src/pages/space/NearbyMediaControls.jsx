@@ -10,18 +10,18 @@ const devices = [
   { id: "camera", label: "웹캠", action: "space_webcam_toggle", onIcon: Video, offIcon: VideoOff }
 ];
 
-export function ChatToolsToggle({ open, media, onClick }) {
-  const active = open ? [] : devices.filter(({ id }) => media?.[id] || media?.[id + "Pending"]);
-  const title = open ? "아지트 대화 도구 접기" : "아지트 대화 도구 펼치기";
-  const status = active.map(({ id, label }) => `${label} ${deviceStatus(media, id)}`);
+export function ChatToolsToggle({ open, hasChat, media, onClick }) {
+  const indicators = !open && media ? devices : [];
+  const action = open ? "아지트 대화 도구 접기" : "아지트 대화 도구 펼치기";
+  const status = indicators.map(({ id, label }) => `${label} ${deviceStatus(media, id)}`);
+  const title = [action, ...status].join(" · ");
   return <button type="button" className="clubhouse-chat-toggle" aria-expanded={open}
-    aria-label={[title, ...status].join(" · ")}
-    title={title} data-ph-capture-attribute-action="space_chat_tools_toggle" onClick={onClick}>
+    aria-label={title} title={title} data-ph-capture-attribute-action="space_chat_tools_toggle" onClick={onClick}>
     {open ? <ChevronDown aria-hidden="true" /> : <>
-      <MessageCircleMore aria-hidden="true" />
-      {active.map(({ id, onIcon: Icon }) => <span key={id} aria-hidden="true">
-        <Icon />{deviceStatus(media, id)}
-      </span>)}
+      {hasChat && <MessageCircleMore aria-hidden="true" />}
+      {indicators.map(({ id, onIcon: On, offIcon: Off }) => media[id] || media[id + "Pending"]
+        ? <span key={id} aria-hidden="true"><On />{deviceStatus(media, id)}</span>
+        : <Off key={id} className="clubhouse-device-off" aria-hidden="true" />)}
       <ChevronUp aria-hidden="true" />
     </>}
   </button>;
