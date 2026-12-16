@@ -4,6 +4,8 @@
 
 서버·DB·배포의 HLD와 가구·개인 아바타의 결정 이유는 [공통 아키텍처 문서](../../realtime/docs/clubhouse-realtime-architecture.md)에 있다. 입장권 자체는 기존 backend가 발급하며 이 프론트 모듈은 발급 API를 호출한다.
 
+이동을 표시하고 수신을 확인하는 근거는 [프론트엔드 ADR 0007](adr/0007-clubhouse-movement-interpolation.md)에 정리했다.
+
 ## 상태와 배치
 
 - 입장·재접속은 REST 입장권을 새로 발급받고 첫 WebSocket 프레임에서 인증한다. 토큰을 URL 또는 저장소에 기록하지 않는다. 첫 인증 전에 만료 시각이 지났거나 입장 시 서버가 `INVALID_TOKEN`으로 거절하면 입장권을 한 번 더 발급받는다. 새 입장권도 거절되면 시도를 멈춘다.
