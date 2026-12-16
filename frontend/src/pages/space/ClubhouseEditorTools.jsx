@@ -26,7 +26,7 @@ export function FurnitureFilters({ compact, collections, collection, search, onS
     {browsing ? <button ref={backButton} type="button" className="clubhouse-catalog-back"
       aria-label="카테고리로 돌아가기" data-ph-capture-attribute-action="space_asset_collection_back" onClick={() => onSelect(null)}>
       <ArrowLeft size={17} aria-hidden="true" /><span>{collections.get(collection) || "전체"}</span>
-    </button> : <div className="space-studio__asset-search"><Search size={15} aria-hidden="true" />
+    </button> : <div className="space-studio__asset-search ui-field__control--underline"><Search size={15} aria-hidden="true" />
       <input ref={searchInput} aria-label="가구와 시설 검색" placeholder={compact ? "가구 검색" : "가구·시설 검색"} value={search}
         data-ph-capture-attribute-action="space_asset_search" onChange={event => onSearch(event.target.value)} />
       {searching && <button type="button" aria-label="검색 지우기" data-ph-capture-attribute-action="space_asset_filters_reset"

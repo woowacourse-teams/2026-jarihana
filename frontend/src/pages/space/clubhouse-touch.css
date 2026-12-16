@@ -31,7 +31,9 @@
   flex-direction: column;
   width: min(100%, 540px);
   max-height: 100%;
-  padding: 6px;
+  --clubhouse-inset: 7px;
+  --clubhouse-control-radius: calc(min(20px, var(--clubhouse-radius)) - var(--clubhouse-inset));
+  padding: calc(var(--clubhouse-inset) - var(--clubhouse-stroke));
   border-radius: min(20px, var(--clubhouse-radius));
 }
 .room-chat-sheet .room-chat__log {
@@ -104,7 +106,7 @@
   }
   .group-clubhouse[data-hud-layout] .clubhouse-play-hud__dock {
     flex-direction: row-reverse;
-    padding: 2px;
+    --clubhouse-inset: 3px;
     height: var(--play-size);
     gap: 0;
   }

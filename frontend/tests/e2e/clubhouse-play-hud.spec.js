@@ -280,7 +280,12 @@ test("the actual clubhouse shares five layouts and preserves settings, drafts an
   const tools = page.getByRole("navigation", { name: "꾸미기 도구" });
   await expect(tools.getByRole("button", { name: "가구 추가" })).toBeVisible();
   const dock = await tools.boundingBox();
-  expect(dock.height).toBe(62);
+  const saveBar = page.locator(".clubhouse-editor-save:not(.clubhouse-editor-history)");
+  expect(dock.height).toBe((await saveBar.boundingBox()).height);
+  const [saveWidth, doneWidth] = await saveBar.getByRole("button").evaluateAll(buttons => buttons.map(button => button.offsetWidth));
+  expect(saveWidth).toBe(doneWidth);
+  const widths = await tools.getByRole("button").evaluateAll(buttons => buttons.slice(0, 3).map(button => button.offsetWidth));
+  expect(new Set(widths).size).toBe(1);
   expect(dock.y + dock.height).toBe(820 - 28);
   expect(dock.x + dock.width / 2).toBeCloseTo(640, 0);
   await expect(tools.getByRole("button", { name: "가구 추가" })).toHaveCSS("font-weight", "800");

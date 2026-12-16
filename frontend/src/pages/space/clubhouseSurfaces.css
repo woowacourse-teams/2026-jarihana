@@ -157,17 +157,18 @@ body:has(.group-clubhouse--expanded[data-hud-layout="d"]) .clubhouse-dialog {
 body:has(.group-clubhouse--expanded) .clubhouse-dialog .group-announcement-card__meta { color: currentColor; opacity: .8; }
 
 .group-clubhouse--expanded .space-studio .christmas-progress {
+  --clubhouse-inset: 5px;
   gap: 4px;
-  padding: 2px;
+  padding: calc(var(--clubhouse-inset) - var(--clubhouse-stroke));
   border: var(--clubhouse-outline);
-  border-radius: var(--clubhouse-control-radius);
+  border-radius: var(--clubhouse-radius);
   background: var(--clubhouse-surface);
   box-shadow: var(--clubhouse-shadow);
 }
 .group-clubhouse--expanded .christmas-progress__tile {
   min-height: 44px;
   border: 0;
-  border-radius: min(18px, var(--clubhouse-control-radius));
+  border-radius: var(--clubhouse-control-radius);
   background: var(--clubhouse-subtle);
   color: var(--clubhouse-ink);
   box-shadow: none;
@@ -328,7 +329,7 @@ body:has(.group-clubhouse--expanded[data-hud-layout]) .group-music.group-music--
   }
 }
 @media (pointer: coarse) {
-  .group-clubhouse--expanded .space-studio .christmas-progress { padding: 0; gap: 2px; }
+  .group-clubhouse--expanded .space-studio .christmas-progress { --clubhouse-inset: 4px; gap: 2px; }
   .group-clubhouse--expanded .christmas-progress__count { font-size: 12px; }
   .group-clubhouse--expanded .christmas-progress__tile--guide > svg:first-child { display: block; }
   .space-studio__stage:has(> .christmas-progress) .clubhouse-play-hud__identity {
@@ -542,9 +543,10 @@ body:has(.group-clubhouse--expanded) .clubhouse-dialog:has(.clubhouse-menu-back)
 }
 
 .clubhouse-menu-segments {
+  --clubhouse-inset: 5px;
   display: flex;
-  gap: 8px;
-  padding: 4px;
+  gap: 6px;
+  padding: var(--clubhouse-inset);
   background: var(--clubhouse-subtle);
   border-radius: var(--clubhouse-radius);
   margin-bottom: 10px;
@@ -755,7 +757,7 @@ body:has(.group-clubhouse--expanded) .screen-share-settings :is(
   .clubhouse-hud-menu .clubhouse-menu-back { top: 8px; left: 6px; }
   .clubhouse-hud-menu .clubhouse-menu-row { min-height: 44px; font-size: 13px; gap: 8px; padding: 5px 8px; }
   .clubhouse-menu-row small { font-size: 11px; }
-  .clubhouse-menu-segments { gap: 4px; padding: 2px; margin-bottom: 4px; }
+  .clubhouse-menu-segments { --clubhouse-inset: 4px; gap: 4px; margin-bottom: 4px; }
   .clubhouse-layout-settings { min-height: 44px; padding: 0 2px; }
   .clubhouse-layout-settings select { font-size: 12px; }
   .clubhouse-hud-menu :is(.clubhouse-play-help dd, .clubhouse-help-more p, #nearby-echo-help) { font-size: 13px; }

@@ -49,15 +49,36 @@ test.describe("모바일 꾸미기", () => {
       await page.getByRole("button", { name: "가구 추가", exact: true }).tap();
       const catalog = page.locator(".space-studio__dock");
       await expect(catalog).toHaveCSS("background-color", panel);
+      const categories = catalog.getByRole("group", { name: "에셋 모음" });
+      const widths = await categories.getByRole("button").evaluateAll(buttons => buttons.map(button => button.offsetWidth));
+      expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
+      const search = catalog.getByRole("textbox", { name: "가구와 시설 검색" });
+      const line = catalog.locator(".space-studio__asset-search");
+      await expect(line).toHaveCSS("border-style", "none none solid");
+      await expect(line).toHaveCSS("border-radius", "0px");
+      await expect(line).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      expect((await search.boundingBox()).height).toBeGreaterThanOrEqual(44);
+      const resting = await line.evaluate(el => getComputedStyle(el).borderBottomColor);
+      await search.fill("소파");
+      await expect(line).not.toHaveCSS("border-bottom-color", resting);
+      await catalog.getByRole("button", { name: "검색 지우기" }).tap();
+      await expect(search).toBeFocused();
       expect((await catalog.boundingBox()).height).toBeLessThan(height * .25);
       await page.getByRole("button", { name: "가구·조명" }).tap();
       await expect(page.getByRole("group", { name: "에셋 모음" })).toBeHidden();
       expect((await catalog.boundingBox()).height).toBeLessThan(height * .35);
-      await page.getByRole("button", { name: "카테고리로 돌아가기" }).tap();
+      const back = page.getByRole("button", { name: "카테고리로 돌아가기" });
+      const inside = await back.boundingBox();
+      const outside = await catalog.boundingBox();
+      expect(inside.x - outside.x).toBeGreaterThanOrEqual(6);
+      expect(inside.y - outside.y).toBeGreaterThanOrEqual(6);
+      await back.tap();
       await expect(page.getByRole("button", { name: "가구·조명" })).toBeFocused();
       await page.getByRole("button", { name: "꾸미기 항목 닫기" }).tap();
     }
     await page.setViewportSize({ width: 568, height: 320 });
+    // Check the final theme colors, not an intermediate frame of a short touch hover.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     for (const layout of ["a", "b", "c", "d", "e"]) {
       await page.getByRole("button", { name: "아지트 꾸미기 메뉴", exact: true }).tap();
       await page.getByRole("button", { name: "화면과 소리" }).tap();
@@ -65,11 +86,33 @@ test.describe("모바일 꾸미기", () => {
       await settings.getByRole("combobox", { name: "조작 화면 디자인" }).selectOption(layout);
       if (layout === "e") await expect(settings).toHaveCSS("background-color", panel);
       await settings.getByRole("button", { name: "닫기", exact: true }).tap();
+      await expect(settings).toBeHidden();
       // Touch browsers can keep :hover after a tap even though (hover: hover) is false.
       const done = page.getByRole("button", { name: "완료", exact: true });
       await done.hover();
       await expect(done).toHaveCSS("background-color", hover[layout]);
+      await expect(done).toHaveCSS("background-clip", "padding-box");
+      await expect(done).toHaveCSS("transform", "none");
       await done.tap({ trial: true });
+      // The transparent border extends the hit target past the colored face on all sides.
+      for (const selector of [".clubhouse-editor-submit", ".clubhouse-editor-dock button:first-child"]) {
+        const button = page.locator(selector);
+        await expect(button).toHaveCSS("background-clip", "padding-box");
+        const metrics = await button.evaluate(el => {
+          const frame = el.parentElement;
+          const rect = frame.getBoundingClientRect();
+          const hit = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          const edge = parseFloat(style.borderTopWidth);
+          const radius = Math.min(parseFloat(getComputedStyle(frame).borderTopLeftRadius), rect.height / 2);
+          return { height: hit.height, left: hit.left - rect.left + edge, top: hit.top - rect.top + edge,
+            difference: radius - (parseFloat(style.borderTopLeftRadius) - edge) };
+        });
+        expect(metrics.height).toBeGreaterThanOrEqual(44);
+        expect(metrics.left).toBeGreaterThanOrEqual(6);
+        expect(metrics.top).toBeCloseTo(metrics.left);
+        expect(metrics.difference).toBeCloseTo(metrics.left);
+      }
       const menu = await page.locator(".clubhouse-editor-name").boundingBox();
       const zoom = await page.locator(".clubhouse-editor-zoom").boundingBox();
       expect(zoom.x + zoom.width).toBe(568 - menu.x);

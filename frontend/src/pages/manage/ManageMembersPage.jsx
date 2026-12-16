@@ -129,6 +129,8 @@ export function ManageMembersPage() {
           <Search aria-hidden="true" className="manage-member-search__icon" size={20} />
           <input
             aria-label="참여자 검색"
+            className="ui-field__control--underline"
+            data-ph-capture-attribute-action="manage_member_search"
             onChange={(event) => setSearch(event.target.value)}
             placeholder="닉네임, 과정, 기수 검색"
             type="search"
