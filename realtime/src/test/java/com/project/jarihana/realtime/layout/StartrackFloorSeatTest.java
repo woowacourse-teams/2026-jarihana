@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class StartrackFloorSeatTest {
     private final JsonMapper mapper = new JsonMapper();
@@ -60,6 +61,40 @@ class StartrackFloorSeatTest {
         assertThat(seat.seatReachable(seat.position(), 0)).isTrue();
         assertThat(seat.seatReachable(new Vec3(front.x(), approach.y() - 0.84, front.z()), 0)).isFalse();
         assertThat(seat.seatReachable(new Vec3(front.x(), seat.position().y() + 0.84, front.z()), 0)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"missing", "stale", "wrongKind"})
+    void blueprintSeatsOverrideOldCopiesAndFillDocumentsWithoutSeats(String storedCopies) {
+        var blueprint = TestBlueprints.runtime("19:startrack");
+        var room = (ObjectNode) blueprint.defaultRoom().deepCopy();
+        var originalItems = room.path("items");
+        var items = room.putArray("items");
+        for (var item : originalItems) {
+            if (!"startrackFloorSeat".equals(item.path("kind").asString())) items.add(item);
+            else if (!storedCopies.equals("missing")) {
+                var stale = ((ObjectNode) item.deepCopy()).put("x", 40).put("z", 40);
+                if (storedCopies.equals("wrongKind")) stale.put("kind", "bench");
+                items.add(stale);
+            }
+        }
+        var originalDocument = room.deepCopy();
+        var layout = new LayoutCatalog().read(1, 1, room, blueprint,
+                TestBlueprints.FURNITURE, TestBlueprints.PORTABLE_ITEMS);
+        for (var fixed : blueprint.geometry().path("fixedItems")) {
+            var id = fixed.path("id").asString();
+            var seat = layout.asset(id, "seatable");
+            var anchor = blueprint.geometry().path("seatAnchors").path(id);
+            var expected = new Vec3(fixed.path("x").asDouble(), anchor.path("floor").asDouble(), fixed.path("z").asDouble());
+            assertThat(seat.position()).isEqualTo(expected);
+            assertThat(seat.seatReachable(expected, 0)).isTrue();
+            assertThat(seat.seatReachable(new Vec3(40, expected.y(), 40), 0)).isFalse();
+        }
+        var console = originalItems.valueStream().filter(item -> "music-console".equals(item.path("id").asString()))
+                .findFirst().orElseThrow();
+        assertThat(layout.assets().get("music-console").position().x()).isEqualTo(console.path("x").asDouble());
+        assertThat(layout.assets().get("music-console").position().z()).isEqualTo(console.path("z").asDouble());
+        assertThat(room).isEqualTo(originalDocument);
     }
 
     @Test
