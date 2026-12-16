@@ -6,13 +6,11 @@
   --editor-trim: 4px;
   --clubhouse-inset: calc((var(--editor-corner) - 44px) / 2);
   --editor-gap: 8px;
-  --editor-sheet-radius: 24px;
+  --editor-sheet-radius: var(--clubhouse-dialog-radius);
+  --editor-panel-width: 332px;
+  --editor-panel-pad: 14px;
 }
 .group-clubhouse[data-hud-layout="d"] .space-studio.space-studio--immersive-editor {
-  --studio-accent-hover: #81311e;
-  --studio-panel-inset: #fffdf7;
-  --studio-line: #73482a36;
-  --studio-shadow: none;
   font-weight: 650;
   line-height: 1.4;
   letter-spacing: -.375px;
@@ -25,7 +23,6 @@
 }
 [data-hud-layout="b"] .space-studio--immersive-editor {
   --editor-circle: var(--clubhouse-control-radius);
-  --editor-sheet-radius: var(--clubhouse-radius);
 }
 
 .space-studio--immersive-editor :is(.clubhouse-editor-mode, .clubhouse-editor-dock, .clubhouse-editor-save, .clubhouse-editor-zoom) {
@@ -127,7 +124,7 @@
   box-shadow: none;
 }
 .space-studio--immersive-editor :is(.clubhouse-editor-save, .clubhouse-editor-dock, .clubhouse-editor-zoom,
-  .space-studio__asset-collections, .space-studio__dock:has(.space-studio__asset-filters) .space-studio__dock-heading) button {
+  .space-studio__asset-collections, .space-studio__dock .space-studio__dock-heading) button {
   border: var(--editor-trim) solid transparent;
   border-radius: min(22px, var(--clubhouse-control-radius));
   background-clip: padding-box;
@@ -169,7 +166,7 @@
 [data-hud-layout="d"] .space-studio--immersive-editor :is(button, input, textarea) {
   letter-spacing: inherit;
 }
-[data-hud-layout="d"] .space-studio--immersive-editor :is(.space-studio__dock, .space-studio__scene-ui) button:not(.space-studio__item) svg {
+[data-hud-layout="d"] .space-studio--immersive-editor .space-studio__scene-ui .space-studio__view-tools button svg {
   flex: none;
   width: 21px;
   height: 21px;
@@ -250,7 +247,6 @@ body:has(.group-clubhouse--expanded) .clubhouse-editor-dialog-options .ui-button
 .space-studio--immersive-editor .space-studio__dock .space-studio__catalog { min-height: 0; }
 .space-studio--immersive-editor .space-studio__dock:has(.space-studio__asset-filters) { gap: 3px; }
 .space-studio--immersive-editor .space-studio__dock .space-studio__placement button { min-height: 34px; padding: 3px 8px; }
-.space-studio--immersive-editor .space-studio__dock .space-studio__item { height: 108px; min-height: 100px; }
 .group-clubhouse .space-studio--immersive-editor .space-studio__placement button {
   background: var(--clubhouse-subtle);
   color: var(--clubhouse-ink);
@@ -297,8 +293,8 @@ body:has(.group-clubhouse--expanded) .clubhouse-editor-dialog-options .ui-button
 @media (max-height: 510px) {
   .space-studio--immersive-editor .clubhouse-editor-zoom { top: 54%; }
   .group-clubhouse .space-studio--immersive-editor[data-mode]:has(.clubhouse-editor-dock) .space-studio__selection {
-    bottom: calc(var(--clubhouse-base) + 74px);
-    max-height: calc(100% - var(--clubhouse-base) - var(--clubhouse-top) - 149px);
+    bottom: calc(var(--clubhouse-base) + var(--editor-corner) + 10px);
+    max-height: calc(100% - var(--clubhouse-base) - var(--clubhouse-top) - 2 * var(--editor-corner) - 20px);
   }
 }
 @media (max-height: 390px) and (min-width: 540px) {
@@ -336,8 +332,9 @@ body:has(.group-clubhouse--expanded) .clubhouse-editor-dialog-options .ui-button
   background: var(--clubhouse-highlight);
   color: var(--clubhouse-on-highlight);
 }
-.group-clubhouse .space-studio--immersive-editor .space-studio__asset-search input::placeholder {
+.group-clubhouse .space-studio--immersive-editor :is(input, textarea)::placeholder {
   color: var(--clubhouse-muted);
+  opacity: 1;
 }
 @media (hover: hover) {
   .group-clubhouse .space-studio--immersive-editor :is(.space-studio__item, .clubhouse-catalog-back, .space-studio__asset-collections button, .space-studio__placement button):enabled:hover:not([aria-pressed=true]) {
@@ -345,11 +342,11 @@ body:has(.group-clubhouse--expanded) .clubhouse-editor-dialog-options .ui-button
     color: var(--clubhouse-ink);
   }
 }
-/* Only one horizontal strip is needed for the categories or the matching furniture. */
+/* Keep both catalogs on one horizontal track, including the close control. */
 .group-clubhouse .space-studio--immersive-editor[data-mode]:has(> .space-studio__dock .space-studio__asset-filters) {
   --editor-dock-space: 118px;
 }
-.space-studio--immersive-editor.space-studio--overlay[data-mode="decorate"] .space-studio__dock:has(.space-studio__asset-filters) {
+.space-studio--immersive-editor.space-studio--overlay[data-mode="decorate"] .space-studio__dock:not([hidden]) {
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -361,17 +358,44 @@ body:has(.group-clubhouse--expanded) .clubhouse-editor-dialog-options .ui-button
   margin-inline: auto;
 }
 .space-studio--immersive-editor:has(.space-studio__asset-filters) .space-studio__inventory,
-.space-studio--immersive-editor .space-studio__dock:has(.space-studio__asset-filters) :is(.space-studio__dock-heading strong, .space-studio__hint) {
+.space-studio--immersive-editor .space-studio__dock :is(.space-studio__dock-heading strong, .space-studio__hint) {
   display: none;
 }
-.space-studio--immersive-editor .space-studio__dock:has(.space-studio__asset-filters) .space-studio__dock-heading { order: 1; }
-.space-studio--immersive-editor .space-studio__asset-filters { flex: 1; gap: 6px; }
-.space-studio--immersive-editor .space-studio__dock:has(.space-studio__asset-filters .space-studio__placement) {
+.space-studio--immersive-editor .space-studio__dock-heading { order: 1; }
+.group-clubhouse .space-studio--immersive-editor[data-mode]:has(> .space-studio__dock :is(.space-studio__theme, .space-studio__catalog-note)) {
+  --editor-dock-space: 70px;
+}
+.space-studio--immersive-editor .space-studio__dock:has(.space-studio__catalog) {
   --clubhouse-inset: 7px;
 }
-.space-studio--immersive-editor .space-studio__dock:has(.space-studio__asset-filters) :is(
-  .space-studio__placement button, .space-studio__item
-) { border-radius: var(--clubhouse-control-radius); }
+.space-studio--immersive-editor .space-studio__item:has(+ .space-studio__catalog-note) {
+  flex: 0 0 108px;
+  flex-direction: row;
+  gap: 5px;
+  min-height: 48px;
+  height: auto;
+  padding: 0;
+}
+.space-studio--immersive-editor .space-studio__item:has(+ .space-studio__catalog-note) .space-studio__add-icon { position: static; color: inherit; }
+.space-studio--immersive-editor .space-studio__item:has(+ .space-studio__catalog-note) > :is(img, svg:not(.space-studio__add-icon)) {
+  width: 18px;
+  height: 18px;
+}
+.space-studio--immersive-editor .space-studio__catalog-note { margin: 0 4px; font-size: 11px; line-height: 1.5; }
+.space-studio--immersive-editor .space-studio__theme {
+  flex: 1 0 90px;
+  justify-content: center;
+  min-height: 48px;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--clubhouse-control-radius);
+  font-size: 11px;
+  line-height: 1.25;
+}
+.space-studio--immersive-editor .space-studio__theme > svg { top: 6px; right: 4px; width: 13px; }
+.space-studio--immersive-editor .space-studio__swatch { width: 42px; height: 22px; border-radius: 5px; }
+.space-studio--immersive-editor .space-studio__asset-filters { flex: 1; gap: 6px; }
+.space-studio--immersive-editor .space-studio__dock :is(.space-studio__placement button, .space-studio__item) { border-radius: var(--clubhouse-control-radius); }
 .space-studio--immersive-editor .space-studio__asset-collections:not([hidden]) {
   display: grid;
   grid-auto-flow: column;
@@ -404,8 +428,9 @@ body:has(.group-clubhouse--expanded) .clubhouse-editor-dialog-options .ui-button
   gap: 7px;
   grid-template-columns: minmax(0, 1fr);
 }
-.space-studio--immersive-editor .space-studio__asset-filters + .space-studio__catalog {
+.space-studio--immersive-editor .space-studio__dock .space-studio__catalog {
   flex: 1;
+  overflow-y: hidden;
   padding: 0;
   gap: 7px;
 }
@@ -510,16 +535,18 @@ body:has(.group-clubhouse--expanded) .clubhouse-editor-dialog-options .ui-button
 .clubhouse-editor-paint__palette span { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: white; }
 .group-clubhouse .space-studio--immersive-editor :is(
   .space-studio__panel input:not([type=range]), textarea, select, .space-studio__photo-empty, .space-studio__template-notice,
-  .space-studio__atmosphere-presets button, .space-studio__theme, .space-studio__asset-inspector input
+  .space-studio__theme,
+  .space-studio__asset-inspector input, .space-studio__memory input, .space-studio__surface-reset, .space-studio__photo-preview
 ) {
   color: var(--clubhouse-ink);
   background: var(--clubhouse-subtle);
   border-color: var(--clubhouse-line);
 }
-.group-clubhouse .space-studio--immersive-editor :is(.space-studio__panel, .space-studio__dock, .space-studio__view-content)
-  :is(button[aria-pressed="true"]:not(.space-studio__avatar-colors button), .space-button--primary) {
-  background: var(--clubhouse-highlight);
+.group-clubhouse .space-studio--immersive-editor[data-mode] :is(.space-studio__panel, .space-studio__dock)
+  :is(button[aria-pressed="true"]:not(:where(.space-studio__avatar-colors button, .space-studio__accent-colors button, .clubhouse-editor-sections button)), .space-button--primary) {
+  background-color: var(--clubhouse-highlight);
   color: var(--clubhouse-on-highlight);
+  box-shadow: none;
 }
 
 .group-clubhouse .space-studio--immersive-editor[data-mode] .space-studio__inventory {
@@ -543,17 +570,211 @@ body:has(.group-clubhouse--expanded) .clubhouse-editor-dialog-options .ui-button
   font-variant-numeric: tabular-nums;
 }
 
+.space-studio--immersive-editor .space-studio__memory .space-studio__selection-actions {
+  display: grid;
+  grid-template-columns: repeat(6, 44px);
+  gap: 0;
+  padding: 0;
+  justify-content: space-between;
+}
+.space-studio--immersive-editor .space-studio__memory .space-studio__selection-actions .space-icon-button {
+  border: 0;
+  box-shadow: none;
+}
+.space-studio--immersive-editor .space-studio__memory .space-studio__control-divider { display: none; }
+@media (max-width: 369px) {
+  .space-studio--immersive-editor .space-studio__memory .space-studio__selection-actions { grid-template-columns: repeat(4, 44px); }
+  .space-studio--immersive-editor .space-studio__memory .space-icon-button--danger { grid-column: -2; }
+}
+.space-studio--immersive-editor .space-studio__essential-title { color: var(--clubhouse-ink); }
+.space-studio--immersive-editor .space-studio__template[aria-pressed=true] :is(svg, small) { color: inherit; }
+.space-studio--immersive-editor .space-studio__template[aria-pressed=true] .space-studio__template-icon { color: var(--clubhouse-ink); }
+
+/* Panels share a stationary heading and a single scrolling area. */
+.group-clubhouse .space-studio--immersive-editor[data-mode="decorate"] :is(.space-studio__panel, .space-studio__memory) {
+  --panel-top: calc(var(--clubhouse-top) + var(--editor-corner) + 8px);
+  top: var(--panel-top);
+  left: var(--clubhouse-edge);
+  width: min(var(--editor-panel-width), 100% - 2 * var(--clubhouse-edge) - var(--editor-corner) - 8px);
+  max-height: calc(100% - var(--panel-top) - var(--studio-bottom) - var(--editor-dock-space));
+  padding: 0 var(--editor-panel-pad) var(--editor-panel-pad);
+  scroll-padding-top: 48px;
+  font-size: var(--clubhouse-control-size);
+}
+.space-studio--immersive-editor :is(.space-studio__panel-heading, .space-studio__memory-heading) {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--clubhouse-panel);
+  gap: 6px;
+  margin: 0 -6px 0 0;
+}
+.space-studio--immersive-editor :is(.space-studio__panel-heading, .space-studio__memory-heading) > svg { width: 16px; }
+.space-studio--immersive-editor :is(.space-studio__panel-heading, .space-studio__memory-heading) h2 { font-size: 13px; }
+.space-studio--immersive-editor :is(.space-studio__panel-heading, .space-studio__memory-heading, .space-studio__dock-heading) .space-icon-button {
+  flex: none;
+  width: 44px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.space-studio--immersive-editor :is(.space-studio__panel-heading, .space-studio__memory-heading, .space-studio__dock-heading) .space-icon-button svg { width: 16px; }
+.clubhouse-editor-sections { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin-left: auto; }
+.clubhouse-editor-sections button {
+  height: 44px;
+  min-width: 48px;
+  padding: 0 6px;
+  background: transparent;
+  color: var(--clubhouse-muted);
+  border: 0;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.clubhouse-editor-sections button[aria-pressed=true] {
+  color: var(--clubhouse-accent);
+  font-weight: 750;
+  background: linear-gradient(currentColor, currentColor) center bottom 5px / 70% 2px no-repeat;
+}
+.space-studio--immersive-editor .clubhouse-editor-sections + .space-icon-button { margin-left: 0; }
+.group-clubhouse .space-studio--immersive-editor[data-mode="decorate"] .space-studio__surfaces:has(.space-studio__materials) {
+  padding-bottom: 0;
+}
+.space-studio--immersive-editor .space-studio__atmosphere-section {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.space-studio--immersive-editor .space-studio__atmosphere-section > legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.space-studio--immersive-editor :is(.space-studio__background-options, .space-studio__atmosphere-presets) { margin: 0; gap: 5px; }
+.space-studio--immersive-editor :is(.space-studio__atmosphere-presets, .space-studio__outdoor-selects) { margin-block: 3px; }
+.space-studio--immersive-editor :is(.space-studio__background-options, .space-studio__atmosphere-presets) button {
+  min-height: 44px;
+  flex-direction: row;
+  padding: 0 2px;
+  gap: 4px;
+  border: 3px solid transparent;
+  border-inline-width: 0;
+  background-clip: padding-box;
+  border-radius: min(12px, var(--clubhouse-control-radius));
+  font-size: 11px;
+}
+.space-studio--immersive-editor .space-studio__atmosphere-presets button > span { width: 14px; height: 14px; border-radius: 50%; }
+.space-studio--immersive-editor .space-studio__atmosphere-section:has(.space-studio__color-control) { margin-top: 4px; }
+.space-studio--immersive-editor .space-studio__materials {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.space-studio--immersive-editor .space-studio__material-field { gap: 2px; margin: 0; min-width: 0; line-height: 1.18; }
+.space-studio--immersive-editor .space-studio__material-field > label { font-size: 12px; }
+.space-studio--immersive-editor .space-studio__material-field select { padding: 4px 6px; min-width: 0; font-size: 12px; }
+.group-clubhouse .space-studio--immersive-editor .space-studio__panel :is(.space-studio__material-field, .space-studio__outdoor-selects) select {
+  border: 4px solid transparent;
+  border-inline-width: 0;
+  background-clip: padding-box;
+}
+.space-studio--immersive-editor :is(.space-studio__avatar-colors, .space-studio__accent-colors) svg,
+.clubhouse-editor-paint__palette span svg {
+  background: var(--clubhouse-panel);
+  color: var(--clubhouse-ink);
+  padding: 2px;
+  border-radius: 50%;
+}
+.space-studio--immersive-editor .space-studio__surface-colors {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  gap: 5px;
+  align-items: center;
+}
+.space-studio--immersive-editor .space-studio__surface-reset { margin: 0; padding: 0; display: grid; place-items: center; }
+.space-studio--immersive-editor .space-studio__surface-reset:disabled { opacity: .55; }
+.space-studio--immersive-editor .space-studio__color-field { min-height: 44px; gap: 5px; }
+.space-studio--immersive-editor .space-studio__color-control + .space-studio__background-options { margin-top: 4px; }
+.space-studio--immersive-editor .space-studio__range-heading { gap: 3px; }
+.space-studio--immersive-editor .space-studio__range-heading :is(label, span) { font-size: 11px; }
+.space-studio--immersive-editor .space-studio__atmosphere-section > .space-studio__range-field {
+  display: grid;
+  grid-template-columns: 43% minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  margin: 0;
+}
+.space-studio--immersive-editor .space-studio__asset-properties { max-height: none; overflow: visible; gap: 5px; padding: 4px 0; }
+.space-studio--immersive-editor .space-studio__asset-properties :is(input, button) { min-height: 44px; }
+/* iOS sizes native selects below their min-height. Keep the whole row tappable. */
+.space-studio--immersive-editor :is(.space-studio__panel, .space-studio__asset-properties) select { height: 44px; }
+.space-studio--immersive-editor .space-studio__asset-inspector { padding: 0; }
+.space-studio--immersive-editor .space-studio__asset-inspector summary { line-height: 36px; font-size: 11px; }
+@media (pointer: coarse) and (max-height: 510px) {
+  .space-studio--immersive-editor .space-studio__selection:has(.space-studio__asset-inspector[open]) :is(.space-studio__selection-title, .space-studio__selection-actions) { display: none; }
+}
+@media (max-width: 359px) {
+  .space-studio--immersive-editor .space-studio__panel-heading > svg,
+  .space-studio--immersive-editor .space-studio__atmosphere-presets button > span { display: none; }
+  .space-studio--immersive-editor .space-studio__panel-heading { gap: 2px; }
+  .space-studio--immersive-editor .space-studio__surface-colors .space-studio__color-code { width: 84px; padding-inline: 3px; }
+  .space-studio--immersive-editor .space-studio__surface-colors .space-studio__color-field { gap: 2px; }
+  .space-studio--immersive-editor .space-studio__color-field label { font-size: 11px; white-space: nowrap; }
+  .space-studio--immersive-editor .space-studio__color-field input[type=color] { width: 44px; }
+}
+.space-studio--immersive-editor .space-studio__asset-inspector[open] summary {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--clubhouse-panel);
+}
+
 /* One outside dimension for both standalone controls and grouped editor tools. */
 @media (pointer: coarse), (max-width: 720px) {
   .group-clubhouse .space-studio--immersive-editor {
     --editor-corner: calc(44px + 2 * var(--clubhouse-stroke));
     --editor-trim: 5px;
+    --editor-panel-pad: 10px;
+    --editor-panel-width: 300px;
     --editor-gap: 5px;
     --editor-pad: 6px;
     --clubhouse-control-size: 12px;
     --clubhouse-icon-size: 18px;
   }
   .space-studio--immersive-editor .ui-icon-button svg { display: block; }
+  .space-studio--immersive-editor .space-studio__view-content--editor {
+    top: 0;
+    padding: 6px;
+    max-height: calc(100dvh - var(--clubhouse-top) - var(--clubhouse-base) - 2 * var(--editor-corner) - 18px);
+    overscroll-behavior: contain;
+  }
+  .space-studio--immersive-editor .space-studio__view-content--editor .space-studio__camera .space-studio__studio-lens {
+    padding: 0;
+    width: 116px;
+  }
+  .space-studio--immersive-editor .space-studio__view-content--editor .space-studio__studio-lens input { padding: 0; background: transparent; }
+  .space-studio--immersive-editor .space-studio__panel > label,
+  .space-studio--immersive-editor .space-studio__photo-field > label { margin: 8px 0 4px; }
+  .group-clubhouse .space-studio--immersive-editor[data-mode]:has(.clubhouse-editor-dock) .space-studio__selection:not(:has(.space-studio__asset-inspector[open])) { width: max-content; }
+  .space-studio--immersive-editor .space-studio__panel-intro { margin: 2px 0 8px; font-size: 12px; line-height: 1.45; }
+  .space-studio--immersive-editor .space-studio__selection-title { min-height: 36px; }
+  .space-studio--immersive-editor .space-studio__template { min-height: 68px; padding: 8px; }
+  .space-studio--immersive-editor .space-studio__template-icon { width: 38px; height: 44px; }
+  .space-studio--immersive-editor .space-studio__template-copy strong { font-size: 12px; }
+  .space-studio--immersive-editor .space-studio__template-copy :is(span, small) { font-size: 11px; }
+  .space-studio--immersive-editor .space-studio__photo-empty { min-height: 56px; flex-direction: row; }
+  .space-studio--immersive-editor .space-studio__essential-card { padding: 9px; }
+  .space-studio--immersive-editor .space-studio__essential-title h3 { font-size: 13px; }
+  .space-studio--immersive-editor .space-studio__essential-card p { font-size: 12px; margin: 5px 0; }
+  body:has(.group-clubhouse--expanded) .ui-dialog:is(.clubhouse-editor-paint, .clubhouse-editor-more) { padding: 14px; width: min(320px, 100%); }
+  body:has(.group-clubhouse--expanded) .clubhouse-editor-dialog-options .ui-button { min-height: 44px; font-size: 12px; }
+  .clubhouse-editor-paint__preview > :is(img, svg) { width: 90px; height: 90px; }
+  .clubhouse-editor-paint__preview p { margin: 2px 0 8px; font-size: 12px; }
+  .clubhouse-editor-paint__palette { gap: 3px; }
+  .clubhouse-editor-paint__palette span { width: 26px; height: 26px; }
+  .clubhouse-editor-paint__palette span svg { width: 16px; height: 16px; }
   .space-studio--immersive-editor .space-studio__scene-ui .space-studio__view-tools {
     top: calc(var(--clubhouse-top) + var(--editor-corner) + 8px);
   }

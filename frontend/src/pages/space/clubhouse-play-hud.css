@@ -390,8 +390,8 @@
 .clubhouse-play-hud[data-guide-open] { z-index: 32; }
 
 .clubhouse-control-guide {
-  --guide-ink: #f7fff9;
-  --guide-accent: #c6f5d7;
+  --guide-ink: var(--clubhouse-ink, #f7fff9);
+  --guide-accent: var(--clubhouse-highlight, #c6f5d7);
   position: absolute;
   z-index: 20;
   inset: 0;
@@ -414,7 +414,8 @@
 .clubhouse-control-guide__focus[data-example="true"] {
   border-radius: 50%;
   border-style: dashed;
-  background: #182623;
+  background: var(--clubhouse-panel, #182623);
+  color: var(--clubhouse-accent, var(--guide-accent));
 }
 
 .clubhouse-control-guide__arrow {
@@ -435,9 +436,9 @@
   overflow: auto;
   padding: 16px 18px;
   transform: translateY(-50%);
-  border: 1px solid #7b9889;
+  border: 1px solid var(--clubhouse-line, #7b9889);
   border-radius: 14px;
-  background: #14211e;
+  background: var(--clubhouse-panel, #14211e);
   color: var(--guide-ink);
   word-break: keep-all;
   overflow-wrap: anywhere;
@@ -447,15 +448,15 @@
   inset-inline: auto max(9%, var(--clubhouse-hud-right, 12px));
 }
 
-.clubhouse-control-guide__step { color: var(--guide-accent); font-size: 12px; font-weight: 700; }
+.clubhouse-control-guide__step { color: var(--clubhouse-accent, var(--guide-accent)); font-size: 12px; font-weight: 700; }
 .clubhouse-control-guide__card h2 { margin: 3px 0 6px; font-size: clamp(17px, 2.5vw, 22px); line-height: 1.25; }
-.clubhouse-control-guide__card p { margin: 0; color: #deebe3; font-size: 14px; line-height: 1.5; }
+.clubhouse-control-guide__card p { margin: 0; color: var(--clubhouse-muted, #deebe3); font-size: 14px; line-height: 1.5; }
 .clubhouse-control-guide__buttons { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 
 .clubhouse-control-guide__buttons button {
   min-height: 44px;
   padding: 0 12px;
-  border: 1px solid #7b9889;
+  border: 1px solid var(--clubhouse-line, #7b9889);
   border-radius: 8px;
   background: transparent;
   color: var(--guide-ink);
@@ -468,12 +469,20 @@
 .clubhouse-control-guide__buttons button:last-child {
   border-color: var(--guide-accent);
   background: var(--guide-accent);
-  color: #17241d;
+  color: var(--clubhouse-on-highlight, #17241d);
 }
 
 .clubhouse-control-guide__buttons button:focus-visible {
   outline: 2px solid var(--guide-accent);
   outline-offset: 2px;
+}
+
+@media (pointer: coarse), (max-width: 720px) {
+  .clubhouse-control-guide__card { padding: 10px 12px; }
+  .clubhouse-control-guide__card h2 { font-size: 15px; }
+  .clubhouse-control-guide__card p, .clubhouse-control-guide__buttons button { font-size: 12px; }
+  .clubhouse-control-guide__buttons { gap: 5px; margin-top: 6px; }
+  .clubhouse-control-guide__buttons button { padding: 0 8px; }
 }
 
 .clubhouse-play-help__guide { margin-top: 14px; }

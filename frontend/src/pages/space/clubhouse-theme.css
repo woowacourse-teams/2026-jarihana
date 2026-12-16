@@ -50,6 +50,8 @@ body:has(.group-clubhouse--expanded[data-hud-layout="a"]) {
 
 body:has(.group-clubhouse--expanded[data-hud-layout="b"]) {
   --clubhouse-ink: #f8faff;
+  --clubhouse-danger-ink: #ffd2d9;
+  --clubhouse-danger-soft: #512c40;
   --clubhouse-muted: #c2c9df;
   --clubhouse-accent: #e2ff90;
   --clubhouse-mark: #d5f883;
@@ -109,7 +111,7 @@ body:has(.group-clubhouse--expanded[data-hud-layout="e"]) {
 :where(.clubhouse-editor-save, .clubhouse-editor-dock, .clubhouse-editor-zoom,
   .clubhouse-play-hud__dock, .clubhouse-play-tools__choices, .clubhouse-play-tools__held,
   .clubhouse-menu-segments, .group-clubhouse--expanded .christmas-progress,
-  .space-studio--immersive-editor .space-studio__dock:has(.space-studio__asset-filters), .room-chat--open) {
+  .space-studio--immersive-editor .space-studio__dock, .room-chat--open) {
   --clubhouse-control-radius: max(0px, var(--clubhouse-radius) - var(--clubhouse-inset));
 }
 
@@ -151,7 +153,8 @@ body:has(.group-clubhouse--expanded) :is(
   .clubhouse-menu-back, .clubhouse-menu-row:not([data-exit]), .clubhouse-menu-segments button,
   .clubhouse-chat-toggle, .clubhouse-tool, .space-studio__asset-collections button, .clubhouse-catalog-back,
   .space-studio__placement button, .space-studio__item, .ui-dialog.clubhouse-dialog .ui-button--secondary,
-  .space-studio--immersive-editor .ui-button--tertiary, .space-studio--immersive-editor .space-icon-button
+  .space-studio__background-options button, .space-studio__atmosphere-presets button, .space-studio__food-options button, .space-studio__theme,
+  .clubhouse-editor-sections button, .space-studio--immersive-editor .ui-button--tertiary, .space-studio--immersive-editor .space-icon-button
 ):enabled:active:not([aria-pressed="true"], .clubhouse-editor-submit, .space-icon-button--danger) {
   background-color: var(--clubhouse-pressed);
   color: var(--clubhouse-ink);

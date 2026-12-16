@@ -185,9 +185,17 @@ function ColorChoices({ label, value, onChange, action }) {
   </fieldset>;
 }
 
-function SurfaceControls({ atmosphere, surfaceTheme, onChange, onStart, onPreview, onCommit }) {
+function EditorSections({ title, options, value, onChange }) {
+  return <div className="clubhouse-editor-sections" role="group" aria-label={title}>
+    {Object.entries(options).map(([id, label]) =>
+      <button key={id} type="button" aria-pressed={value === id}
+        data-ph-capture-attribute-action="space_editor_section_select" onClick={() => onChange(id)}>{label}</button>)}
+  </div>;
+}
+
+function SurfaceControls({ section, atmosphere, surfaceTheme, onChange, onStart, onPreview, onCommit }) {
   return <>
-    <fieldset className="space-studio__atmosphere-section"><legend>벽과 바닥 재질</legend>
+    {section !== "colors" && <fieldset className="space-studio__atmosphere-section space-studio__materials"><legend>벽과 바닥 재질</legend>
       {[
         { surface: "wall", label: "벽", materials: WALL_MATERIALS },
         { surface: "floor", label: "바닥", materials: FLOOR_MATERIALS }
@@ -202,20 +210,22 @@ function SurfaceControls({ atmosphere, surfaceTheme, onChange, onStart, onPrevie
           action={`space_${surface}_pattern_scale_change`} value={atmosphere[`${surface}PatternScale`] || 1}
           onStart={onStart} onPreview={onPreview} onCommit={onCommit} />
       </div>)}
-      <small>테마 기본 재질을 쓰거나 벽과 바닥을 따로 골라 보세요. 색상은 아래에서 바꿀 수 있어요.</small>
-    </fieldset>
-    <fieldset className="space-studio__atmosphere-section"><legend>벽과 바닥 색상</legend>
+      {!section && <small>테마 기본 재질을 쓰거나 벽과 바닥을 따로 골라 보세요. 색상은 아래에서 바꿀 수 있어요.</small>}
+    </fieldset>}
+    {section !== "materials" && <fieldset className="space-studio__atmosphere-section space-studio__surface-colors"><legend>벽과 바닥 색상</legend>
       <AtmosphereColor field="wallColor" label="벽 색상" value={atmosphere.wallColor || surfaceTheme.wall}
         action="space_wall_color_change" codeAction="space_wall_color_code_change"
         onStart={onStart} onPreview={onPreview} onCommit={onCommit} />
-      <button className="space-studio__surface-reset" type="button" disabled={!atmosphere.wallColor}
-        data-ph-capture-attribute-action="space_wall_color_reset" onClick={() => onChange({ wallColor: "" })}>벽 색상을 테마에 맞추기</button>
+      <button className="space-studio__surface-reset" type="button" title="벽 색상을 테마에 맞추기" aria-label="벽 색상을 테마에 맞추기"
+        disabled={!atmosphere.wallColor}
+        data-ph-capture-attribute-action="space_wall_color_reset" onClick={() => onChange({ wallColor: "" })}>{section ? <RotateCcw size={15} aria-hidden="true" /> : "벽 색상을 테마에 맞추기"}</button>
       <AtmosphereColor field="floorColor" label="바닥 색상" value={atmosphere.floorColor || surfaceTheme.floor}
         action="space_floor_color_change" codeAction="space_floor_color_code_change"
         onStart={onStart} onPreview={onPreview} onCommit={onCommit} />
-      <button className="space-studio__surface-reset" type="button" disabled={!atmosphere.floorColor}
-        data-ph-capture-attribute-action="space_floor_color_reset" onClick={() => onChange({ floorColor: "" })}>바닥 색상을 테마에 맞추기</button>
-    </fieldset>
+      <button className="space-studio__surface-reset" type="button" title="바닥 색상을 테마에 맞추기" aria-label="바닥 색상을 테마에 맞추기"
+        disabled={!atmosphere.floorColor}
+        data-ph-capture-attribute-action="space_floor_color_reset" onClick={() => onChange({ floorColor: "" })}>{section ? <RotateCcw size={15} aria-hidden="true" /> : "바닥 색상을 테마에 맞추기"}</button>
+    </fieldset>}
   </>;
 }
 
@@ -316,6 +326,8 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const [selectedId, setSelectedId] = useState(null);
   const [benchPreview, setBenchPreview] = useState(null);
   const [category, setCategory] = useState(null);
+  const [editorSection, setEditorSection] = useState(null);
+  const section = immersiveEditor ? editorSection ?? (category === "surfaces" ? "materials" : "weather") : null;
   const [hudHidden, setHudHidden] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [editorDialog, setEditorDialog] = useState(null);
@@ -495,6 +507,8 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const editableItems = playMode || webPreview ? [] : room.items.filter((item) => !isFixedMapItem(room, item.id));
   const selected = editableItems.find((item) => item.id === selectedId);
   const selectedType = furnitureType(selected?.kind);
+  const editingMemory = !walking && canEdit && selected?.kind === "memory" &&
+    (immersiveEditor ? category === "memories" : !["clubhouse", "personal", "atmosphere"].includes(category));
   const editingFurniture = interior && canEdit && selected && !["atmosphere", "surfaces"].includes(category);
   const compactCatalog = immersiveEditor && category === "furniture";
   const showItems = !compactCatalog || assetCollection !== null || Boolean(assetSearch.trim());
@@ -777,8 +791,14 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   function selectCategory(id) {
     commitAtmosphereGesture();
     cancelPhotoRequest();
+    setEditorSection(null);
     setCategory((current) => current === id ? null : id);
     if (id === "clubhouse") setPendingTemplate(room.template);
+  }
+
+  function selectEditorSection(id) {
+    commitAtmosphereGesture();
+    setEditorSection(id);
   }
 
   function selectEditorCategory(id) {
@@ -1519,7 +1539,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
           </div>
         </details>}
 
-        {editingFurniture && (!immersiveEditor || (!category && !cameraOpen) || selected.kind === "memory") && (
+        {editingFurniture && (!immersiveEditor || (!category && !cameraOpen)) && (
           <div className="space-studio__selection" role="toolbar" aria-label="선택한 가구 조작">
             <div className="space-studio__selection-title"><span className="space-studio__selection-dot" /><strong>{selectedType?.name}</strong>
               {!quickEdit && clearButton}
@@ -1619,78 +1639,87 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
         </aside>}
 
         {!walking && canEdit && category === "surfaces" && <aside className="space-studio__panel space-studio__atmosphere space-studio__surfaces" aria-label="벽과 바닥 꾸미기">
-          <div className="space-studio__panel-heading"><Grid2X2 aria-hidden="true" size={20} /><h2>벽과 바닥 꾸미기</h2>
+          <div className="space-studio__panel-heading"><Grid2X2 aria-hidden="true" size={20} /><h2>{immersiveEditor ? "벽과 바닥" : "벽과 바닥 꾸미기"}</h2>
+            {immersiveEditor && <EditorSections title="벽과 바닥 설정" options={{ materials: "재질", colors: "색상" }}
+              value={section} onChange={selectEditorSection} />}
             <IconButton label="벽과 바닥 설정 닫기" action="space_surfaces_close" onClick={() => selectCategory(null)}><X size={18} /></IconButton>
           </div>
-          <SurfaceControls atmosphere={room.atmosphere} surfaceTheme={surfaceTheme} onChange={changeAtmosphere}
+          <SurfaceControls section={section} atmosphere={room.atmosphere} surfaceTheme={surfaceTheme} onChange={changeAtmosphere}
             onStart={startAtmosphereGesture} onPreview={previewAtmosphere} onCommit={commitAtmosphereGesture} />
         </aside>}
 
         {!walking && canEdit && category === "atmosphere" && <aside className="space-studio__panel space-studio__atmosphere" aria-label="배경과 조명 설정">
-          <div className="space-studio__panel-heading"><Sun aria-hidden="true" size={20} /><h2>빛과 색으로 채우는 방</h2>
+          <div className="space-studio__panel-heading"><Sun aria-hidden="true" size={20} /><h2>{immersiveEditor ? "분위기" : "빛과 색으로 채우는 방"}</h2>
+            {immersiveEditor && <EditorSections title="분위기 설정" options={{ weather: "날씨·배경", lights: "조명" }}
+              value={section} onChange={selectEditorSection} />}
             <IconButton label="분위기 설정 닫기" action="space_atmosphere_close" onClick={() => selectCategory(null)}><X size={18} /></IconButton>
           </div>
-          <p className="space-studio__panel-intro">바깥 하늘과 실내 조명을 미리 보고 저장해요.</p>
-          <fieldset className="space-studio__atmosphere-section space-studio__outdoors"><legend>바깥 날씨와 시간</legend>
-            <div className="space-studio__background-options space-studio__outdoor-modes">
-              {Object.entries(OUTDOOR_MODES).map(([mode, label]) => <button key={mode} type="button" aria-pressed={outdoorMode === mode}
-                data-ph-capture-attribute-action="space_outdoor_mode_change" onClick={() => selectOutdoorMode(mode)}>{label}</button>)}
+          {!immersiveEditor && <p className="space-studio__panel-intro">바깥 하늘과 실내 조명을 미리 보고 저장해요.</p>}
+          {section !== "lights" && <>
+            <fieldset className="space-studio__atmosphere-section space-studio__outdoors"><legend>바깥 날씨와 시간</legend>
+              <div className="space-studio__background-options space-studio__outdoor-modes">
+                {Object.entries(OUTDOOR_MODES).map(([mode, label]) => <button key={mode} type="button" aria-pressed={outdoorMode === mode}
+                  data-ph-capture-attribute-action="space_outdoor_mode_change" onClick={() => selectOutdoorMode(mode)}>{label}</button>)}
+              </div>
+              {outdoorMode === "live" && <p className="space-studio__outdoor-status">
+                {OUTDOOR_PHASES[live.phase]} · {live.status === "unavailable" ? "서울 시간 기준 · 날씨 정보 없음" :
+                  <>{OUTDOOR_WEATHER[live.weather]} · 서울{live.status === "stale" ? " (마지막 확인)" : ""} · <a href="https://open-meteo.com/" target="_blank"
+                    rel="noreferrer" data-ph-capture-attribute-action="space_weather_source_open">Open-Meteo</a></>}
+              </p>}
+              {outdoorMode === "fixed" && <div className="space-studio__outdoor-selects">
+                <label>고정할 시간<select value={fixedPhase} data-ph-capture-attribute-action="space_outdoor_time_change"
+                  onChange={(event) => changeAtmosphere({ outdoors: { ...outdoors, phase: event.target.value } })}>
+                  {Object.entries(OUTDOOR_PHASES).map(([phase, label]) => <option key={phase} value={phase}>{label}</option>)}
+                </select></label>
+                <label>고정할 날씨<select value={fixedWeather} data-ph-capture-attribute-action="space_outdoor_weather_change"
+                  onChange={(event) => changeAtmosphere({ outdoors: { ...outdoors, weather: event.target.value } })}>
+                  {Object.entries(OUTDOOR_WEATHER).map(([weather, label]) => <option key={weather} value={weather}>{label}</option>)}
+                </select></label>
+              </div>}
+            </fieldset>
+            {outdoorMode === "custom" && <><div className="space-studio__atmosphere-presets" aria-label="분위기 프리셋">
+              {ATMOSPHERE_PRESETS.map((preset) => <button key={preset.id} type="button"
+                aria-pressed={Object.entries(preset.values).every(([key, value]) => room.atmosphere[key] === value)}
+                data-ph-capture-attribute-action="space_atmosphere_preset" onClick={() => changeAtmosphere(preset.values)}>
+                <span style={{ "--preset-color": preset.values.backgroundColor }} aria-hidden="true" />{preset.name}
+              </button>)}
             </div>
-            {outdoorMode === "live" && <p className="space-studio__outdoor-status">
-              {OUTDOOR_PHASES[live.phase]} · {live.status === "unavailable" ? "서울 시간 기준 · 날씨 정보 없음" :
-                <>{OUTDOOR_WEATHER[live.weather]} · 서울{live.status === "stale" ? " (마지막 확인)" : ""} · <a href="https://open-meteo.com/" target="_blank"
-                  rel="noreferrer" data-ph-capture-attribute-action="space_weather_source_open">Open-Meteo</a></>}
-            </p>}
-            {outdoorMode === "fixed" && <div className="space-studio__outdoor-selects">
-              <label>고정할 시간<select value={fixedPhase} data-ph-capture-attribute-action="space_outdoor_time_change"
-                onChange={(event) => changeAtmosphere({ outdoors: { ...outdoors, phase: event.target.value } })}>
-                {Object.entries(OUTDOOR_PHASES).map(([phase, label]) => <option key={phase} value={phase}>{label}</option>)}
-              </select></label>
-              <label>고정할 날씨<select value={fixedWeather} data-ph-capture-attribute-action="space_outdoor_weather_change"
-                onChange={(event) => changeAtmosphere({ outdoors: { ...outdoors, weather: event.target.value } })}>
-                {Object.entries(OUTDOOR_WEATHER).map(([weather, label]) => <option key={weather} value={weather}>{label}</option>)}
-              </select></label>
-            </div>}
-          </fieldset>
-          {outdoorMode === "custom" && <><div className="space-studio__atmosphere-presets" aria-label="분위기 프리셋">
-            {ATMOSPHERE_PRESETS.map((preset) => <button key={preset.id} type="button"
-              aria-pressed={Object.entries(preset.values).every(([key, value]) => room.atmosphere[key] === value)}
-              data-ph-capture-attribute-action="space_atmosphere_preset" onClick={() => changeAtmosphere(preset.values)}>
-              <span style={{ "--preset-color": preset.values.backgroundColor }} aria-hidden="true" />{preset.name}
-            </button>)}
-          </div>
-          <fieldset className="space-studio__atmosphere-section"><legend>방 바깥 배경</legend>
-            <AtmosphereColor field="backgroundColor" label="배경 색상" value={room.atmosphere.backgroundColor}
-              action="space_background_color_change" codeAction="space_background_color_code_change"
-              onStart={startAtmosphereGesture} onPreview={previewAtmosphere} onCommit={commitAtmosphereGesture} />
-            <div className="space-studio__background-options" aria-label="배경 표현">
-              <button type="button" aria-pressed={room.atmosphere.backgroundStyle === "gradient"}
-                data-ph-capture-attribute-action="space_background_gradient" onClick={() => changeAtmosphere({ backgroundStyle: "gradient" })}>그라데이션</button>
-              <button type="button" aria-pressed={room.atmosphere.backgroundStyle === "solid"}
-                data-ph-capture-attribute-action="space_background_solid" onClick={() => changeAtmosphere({ backgroundStyle: "solid" })}>단색</button>
-            </div>
-          </fieldset></>}
-          <fieldset className="space-studio__atmosphere-section"><legend>빛과 그림자</legend>
-            {ATMOSPHERE_RANGES.filter(({ field }) => outdoorMode === "custom" || field !== "sunAngle").map((range) => <AtmosphereRange key={range.field} {...range} value={room.atmosphere[range.field]}
-              onStart={startAtmosphereGesture} onPreview={previewAtmosphere} onCommit={commitAtmosphereGesture} />)}
-            <label className="space-studio__checkbox-field" htmlFor="space-atmosphere-shadows"><span>그림자 켜기</span>
-              <input id="space-atmosphere-shadows" type="checkbox" checked={room.atmosphere.shadows}
-                data-ph-capture-attribute-action="space_shadows_toggle" onChange={(event) => changeAtmosphere({ shadows: event.target.checked })} />
-            </label>
-          </fieldset>
-          <SurfaceControls atmosphere={room.atmosphere} surfaceTheme={surfaceTheme} onChange={changeAtmosphere}
-            onStart={startAtmosphereGesture} onPreview={previewAtmosphere} onCommit={commitAtmosphereGesture} />
-          <button className="space-button space-studio__apply" type="button" data-ph-capture-attribute-action="space_atmosphere_reset"
-            onClick={() => changeAtmosphere({ ...DEFAULT_ATMOSPHERE, outdoors: undefined,
-              ...(room[ROOM_BLUEPRINT]?.defaultAtmosphere ?? room[ROOM_BLUEPRINT]?.defaultRoom?.atmosphere ?? TEMPLATE_ATMOSPHERES[architectureStyle]) })}>분위기 기본값으로</button>
-          <small className="space-studio__panel-note">배경과 조명도 상단의 저장을 누르면 함께 남아요.</small>
+            <fieldset className="space-studio__atmosphere-section"><legend>방 바깥 배경</legend>
+              <AtmosphereColor field="backgroundColor" label="배경 색상" value={room.atmosphere.backgroundColor}
+                action="space_background_color_change" codeAction="space_background_color_code_change"
+                onStart={startAtmosphereGesture} onPreview={previewAtmosphere} onCommit={commitAtmosphereGesture} />
+              <div className="space-studio__background-options" aria-label="배경 표현">
+                <button type="button" aria-pressed={room.atmosphere.backgroundStyle === "gradient"}
+                  data-ph-capture-attribute-action="space_background_gradient" onClick={() => changeAtmosphere({ backgroundStyle: "gradient" })}>그라데이션</button>
+                <button type="button" aria-pressed={room.atmosphere.backgroundStyle === "solid"}
+                  data-ph-capture-attribute-action="space_background_solid" onClick={() => changeAtmosphere({ backgroundStyle: "solid" })}>단색</button>
+              </div>
+            </fieldset></>}
+          </>}
+          {section !== "weather" && <>
+            <fieldset className="space-studio__atmosphere-section"><legend>빛과 그림자</legend>
+              {ATMOSPHERE_RANGES.filter(({ field }) => outdoorMode === "custom" || field !== "sunAngle").map((range) => <AtmosphereRange key={range.field} {...range} value={room.atmosphere[range.field]}
+                onStart={startAtmosphereGesture} onPreview={previewAtmosphere} onCommit={commitAtmosphereGesture} />)}
+              <label className="space-studio__checkbox-field" htmlFor="space-atmosphere-shadows"><span>그림자 켜기</span>
+                <input id="space-atmosphere-shadows" type="checkbox" checked={room.atmosphere.shadows}
+                  data-ph-capture-attribute-action="space_shadows_toggle" onChange={(event) => changeAtmosphere({ shadows: event.target.checked })} />
+              </label>
+            </fieldset>
+            {!immersiveEditor && <SurfaceControls atmosphere={room.atmosphere} surfaceTheme={surfaceTheme} onChange={changeAtmosphere}
+              onStart={startAtmosphereGesture} onPreview={previewAtmosphere} onCommit={commitAtmosphereGesture} />}
+            <button className="space-button space-studio__apply" type="button" data-ph-capture-attribute-action="space_atmosphere_reset"
+              onClick={() => changeAtmosphere({ ...DEFAULT_ATMOSPHERE, outdoors: undefined,
+                ...(room[ROOM_BLUEPRINT]?.defaultAtmosphere ?? room[ROOM_BLUEPRINT]?.defaultRoom?.atmosphere ?? TEMPLATE_ATMOSPHERES[architectureStyle]) })}>분위기 기본값으로</button>
+            {!immersiveEditor && <small className="space-studio__panel-note">배경과 조명도 상단의 저장을 누르면 함께 남아요.</small>}
+          </>}
         </aside>}
 
-        {!walking && canEdit && selected?.kind === "memory" && !["clubhouse", "personal", "atmosphere"].includes(category) && (
+        {editingMemory && (
           <aside className="space-studio__memory" aria-label="추억 액자 편집">
             <div className="space-studio__memory-heading"><Image aria-hidden="true" size={20} /><h2>우리의 기억 한 조각</h2>
               <IconButton label="추억 편집 닫기" action="space_memory_close" onClick={() => selectItem(null)}><X size={18} /></IconButton>
             </div>
+            {immersiveEditor && editingFurniture && <div role="toolbar" aria-label="선택한 가구 조작">{selectionControls}</div>}
             <label htmlFor="space-memory-title">추억 이름</label>
             <input id="space-memory-title" maxLength={40} value={selected.title || ""}
               data-ph-capture-attribute-action="space_memory_title_change" onChange={(event) => changeItem(selected.id, { title: event.target.value })} />
@@ -1773,7 +1802,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
           <IconButton label="위 바라보기" action="space_walk_look_up" onClick={() => commandWalk("lookUp")}><ArrowUp size={22} /></IconButton>
           <IconButton label="아래 바라보기" action="space_walk_look_down" onClick={() => commandWalk("lookDown")}><ArrowDown size={22} /></IconButton>
         </div>}
-      </footer> : canEdit && ["furniture", "surfaces", "memories"].includes(category) ? <EditorCatalog
+      </footer> : canEdit && !(immersiveEditor && editingMemory) && ["furniture", "surfaces", "memories"].includes(category) ? <EditorCatalog
         filters={catalogFilters}
         title={CATEGORIES.find((entry) => entry.id === category)?.label}
         hidden={hudHidden || webPreview || !menuOpen} onClose={() => selectCategory(null)}>

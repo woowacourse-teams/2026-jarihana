@@ -915,6 +915,25 @@ test.each(["a", "b", "c", "d", "e"])("layout %s integrates the full studio catal
   expect(screen.getByText("배치한 가구")).toBeVisible();
   click("벽과 바닥");
   expect(screen.getByRole("complementary", { name: "벽과 바닥 꾸미기" })).toBeVisible();
+  expect(screen.getByLabelText("바닥 재질")).toBeVisible();
+  click("색상");
+  expect(screen.queryByLabelText("바닥 재질")).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("벽 색상"), { target: { value: "#e5bba0" } });
+  fireEvent.blur(screen.getByLabelText("벽 색상"));
+  click("재질");
+  click("색상");
+  expect(screen.getByLabelText("벽 색상")).toHaveValue("#e5bba0");
+  click("벽과 바닥 설정 닫기");
+  click("분위기");
+  click("시간·날씨 고정");
+  expect(screen.getByLabelText("고정할 날씨")).toBeVisible();
+  click("조명");
+  expect(screen.getByLabelText("공간 밝기")).toBeVisible();
+  click("날씨·배경");
+  expect(screen.getByLabelText("고정할 날씨")).toBeVisible();
+  click("분위기 설정 닫기");
+  click("벽과 바닥");
+  expect(screen.getByLabelText("바닥 재질")).toBeVisible();
 });
 
 test("immersive editor keeps real save and edit history, and keeps the draft when saving on exit fails", async () => {

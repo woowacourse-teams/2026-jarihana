@@ -5,7 +5,7 @@ import { group, installApiFixture } from "./api-fixture.js";
 test.describe("모바일 꾸미기", () => {
   test.use({ isMobile: true, hasTouch: true, viewport: { width: 844, height: 390 } });
 
-  test("상단 도구, 확대·축소와 가구 도구의 크기와 중심선을 맞춘다", async ({ page }) => {
+  test.beforeEach(async ({ page }) => {
     test.setTimeout(120_000);
     await installApiFixture(page);
     const lounge = seeds.blueprint("lounge");
@@ -16,11 +16,54 @@ test.describe("모바일 꾸미기", () => {
     await page.goto(`/groups/${group.id}/space`);
     await page.getByRole("button", { name: "메뉴 펼치기" }).tap({ timeout: 90_000 });
     await page.getByRole("button", { name: "아지트 꾸미기", exact: true }).tap();
+    await expect(page.locator(".space-studio__inventory summary")).toBeVisible();
+  });
+
+  test("벽과 바닥·날씨는 한 화면에 맞추고 긴 조명 설정의 닫기는 고정한다", async ({ page }) => {
+    const tap = name => page.getByRole("button", { name, exact: true }).tap();
+    const panel = page.locator(".space-studio__panel");
+    const fits = async locator => {
+      const overflow = await locator.evaluate(el => el.scrollHeight - el.clientHeight);
+      expect(overflow).toBe(0);
+    };
+    for (const [width, height] of [[568, 320], [844, 390], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      await tap("벽과 바닥");
+      await fits(panel);
+      await fits(page.locator(".space-studio__dock"));
+      const floor = panel.getByLabel("바닥 재질");
+      await expect(floor).toBeInViewport({ ratio: 1 });
+      expect((await floor.boundingBox()).height).toBeGreaterThanOrEqual(44);
+      await tap("색상");
+      await fits(panel);
+      await expect(panel.getByLabel("바닥 색상 코드")).toHaveCSS("font-size", "16px");
+      await tap("벽과 바닥 설정 닫기");
+      await tap("분위기");
+      await tap("직접 꾸미기");
+      await fits(panel);
+      await tap("조명");
+      const close = panel.getByRole("button", { name: "분위기 설정 닫기" });
+      const before = await close.boundingBox();
+      await panel.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      expect(await close.boundingBox()).toEqual(before);
+      await close.tap();
+    }
+    await page.setViewportSize({ width: 568, height: 320 });
+    await tap("더 보기");
+    await tap("추억 소품");
+    await tap("추억 액자 추가");
+    const frame = page.getByRole("complementary", { name: "추억 액자 편집" });
+    await expect(frame.getByRole("button", { name: "가구 삭제" })).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(".space-studio__dock")).toBeHidden();
+    await tap("추억 편집 닫기");
+    await expect(page.getByRole("button", { name: "추억 액자 추가" })).toBeVisible();
+  });
+
+  test("상단 도구, 확대·축소와 가구 도구의 크기와 중심선을 맞춘다", async ({ page }) => {
     const inventory = page.locator(".space-studio__inventory summary");
     const panel = "rgb(16, 33, 37)";
     const hover = { a: "rgb(239, 244, 245)", b: "rgb(43, 54, 80)", c: "rgb(244, 234, 214)",
       d: "rgb(255, 226, 165)", e: "rgb(40, 75, 70)" };
-    await expect(inventory).toBeVisible();
     for (const [width, height] of [[844, 390], [568, 320], [390, 844]]) {
       await page.setViewportSize({ width, height });
       const box = selector => page.locator(selector).boundingBox();
@@ -59,6 +102,10 @@ test.describe("모바일 꾸미기", () => {
       await expect(line).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       expect((await search.boundingBox()).height).toBeGreaterThanOrEqual(44);
       const resting = await line.evaluate(el => getComputedStyle(el).borderBottomColor);
+      // iPhone Safari zooms smaller text fields on focus and can stay zoomed after dismissal.
+      await expect(search).toHaveCSS("font-size", "16px");
+      await search.tap();
+      await expect(search).toBeFocused();
       await search.fill("소파");
       await expect(line).not.toHaveCSS("border-bottom-color", resting);
       await catalog.getByRole("button", { name: "검색 지우기" }).tap();
@@ -66,6 +113,7 @@ test.describe("모바일 꾸미기", () => {
       expect((await catalog.boundingBox()).height).toBeLessThan(height * .25);
       await page.getByRole("button", { name: "가구·조명" }).tap();
       await expect(page.getByRole("group", { name: "에셋 모음" })).toBeHidden();
+      await expect(catalog.getByRole("button", { name: "꾸미기 항목 닫기" })).toBeInViewport({ ratio: 1 });
       expect((await catalog.boundingBox()).height).toBeLessThan(height * .35);
       const back = page.getByRole("button", { name: "카테고리로 돌아가기" });
       const inside = await back.boundingBox();
@@ -117,6 +165,30 @@ test.describe("모바일 꾸미기", () => {
       const zoom = await page.locator(".clubhouse-editor-zoom").boundingBox();
       expect(zoom.x + zoom.width).toBe(568 - menu.x);
       expect(zoom.width).toBe(menu.height);
+      const tap = name => page.getByRole("button", { name, exact: true }).tap();
+      await tap("시점 도구 펼치기");
+      const view = page.locator(".space-studio__view-content");
+      const colors = await view.locator('button[aria-pressed="true"]').evaluateAll(buttons =>
+        buttons.map(el => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]));
+      await tap("시점 도구 접기");
+      await tap("분위기");
+      await tap("직접 꾸미기");
+      const modes = page.locator(".space-studio__outdoor-modes");
+      const selected = await modes.locator('button[aria-pressed="true"]').evaluate(el =>
+        [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]);
+      expect(colors.length).toBeGreaterThan(0);
+      for (const pair of colors) expect(pair).toEqual(selected);
+      const inactive = modes.getByRole("button", { name: "실제 날씨" });
+      const sample = page.getByLabel("배경 색상 코드");
+      const background = await sample.evaluate(el => getComputedStyle(el).backgroundColor);
+      await expect(inactive).toHaveCSS("background-color", background);
+      await expect(inactive).toHaveCSS("color", await sample.evaluate(el => getComputedStyle(el).color));
+      await tap("분위기 설정 닫기");
+      await tap("더 보기");
+      await tap("공통 기능");
+      const title = page.locator(".space-studio__essential-title").first();
+      await expect(title.locator("span")).toHaveCSS("color", await title.locator("h3").evaluate(el => getComputedStyle(el).color));
+      await tap("공통 기능 닫기");
     }
   });
 });
