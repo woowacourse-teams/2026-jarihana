@@ -16,6 +16,9 @@ import com.project.jarihana.common.exception.BusinessException;
 import com.project.jarihana.common.exception.ErrorCode;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import java.util.Optional;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import com.project.jarihana.groupmusic.client.YoutubeMusicClient.PlayableVideo;
 import com.project.jarihana.auth.config.AuthCookieProperties;
 import com.project.jarihana.auth.token.AccessTokenProvider;
 import com.project.jarihana.group.domain.Group;
@@ -63,10 +66,17 @@ class GroupMusicControllerTest extends IntegrationTestSupport {
     private Member outsider;
     private Group group;
     private String csrf;
+    private final Map<String, String> videoTitles = new ConcurrentHashMap<>();
 
     @BeforeEach
     void fixtures() {
+        videoTitles.clear();
         when(youtube.findPlayableDuration(anyString())).thenReturn(Optional.of(Duration.ofSeconds(120)));
+        when(youtube.findPlayableVideo(anyString())).thenAnswer(invocation -> {
+            String videoId = invocation.getArgument(0);
+            return youtube.findPlayableDuration(videoId).map(duration ->
+                    new PlayableVideo(videoTitles.getOrDefault(videoId, "유튜브 제목"), duration));
+        });
         when(youtube.getPlaylistTrack(anyString(), anyInt())).thenAnswer(invocation ->
                 new PlaylistTrack("dQw4w9WgXcQ", (int) invocation.getArgument(1) < 2));
         leader = members.save(Member.create("리더", 8, "space-leader", Course.BACKEND));
@@ -492,14 +502,22 @@ class GroupMusicControllerTest extends IntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("유효하지 않은 링크와 제목 및 50개 초과 대기열은 저장하지 않는다")
+    @DisplayName("링크만으로 곡을 추가하고 이전 클라이언트의 제목은 무시한다")
+    void queueUsesVerifiedTitleWithoutRequiringUserTitle() {
+        // Given / When / Then
+        request(member).body("{\"url\":\"https://youtu.be/abcdefghijk\"}").post(path() + "/queue")
+                .then().statusCode(200).body("data.music.title", equalTo("유튜브 제목"));
+        request(member).body("{\"title\":\"임의 제목\",\"url\":\"https://youtu.be/lmnopqrstuv\"}").post(path() + "/queue")
+                .then().statusCode(200).body("data.music.queue[0].title", equalTo("유튜브 제목"));
+    }
+
+    @Test
+    @DisplayName("유효하지 않은 링크 및 50개 초과 대기열은 저장하지 않는다")
     void rejectsInvalidQueueEntriesAndQueueCapacityOverflow() {
         // Given / When / Then
         for (String url : List.of("https://example.com/music", "http://youtu.be/abcdefghijk", "https://youtube.com.evil.test/watch?v=abcdefghijk")) {
             enqueue(member, "곡", url).then().statusCode(400);
         }
-        enqueue(member, " ", "https://youtu.be/abcdefghijk").then().statusCode(400);
-        enqueue(member, "가".repeat(81), "https://youtu.be/abcdefghijk").then().statusCode(400);
         enqueue(member, "곡", "https://youtu.be/abcdefghijk").then().statusCode(200);
         ObjectNode music = (ObjectNode) mapper.readTree(jdbc.queryForObject("SELECT music_json FROM group_music WHERE group_id = ?", String.class, group.getId()));
         var queue = music.putArray("queue");
@@ -685,7 +703,8 @@ class GroupMusicControllerTest extends IntegrationTestSupport {
     }
 
     private io.restassured.response.Response enqueue(Member caller, String title, String url) {
-        ObjectNode body = mapper.createObjectNode().put("title", title).put("url", url);
+        videoTitles.put(url.substring(url.lastIndexOf('/') + 1), title);
+        ObjectNode body = mapper.createObjectNode().put("url", url);
         return request(caller).body(body.toString()).post(path() + "/queue");
     }
 
