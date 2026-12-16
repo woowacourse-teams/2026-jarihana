@@ -80,7 +80,8 @@ test("아지트 대화를 Enter로 주고받고 새로고침한 참가자만 빈
     await expect(chatLog(guest)).toBeEmpty();
     await say(guest, "안녕하세요");
     await expect(chatLog(page)).toContainText("하나 안녕하세요");
-    const dock = await guest.getByRole("group", { name: "아지트 도구" }).boundingBox();
+    const toolsGroup = guest.getByRole("group", { name: "아지트 도구" });
+    const dock = await toolsGroup.boundingBox();
     expect(dock.x + dock.width / 2).toBeCloseTo(guest.viewportSize().width / 2, 0);
     expect(dock.y + dock.height).toBeCloseTo(guest.viewportSize().height, 0);
     expect(dock.height).toBeLessThanOrEqual(32);
@@ -122,11 +123,17 @@ test("아지트 대화를 Enter로 주고받고 새로고침한 참가자만 빈
 
     const tools = guest.getByRole("button", { name: /대화 도구 (펼치기|접기)/ });
     await expect(tools).toHaveAttribute("aria-expanded", "false");
+    // The home indicator adds space below the folded handle, never inside it.
+    await touch.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: 21 } });
+    const aboveHome = await toolsGroup.boundingBox();
+    expect(aboveHome.height).toBeLessThanOrEqual(32);
+    expect(aboveHome.y + aboveHome.height).toBeCloseTo(guest.viewportSize().height - 21);
     const hit = await tools.boundingBox();
     expect(hit.height).toBeGreaterThanOrEqual(44);
     // The tap target extends above the visible handle.
     await tools.tap({ position: { x: hit.width / 2, y: 4 } });
     await expect(tools).toHaveAttribute("aria-expanded", "true");
+    await touch.send("Emulation.setSafeAreaInsetsOverride", { insets: {} });
     await expect(guest.getByRole("button", { name: "인사", exact: true })).toBeVisible();
     const composer = guest.getByRole("textbox", { name: "아지트 대화 입력" });
     for (const [width, height, available] of [[844, 390, 152], [390, 844, 398]]) {

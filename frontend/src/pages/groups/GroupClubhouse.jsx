@@ -121,6 +121,7 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
   const wasExpanded = useRef(expanded);
   const { openMusic, musicOpen, muted, toggleMuted } = useGroupMusic();
   const rotated = portrait && expanded && mode === "use";
+  const coverViewport = expanded && (mode === "use" || Boolean(iPhoneTop));
   const safariVisit = preferNativeLandscape && !fullscreenSupported && expanded && mode === "use";
   const chatSession = useChatSession();
   const chatOpen = new URLSearchParams(location.search).has("chat");
@@ -190,14 +191,14 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
     if (!expanded && wasExpanded.current && window.scrollY !== webScroll.current) window.scrollTo(0, webScroll.current);
   }, [expanded]);
   useLayoutEffect(() => {
-    if (!expanded || mode !== "use" || !window.matchMedia?.("(pointer: coarse)")?.matches) return undefined;
+    if (!coverViewport || !window.matchMedia?.("(pointer: coarse)")?.matches) return undefined;
     const viewport = document.querySelector('meta[name="viewport"]');
     if (!viewport) return undefined;
     const previous = viewport.content;
     const directives = previous.split(",").filter((directive) => !/^\s*viewport-fit\s*=/.test(directive));
     viewport.content = [...directives, "viewport-fit=cover"].join(", ");
     return () => { viewport.content = previous; };
-  }, [expanded, mode]);
+  }, [coverViewport]);
   useEffect(() => {
     if (expanded) wasExpanded.current = true;
     if (cameraFlight) return;
@@ -306,7 +307,7 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
     data-hud-tools={expanded ? tools : undefined}
     data-theme={previewTemplate === CHRISTMAS_TEMPLATE ? "christmas" : undefined}
     data-safari-visit={safariVisit || undefined}
-    data-iphone-top={expanded && mode === "use" ? iPhoneTop : undefined}
+    data-iphone-top={expanded ? iPhoneTop : undefined}
     data-mode={mode} data-clubhouse-rotated={rotated || undefined} data-camera-flight={cameraFlight ? expanded ? "opening" : "closing" : undefined}
     data-background-style={backdrop?.style}
     style={{ "--clubhouse-background": backgroundColor, "--clubhouse-flight-duration": `${CAMERA_FLIGHT_MS}ms`,

@@ -59,6 +59,7 @@
   .group-clubhouse[data-clubhouse-rotated] {
     --clubhouse-top: max(8px, env(safe-area-inset-right));
     --clubhouse-base: max(12px, env(safe-area-inset-left));
+    --clubhouse-home-gap: env(safe-area-inset-left);
     --clubhouse-edge: max(12px, env(safe-area-inset-top), env(safe-area-inset-bottom));
   }
 
@@ -108,7 +109,6 @@
     gap: 0;
   }
   .group-clubhouse[data-hud-layout] .clubhouse-play-hud__bar:has([data-folded]) { padding-bottom: 0; }
-  .group-clubhouse[data-clubhouse-rotated] .clubhouse-play-hud__dock[data-folded] { padding-bottom: env(safe-area-inset-left); }
   .clubhouse-chat-toggle { order: -1; }
   [data-hud-layout] .clubhouse-play-hud__play-target { display: contents; }
   .clubhouse-play-hud__dock .nearby-media__buttons { gap: 0; }
@@ -163,7 +163,7 @@
     background: var(--clubhouse-surface);
   }
   .group-clubhouse[data-hud-layout] .clubhouse-play-tools__choices .clubhouse-play-tools__secondary:not(:only-child) {
-    inset: 0 0 auto auto;
+    inset: 0 max(0px, var(--clubhouse-cutout-right, 0px) - 10px) auto auto;
   }
   .group-clubhouse[data-hud-layout="b"] .clubhouse-play-tools__choices .clubhouse-tool,
   [data-hud-layout="b"] .space-studio--clubhouse .space-studio__walk-dock .clubhouse-walk-jump {

@@ -1644,12 +1644,12 @@ export function createRoomScene(container, callbacks) {
   });
   signObserver?.observe(container);
   reduceMotion?.addEventListener?.("change", onSignMotionChange);
+  // A window resize can still see the pre-rotation layout. Measure the settled canvas instead.
   const observer = new ResizeObserver(resize);
   observer.observe(container);
   container.addEventListener("keydown", onPreviewKeyDown);
   container.addEventListener("keyup", onPreviewKeyUp);
   container.addEventListener("blur", stopPreviewMovement);
-  window.addEventListener("resize", resize);
   window.addEventListener("blur", stopPreviewMovement);
   document.addEventListener("visibilitychange", stopPreviewMovement);
   document.addEventListener("visibilitychange", onSceneVisibilityChange);
@@ -1770,7 +1770,6 @@ export function createRoomScene(container, callbacks) {
       container.removeEventListener("keydown", onPreviewKeyDown);
       container.removeEventListener("keyup", onPreviewKeyUp);
       container.removeEventListener("blur", stopPreviewMovement);
-      window.removeEventListener("resize", resize);
       window.removeEventListener("blur", stopPreviewMovement);
       document.removeEventListener("visibilitychange", stopPreviewMovement);
       document.removeEventListener("visibilitychange", onSceneVisibilityChange);

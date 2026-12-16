@@ -322,15 +322,32 @@ body:has(.group-clubhouse[data-safari-visit][data-clubhouse-rotated]) {
   .group-clubhouse--expanded[data-iphone-top] {
     /* Adapt to the actual game area as the Safari toolbar changes size. */
     container: clubhouse / size;
+    --clubhouse-edge: var(--clubhouse-corner-gap);
+    --clubhouse-top: max(7px, var(--clubhouse-corner-gap));
     --clubhouse-hud-left: var(--clubhouse-corner-gap);
     --clubhouse-hud-right: var(--clubhouse-corner-gap);
     --clubhouse-hud-bottom: max(var(--clubhouse-corner-gap), 6px, env(safe-area-inset-bottom));
     --clubhouse-tool-step: calc(var(--clubhouse-action-size) + var(--clubhouse-tool-gap));
   }
+  .group-clubhouse[data-iphone-top="left"] :is(.room-chat, .nearby-media__preview) {
+    --clubhouse-edge: max(var(--clubhouse-corner-gap), env(safe-area-inset-left));
+  }
+  .group-clubhouse[data-iphone-top="right"] {
+    --clubhouse-cutout-right: max(0px, env(safe-area-inset-right) - var(--clubhouse-corner-gap));
+  }
+  .group-clubhouse[data-iphone-top="right"] :is(
+    .room-canvas__shared-tools, .room-canvas__primary-action, .clubhouse-editor-zoom,
+    .space-studio__view-tools, .space-studio__selection
+  ) {
+    --clubhouse-edge: max(var(--clubhouse-corner-gap), env(safe-area-inset-right));
+  }
   /* With Safari's full toolbar, the first row can be level with the camera. */
   @container clubhouse (height < 350px) {
-    .group-clubhouse[data-iphone-top="left"] > .group-clubhouse__frontage {
-      --clubhouse-hud-left: max(4px, env(safe-area-inset-left));
+    .group-clubhouse[data-iphone-top="left"] :is(.clubhouse-play-hud__identity, .clubhouse-editor-mode) {
+      --clubhouse-edge: max(var(--clubhouse-corner-gap), env(safe-area-inset-left));
+    }
+    .group-clubhouse[data-iphone-top="right"] :is(.clubhouse-music, .clubhouse-editor-save) {
+      --clubhouse-edge: max(var(--clubhouse-corner-gap), env(safe-area-inset-right));
     }
     .group-clubhouse[data-iphone-top="right"] .clubhouse-play-hud__view-tools {
       right: max(4px, env(safe-area-inset-right));

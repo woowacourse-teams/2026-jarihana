@@ -4,6 +4,7 @@ body:has(.group-clubhouse[data-hud-layout]) {
   --clubhouse-edge: max(24px, env(safe-area-inset-left), env(safe-area-inset-right));
   --clubhouse-top: max(24px, env(safe-area-inset-top));
   --clubhouse-base: max(28px, env(safe-area-inset-bottom));
+  --clubhouse-home-gap: env(safe-area-inset-bottom);
 }
 .app-shell:has(.group-clubhouse[data-hud-layout]) > .app-header {
   visibility: hidden;
@@ -185,7 +186,7 @@ body:has(.group-clubhouse[data-hud-layout]) {
   margin-top: -14px;
   border-top: 14px solid transparent;
   padding-inline: 12px;
-  border-radius: 16px 16px 0 0;
+  border-radius: inherit;
   background-clip: padding-box;
 }
 .clubhouse-chat-toggle[aria-expanded=false] > svg:last-child { width: 16px; height: 16px; stroke-width: 2.5; }
@@ -203,11 +204,14 @@ body:has(.group-clubhouse[data-hud-layout]) {
 .clubhouse-chat-toggle span svg { color: inherit; width: 14px; height: 14px; }
 .clubhouse-play-hud__bar:has([data-folded]) { padding-bottom: 0; }
 .group-clubhouse[data-hud-layout] .clubhouse-play-hud__dock[data-folded] {
-  padding: 0 0 env(safe-area-inset-bottom);
+  /* Leave room for the home indicator outside the painted handle. */
+  --bottom-radius: min(16px, var(--clubhouse-home-gap));
+  margin-bottom: var(--clubhouse-home-gap);
+  padding: 0;
   gap: 0;
   height: auto;
-  border-bottom: none;
-  border-radius: 16px 16px 0 0;
+  border-bottom-width: min(1px, var(--clubhouse-home-gap));
+  border-radius: 16px 16px var(--bottom-radius) var(--bottom-radius);
 }
 [data-hud-tools="dock"] .clubhouse-play-hud__dock[data-folded] .clubhouse-play-tools__trigger { display: none; }
 [data-hud-tools="dock"] .clubhouse-play-hud__dock:not([data-folded]):has(.clubhouse-chat-toggle) .clubhouse-play-hud__play-target:not(:empty) {

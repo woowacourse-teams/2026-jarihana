@@ -553,7 +553,7 @@ body:has(.group-clubhouse--expanded) .clubhouse-editor-dialog-options .ui-button
     bottom: var(--clubhouse-base);
   }
   .group-clubhouse .space-studio--immersive-editor[data-mode]:has(.clubhouse-editor-dock) .space-studio__inventory-list {
-    right: 0;
+    right: var(--clubhouse-cutout-right, 0px);
   }
 }
 @media (pointer: coarse) and (min-width: 510px) and (max-width: 620px) {

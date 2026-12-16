@@ -510,6 +510,9 @@ test.describe("touch devices", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(clubhouse).toHaveAttribute("data-clubhouse-rotated", "true");
     await page.setViewportSize({ width: 844, height: 390 });
+    await expect(clubhouse).not.toHaveAttribute("data-clubhouse-rotated", "true");
+    const canvas = clubhouse.locator(".room-canvas canvas");
+    await expect.poll(() => canvas.evaluate(element => element.width / element.height)).toBeCloseTo(844 / 390, 2);
     await menu.tap();
     await page.getByRole("button", { name: "화면과 소리" }).tap();
     await expect(firstPerson).toHaveAttribute("aria-pressed", "true");
@@ -546,8 +549,18 @@ test.describe("touch devices", () => {
       await expect(page.locator(root)).toHaveCSS("overscroll-behavior-y", "none");
     }
     await expect(clubhouse).toHaveCSS("height", "280px");
+
+    // Landscape Safari reserves both sides, but the camera only covers the middle of one.
+    const phone = await page.context().newCDPSession(page);
+    await phone.send("Emulation.setSafeAreaInsetsOverride", { insets: { left: 61, right: 61, bottom: 21 } });
+    await expect(clubhouse).toHaveAttribute("data-iphone-top", "left");
+    expect((await menu.boundingBox()).x).toBeGreaterThanOrEqual(61);
     await page.setViewportSize({ width: 844, height: 390 });
     await expect(clubhouse).toHaveCSS("height", "390px");
+    expect((await menu.boundingBox()).x).toBeLessThanOrEqual(14);
+    const jump = await page.getByRole("button", { name: "점프", exact: true }).boundingBox();
+    expect(844 - jump.x - jump.width).toBeLessThanOrEqual(20);
+    await phone.send("Emulation.setSafeAreaInsetsOverride", { insets: {} });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(clubhouse).toHaveAttribute("data-clubhouse-rotated", "true");
     await menu.tap();
