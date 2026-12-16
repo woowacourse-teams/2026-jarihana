@@ -19,7 +19,7 @@ import {
   EyeOff, Camera, Search, Armchair, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpFromLine, BookOpen, Box,
   Check, CircleAlert, Dices, ExternalLink, Flower2, Grid2X2, House, Image, LampFloor, Lightbulb, LightbulbOff, List, Maximize,
   LayoutDashboard, Minus, MousePointer2, Music, Plus, Redo2, RotateCcw, RotateCw, Save, Users,
-  Sofa, Sun, Trash2, Undo2, UserRound, Utensils, X
+  Sofa, Sparkles, Sun, Trash2, Undo2, UserRound, Utensils, X
 } from "lucide-react";
 
 import ClubhousePlayHud from "./ClubhousePlayHud.jsx";
@@ -50,6 +50,8 @@ import { CHRISTMAS_TEMPLATE } from "../../features/group-space/christmasPlacemen
 import { ChristmasActivities, useChristmasActivities } from "./christmas/ChristmasActivities.jsx";
 import "./studio-hud-theme.css";
 import "./space-studio.css";
+
+const POST_PROCESSING_KEY = "jarihana.space.postProcessing";
 
 const CATEGORIES = [
   { id: "clubhouse", label: "아지트", icon: House },
@@ -250,6 +252,15 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const [playOverlay, setPlayOverlay] = useState(null);
   const [sceneReady, setSceneReady] = useState(false);
   const [effectsMuted, setEffectsMuted] = useState(false);
+  const [postProcessing, setPostProcessing] = useState(() => {
+    try { return window.localStorage.getItem(POST_PROCESSING_KEY) === "true"; }
+    catch { return false; }
+  });
+  function togglePostProcessing() {
+    setPostProcessing(!postProcessing);
+    try { window.localStorage.setItem(POST_PROCESSING_KEY, String(!postProcessing)); }
+    catch { /* Keep the preference for this visit when storage is blocked. */ }
+  }
   const playSoundsEnabled = sceneReady && mediaRuntime && realtimeStatus.roomPlay &&
     realtimeStatus.status === "connected" && !effectsMuted;
   useEffect(() => {
@@ -390,14 +401,15 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const canChooseCatalogItem = kind => canAddFurniture(kind, room.version) &&
     (kind !== STARTRACK_CREW_BENCH || (canChooseCrewBench && ["startrack", CHRISTMAS_TEMPLATE].includes(room.template)));
   const collections = new Map(COMMON_COLLECTIONS);
-  if (category === "furniture") {
+  if (canEdit && category === "furniture") {
     const available = new Set(CATALOG.filter(item => item.category === "furniture" && canChooseCatalogItem(item.kind))
       .map(item => item.collection || "common"));
     for (const { id, name } of templates) if (available.has(id)) collections.set(id, name);
     for (const id of available) if (!collections.has(id)) collections.set(id, id);
   }
   const surfaceTheme = THEMES.find((entry) => entry.id === room.theme) || THEMES[0];
-  const editableItems = room.items.filter((item) => !isFixedMapItem(room, item.id));
+  // Walk interactions use the live scene. Read-only studio views still open placed items.
+  const editableItems = playMode || webPreview ? [] : room.items.filter((item) => !isFixedMapItem(room, item.id));
   const selected = editableItems.find((item) => item.id === selectedId);
   const selectedType = furnitureType(selected?.kind);
   const selectedPanel = commonFunctionForItem(selected) && COMMON_FUNCTION_ASSETS.find(({ feature }) => feature === selectedType?.interaction?.panel);
@@ -423,7 +435,8 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
     hudFocusPending.current = false;
     hudToggle.current?.focus();
   }, [hudHidden]);
-  const commonAssets = commonAssetStatus(room.items).filter(asset => asset.items.length || canAddFurniture(asset.kind, room.version));
+  const commonAssets = canEdit && category === "essentials"
+    ? commonAssetStatus(room.items).filter(asset => asset.items.length || canAddFurniture(asset.kind, room.version)) : [];
   const missingCommonAssets = commonAssets.filter((entry) => !entry.items.length);
 
   const editNoticeRequest = clubhouse?.editNoticeRequest;
@@ -1062,6 +1075,12 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
               onClick={() => changeFloorView("mezzanine")}>{upperFloorName}</button>
           </nav>
         </section>;
+  const postProcessingControl = <button type="button" className="space-studio__view-toggle space-studio__post-processing"
+    aria-label="화면 후처리" aria-pressed={postProcessing} data-ph-capture-attribute-action="space_post_processing_toggle"
+    title={postProcessing ? "후처리 끄기 · 성능 우선" : "후처리 켜기 · 조명 번짐과 색상 보정"}
+    onClick={togglePostProcessing}>
+    <Sparkles size={19} aria-hidden="true" /><span>후처리 {postProcessing ? "켬" : "끔"}</span>
+  </button>;
   const cameraControls = <div className="space-studio__camera" id="space-hud-camera" role="toolbar" aria-label="시점 조절">
           {canEdit && <div className="space-studio__camera-turn">
             <IconButton label="카메라 왼쪽 회전" action="space_camera_turn_left" onClick={() => turnStudioCamera(-1)}><RotateCcw size={20} /></IconButton>
@@ -1161,7 +1180,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
           onInvalid={invalidPlacement} interactive={view !== "grandstand" && !clubhouse?.cameraFlight && !templateSwitching} view={webPreview ? "front" : view} previewExterior={clubhouse?.previewExterior} previewWideAngle={clubhouse?.previewWideAngle} zoom={webPreview ? 1 : zoom} cameraReset={cameraReset} onZoomChange={setZoom} floorView={webPreview || exterior || (playMode && isStandalone) ? "all" : activeFloorView} onThumbnails={canEdit && !templateSwitching && (category === "furniture" || category === "memories") ? setThumbnails : undefined}
           visitPointerLockRef={clubhouse?.visitPointerLockRef} walkMovementRef={walkMovementRef} walkCommand={walkCommand}
           onExitWalk={playMode ? undefined : () => changeView("perspective")} onWalkPosition={!clubhouse || !playMode ? updateWalkPosition : undefined}
-          playMode={playMode} walkInputBlocked={walkInputBlocked} walkGuideOpen={walkGuideOpen} effectsMuted={effectsMuted} preserveWalkPose={Boolean(clubhouse && !webPreview)}
+          playMode={playMode} postProcessing={webPreview || postProcessing} walkInputBlocked={walkInputBlocked} walkGuideOpen={walkGuideOpen} effectsMuted={effectsMuted} preserveWalkPose={Boolean(clubhouse && !webPreview)}
           christmasEvent={christmasScene} onChristmasInteraction={christmasVisit ? christmas.interact : undefined}
           studioWideAngle={canEdit ? studioWideAngle : 0} studioCameraTurn={studioCameraTurn}
           onStatusChange={updateSceneStatus} realtime={sceneRealtime} realtimeStatus={realtimeStatus}
@@ -1182,11 +1201,11 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
           practicePlay={christmasVisit && !sceneRealtime}
           onDecorate={editPermission && clubhouse?.canDecorate !== false ? toggleSpaceMode : undefined}
           musicMuted={clubhouse?.muted} onToggleMusicMuted={clubhouse?.toggleMuted}
-          effectsMuted={effectsMuted} onToggleEffectsMuted={() => setEffectsMuted(muted => !muted)}
+          effectsMuted={effectsMuted} onToggleEffectsMuted={() => setEffectsMuted(muted => !muted)} postProcessingControl={postProcessingControl}
           generalLighting={generalLighting} onToggleLighting={canToggleLighting ? toggleGeneralLighting : undefined}
           inputBlocked={Boolean(clubhouse?.inputBlocked || capturedPhoto || openProjector || shareListOpen || media.local?.phase === "selecting" || christmas.dialog)} onOverlayChange={setPlayOverlay} ready={sceneReady} />}
 
-        <div className="space-studio__scene-ui" id="space-hud-scene" hidden={hudHidden || !showEditorTools}>
+        {showEditorTools && <div className="space-studio__scene-ui" id="space-hud-scene" hidden={hudHidden}>
         <section className="space-studio__view-tools" aria-label="View 도구">
           <button className="space-studio__view-toggle space-studio__edge-button" type="button" aria-expanded={cameraOpen} aria-controls="space-view-tools"
             aria-label={cameraOpen ? "시점 도구 접기" : "시점 도구 펼치기"}
@@ -1200,7 +1219,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
           </button>
           <div className="space-studio__view-content space-studio__view-content--editor" id="space-view-tools"
             role="group" aria-label="층과 카메라 설정" hidden={!cameraOpen}>
-            {floorControls}{modeControls}{cameraControls}
+            {floorControls}{modeControls}{cameraControls}{postProcessingControl}
           </div>
           <button ref={!hudHidden ? hudToggle : undefined} type="button" className="space-studio__edge-button" aria-label="UI 접기" title="UI 숨기기"
             data-ph-capture-attribute-action="space_hud_toggle" onClick={toggleHud}><EyeOff size={20} aria-hidden="true" /><span>UI 접기</span></button>
@@ -1447,7 +1466,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
         </aside>}
 
         </div>
-        </div>
+        </div>}
         {clubhouse?.overlay}
 
         {(notice || showBenchPreview) && !templateSwitching && <div className={`space-studio__notice${noticeError || showBenchPreview ? " space-studio__notice--error" : ""}`} role={notice && noticeError ? "alert" : "status"}>

@@ -18,6 +18,7 @@ import { capabilitiesFor, furnitureType } from "../../features/group-space/furni
 import { assetType, ACCENT_COLORS, CATALOG, placedItemElevation, DEFAULT_ATMOSPHERE, THEMES, canPlace, footprint, isFixedMapItem, snapPosition } from "./roomState";
 import { climbingPanelBacking, createFurniture, createMascot, createRoomShell, disposeObject } from "./roomModels";
 import { batchRoomDetails } from "./roomStaticParts";
+import { createVisitBatches } from "./roomVisitBatches";
 import { createRoomLighting } from "./roomLighting";
 import { createRoomSceneLights } from "./roomSceneLights";
 import { createRoomCeilingLighting } from "./roomCeilingLighting";
@@ -107,8 +108,9 @@ function commonFunctionMarker(asset, height) {
 
 export function createRoomScene(container, callbacks) {
   const compact = window.matchMedia?.("(pointer: coarse) and (hover: none)")?.matches ?? false;
-  // Geometry is antialiased on the HDR scene target. Only a full-screen triangle reaches the canvas.
-  const renderer = new THREE.WebGLRenderer({ antialias: false, depth: false, alpha: true, powerPreference: "default" });
+  // A switchable studio needs its own depth buffer and edge coverage for direct draws.
+  const direct = callbacks.postProcessing !== undefined;
+  const renderer = new THREE.WebGLRenderer({ antialias: direct && !compact, depth: direct, alpha: true, powerPreference: "default" });
   const gl = renderer.getContext?.();
   const maxBufferSize = Math.min(renderer.capabilities?.maxTextureSize ?? Infinity,
     gl?.getParameter(gl.MAX_RENDERBUFFER_SIZE) ?? Infinity);
@@ -145,9 +147,10 @@ export function createRoomScene(container, callbacks) {
   const backdrop = new THREE.Scene();
   backdrop.add(sky.mesh, horizon.group, skyOrb.orb);
   const horizonCamera = new THREE.PerspectiveCamera(44, 1, 16, 1200);
-  const rendering = createRoomRendering(renderer, scene, camera, backdrop, horizonCamera, { compact });
-  const updateLighting = createRoomLighting(scene);
+  const rendering = createRoomRendering(renderer, scene, camera, backdrop, horizonCamera,
+    { compact, postProcessing: callbacks.postProcessing });
   const sceneLights = createRoomSceneLights(scene);
+  const updateLighting = createRoomLighting(scene, sceneLights.lightGrid);
   const outdoorLightSource = scene.getObjectByName("room-sun-moonlight");
   const objectLayer = new THREE.Group();
   scene.add(objectLayer);
@@ -157,20 +160,7 @@ export function createRoomScene(container, callbacks) {
   let speechMessages = [];
   let greetingMembers = [];
   let greetingLayer;
-  const indicator = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
-    color: 0x8fe681, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide
-  }));
-  indicator.rotation.x = -Math.PI / 2;
-  indicator.position.y = 0.07;
-  const outline = new THREE.LineLoop(
-    new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(-0.5, -0.5, 0), new THREE.Vector3(0.5, -0.5, 0),
-      new THREE.Vector3(0.5, 0.5, 0), new THREE.Vector3(-0.5, 0.5, 0)
-    ]), new THREE.LineBasicMaterial({ color: 0xb5ff95 })
-  );
-  outline.position.z = 0.01;
-  indicator.add(outline);
-  scene.add(indicator);
+  let indicator, outline;
 
   const objects = new Map();
   const crewBenches = [];
@@ -243,19 +233,33 @@ export function createRoomScene(container, callbacks) {
   }
   const itemElevations = new Map();
   let shell;
-  let christmasYard, wallOcclusion;
+  let christmasYard, wallOcclusion, visitBatches;
+  function clearVisitBatches() {
+    visitBatches?.dispose();
+    visitBatches = undefined;
+  }
+  function restoreDrawState() {
+    visitBatches?.restore();
+    wallOcclusion?.restore();
+  }
   // The renderer has updated both camera and yard transforms before building the draw list.
   scene.onBeforeRender = (_renderer, _scene, camera) => {
     const walking = camera === walkthrough.camera && Boolean(shell);
     if (walking) {
-      wallOcclusion ??= createWallOcclusion(shell, objectLayer);
+      wallOcclusion ??= createWallOcclusion(shell, objectLayer, mascotLayer, identityLayer);
       wallOcclusion.update(camera);
       // Occluded scenery can still cast visible shadows.
-      if (!renderer.shadowMap.needsUpdate) wallOcclusion.hideParts();
+      if (!renderer.shadowMap.needsUpdate) {
+        wallOcclusion.hideParts();
+        if (callbacks.isPlayMode?.()) {
+          visitBatches ??= createVisitBatches(scene, shell, objectLayer, mascotLayer, identityLayer);
+          visitBatches.show(camera);
+        }
+      }
     }
     christmasYard?.userData.updateForest?.(camera, renderer.domElement.height, walking ? wallOcclusion : undefined);
   };
-  scene.onAfterRender = () => wallOcclusion?.restore();
+  scene.onAfterRender = restoreDrawState;
   let signs = [];
   let islandGround;
   let christmasWorld;
@@ -467,7 +471,7 @@ export function createRoomScene(container, callbacks) {
         { ...options, continuousGlow: Boolean(shell?.userData.startrackLighting), highlight, stillRoots });
     } finally {
       // A failed WebGL draw can skip the scene's onAfterRender hook.
-      wallOcclusion?.restore();
+      restoreDrawState();
     }
   }
 
@@ -699,8 +703,26 @@ export function createRoomScene(container, callbacks) {
   }
 
   function showSelection(item, valid = !item?.placementPreview) {
-    indicator.visible = Boolean(item);
-    if (!item) return;
+    if (!item) {
+      if (indicator) indicator.visible = false;
+      return;
+    }
+    if (!indicator) {
+      indicator = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
+        color: 0x8fe681, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide
+      }));
+      indicator.rotation.x = -Math.PI / 2;
+      outline = new THREE.LineLoop(
+        new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(-0.5, -0.5, 0), new THREE.Vector3(0.5, -0.5, 0),
+          new THREE.Vector3(0.5, 0.5, 0), new THREE.Vector3(-0.5, 0.5, 0)
+        ]), new THREE.LineBasicMaterial({ color: 0xb5ff95 })
+      );
+      outline.position.z = 0.01;
+      indicator.add(outline);
+      scene.add(indicator);
+    }
+    indicator.visible = true;
     const size = footprint(item);
     indicator.scale.set(size.width + 0.16, size.depth + 0.16, 1);
     indicator.position.set(item.x, placedItemElevation(item, room) + (item.kind === "rug" ? 0.11 : 0.075), item.z);
@@ -988,6 +1010,8 @@ export function createRoomScene(container, callbacks) {
   }
 
   function rebuildIdentity(nextRoom) {
+    clearVisitBatches();
+    wallOcclusion = undefined;
     if (identityLayer) { scene.remove(identityLayer); disposeObject(identityLayer); }
     identityLayer = new THREE.Group();
     scene.add(identityLayer);
@@ -1344,7 +1368,7 @@ export function createRoomScene(container, callbacks) {
       }
     });
     displays.forEach(positionScreen);
-    showSelection(room.items.find((item) => item.id === selectedId));
+    showSelection(selectedId == null ? null : room.items.find((item) => item.id === selectedId));
     if (resetCamera || zoom !== nextZoom || shellChanged || flightChanged || christmasPreviewChanged) {
       if (resetCamera) cameraControls.reset();
       view = nextView; zoom = nextZoom; floorView = nextFloorView; cameraReset = nextCameraReset; resize();
@@ -1358,11 +1382,13 @@ export function createRoomScene(container, callbacks) {
     updatePresentation(frontage, !frontage && (walking || view === "grandstand" || Boolean(flight?.fromWalking)), interactive);
     if (greetingLayoutChanged) rebuildGreetings();
     if (!walking || !interactive || greetingLayoutChanged) resetGarden();
-    if (roomChanged || shellChanged || furnishingsChanged) {
+    if (roomChanged || shellChanged || furnishingsChanged) rebuildProximityHighlights(plan.proximityHighlights);
+    if (roomChanged || shellChanged || furnishingsChanged || avatarsChanged) {
+      clearVisitBatches();
       wallOcclusion = undefined;
-      rebuildProximityHighlights(plan.proximityHighlights);
+      rebuildInteractionTargets();
     }
-    if (roomChanged || shellChanged || furnishingsChanged || avatarsChanged) rebuildInteractionTargets();
+    if (!walking || !callbacks.isPlayMode?.()) clearVisitBatches();
     scene.updateMatrixWorld(true);
     walkthrough.update(view, room.avatarColor, interactive, {
       preservePose: callbacks.preserveWalkPose?.(), playing: callbacks.isPlayMode?.(),
@@ -1414,7 +1440,7 @@ export function createRoomScene(container, callbacks) {
     mascotLayer.children.forEach((object) => { object.visible = levelVisible(object.userData.roomLevel); });
     updateGreetingVisibility();
     identityLayer.children.forEach((object) => { object.visible = levelVisible(object.userData.roomLevel || 0); });
-    indicator.visible = interactive && !walking && view !== "exterior" && Boolean(room.items.find((item) => item.id === selectedId &&
+    if (indicator) indicator.visible = interactive && !walking && view !== "exterior" && Boolean(room.items.find((item) => item.id === selectedId &&
       levelVisible(item.level || 0)));
     sceneLights.sync();
   }
@@ -1711,6 +1737,9 @@ export function createRoomScene(container, callbacks) {
     setRealtime, capturePhoto, setScreenProjection, setNearbyVideos, setChristmasEvent,
     requestVisitPointerLock: walkthrough.requestVisitPointerLock,
     setWalkInputBlocked: walkthrough.setInputBlocked,
+    setPostProcessing(enabled) {
+      if (direct && rendering.setPostProcessing(enabled ?? true)) render();
+    },
     setEffectsMuted: walkthrough.setEffectsMuted,
     setWalkStick: walkthrough.setStick,
     chooseWalkInteraction: walkthrough.chooseInteraction,
@@ -1760,6 +1789,7 @@ export function createRoomScene(container, callbacks) {
       sceneLights.dispose();
       startrackReflections?.dispose();
       clearGreetings();
+      clearVisitBatches();
       disposeObject(scene);
       renderer.dispose();
       renderer.forceContextLoss();

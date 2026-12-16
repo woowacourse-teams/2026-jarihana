@@ -40,6 +40,36 @@ beforeEach(() => {
   delete mockRuntime.store;
 });
 
+test("postprocessing is off by default and follows the browser across visits and editing", () => {
+  const props = options();
+  const key = "jarihana.space.postProcessing";
+  localStorage.removeItem(key);
+  try {
+    const { rerender, unmount } = render(<SpaceStudioPage {...props} />);
+    expect(sceneProps.postProcessing).toBe(false);
+    expect(document.getElementById("space-hud-scene")).toBeNull();
+    rerender(<SpaceStudioPage {...props} clubhouse={{ ...props.clubhouse, presentation: "web" }} />);
+    expect(sceneProps.postProcessing).toBe(true);
+    rerender(<SpaceStudioPage {...props} />);
+    expect(sceneProps.postProcessing).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "시점 설정" }));
+    fireEvent.click(screen.getByRole("button", { name: "화면 후처리", pressed: false }));
+    expect(sceneProps.postProcessing).toBe(true);
+    expect(localStorage.getItem(key)).toBe("true");
+    rerender(<SpaceStudioPage {...props} clubhouse={{ ...props.clubhouse, mode: "decorate" }} />);
+    expect(document.getElementById("space-hud-scene")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "시점 도구 펼치기" }));
+    fireEvent.click(screen.getByRole("button", { name: "화면 후처리", pressed: true }));
+    expect(sceneProps.postProcessing).toBe(false);
+    expect(props.onSave).not.toHaveBeenCalled();
+    expect(mockSharedCommand).not.toHaveBeenCalled();
+    unmount();
+    localStorage.setItem(key, "true");
+    render(<SpaceStudioPage {...props} />);
+    expect(sceneProps.postProcessing).toBe(true);
+  } finally { localStorage.removeItem(key); }
+});
+
 test("the first visit pauses play for the keyboard guide, remembers completion and supports replay", () => {
   sessionStorage.removeItem("clubhouse-control-guide-seen");
   const props = options();

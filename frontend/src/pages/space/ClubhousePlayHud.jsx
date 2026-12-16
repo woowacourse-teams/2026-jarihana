@@ -13,7 +13,7 @@ import "./clubhouse-play-hud.css";
 
 export default function ClubhousePlayHud({
   view, onViewChange, onOpenFeature, canChat, unreadCount, onDecorate,
-  musicMuted, onToggleMusicMuted, effectsMuted, onToggleEffectsMuted,
+  musicMuted, onToggleMusicMuted, effectsMuted, onToggleEffectsMuted, postProcessingControl,
   generalLighting, onToggleLighting, inputBlocked, onOverlayChange, ready = true,
   roomMessages, sendRoomChat, roomConnected, roomPlay, nearby, practicePlay, onRequestFullscreen
 }) {
@@ -132,6 +132,7 @@ export default function ClubhousePlayHud({
           {generalLighting ? <Lightbulb size={22} aria-hidden="true" /> : <LightbulbOff size={22} aria-hidden="true" />}
           <span>조명</span>
         </button>}
+        {postProcessingControl}
       </div>
       {onToggleMusicMuted && <button type="button" className="space-studio__edge-button" aria-label="모임 음악 음소거"
         title={musicMuted ? "음악 켜기" : "음악 끄기"}

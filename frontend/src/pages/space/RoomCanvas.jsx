@@ -23,7 +23,7 @@ function TouchAction({ action, label, icon: Icon, capture, disabled, pressed, on
 
 export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, onMove, onInvalid, view, zoom, onThumbnails, onTemplateTransition, onZoomChange, cameraReset = 0,
   visitPointerLockRef, walkMovementRef, walkCommand, onExitWalk, onWalkPosition, floorView = "all", editable = true, focusBuilding = false, interactive = true, speechMessages, greetingMembers, cameraFlight, activityExhibit, outdoorLight, generalLighting = true, previewExterior = true, previewWideAngle = 0,
-  avatarAppearance, playMode = false, walkInputBlocked = false, walkGuideOpen = false, effectsMuted = false, roomChatEnabled = false, preserveWalkPose = false, studioWideAngle = 0, studioCameraTurn, onStatusChange, realtime, onCapture, onSharedLighting, projection, nearbyVideos, presentingScreen = false, onOpenPresentation, christmasEvent, onChristmasInteraction }) {
+  avatarAppearance, playMode = false, postProcessing, walkInputBlocked = false, walkGuideOpen = false, effectsMuted = false, roomChatEnabled = false, preserveWalkPose = false, studioWideAngle = 0, studioCameraTurn, onStatusChange, realtime, onCapture, onSharedLighting, projection, nearbyVideos, presentingScreen = false, onOpenPresentation, christmasEvent, onChristmasInteraction }) {
   const host = useRef(null);
   const scene = useRef(null);
   const interactionMenu = useRef(null);
@@ -35,6 +35,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
   const currentChristmasEvent = useRef(christmasEvent);
   const currentWideAngle = useRef(previewWideAngle);
   const currentStudioWideAngle = useRef(studioWideAngle);
+  const currentPostProcessing = useRef(postProcessing);
   const lastStudioTurn = useRef(null);
   const lastCommand = useRef(null);
   const generatedThumbnails = useRef(false);
@@ -112,6 +113,11 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
     currentWideAngle.current = previewWideAngle;
     scene.current?.setPreviewWideAngle?.(previewWideAngle);
   }, [previewWideAngle]);
+
+  useLayoutEffect(() => {
+    currentPostProcessing.current = postProcessing;
+    scene.current?.setPostProcessing?.(postProcessing);
+  }, [postProcessing]);
 
   useLayoutEffect(() => {
     currentStudioWideAngle.current = studioWideAngle;
@@ -246,6 +252,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
         onExitWalk: () => callbacks.current.onExitWalk?.(),
         onZoomChange: (value) => callbacks.current.onZoomChange?.(value),
         onTemplateTransition: callbacks.current.onTemplateTransition && ((pending) => callbacks.current.onTemplateTransition?.(pending)),
+        postProcessing: currentPostProcessing.current,
         onError: () => setStatus("error")
       });
       scene.current = runtime;
