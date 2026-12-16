@@ -98,3 +98,25 @@ test("aborting before the first thumbnail stops work and disposes the renderer",
   expect(renderer.dispose).toHaveBeenCalledTimes(1);
   expect(renderer.forceContextLoss).toHaveBeenCalledTimes(1);
 });
+
+test("publishes the first four previews without waiting for the rest of the catalog", async () => {
+  const { CATALOG } = require("./roomState");
+  CATALOG.push({ kind: "lamp", placeable: true }, { kind: "bench", placeable: true });
+  const onPreview = jest.fn();
+  const pending = createFurnitureThumbnails(new AbortController().signal, { onPreview });
+  await jest.advanceTimersByTimeAsync(4 * 16);
+  expect(onPreview).toHaveBeenCalledTimes(1);
+  expect(Object.keys(onPreview.mock.calls[0][0])).toEqual(["sofa", "table", "plant", "lamp"]);
+  await jest.runAllTimersAsync();
+  await expect(pending).resolves.toHaveProperty("bench", "data:image/png;bench");
+});
+
+test("painting just one item renders that preview and reuses it in the full catalog", async () => {
+  const single = createFurnitureThumbnails(new AbortController().signal, { kind: "plant" });
+  await jest.runAllTimersAsync();
+  await expect(single).resolves.toEqual({ plant: "data:image/png;plant" });
+  const all = createFurnitureThumbnails();
+  await jest.runAllTimersAsync();
+  await expect(all).resolves.toHaveProperty("sofa", "data:image/png;sofa");
+  expect(createFurniture.mock.calls).toEqual([["plant"], ["sofa"], ["table"]]);
+});

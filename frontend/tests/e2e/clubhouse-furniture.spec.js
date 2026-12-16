@@ -29,17 +29,26 @@ test("a saved v9 room keeps a retired sofa across an edit and reload", { tag: "@
     await page.locator('[data-ph-capture-attribute-action="space_inventory_toggle"]').click();
     await expect(page.getByRole("button", { name: "보관 소파 1" })).toBeVisible();
     await page.locator('[data-ph-capture-attribute-action="space_inventory_toggle"]').click();
-    await page.getByRole("button", { name: "메뉴 펼치기" }).click();
   }
 
   await page.addInitScript(() => sessionStorage.setItem("clubhouse-control-guide-seen", "true"));
   await page.goto(`/groups/${group.id}/space`);
   await openEditor();
   const tools = page.getByRole("navigation", { name: "꾸미기 도구" });
-  await tools.getByRole("button", { name: "가구", exact: true }).click();
+  await tools.getByRole("button", { name: "가구 추가", exact: true }).click();
   await expect(page.getByRole("button", { name: "보관 소파 추가" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: `${table.name} 추가` })).toBeVisible();
-  await tools.getByRole("button", { name: "내 자리", exact: true }).click();
+  const tableCard = page.getByRole("button", { name: `${table.name} 추가` });
+  await expect(tableCard).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 568, height: 320 });
+  const catalog = page.locator(".space-studio__dock");
+  await expect(tableCard).toBeInViewport({ ratio: 1 });
+  expect((await catalog.boundingBox()).width).toBeGreaterThan(500);
+  await page.getByRole("button", { name: "꾸미기 항목 닫기" }).click();
+  await page.locator('[data-ph-capture-attribute-action="space_inventory_toggle"]').click();
+  await page.getByRole("button", { name: "보관 소파 1" }).click();
+  await page.getByRole("button", { name: "가구 선택 해제" }).click({ timeout: 5_000 });
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.getByRole("button", { name: "공간 이름 편집" }).click();
   await page.getByRole("textbox", { name: "공간 이름" }).fill("수정한 방");
   await page.getByRole("button", { name: "저장", exact: true }).click();
   await expect.poll(() => saved?.expectedRevision).toBe(4);
@@ -49,6 +58,6 @@ test("a saved v9 room keeps a retired sofa across an edit and reload", { tag: "@
   await expect(page.getByRole("button", { name: "저장", exact: true })).not.toHaveAttribute("data-unsaved", "true");
   await page.reload();
   await openEditor();
-  await tools.getByRole("button", { name: "내 자리", exact: true }).click();
+  await page.getByRole("button", { name: "공간 이름 편집" }).click();
   await expect(page.getByRole("textbox", { name: "공간 이름" })).toHaveValue("수정한 방");
 });

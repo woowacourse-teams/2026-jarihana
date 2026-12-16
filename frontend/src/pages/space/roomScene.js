@@ -340,6 +340,7 @@ export function createRoomScene(container, callbacks) {
   const hasProximityHighlights = () => christmasWorld || nearbyRoomHighlights || portableHighlightsEnabled;
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const walkthrough = createWalkthrough(scene, container, {
+    dragLook: callbacks.dragLook,
     getRoom: () => room,
     getObstacles: () => [shell, objectLayer].filter(Boolean),
     prepareAvatarMaterial: updateLighting.applyMaterial,
@@ -1800,8 +1801,9 @@ export function createRoomScene(container, callbacks) {
 
 const furnitureThumbnailCache = new Map();
 
-export async function createFurnitureThumbnails(signal) {
-  const missingKinds = CATALOG.filter(({ kind, placeable }) => placeable && !furnitureThumbnailCache.has(kind));
+export async function createFurnitureThumbnails(signal, { kind: onlyKind, onPreview } = {}) {
+  const missingKinds = CATALOG.filter(({ kind, placeable }) =>
+    placeable && (!onlyKind || onlyKind === kind) && !furnitureThumbnailCache.has(kind));
   if (signal?.aborted || missingKinds.length === 0) return Object.fromEntries(furnitureThumbnailCache);
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setSize(180, 140);
@@ -1815,7 +1817,7 @@ export async function createFurnitureThumbnails(signal) {
   scene.add(light);
   const camera = new THREE.OrthographicCamera(-1.8, 1.8, 1.4, -1.4, 0.1, 30);
   try {
-    for (const { kind } of missingKinds) {
+    for (const [index, { kind }] of missingKinds.entries()) {
       await new Promise((resolve) => window.setTimeout(resolve, 16));
       if (signal?.aborted) break;
       if (furnitureThumbnailCache.has(kind)) continue;
@@ -1840,6 +1842,7 @@ export async function createFurnitureThumbnails(signal) {
       furnitureThumbnailCache.set(kind, renderer.domElement.toDataURL("image/png"));
       scene.remove(object);
       disposeObject(object);
+      if (index === 3 && missingKinds.length > 4) onPreview?.(Object.fromEntries(furnitureThumbnailCache));
     }
   } finally { renderer.dispose(); renderer.forceContextLoss(); }
   return Object.fromEntries(furnitureThumbnailCache);

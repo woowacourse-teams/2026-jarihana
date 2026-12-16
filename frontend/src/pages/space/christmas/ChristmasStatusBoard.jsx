@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { ClubhouseNotice } from "../ClubhouseNotice.jsx";
 import { Check, Minus, Users } from "lucide-react";
 import { Button, Modal, Tabs } from "../../../shared/ui/index.js";
 import { findSnowmanWinner } from "../../../features/group-space/christmasPlacement.js";
@@ -142,14 +143,14 @@ export function ChristmasStatusBoard({ configuration, event, initialTab, memberI
   return <Modal open title={<>
     <img className="christmas-status-garland" src="/game-assets/christmas/board-garland.webp" alt="" />
     <img className="christmas-status-wreath" src={thumbs.wreath} alt="" width="44" height="44" />크리스마스 현황판
-  </>} panelClassName="christmas-status-dialog" onClose={onClose} closeAction="christmas_status_close">
+  </>} panelClassName="christmas-status-dialog clubhouse-dialog" onClose={onClose} closeAction="christmas_status_close">
     <div className="christmas-status-board" data-ph-private>
       {queryFailed && <div className="christmas-status-error">
-        <p role="alert">이벤트 기록을 새로 불러오지 못했어요.</p>
+        <ClubhouseNotice as="p" tone="error">이벤트 기록을 새로 불러오지 못했어요.</ClubhouseNotice>
         <Button variant="secondary" data-ph-capture-attribute-action="christmas_status_retry"
           onClick={() => void reload()}>다시 불러오기</Button>
       </div>}
-      {!state && !queryFailed && <p role="status">기록을 불러오는 중이에요.</p>}
+      {!state && !queryFailed && <ClubhouseNotice as="p" tone="loading">기록을 불러오는 중이에요.</ClubhouseNotice>}
       {state && <Tabs defaultValue={initialTab} items={[
         { value: "gifts", label: "선물 상자", dataAction: "christmas_status_gifts_tab",
           content: <GiftProgress gifts={configuration.gifts} state={state} memberId={memberId} /> },

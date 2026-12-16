@@ -438,6 +438,20 @@ test("functional sprites never participate in third-person wall collision", () =
   } finally { walk.dispose(); wall.geometry.dispose(); wall.material.dispose(); sprite.material.dispose(); }
 });
 
+test("a third-person visitor starts at the same entrance as a first-person visitor", () => {
+  const { walk } = setup([], "boardgame");
+  try {
+    const options = { playing: true, preservePose: true };
+    walk.update("front", "#536bd6");
+    walk.update("thirdPerson", "#536bd6", true, options);
+    walk.update("firstPerson", "#536bd6", true, options);
+    const arrival = walk.camera.position.clone();
+    walk.update("front", "#536bd6");
+    walk.update("firstPerson", "#536bd6", true, options);
+    expect(arrival.toArray()).toEqual(walk.camera.position.toArray());
+  } finally { walk.dispose(); }
+});
+
 test("visiting from the web hero starts in the yard facing the entrance and pauses input during the flight", () => {
   const { walk, container } = setup([], "boardgame");
   walk.update("front", "#536bd6");
@@ -907,6 +921,10 @@ test("the cursor highlights the neighboring Startrack seat and E sits in the hig
       currentTarget: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 400 }) } };
     walk.onMove(pointer);
     expect(onInteractionChange.mock.lastCall[0].target.id).toBe(neighbor.id);
+    const prompt = document.createElement("button");
+    prompt.className = "space-studio__interaction-prompt";
+    walk.onLeave({ relatedTarget: prompt });
+    expect(onInteractionChange.mock.lastCall[0].target.id).toBe(neighbor.id);
     walk.onLeave();
     expect(onInteractionChange.mock.lastCall[0].target.id).toBe(closest.id);
     walk.onMove(pointer);
@@ -1180,6 +1198,10 @@ test("E toggles the nearest reachable seat and number keys change seated poses a
   expect(itemInteraction(bench, 0, true, room)).toBeNull();
   const scene = new THREE.Scene();
   const container = document.createElement("div");
+  const stage = document.createElement("div");
+  stage.className = "group-clubhouse";
+  stage.dataset.hudPrompt = "bubble";
+  stage.append(container);
   let interaction;
   const walk = createWalkthrough(scene, container, {
     getRoom: () => room, getObstacles: () => [], render: jest.fn(),
@@ -1208,7 +1230,8 @@ test("E toggles the nearest reachable seat and number keys change seated poses a
     expect(interaction.held).toBe("cup");
     press("2", "Numpad2");
     expect(interaction.held).toBe("book");
-    walk.update("thirdPerson", room.avatarColor);
+    walk.update("thirdPerson", room.avatarColor, true, { playing: true });
+    expect(parseFloat(stage.style.getPropertyValue("--interaction-y"))).toBeLessThan(50);
     expect(scene.getObjectByName("mascot").visible).toBe(true);
     expect(scene.getObjectByName("walk-prop").visible).toBe(true);
     press("3", "Digit3");

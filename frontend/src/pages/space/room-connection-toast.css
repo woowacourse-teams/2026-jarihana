@@ -22,8 +22,8 @@
   pointer-events: none;
 }
 .room-connection-toast[data-visible="false"] { padding: 0; border: 0; box-shadow: none; }
-.room-connection-toast__dot { flex: 0 0 6px; height: 6px; border-radius: 50%; background: var(--studio-accent, #35675f); }
-.room-connection-toast[data-state="error"] .room-connection-toast__dot { background: #ad643f; }
+.room-connection-toast > svg { flex: none; width: 18px; height: 18px; }
+.room-connection-toast small { display: block; }
 @media (max-width: 600px) {
   .room-connection-toast { top: calc(var(--clubhouse-hud-top, max(12px, env(safe-area-inset-top))) + 56px); }
 }

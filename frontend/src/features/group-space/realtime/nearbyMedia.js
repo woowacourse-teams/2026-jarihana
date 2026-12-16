@@ -60,7 +60,8 @@ export function createNearbyMedia(runtime, loadSdk = () => import("livekit-clien
       echoCancellation, echoPending: Boolean(devices.microphone?.changingEcho), echoError,
       cameraPending: Boolean(devices.camera && !devices.camera.published),
       microphonePending: Boolean(devices.microphone && !devices.microphone.published),
-      paused: Boolean(session?.paused), audioBlocked: [...remote.values()].some(item => item.blocked), audioMuted, error, localVideo, videos };
+      paused: Boolean(session?.paused), audioBlocked: [...remote.values()].some(item => item.blocked), audioMuted,
+      error: error?.message ?? null, errorDevice: error?.device ?? null, errorPermissionDenied: Boolean(error?.permissionDenied), localVideo, videos };
     if (state && sameVideos(state.videos, videos)) next.videos = state.videos;
     if (state && Object.keys(next).every(key => state[key] === next[key])) return;
     state = next;
@@ -84,6 +85,10 @@ export function createNearbyMedia(runtime, loadSdk = () => import("livekit-clien
   function close(failure = null) {
     clearTimeout(expiryTimer);
     const previous = session;
+    if (failure) {
+      const pending = Object.keys(devices).filter(kind => devices[kind] && !devices[kind].published);
+      error = { message: failure, device: pending.length === 1 ? pending[0] : null };
+    }
     if (previous?.connected) previous.room.localParticipant.setTrackSubscriptionPermissions(false, []);
     stopDevice("camera");
     stopDevice("microphone");
@@ -93,7 +98,7 @@ export function createNearbyMedia(runtime, loadSdk = () => import("livekit-clien
       release(previous.sessionId);
       if (previous.room) void previous.room.disconnect().catch(() => {});
     }
-    if (failure) { error = failure; blockedPeers = signature(); }
+    if (failure) blockedPeers = signature();
     notify();
   }
   function position(memberId) {
@@ -201,7 +206,10 @@ export function createNearbyMedia(runtime, loadSdk = () => import("livekit-clien
     remote.set(key, item);
     if (track.kind === "audio") void playAudio(item);
     else void element.play().catch(() => {
-      if (remote.get(key) === item) { removeRemote(key); error = "주변 영상을 재생할 수 없어요. 웹캠을 다시 켜 달라고 요청해 주세요."; notify(); }
+      if (remote.get(key) !== item) return;
+      removeRemote(key);
+      error = { message: "주변 영상을 재생할 수 없어요. 웹캠을 다시 켜 달라고 요청해 주세요." };
+      notify();
     });
     notify();
   }
@@ -296,7 +304,7 @@ export function createNearbyMedia(runtime, loadSdk = () => import("livekit-clien
     track.addEventListener("ended", () => {
       if (devices[kind] !== device || device.track !== track) return;
       stopDevice(kind);
-      error = DEVICE_NAMES[kind] + " 연결이 끝났어요. 장치를 확인하고 다시 켜 주세요.";
+      error = { device: kind, message: DEVICE_NAMES[kind] + " 연결이 끝났어요. 장치를 확인하고 다시 켜 주세요." };
       sync();
     }, { once: true });
   }
@@ -361,7 +369,7 @@ export function createNearbyMedia(runtime, loadSdk = () => import("livekit-clien
         echoError = null;
         if (typeof applied === "boolean" && applied !== echoCancellation) {
           echoCancellation = applied;
-          error = "브라우저가 에코 제거 설정을 적용하지 못했어요. 통화 설정을 확인해 주세요.";
+          error = { message: "브라우저가 에코 제거 설정을 적용하지 못했어요. 통화 설정을 확인해 주세요." };
         }
       }
       const current = await join();
@@ -382,8 +390,10 @@ export function createNearbyMedia(runtime, loadSdk = () => import("livekit-clien
     } catch (failure) {
       if (devices[kind] !== device) return;
       stopDevice(kind);
-      error = failure.name === "NotAllowedError" ? `${DEVICE_NAMES[kind]} 사용 권한을 허용한 뒤 다시 켜 주세요.`
+      const permissionDenied = failure.name === "NotAllowedError";
+      const message = permissionDenied ? `${DEVICE_NAMES[kind]} 사용 권한을 허용한 뒤 다시 켜 주세요.`
         : `${DEVICE_NAMES[kind]} 사용을 시작할 수 없어요. 연결과 다른 앱의 사용 여부를 확인해 주세요.`;
+      error = { device: kind, message, permissionDenied };
       sync();
     }
   }

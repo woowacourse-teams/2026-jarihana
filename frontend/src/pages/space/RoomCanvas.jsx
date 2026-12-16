@@ -1,9 +1,14 @@
 import { Camera, Coffee, Cookie, Crosshair, Hand, MonitorPlay, Send, Snowflake } from "lucide-react";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Mouse, MousePointerClick } from "lucide-react";
 import { isFixedMapItem } from "./roomState";
 import { activeSpeechMessages } from "./clubhouseInteractions";
+import { clubhouseLayout } from "./clubhouseLayouts.js";
+import { ClubhousePlayTools } from "./ClubhousePlayTools.jsx";
+import { ClubhouseNotice } from "./ClubhouseNotice.jsx";
 import "./room-canvas-play.css";
+import "./clubhouse-interaction.css";
 
 const PREVIEW_CONTROLS = "화면을 클릭한 뒤 W/S로 전진·후진, A/D로 좌우 이동, Q/E로 하강·상승할 수 있어요. 마우스 드래그로 방향을 돌리고 Home 키로 처음 구도로 돌아갈 수 있어요.";
 const PLAY_FEATURE_LABELS = { dashboard: "공지 보기", activities: "활동 사진 보기", music: "재생목록 보기" };
@@ -21,13 +26,13 @@ function TouchAction({ action, label, icon: Icon, capture, disabled, pressed, on
   </button>;
 }
 
-export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, onMove, onInvalid, view, zoom, onThumbnails, onTemplateTransition, onZoomChange, cameraReset = 0,
-  visitPointerLockRef, walkMovementRef, walkCommand, onExitWalk, onWalkPosition, floorView = "all", editable = true, focusBuilding = false, interactive = true, speechMessages, greetingMembers, cameraFlight, activityExhibit, outdoorLight, generalLighting = true, previewExterior = true, previewWideAngle = 0,
+export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, onMove, onInvalid, view, zoom, onThumbnails, thumbnailKind, onTemplateTransition, onZoomChange, cameraReset = 0,
+  visitPointerLockRef, walkMovementRef, walkCommand, dragLook = false, playToolsTarget, hudLayout, onExitWalk, onWalkPosition, floorView = "all", editable = true, focusBuilding = false, interactive = true, speechMessages, greetingMembers, cameraFlight, activityExhibit, outdoorLight, generalLighting = true, previewExterior = true, previewWideAngle = 0,
   avatarAppearance, playMode = false, postProcessing, walkInputBlocked = false, walkGuideOpen = false, effectsMuted = false, roomChatEnabled = false, preserveWalkPose = false, studioWideAngle = 0, studioCameraTurn, onStatusChange, realtime, onCapture, onSharedLighting, projection, nearbyVideos, presentingScreen = false, onOpenPresentation, christmasEvent, onChristmasInteraction }) {
   const host = useRef(null);
   const scene = useRef(null);
   const interactionMenu = useRef(null);
-  const callbacks = useRef({ onSelect, onMove, onInvalid, onExitWalk, onWalkPosition, onZoomChange, onTemplateTransition, editable, focusBuilding, interactive, previewExterior, signName, playMode, walkInputBlocked, preserveWalkPose, onCapture, onSharedLighting, onChristmasInteraction });
+  const callbacks = useRef({ dragLook, onSelect, onMove, onInvalid, onExitWalk, onWalkPosition, onZoomChange, onTemplateTransition, editable, focusBuilding, interactive, previewExterior, signName, playMode, walkInputBlocked, preserveWalkPose, onCapture, onSharedLighting, onChristmasInteraction });
   const current = useRef({ room, selectedId, view, zoom, floorView, cameraReset, activityExhibit });
   const currentAvatarAppearance = useRef(avatarAppearance);
   const currentOutdoorLight = useRef(outdoorLight);
@@ -58,8 +63,9 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
     : interaction?.consumable ? { command: "consume", label: interaction.held === "cookie" ? "쿠키 먹기" : "마시기",
       Icon: interaction.held === "cookie" ? Cookie : Coffee, capture: "space_item_consume" }
     : playAction === "PUNCH" ? { command: "play", label: "때리기", Icon: Crosshair, capture: "space_play_punch" }
-    : playAction === "THROW_SNOWBALL" ? { command: "play", label: "눈 던지기", Icon: Snowflake, capture: "space_play_throw_snowball" }
+    : playAction === "THROW_SNOWBALL" && !playToolsTarget ? { command: "play", label: "눈 던지기", Icon: Snowflake, capture: "space_play_throw_snowball" }
     : null;
+  const showPlayTools = walking && status === "ready" && playMode && !menu;
   const seatScreen = realtime?.canShareScreen && interaction?.seatScreen && realtime.connection.ready() ? interaction.seatScreen : null;
   const secondaryInteraction = seatScreen ? {
     command: seatScreen,
@@ -69,13 +75,16 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
     command: "screenShareSettings", label: "공유 설정", action: "space_screen_share_settings_open"
   } : null;
 
+  const { prompt, tools } = clubhouseLayout(hudLayout);
+  const showReticle = view === "firstPerson" || (prompt === "reticle" && interaction?.target);
+
   useImperativeHandle(visitPointerLockRef, () => () => {
     if (status === "ready") scene.current?.requestVisitPointerLock();
   }, [status]);
   useImperativeHandle(walkMovementRef, () => (forward, sideways, running) => scene.current?.setWalkStick(forward, sideways, running), []);
 
-  useLayoutEffect(() => { callbacks.current = { onSelect, onMove, onInvalid, onExitWalk, onWalkPosition, onZoomChange, onTemplateTransition, editable, focusBuilding, interactive, previewExterior, signName, playMode, walkInputBlocked, preserveWalkPose, onCapture, onSharedLighting, onChristmasInteraction }; },
-    [onSelect, onMove, onInvalid, onExitWalk, onWalkPosition, onZoomChange, onTemplateTransition, editable, focusBuilding, interactive, previewExterior, signName, playMode, walkInputBlocked, preserveWalkPose, onCapture, onSharedLighting, onChristmasInteraction]);
+  useLayoutEffect(() => { callbacks.current = { dragLook, onSelect, onMove, onInvalid, onExitWalk, onWalkPosition, onZoomChange, onTemplateTransition, editable, focusBuilding, interactive, previewExterior, signName, playMode, walkInputBlocked, preserveWalkPose, onCapture, onSharedLighting, onChristmasInteraction }; },
+    [dragLook, onSelect, onMove, onInvalid, onExitWalk, onWalkPosition, onZoomChange, onTemplateTransition, editable, focusBuilding, interactive, previewExterior, signName, playMode, walkInputBlocked, preserveWalkPose, onCapture, onSharedLighting, onChristmasInteraction]);
   useLayoutEffect(() => {
     scene.current?.setWalkInputBlocked?.(walkInputBlocked);
   }, [walkInputBlocked]);
@@ -234,6 +243,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
       if (cancelled) return;
       runtime = createRoomScene(host.current, {
         canInteract: () => callbacks.current.interactive,
+        dragLook: () => callbacks.current.dragLook,
         canEdit: () => callbacks.current.editable,
         preserveWalkPose: () => callbacks.current.preserveWalkPose,
         isPlayMode: () => callbacks.current.playMode,
@@ -276,13 +286,24 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
     const controller = new AbortController();
     import("./roomScene").then(async ({ createFurnitureThumbnails }) => {
       if (controller.signal.aborted) return;
-      const thumbnails = await createFurnitureThumbnails(controller.signal);
+      const thumbnails = await createFurnitureThumbnails(controller.signal, { kind: thumbnailKind, onPreview: onThumbnails });
       if (controller.signal.aborted) return;
-      generatedThumbnails.current = true;
+      generatedThumbnails.current = !thumbnailKind;
       onThumbnails(thumbnails);
     }).catch(() => { /* Catalog icons remain usable without GPU previews. */ });
     return () => controller.abort();
-  }, [onThumbnails, status]);
+  }, [onThumbnails, status, thumbnailKind]);
+
+  const targetPrompt = !menu && interaction?.target && (
+    <button type="button" className="space-studio__interaction-prompt" aria-keyshortcuts="E"
+      data-ph-capture-attribute-action={interaction.target.action || "space_walk_interact"}
+      onKeyDown={interactionKey} onClick={() => interactionCommand("interact")}>
+      <kbd aria-hidden="true">E</kbd>{(playMode && PLAY_FEATURE_LABELS[interaction.target.feature]) || interaction.target.label}
+    </button>
+  );
+  const separatePrompt = playMode && Boolean(hudLayout) && prompt === "bubble";
+  const inlinePrompt = !separatePrompt && targetPrompt;
+  const showSecondary = targetPrompt && secondaryInteraction;
 
   return (
     <>
@@ -292,7 +313,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
         role={interactive ? "application" : "img"} tabIndex={interactive ? 0 : cameraFlight && view === "firstPerson" ? -1 : undefined}
         aria-roledescription={!interactive ? "3D 공간 미리보기" : walking || !editable ? "3D 공간 둘러보기" : "3D 공간 편집기"}
         title={preview && interactive ? PREVIEW_CONTROLS : undefined}
-        aria-label={!interactive ? "모임 아지트 미리보기." : preview ? `모임 아지트 미리보기. ${PREVIEW_CONTROLS}` : walking ? `모임 공간 둘러보기. WASD로 이동, Shift와 함께 누르면 달리기, Space로 점프하세요. E로 앉기, 일어서기 또는 가까운 물건 사용, 숫자키로 자세나 행동 선택, R로 소품 내려놓기. 손에 든 음식이나 음료는 마우스 왼쪽 클릭으로 먹거나 마시고, 카메라는 사진을 찍어요. Q를 누르면 커서가 나타나요. 빈 곳을 클릭하면 다시 둘러볼 수 있어요. ${roomChatEnabled ? "Enter로 아지트 대화를 열어요." : "Enter로도 시선 조작을 시작할 수 있어요."} 터치 화면에서는 드래그하고 행동 버튼을 누르세요.` :
+        aria-label={!interactive ? "모임 아지트 미리보기." : preview ? `모임 아지트 미리보기. ${PREVIEW_CONTROLS}` : walking ? `모임 공간 둘러보기. WASD로 이동, Shift와 함께 누르면 달리기, Space로 점프하세요. E로 앉기, 일어서기 또는 가까운 물건 사용, 숫자키로 자세나 행동 선택, R로 소품 내려놓기. 손에 든 음식이나 음료는 마우스 왼쪽 클릭으로 먹거나 마시고, 카메라는 사진을 찍어요. ${dragLook ? "빈 곳을 드래그해서 둘러보세요." : "Q를 누르면 커서가 나타나요. 빈 곳을 클릭하면 다시 둘러볼 수 있어요."} ${roomChatEnabled ? "Enter로 아지트 대화를 열어요." : dragLook ? "" : "Enter로도 시선 조작을 시작할 수 있어요."} 터치 화면에서는 드래그하고 행동 버튼을 누르세요.` :
           editable ? "모임 공간. 빈 공간 드래그로 회전, 우클릭 또는 Shift와 드래그로 화면 이동, 휠로 확대·축소하세요. 가구는 드래그하거나 목록에서 선택한 뒤 방향키로 이동하세요. Escape는 선택 해제입니다." : "모임 공간 둘러보기. 드래그로 회전, 우클릭 또는 Shift와 드래그로 화면 이동, 휠로 확대·축소하세요. 추억 액자를 눌러 읽거나 1인칭과 3인칭으로 걸어 보세요."}
         data-ph-capture-attribute-action={interactive ? walking ? "space_walk_look" : "space_object_select" : undefined}
         onKeyDown={interactive && !preview ? (event) => {
@@ -308,14 +329,14 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
           const selected = room.items.find((item) => item.id === selectedId);
           if (offset && selected) { event.preventDefault(); onMove(selected.id, selected.x + offset[0], selected.z + offset[1]); }
         } : undefined} />
-      {walkingReady && playMode && view === "firstPerson" && !menu && (
+      {walkingReady && playMode && showReticle && !menu && (
         <span className="room-canvas__reticle" data-aimed={Boolean(interaction?.target)}
           data-snowball={Boolean(interaction?.snowballSelected && (playAction || interaction?.canPracticeSnowball))} aria-hidden="true" />
       )}
       {walkingReady && playMode && interaction?.feedback && interaction.feedbackKind === "snowball-return" && (
         <div className="room-canvas__snowball-return" aria-hidden="true" />
       )}
-      {walkingReady && !menu && (
+      {walkingReady && !menu && !dragLook && (
         <div className="space-studio__look-mode">
           {hasMouseLook ? (
             <span role="status"><Mouse size={17} aria-hidden="true" /><span><kbd>Q</kbd>를 누르면 커서가 나타나요</span></span>
@@ -329,16 +350,17 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
           )}
         </div>
       )}
-      {walkingReady && (interaction?.target || choices || interaction?.held || interaction?.feedback) && (
+      {walkingReady && separatePrompt && targetPrompt && (
+        <div className="space-studio__interaction room-canvas__play-interaction" data-anchored>
+          {targetPrompt}
+        </div>
+      )}
+      {walkingReady && (inlinePrompt || showSecondary || choices || interaction?.held || interaction?.feedback) && (
         <div className={`space-studio__interaction${playMode ? " room-canvas__play-interaction" : ""}`}>
-          {!menu && interaction.target && (
+          {(inlinePrompt || showSecondary) && (
             <div className="space-studio__interaction-actions">
-              <button type="button" className="space-studio__interaction-prompt" aria-keyshortcuts="E"
-                data-ph-capture-attribute-action={interaction.target.action || "space_walk_interact"}
-                onKeyDown={interactionKey} onClick={() => interactionCommand("interact")}>
-                <kbd aria-hidden="true">E</kbd>{(playMode && PLAY_FEATURE_LABELS[interaction.target.feature]) || interaction.target.label}
-              </button>
-              {secondaryInteraction && (
+              {playMode && prompt === "reticle" ? <div data-anchored>{inlinePrompt}</div> : inlinePrompt}
+              {showSecondary && (
                 <button type="button" className="space-studio__interaction-prompt" aria-keyshortcuts="F"
                   data-ph-capture-attribute-action={secondaryInteraction.action}
                   onKeyDown={interactionKey} onClick={() => interactionCommand(secondaryInteraction.command)}>
@@ -370,7 +392,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
               <kbd aria-hidden="true">R</kbd>내려놓기
             </button>
           )}
-          {interaction.feedback && <span className="space-studio__interaction-feedback" role="status">{interaction.feedback}</span>}
+          {interaction.feedback && <ClubhouseNotice as="span" className="space-studio__interaction-feedback">{interaction.feedback}</ClubhouseNotice>}
         </div>
       )}
       {walkingReady && !menu && primaryAction && (
@@ -388,7 +410,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
           <span className="room-canvas__desktop-label"><small>좌클릭</small> · {primaryAction.label}</span>
         </button>
       )}
-      {(walkingReady || (walking && status === "ready" && walkGuideOpen)) && playMode && !menu && (
+      {!playToolsTarget && (walkingReady || (walking && status === "ready" && walkGuideOpen)) && playMode && !menu && (
         <div className="room-canvas__touch-actions" data-guide-target="touch-actions" role="group" aria-label="터치 행동" inert={walkGuideOpen}>
           <TouchAction action="greet" label="손 흔들기" icon={Hand} capture="space_member_greet" onAction={touchCommand}
             disabled={Boolean(interaction?.pending || (!realtime && interaction?.held) || (realtime && !realtime.connection?.ready?.()))} />
@@ -397,16 +419,21 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
             disabled={interaction.pending} onAction={touchCommand} />}
         </div>
       )}
-      {walkingReady && realtime && <div className="room-canvas__shared-tools" role="group" aria-label="아지트 행동">
+      {showPlayTools && playToolsTarget && createPortal(
+        <ClubhousePlayTools layout={tools} inert={walkInputBlocked} openChat={playToolsTarget.openChat}
+          canGreet={!interaction?.pending && (realtime ? realtime.connection.ready() : !interaction?.held)}
+          canPlay={Boolean(playAction || interaction?.canPracticeSnowball)} snow={Boolean(interaction?.snowballSelected)}
+          onCommand={interactionCommand} />, playToolsTarget.node)}
+      {walkingReady && realtime && (onOpenPresentation || interaction?.throwable || !playToolsTarget) && <div className="room-canvas__shared-tools" role="group" aria-label="아지트 행동">
         {onOpenPresentation && <button type="button" className="room-canvas__shared-action" aria-label="공유 중인 화면" title="공유 중인 화면"
           data-ph-capture-attribute-action="space_projector_open" onClick={onOpenPresentation}>
           <MonitorPlay size={18} aria-hidden="true" /><span className="room-canvas__desktop-label">공유 중인 화면</span>
         </button>}
-        <button type="button" className="room-canvas__shared-action room-canvas__desktop-greet" aria-label="인사" aria-keyshortcuts="H" title="인사"
+        {!playToolsTarget && <button type="button" className="room-canvas__shared-action room-canvas__desktop-greet" aria-label="인사" aria-keyshortcuts="H" title="인사"
           data-ph-capture-attribute-action="space_member_greet" onClick={() => interactionCommand("greet")}>
           <Hand size={18} aria-hidden="true" /><kbd className="room-canvas__desktop-label" aria-hidden="true">H</kbd>
-        </button>
-        {playAction && (
+        </button>}
+        {!playToolsTarget && playAction && (
           <div className="room-canvas__play-slots" role="group" aria-label="놀이 도구">
             {PLAY_TOOLS.map(({ action, label, Icon, shortcut, capture }) => <button type="button" key={action}
               aria-pressed={playAction === action} aria-keyshortcuts={shortcut} aria-label={label} title={label}
@@ -427,13 +454,13 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
           <Send size={18} aria-hidden="true" /><span className="room-canvas__desktop-label">던지기 G</span>
         </button>}
       </div>}
-      {status === "loading" && <div className="space-studio__scene-state" role="status">우리 공간을 펼치는 중…</div>}
+      {status === "loading" && <ClubhouseNotice className="space-studio__scene-state" tone="loading">우리 공간을 펼치는 중…</ClubhouseNotice>}
       {status === "error" && (
-        <div className="space-studio__scene-state" role="alert">
+        <ClubhouseNotice className="space-studio__scene-state" tone="error">
           <strong>3D 공간을 표시하지 못했어요.</strong>
           <p>브라우저의 그래픽 가속을 확인해 주세요. 편집 내용은 그대로 남아 있어요.</p>
           <button type="button" data-ph-capture-attribute-action="space_scene_retry" onClick={() => { setStatus("loading"); setAttempt((value) => value + 1); }}>다시 불러오기</button>
-        </div>
+        </ClubhouseNotice>
       )}
     </>
   );

@@ -28,6 +28,7 @@ export function ActivityPostComposer({
   onLoadMoreGroups,
   onSave,
   open,
+  panelClassName,
   post = null,
   savePending = false
 }) {
@@ -124,6 +125,7 @@ export function ActivityPostComposer({
           if (!nextOpen && !submissionInProgressReference.current) onClose();
         }}
         open={open}
+        panelClassName={panelClassName}
         title={post ? "활동 기록 수정" : "활동 기록 남기기"}
       >
         <form aria-busy={saving || undefined} className="activity-post-composer" onSubmit={submitPost}>

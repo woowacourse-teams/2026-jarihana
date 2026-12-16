@@ -1,7 +1,8 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { BookOpen } from "lucide-react";
+import { BookOpen, Sparkles } from "lucide-react";
 import { lazyNamed } from "../../../shared/lazy.js";
 import { Button, Modal } from "../../../shared/ui/index.js";
+import { ClubhouseNotice } from "../ClubhouseNotice.jsx";
 import { findSnowmanWinner } from "../../../features/group-space/christmasPlacement.js";
 import { ChristmasStatusBoard } from "./ChristmasStatusBoard.jsx";
 import { ChristmasGuide } from "./ChristmasGuide.jsx";
@@ -12,7 +13,7 @@ import "./tree/tree-editor.css";
 
 const TreeEditor = lazyNamed(() => import("./ChristmasTreeEditor.jsx"), "ChristmasTreeEditor");
 
-export function useChristmasActivities(event, { active, guest, giftCount, guideReady }) {
+export function useChristmasActivities(event, { active, guest, giftCount, guideReady, confirmGift }) {
   const [selection, setSelection] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const [localDiscoveryId, setLocalDiscoveryId] = useState(null);
@@ -46,21 +47,36 @@ export function useChristmasActivities(event, { active, guest, giftCount, guideR
     setSelection((current) => current?.openStatusOnClose ? { kind: "screen", initialTab: "gifts" } : null);
   }
 
+  function giftFeedback(id, result) {
+    if (!confirmGift) {
+      setFeedback(result);
+      return;
+    }
+    setSelection(current => current?.kind === "gift" && current.id === id
+      ? { ...current, pending: false, result } : current);
+  }
+
   async function findGift(id) {
-    if (inFlight.current || state.myGiftIds.includes(id)) return;
+    if (inFlight.current || !state) return;
+    const alreadyFound = { message: "이미 열린 선물 상자예요.", temporary: true };
+    if (state.myGiftIds.includes(id)) {
+      if (confirmGift) giftFeedback(id, alreadyFound);
+      return;
+    }
     inFlight.current = true;
+    if (confirmGift) setSelection({ kind: "gift", id, pending: true });
     try {
       const result = await event.submit({ type: "FIND_GIFT", targetId: id });
       if (result.outcome === "GIFT_ALREADY_FOUND") {
-        setFeedback({ message: "이미 열린 선물 상자예요.", temporary: true });
-        return;
-      }
-      if (result.outcome === "GIFT_FOUND") {
+        giftFeedback(id, alreadyFound);
+      } else if (result.outcome === "GIFT_FOUND") {
         setLocalDiscoveryId(id);
-        setFeedback({ message: `선물을 찾았어요! ${result.state.myGiftIds.length}/${giftCount}` });
+        giftFeedback(id, { message: `선물을 찾았어요! ${result.state.myGiftIds.length}/${giftCount}`, tone: "success" });
+      } else {
+        giftFeedback(id, { message: "선물 기록을 확인하지 못했어요.", tone: "error" });
       }
     } catch {
-      setFeedback({ message: "선물을 기록하지 못했어요. 다시 상호작용해 주세요." });
+      giftFeedback(id, { message: confirmGift ? "선물을 기록하지 못했어요." : "선물을 기록하지 못했어요. 다시 상호작용해 주세요.", tone: "error" });
     } finally {
       inFlight.current = false;
     }
@@ -84,6 +100,7 @@ export function useChristmasActivities(event, { active, guest, giftCount, guideR
     else if (kind === "screen") setSelection({ kind, initialTab: id === "wanted" ? "wanted" : "gifts" });
     else if (kind === "snowman") void checkSnowman(id);
     else if (!state) setSelection({ kind: "screen" });
+    else if (kind === "gift" && confirmGift) setSelection({ kind, id });
     else if (kind === "gift") void findGift(id);
     else if (kind === "letter") {
       const record = state.ornaments.find((entry) => entry.slot === id && entry.message?.trim());
@@ -110,7 +127,7 @@ export function useChristmasActivities(event, { active, guest, giftCount, guideR
       } else if (outcome === "SNOWMAN_ALREADY_FOUND") showSnowmanFeedback(`${findSnowmanWinner(updated, id)?.nickname ?? "다른 크루"} 님이 이미 이 눈사람을 찾았어요.`);
       else showSnowmanFeedback("수배서 속 눈사람이 아니에요. 단서를 다시 확인해 보세요.");
     } catch {
-      showSnowmanFeedback("지목을 기록하지 못했어요. 다시 시도해 주세요.");
+      setFeedback({ message: "지목을 기록하지 못했어요. 다시 시도해 주세요.", temporary: true, tone: "error" });
     } finally {
       inFlight.current = false;
     }
@@ -128,7 +145,26 @@ export function useChristmasActivities(event, { active, guest, giftCount, guideR
     }
   }
 
-  return { dialog, feedback: feedback?.message, localDiscoveryId, interact, dismiss, saveOrnament };
+  return { dialog, feedback, localDiscoveryId, interact, dismiss, saveOrnament, findGift };
+}
+
+function GiftDialog({ dialog, onOpen, onClose }) {
+  const { id, result, pending } = dialog;
+  const error = result?.tone === "error";
+  const opened = result?.tone === "success";
+  const done = result && !error;
+  return <Modal open panelClassName="clubhouse-dialog clubhouse-confirm clubhouse-gift"
+    title={opened ? "선물을 열었어요" : "선물이 도착했어요"} onClose={onClose} closeAction="christmas_gift_close">
+    <figure className="clubhouse-gift__preview" data-opened={opened} aria-hidden="true">
+      <Sparkles /><img src={thumbs.gift} alt="" /><Sparkles />
+    </figure>
+    <h3>{opened ? "내가 찾은 선물" : done ? "이미 열린 상자" : "선물 상자를 열까요?"}</h3>
+    {result ? <ClubhouseNotice as="p" tone={result.tone}>{result.message}</ClubhouseNotice>
+      : <p>상자를 열면 찾은 선물로 기록돼요.</p>}
+    {done ? <Button block data-ph-capture-attribute-action="christmas_gift_close" onClick={onClose}>확인</Button> :
+      <Button block pending={pending} pendingLabel="여는 중" onClick={() => onOpen(id)}
+        data-ph-capture-attribute-action="christmas_gift_open">{error ? "다시 시도" : "상자 열기"}</Button>}
+  </Modal>;
 }
 
 function YardLetter({ record, canEdit, onSave, onClose }) {
@@ -199,22 +235,25 @@ export function ChristmasActivities({ event, activities, configuration, memberId
   return <>
     {(showProgress || dialog?.kind === "guide") && <ChristmasProgress state={state} gifts={configuration.gifts} targets={configuration.wantedSnowmen}
       onOpen={interact} />}
-    {dialog?.kind === "membersOnly" && <Modal open title="크리스마스 이벤트" onClose={dismiss}
+    {dialog?.kind === "membersOnly" && <Modal open panelClassName="clubhouse-dialog" title="크리스마스 이벤트" onClose={dismiss}
       closeAction="christmas_members_only_close">
       <p>크리스마스 이벤트는 모임원만 참여할 수 있어요.</p>
     </Modal>}
+    {dialog?.kind === "gift" && <GiftDialog dialog={dialog} onOpen={activities.findGift} onClose={dismiss} />}
     {dialog?.kind === "guide" && <ChristmasGuide giftCount={configuration.gifts.length} wantedCount={configuration.wantedSnowmen.length}
       closeButtonText={dialog.openStatusOnClose ? "현황판 보기" : "탐험 시작"} onClose={dismiss} />}
-    {feedback && <p className="christmas-event-notice" role="status" data-ph-private>{feedback}</p>}
-    {dialog?.kind === "tree" && !state && <Modal open title="트리 꾸미기" onClose={dismiss} closeAction="christmas_tree_close">
+    {feedback && <ClubhouseNotice className="christmas-event-notice" tone={feedback.tone} data-ph-private>
+      {feedback.message}
+    </ClubhouseNotice>}
+    {dialog?.kind === "tree" && !state && <Modal open panelClassName="clubhouse-dialog" title="트리 꾸미기" onClose={dismiss} closeAction="christmas_tree_close">
       {queryFailed ? <>
-        <p role="alert">트리의 장식과 편지를 불러오지 못했어요.</p>
+        <ClubhouseNotice as="p" tone="error">트리의 장식과 편지를 불러오지 못했어요.</ClubhouseNotice>
         <Button variant="secondary" data-ph-capture-attribute-action="christmas_tree_retry"
           onClick={() => void reload()}>다시 불러오기</Button>
-      </> : <p role="status">트리의 장식과 편지를 불러오는 중이에요.</p>}
+      </> : <ClubhouseNotice as="p" tone="loading">트리의 장식과 편지를 불러오는 중이에요.</ClubhouseNotice>}
     </Modal>}
-    {dialog?.kind === "tree" && state && <Suspense fallback={<Modal open title="트리 꾸미기" onClose={dismiss}
-      closeAction="christmas_tree_close"><p role="status">트리를 불러오는 중이에요.</p></Modal>}>
+    {dialog?.kind === "tree" && state && <Suspense fallback={<Modal open panelClassName="clubhouse-dialog" title="트리 꾸미기" onClose={dismiss}
+      closeAction="christmas_tree_close"><ClubhouseNotice as="p" tone="loading">트리를 불러오는 중이에요.</ClubhouseNotice></Modal>}>
       <TreeEditor initial={state.ornaments.find((entry) => String(entry.memberId) === String(memberId))}
         ornaments={state.ornaments} currentMemberId={memberId} onSave={saveOrnament} onClose={dismiss} />
     </Suspense>}

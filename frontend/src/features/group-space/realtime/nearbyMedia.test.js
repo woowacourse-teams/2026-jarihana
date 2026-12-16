@@ -426,7 +426,12 @@ test("device rejection leaves the other device active", async () => {
   await controller.toggleMicrophone();
   navigator.mediaDevices.getUserMedia.mockRejectedValue(new DOMException("denied", "NotAllowedError"));
   await controller.toggleCamera();
-  expect(controller.getState()).toMatchObject({ camera: false, cameraPending: false, microphone: true, error: expect.stringContaining("권한") });
+  expect(controller.getState()).toMatchObject({ camera: false, cameraPending: false, microphone: true, error: expect.stringContaining("권한"), errorDevice: "camera", errorPermissionDenied: true });
+  navigator.mediaDevices.getUserMedia.mockImplementationOnce(() => Promise.resolve(new MediaStream([track("video")])));
+  const retry = controller.toggleCamera();
+  expect(controller.getState()).toMatchObject({ error: null, errorDevice: null, errorPermissionDenied: false, cameraPending: true });
+  await retry;
+  expect(controller.getState()).toMatchObject({ camera: true, microphone: true, cameraPending: false });
 });
 
 test("resync immediately blocks both directions until a new roster and preserves only active devices", async () => {
@@ -665,4 +670,26 @@ test("private lists reject old sequence, epoch, generation, room and layout whil
   expect(send([], { mediaSeq: 11, controlSeq: 2 })).toBe("resync");
   store.clear();
   expect(store.getNearbyMedia()).toBeNull();
+});
+
+test("a failed join offers a retry for the requested device and releases the capture", async () => {
+  const { controller, command } = setup();
+  const camera = track("video");
+  navigator.mediaDevices.getUserMedia.mockResolvedValueOnce(new MediaStream([camera]));
+  command.mockRejectedValueOnce(new Error("offline"));
+  await controller.toggleCamera();
+  expect(camera.stop).toHaveBeenCalledTimes(1);
+  expect(controller.getState()).toMatchObject({ camera: false, cameraPending: false, errorDevice: "camera" });
+  expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(1);
+  await controller.toggleCamera();
+  expect(controller.getState()).toMatchObject({ camera: true, error: null, errorDevice: null });
+});
+
+test("an automatic listener join failure never offers to turn on a device", async () => {
+  const { controller, command, send } = setup();
+  command.mockRejectedValueOnce(new Error("offline"));
+  send([peer]);
+  await flush();
+  expect(controller.getState()).toMatchObject({ error: expect.any(String), errorDevice: null });
+  expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
 });

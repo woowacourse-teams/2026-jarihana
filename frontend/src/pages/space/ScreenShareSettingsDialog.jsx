@@ -28,7 +28,7 @@ export function ScreenShareSettingsDialog({ onClose, onShare }) {
   const [audio, setAudio] = useState(false);
 
   return (
-    <Modal open title="화면 공유 설정" panelClassName="screen-share-settings" closeAction="space_screen_share_settings_close" onClose={onClose}>
+    <Modal open title="화면 공유 설정" panelClassName="screen-share-settings clubhouse-dialog" closeAction="space_screen_share_settings_close" onClose={onClose}>
       <form className="screen-share-settings__form" data-ph-capture-attribute-action="space_screen_share_settings_submit"
         onSubmit={(event) => { event.preventDefault(); onShare({ height, frameRate, audio }); }}>
         <SettingChoices label="화질" name="resolution" values={[720, 1080]} unit="p" value={height} onChange={setHeight}

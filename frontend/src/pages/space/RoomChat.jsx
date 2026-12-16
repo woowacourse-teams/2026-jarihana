@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CornerDownLeft, X } from "lucide-react";
 import { ROOM_CHAT_MAX_LENGTH } from "../../features/group-space/realtime/protocol.js";
+import { ClubhouseNotice } from "./ClubhouseNotice.jsx";
 
-export function RoomChat({ messages, sendChat, connected, open, onOpen, onClose }) {
+export function RoomChat({ messages, sendChat, connected, open, onOpen, onClose, blocked = false, hideToggle = false }) {
   const panel = useRef(null);
   const input = useRef(null);
   const log = useRef(null);
@@ -14,7 +15,7 @@ export function RoomChat({ messages, sendChat, connected, open, onOpen, onClose 
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (open) return undefined;
+    if (open || blocked) return undefined;
     function handleEnter(event) {
       if (event.key !== "Enter" || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
         event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -26,7 +27,7 @@ export function RoomChat({ messages, sendChat, connected, open, onOpen, onClose 
     }
     window.addEventListener("keydown", handleEnter, true);
     return () => window.removeEventListener("keydown", handleEnter, true);
-  }, [open, onOpen]);
+  }, [open, blocked, onOpen]);
 
   useLayoutEffect(() => {
     if (open) input.current?.focus({ preventScroll: true });
@@ -70,7 +71,7 @@ export function RoomChat({ messages, sendChat, connected, open, onOpen, onClose 
       {visible.map((message) => <p key={message.messageId}><strong>{message.displayName}</strong> {message.text}</p>)}
     </div>
     {open ? <>
-      {!connected && <p role="status">아지트에 다시 연결하는 중이에요.</p>}
+      {!connected && <ClubhouseNotice as="p" tone="loading">아지트에 다시 연결하는 중이에요.</ClubhouseNotice>}
       <form onSubmit={submit} data-ph-capture-attribute-action="space_chat_send">
         <input ref={input} aria-label="아지트 대화 입력" placeholder="한마디 남기기" maxLength={ROOM_CHAT_MAX_LENGTH}
           autoComplete="off" enterKeyHint="send" value={draft} readOnly={sending}
@@ -89,8 +90,8 @@ export function RoomChat({ messages, sendChat, connected, open, onOpen, onClose 
         <button type="button" aria-label="아지트 대화 접기" data-ph-capture-attribute-action="space_chat_close"
           onClick={close}><X size={14} aria-hidden="true" /></button>
       </form>
-      {error && <p role="alert">{error}</p>}
-    </> : <button type="button" className="room-chat__toggle" aria-label="아지트 대화 열기" aria-keyshortcuts="Enter"
+      {error && <ClubhouseNotice as="p" tone="error">{error}</ClubhouseNotice>}
+    </> : !hideToggle && <button type="button" className="room-chat__toggle" aria-label="아지트 대화 열기" aria-keyshortcuts="Enter"
       data-ph-capture-attribute-action="space_chat_open" onClick={onOpen}>
       <span className="clubhouse-play-hud__keyboard-copy"><kbd>Enter</kbd>로 대화</span>
       <span className="clubhouse-play-hud__touch-copy">탭하여 대화</span>
