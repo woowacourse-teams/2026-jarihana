@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
-  Camera, CircleHelp, Eye, Image, Lightbulb, LightbulbOff, Megaphone, MessageCircle, Music, Paintbrush, Volume2, VolumeX
+  Camera, ChevronRight, CircleHelp, Eye, Image, Lightbulb, LightbulbOff, Megaphone, MessageCircle, Music, Paintbrush, Volume2, VolumeX
 } from "lucide-react";
 import { Modal } from "../../shared/ui/Overlay.jsx";
 import { NearbyMediaControls } from "./NearbyMediaControls.jsx";
@@ -11,9 +11,56 @@ import { SpaceStudioMenuToggle } from "./SpaceStudioMenuToggle.jsx";
 import { ROOM_LIGHT_TOGGLE_ACTION } from "./clubhouseInteractions.js";
 import "./clubhouse-play-hud.css";
 
+function MusicButton({ widget, muted, onToggle }) {
+  const [open, setOpen] = useState(false);
+  const controlsId = useId();
+  const toggle = useRef(null);
+  const unfolded = Boolean(widget && open);
+
+  useEffect(() => {
+    if (!unfolded) return undefined;
+    function dismiss(event) {
+      if (!toggle.current?.parentElement.contains(event.target)) setOpen(false);
+    }
+    function closeOnEscape(event) {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      setOpen(false);
+      toggle.current?.focus();
+    }
+    document.addEventListener("pointerdown", dismiss, true);
+    document.addEventListener("keydown", closeOnEscape, true);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss, true);
+      document.removeEventListener("keydown", closeOnEscape, true);
+    };
+  }, [unfolded]);
+
+  if (!widget) return <button type="button" className="space-studio__edge-button clubhouse-play-hud__music-mute" aria-label="모임 음악 음소거"
+    title={muted ? "음악 켜기" : "음악 끄기"}
+    aria-pressed={muted} data-ph-capture-attribute-action="group_music_mute" onClick={onToggle}>
+    <Music size={22} aria-hidden="true">{muted && <path d="m3 3 18 18" />}</Music>
+    <span>음악</span>
+  </button>;
+
+  const { setHudControls, setHudArtwork } = widget;
+  return <div className="clubhouse-music">
+    <div className="clubhouse-music__bar" data-open={unfolded || undefined}>
+      <div id={controlsId} className="clubhouse-music__controls" hidden={!unfolded} ref={setHudControls} />
+      <button type="button" className="space-studio__edge-button" ref={toggle} aria-controls={controlsId}
+        aria-label={unfolded ? "음악 위젯 접기" : "음악 위젯 펼치기"} aria-expanded={unfolded}
+        data-ph-capture-attribute-action={unfolded ? "group_music_widget_collapse" : "group_music_widget_expand"}
+        onClick={() => setOpen(!unfolded)}>
+        <span className="clubhouse-music__art" ref={setHudArtwork} aria-hidden="true" />
+        {unfolded && <><ChevronRight aria-hidden="true" /><span>접기</span></>}
+      </button>
+    </div>
+  </div>;
+}
+
 export default function ClubhousePlayHud({
   view, onViewChange, onOpenFeature, canChat, unreadCount, onDecorate,
-  musicMuted, onToggleMusicMuted, effectsMuted, onToggleEffectsMuted, postProcessingControl,
+  musicWidget, musicMuted, onToggleMusicMuted, effectsMuted, onToggleEffectsMuted, postProcessingControl,
   generalLighting, onToggleLighting, inputBlocked, onOverlayChange, ready = true,
   roomMessages, sendRoomChat, roomConnected, roomPlay, nearby, practicePlay, onRequestFullscreen
 }) {
@@ -112,6 +159,7 @@ export default function ClubhousePlayHud({
       {nearby?.media.enabled && <NearbyMediaControls {...nearby} firstPerson={view === "firstPerson"}
         disabled={!ready || inputBlocked} settingsOpen={settingsOpen}
         dialog={mediaDialog ? overlay : null} onDialogChange={setOverlay} />}
+      {onToggleMusicMuted && <MusicButton widget={musicWidget} muted={musicMuted} onToggle={onToggleMusicMuted} />}
       <button ref={settingsButton} type="button" className="space-studio__view-toggle" aria-expanded={settingsOpen}
         aria-label="시점 설정" title="시점 설정" aria-controls={settingsId} data-ph-capture-attribute-action="space_play_settings_toggle"
         onClick={() => setOverlay(settingsOpen ? null : "settings")}>
@@ -134,12 +182,6 @@ export default function ClubhousePlayHud({
         </button>}
         {postProcessingControl}
       </div>
-      {onToggleMusicMuted && <button type="button" className="space-studio__edge-button" aria-label="모임 음악 음소거"
-        title={musicMuted ? "음악 켜기" : "음악 끄기"}
-        aria-pressed={musicMuted} data-ph-capture-attribute-action="group_music_mute" onClick={onToggleMusicMuted}>
-        <Music size={22} aria-hidden="true">{musicMuted && <path d="m3 3 18 18" />}</Music>
-        <span>음악</span>
-      </button>}
       {onToggleEffectsMuted && <button type="button" className="space-studio__edge-button" aria-label="효과음 음소거"
         title={effectsMuted ? "효과음 켜기" : "효과음 끄기"}
         aria-pressed={effectsMuted} data-ph-capture-attribute-action="space_play_effects_mute" onClick={onToggleEffectsMuted}>

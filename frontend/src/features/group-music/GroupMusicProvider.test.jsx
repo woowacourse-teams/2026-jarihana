@@ -123,7 +123,8 @@ test("autoplay blocked requires a local listen action that first rejoins the roo
   fetchGroupMusic.mockResolvedValue(snapshot({ serverTime: "2026-11-09T05:00:30Z" }));
   await act(async () => { await view.refetch(); });
   expect(player.playVideo).not.toHaveBeenCalled();
-  fireEvent.click(within(screen.getByRole("banner", { name: "사이트 헤더" })).getByRole("button", { name: "눌러서 함께 듣기" }));
+  const panel = screen.getByRole("complementary", { name: "우리 모임 음악" });
+  fireEvent.click(within(panel).getByRole("button", { name: "눌러서 함께 듣기" }));
   expect(player.actual.time).toBeGreaterThanOrEqual(35); expect(player.playVideo).toHaveBeenCalledTimes(1);
   expect(saveMusicPlayback).not.toHaveBeenCalled();
   act(() => player.options.events.onStateChange({ data: 1, target: player }));

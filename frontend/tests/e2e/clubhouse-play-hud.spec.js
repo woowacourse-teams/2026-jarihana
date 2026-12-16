@@ -227,6 +227,116 @@ test("a leader can walk, open chat and panels, and return to the same view from 
 test.describe("touch devices", () => {
   test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
 
+  test("keeps the mobile music thumbnail noninteractive and playing through rotation", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (iPhone) Version/26.5 Mobile/15E148 Safari/604.1" });
+      Object.defineProperty(document, "fullscreenEnabled", { value: false });
+      sessionStorage.setItem("clubhouse-control-guide-seen", "true");
+
+      window.YT = {
+        Player: function (target, { events }) {
+          const frame = document.createElement("iframe");
+          frame.title = "유튜브 테스트 영상";
+          target.replaceWith(frame);
+          let elapsed = 0;
+          const player = {
+            getPlaylist: () => [],
+            getDuration: () => 0,
+            getCurrentTime: () => elapsed,
+            getPlayerState: () => frame.dataset.playing === "true" ? 1 : 2,
+            seekTo: (seconds) => { elapsed = seconds; },
+            setVolume: () => {},
+            playVideo: () => { frame.dataset.playing = "true"; },
+            pauseVideo: () => { frame.dataset.playing = "false"; },
+            destroy: () => frame.remove()
+          };
+          queueMicrotask(() => events.onReady({ target: player }));
+          return player;
+        }
+      };
+    });
+    await installApiFixture(page);
+    await page.route(`**/api/groups/${group.id}/music`, (route) => {
+      const now = new Date().toISOString();
+      return route.fulfill({ json: { success: true, error: null, data: {
+        music: { enabled: true, autoplay: true, title: "모임 음악", url: "https://youtu.be/abcdefghijk" },
+        revision: 1,
+        canEdit: false,
+        canAdd: true,
+        updatedAt: null,
+        serverTime: now,
+        playback: { state: "PLAYING", playlistIndex: 0, positionSeconds: 0, anchorTime: now, revision: 1 }
+      } } });
+    });
+
+    await page.setViewportSize({ width: 568, height: 320 });
+    await page.goto(`/groups/${group.id}/space`);
+    const clubhouse = page.locator(".group-clubhouse--expanded");
+    const frame = page.locator(".group-music--compact iframe");
+    const jump = page.getByRole("button", { name: "점프", exact: true });
+    await expect(frame).toHaveAttribute("data-playing", "true");
+    await frame.evaluate((element) => { element.dataset.beforeRotation = "true"; });
+
+    for (const viewport of [{ width: 568, height: 320 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      const portrait = viewport.width < viewport.height;
+      if (portrait) await expect(clubhouse).toHaveAttribute("data-clubhouse-rotated", "true");
+      await expect(frame).toBeInViewport({ ratio: 1 });
+      await expect(frame).toHaveAttribute("data-before-rotation", "true");
+      await expect(frame).toHaveAttribute("data-playing", "true");
+      const expand = page.getByRole("button", { name: "음악 위젯 펼치기", exact: true });
+      await expect(expand).toHaveText("");
+      const camera = page.getByRole("button", { name: "시점 설정", exact: true });
+      const cameraBox = await camera.boundingBox();
+      const musicBox = await expand.boundingBox();
+      if (portrait) expect(musicBox.x).toBeGreaterThan(cameraBox.x + cameraBox.width);
+      else expect(musicBox.y + musicBox.height).toBeLessThan(cameraBox.y);
+      await expect.poll(async () => {
+        const video = await frame.boundingBox();
+        const button = await expand.boundingBox();
+        return [video.width, video.height, video.x - button.x, video.y - button.y].map(Math.round);
+      }).toEqual([32, 32, 6, 6]);
+      expect(await frame.evaluate((element) => [element.offsetWidth, element.offsetHeight])).toEqual([200, 200]);
+      await expect(page.locator(".group-music--compact .group-music-player__video")).toHaveJSProperty("inert", true);
+      const receivesInput = await frame.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        element.focus();
+        return document.activeElement === element ||
+          document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === element;
+      });
+      expect(receivesInput).toBe(false);
+
+      await expand.tap();
+      const pause = page.getByRole("button", { name: "나만 잠시 멈춤", exact: true });
+      const pauseBox = await pause.boundingBox();
+      const jumpBox = await jump.boundingBox();
+      expect(pauseBox.width).toBeCloseTo(44);
+      expect(pauseBox.height).toBeCloseTo(44);
+      if (portrait) expect(pauseBox.x).toBeGreaterThan(jumpBox.x + jumpBox.width);
+      else expect(pauseBox.y + pauseBox.height).toBeLessThan(jumpBox.y);
+      await jump.tap({ trial: true });
+      await pause.tap();
+      await expect(frame).toHaveAttribute("data-playing", "false");
+      await page.getByRole("button", { name: "함께 듣기", exact: true }).tap();
+      await expect(frame).toHaveAttribute("data-playing", "true");
+      await page.getByRole("button", { name: "음악 위젯 접기" }).tap();
+      await expect(expand).toBeVisible();
+
+      await page.getByRole("button", { name: "메뉴 펼치기" }).tap();
+      await page.getByRole("button", { name: "재생목록", exact: true }).tap();
+      const expandedVideo = page.locator(".group-music--expanded iframe");
+      await expect(expandedVideo).toHaveAttribute("data-before-rotation", "true");
+      await expect(expandedVideo).toHaveAttribute("data-playing", "true");
+      await expect(page.locator(".group-music--expanded .group-music-player__video")).toHaveJSProperty("inert", false);
+      const expandedVideoBox = await expandedVideo.boundingBox();
+      expect(expandedVideoBox.width).toBeCloseTo(200);
+      expect(expandedVideoBox.height).toBeCloseTo(200);
+      await page.getByRole("button", { name: "음악 패널 접기" }).tap();
+      await expect(frame).toHaveAttribute("data-playing", "true");
+    }
+  });
+
   test("iPhone Safari enters immediately in portrait, stays fixed and follows rotation", async ({ page }) => {
     test.setTimeout(150_000);
     await page.addInitScript(() => {
