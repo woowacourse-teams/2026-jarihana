@@ -75,7 +75,6 @@
     top: var(--stick-origin-y, calc(100% - var(--clubhouse-base) - var(--stick-size) / 2 - 6px));
     background: #172e4252;
     border: 2px solid #ffffffaa;
-    opacity: 1;
   }
   [data-hud-layout] .clubhouse-walk-joystick__thumb {
     width: 44px;
@@ -100,8 +99,7 @@
   }
 
   .group-clubhouse[data-hud-layout] .clubhouse-play-hud__bar {
-    justify-content: flex-start;
-    padding-left: calc(var(--clubhouse-edge) + var(--stick-size) + 26px);
+    justify-content: center;
     padding-bottom: calc(var(--clubhouse-base) + 10px);
   }
   .group-clubhouse[data-hud-layout] .clubhouse-play-hud__dock {
