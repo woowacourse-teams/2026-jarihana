@@ -129,6 +129,8 @@ screenShare:null|{assetId,shareId,presenterMemberId,status:PREPARING|LIVE}
 
 `ERROR`: `{type,code,message,retryable,...context}`. 권한 없음·교체·프로토콜 불일치는 자동 재접속하지 않는다. 일시 연결 실패에는 backoff+jitter를 사용한다. 서버의 CLOSE 상세 코드는 realtime README에서 실행 구현과 함께 기록한다.
 
+착석 후 도착한 `MOVE`에 서버가 `SEATED` 오류를 보내면 브라우저는 같은 소켓에서 `RESYNC`로 좌석과 위치를 다시 확인한다. 명령에 대한 `COMMAND_RESULT` 실패는 해당 동작에만 적용한다.
+
 이동 거절의 `reason`은 `SPEED_LIMIT`, `INVALID_POSE`로 원인을 구분한다. `INVALID_MOVEMENT`와 `LAYOUT_MISMATCH`는 연결을
 종료하지 않고 스냅샷으로 보정한다. 클라이언트는 보정 중 이동을 멈추고 RESYNC를 요청하며,
 2.5초 안에 스냅샷을 받지 못하면 새 입장 토큰으로 자동 재접속한다. 일시적인 입장 API 503과

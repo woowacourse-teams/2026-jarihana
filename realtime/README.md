@@ -50,7 +50,8 @@ JWT의 HS256 서명, issuer/audience/만료를 검증한 뒤 확인된 환경의
 
 모든 임시 상태는 단일 프로세스 메모리에 있다. 마지막 참여자가 나가면 방을 정리하고 서버가 재시작되면 두 환경의 좌석·물건·가구 상태가 초기화된다. `GET /actuator/health`는 활성화된 서버에서 두 DB의 연결과 조회 권한을 확인한다. Micrometer의 `realtime.rooms`, `realtime.connections`, `realtime.room.queue`, `realtime.outbound.bytes` 계측을 제공한다.
 
-닫기 코드: 4001 인증/권한, 4002 새 연결로 교체, 4003 프로토콜/배치 업그레이드, 4004 과부하/지연/재시도, 4005 인증 시간 초과, 1001 재시작. close reason은 machine-readable 오류 코드이며 종료 직전 ERROR 전달은 네트워크 상태에 따라 생략될 수 있다. 클라이언트는 close reason도 처리해야 한다.
+4001은 인증·권한 오류와 잘못된 메시지(`INVALID_MESSAGE`), 4002는 새 연결로 교체, 4003은 프로토콜·배치 업그레이드, 4005는 인증 시간 초과, 1001은 재시작을 뜻한다.
+과부하·지연이나 통신 오류(`TRANSPORT_ERROR`)로 연결을 닫을 때는 4004를 보내며 클라이언트는 재접속을 시도한다. 종료 직전에는 네트워크 상태에 따라 `ERROR`를 받지 못할 수 있으므로 클라이언트는 close reason의 오류 코드도 처리한다.
 
 `./gradlew test bootJar`는 상태 전이, 권한, geometry, bounded executor/송신 회귀를 검증한다.
 

@@ -82,6 +82,45 @@ test("starting opens the picker immediately and browser stop releases the presen
   expect(room.disconnect).toHaveBeenCalledTimes(1);
 });
 
+test.each([undefined, 0])("a timed out start releases only its recovered reservation once (seat %s)", async seatSlot => {
+  const { controller, store, command, track, ready } = setup();
+  const assetId = seatSlot === undefined ? "projector" : "sofa";
+  if (seatSlot !== undefined) sit(store, { assetId, slot: seatSlot });
+  command.mockImplementationOnce(async () => {
+    ready.mockReturnValue(false);
+    store.setStatus("syncing");
+    throw new RoomConnectionError("TIMEOUT", "timeout");
+  });
+  await controller.start(assetId, { seatSlot });
+  expect(track.stop).toHaveBeenCalledTimes(1);
+  expect(command).toHaveBeenCalledTimes(1);
+  ready.mockReturnValue(true);
+  const recovered = snapshot({ ...share, assetId, seatSlot, status: "PREPARING" });
+  store.apply(recovered);
+  store.apply(recovered);
+  expect(command).toHaveBeenCalledTimes(2);
+  expect(command).toHaveBeenLastCalledWith({ action: "STOP_SCREEN_SHARE", shareId: "first" });
+});
+
+test.each(["other", "live", "seat", "existing", "rejoined", "absent"])("a timed out start leaves unrelated reservations alone (%s)", async reason => {
+  const pending = { ...share, status: "PREPARING" };
+  const { controller, store, command, ready } = setup(reason === "existing" ? pending : null);
+  command.mockImplementationOnce(async () => {
+    ready.mockReturnValue(false);
+    store.setStatus("syncing");
+    throw new RoomConnectionError("TIMEOUT", "timeout");
+  });
+  await controller.start("projector");
+  ready.mockReturnValue(true);
+  const recovery = snapshot(reason === "absent" ? null : { ...pending,
+    presenterMemberId: reason === "other" ? "2" : "1", status: reason === "live" ? "LIVE" : "PREPARING",
+    seatSlot: reason === "seat" ? 0 : undefined });
+  if (reason === "rejoined") recovery.connectionGeneration = "new";
+  store.apply(recovery);
+  store.apply(snapshot(pending));
+  expect(command).toHaveBeenCalledTimes(1);
+});
+
 test("starting tells the browser to keep focus before opening the picker", async () => {
   const setFocusBehavior = jest.fn();
   class CaptureController {

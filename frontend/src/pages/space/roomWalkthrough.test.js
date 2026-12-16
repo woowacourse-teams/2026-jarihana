@@ -1502,7 +1502,7 @@ test.each([false, true])("an unlocked visitor can click either numbered place on
   const position = { x: 0.2, y: 0, z: target.seatAnchors[4].z - 1.2 };
   const actor = { memberId: "1", position, yaw: Math.PI, avatarColor: room.avatarColor, locomotion: "idle", pose: "relaxed" };
   const state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", participants: [actor], items: [], assets: {} };
-  const command = jest.fn().mockResolvedValue({});
+  const command = jest.fn().mockRejectedValueOnce(new Error("이미 사용 중인 자리예요.")).mockResolvedValue({});
   const walk = createWalkthrough(new THREE.Scene(), document.createElement("div"), {
     getRoom: () => room, getObstacles: () => [], getInteractionTargets: () => [target], render: jest.fn()
   });
@@ -1543,7 +1543,7 @@ test.each([
   expect(isWalkablePosition(position, room)).toBe(true);
   const actor = { memberId: "1", position, yaw: 0, avatarColor: room.avatarColor, locomotion: "idle", pose: "relaxed" };
   const state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", participants: [actor], items: [], assets: {} };
-  const command = jest.fn().mockResolvedValue({});
+  const command = jest.fn().mockRejectedValueOnce(new Error("이미 사용 중인 자리예요.")).mockResolvedValue({});
   const onInteractionChange = jest.fn();
   const container = document.createElement("div");
   const scene = new THREE.Scene();
@@ -1573,6 +1573,74 @@ test.each([
     expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ target: expect.objectContaining({ id: light.id }) }));
     expect(pin.hidden).toBe(true);
     expect(ring.visible).toBe(false);
+  } finally { walk.dispose(); }
+});
+
+test.each(["seated", "rejected", "reconnected"])("SIT ignores movement until the server responds (%s)", async outcome => {
+  const room = createInitialRoom("startrack", { blueprint: blueprint("startrack", 16) });
+  const target = itemInteraction(room.items.find(item => item.id === "bench-front"), 0, false, room);
+  const anchor = target.seatAnchors[4];
+  const actor = { memberId: "1", position: { x: anchor.x, y: target.floor, z: anchor.z - 0.12 },
+    yaw: 0, avatarColor: room.avatarColor, locomotion: "idle", pose: "relaxed", seat: null };
+  let state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", connectionGeneration: "g", layoutRevision: 1,
+    selfId: "1", participants: [actor], items: [], assets: {} };
+  const command = jest.fn().mockResolvedValue({});
+  if (outcome === "rejected") command.mockRejectedValueOnce(new Error("이미 사용 중인 자리예요."));
+  const move = jest.fn(() => true);
+  const container = document.createElement("div");
+  const press = (code, repeat = false) => container.dispatchEvent(new KeyboardEvent("keydown", { code, repeat }));
+  const walk = createWalkthrough(new THREE.Scene(), container, { getRoom: () => room, getObstacles: () => [],
+    getInteractionTargets: () => [target], render: jest.fn() });
+  try {
+    walk.update("firstPerson", room.avatarColor, true, { playing: true });
+    walk.setRealtime({ connection: { command, move, ready: () => true }, store: { getState: () => state, serverNow: () => 0 } });
+    walk.applyRealtimeState(state);
+    const before = walk.camera.position.clone();
+    press("KeyW");
+    walk.setStick(1, 0);
+    press("KeyE");
+    expect(command).toHaveBeenCalledWith({ action: "SIT", assetId: target.id, slot: 4 });
+    press("KeyD");
+    walk.command("jump");
+    walk.command("forward");
+    advance(50);
+    expect(walk.camera.position).toEqual(before);
+    expect(move).not.toHaveBeenCalled();
+    await Promise.resolve();
+    await Promise.resolve();
+    if (outcome !== "rejected") {
+      const direction = walk.camera.getWorldDirection(new THREE.Vector3());
+      walk.command("turnRight");
+      expect(walk.camera.getWorldDirection(new THREE.Vector3())).not.toEqual(direction);
+      walk.resize(800, 400);
+      window.dispatchEvent(new Event("blur"));
+      press("KeyQ");
+      press("KeyW");
+      walk.setStick(1, 0);
+      advance(100);
+      expect(move).not.toHaveBeenCalled();
+      state = outcome === "seated"
+        ? { ...state, type: "ROOM_STATE", participants: [{ ...actor, seat: { assetId: target.id, slot: 4 } }] }
+        : { ...state, connectionGeneration: "next" };
+      walk.applyRealtimeState(state);
+    }
+    if (outcome === "seated") {
+      press("KeyW", true);
+      walk.setStick(0.9, 0);
+      advance(150);
+      expect(command).toHaveBeenCalledTimes(1);
+      expect(move).not.toHaveBeenCalled();
+      walk.setStick(0, 0);
+      walk.setStick(1, 0);
+      advance(200);
+      expect(command).toHaveBeenLastCalledWith({ action: "STAND" });
+    } else {
+      press("KeyW");
+      // Stepping off the bench makes the first few frames airborne.
+      for (let t = 150; t <= 400; t += 50) advance(t);
+      expect(walk.camera.position.z).toBeLessThan(before.z);
+      expect(move).toHaveBeenLastCalledWith(expect.objectContaining({ locomotion: "walking" }), false);
+    }
   } finally { walk.dispose(); }
 });
 

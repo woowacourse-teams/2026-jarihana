@@ -34,5 +34,5 @@ public final class RoomSocketHandler extends TextWebSocketHandler {
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) { rooms.disconnected(session.getId(), status); }
 
     @Override
-    public void handleTransportError(WebSocketSession session, Throwable error) { rooms.malformed(session.getId()); }
+    public void handleTransportError(WebSocketSession session, Throwable error) { rooms.transportError(session.getId()); }
 }

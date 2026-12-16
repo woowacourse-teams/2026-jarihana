@@ -123,6 +123,8 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   const movementPath = [];
   let applyingServer = false;
   let actionPending = false;
+  let waitingForSeat = false;
+  let waitForStickRelease = false;
   let playAction = "PUNCH";
   let playReadyAt = 0;
   let playRecoveryTimer;
@@ -151,7 +153,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     cupLiftMoving || consuming || practiceEffectActive || localWaveUntil > 0 ||
     Boolean(serverEmote && realtime && serverEmote.expiresAt > realtime.store.serverNow());
   const needsAnimation = () => hasMotion() || locomotionBlend.active ||
-    Boolean(realtime && !seated && lastLocomotion !== "idle" && realtime.connection.ready());
+    Boolean(realtime && !seated && !waitingForSeat && lastLocomotion !== "idle" && realtime.connection.ready());
   function releaseDrag() {
     const capture = container.querySelector("canvas");
     const ids = [...waitingTouches.keys()];
@@ -349,7 +351,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     const definition = realtime ? portableDefinition(held) : undefined;
     onInteractionChange?.({ target: nearby, menu, poseChoices: seated ? sharedPoseChoices() : null, held: realtime && !definition ? null : held,
       seatScreen: seatScreenAction(), throwable: Boolean(definition?.throwable), consumable: Boolean(definition?.consumable),
-      camera: Boolean(definition?.camera), shared: Boolean(realtime), pending: actionPending || consuming, feedback, feedbackKind,
+      camera: Boolean(definition?.camera), shared: Boolean(realtime), pending: actionPending || waitingForSeat || consuming, feedback, feedbackKind,
       playAction: canPlay() ? playAction : null, canPracticeSnowball: canPracticePlay(),
       snowballSelected: playAction === "THROW_SNOWBALL",
       playRecovering: performance.now() < playReadyAt });
@@ -434,12 +436,22 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   }
 
   function sharedCommand(command) {
-    if (!realtime || actionPending) return;
+    if (!realtime || actionPending || waitingForSeat) return;
     actionPending = true;
+    if (command.action === "SIT") {
+      // The command result can arrive before the room state that applies the seat.
+      waitingForSeat = true;
+      waitForStickRelease = Boolean(stick);
+      stop();
+    }
     publishInteraction();
     const authority = realtime;
     authority.connection.command(command).catch((error) => {
-      if (disposed || realtime !== authority) return;
+      if (disposed || realtime?.store !== authority.store) return;
+      if (command.action === "SIT") {
+        waitingForSeat = false;
+        scheduleMovementFrame();
+      }
       if (PLAY_ACTION_DURATION_MS[command.action]) {
         clearPlayRecovery();
         if (error.code === "COOLDOWN") return;
@@ -645,7 +657,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   }
 
   function jump() {
-    if (jumpHeight || jumpVelocity) return;
+    if (waitingForSeat || jumpHeight || jumpVelocity) return;
     if (realtime && seated) { sharedCommand({ action: "STAND" }); return; }
     stand();
     jumpVelocity = JUMP_SPEED;
@@ -716,6 +728,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   }
 
   function sendMovement(locomotion, force = false) {
+    if (waitingForSeat) return false;
     const ground = { x: position.x, y: position.y || 0, z: position.z };
     realtime.onLocalMove?.(ground);
     // A batch can include the landing frame as well as the airborne crossing.
@@ -1021,6 +1034,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
 
   function startMoving(event) {
     event.preventDefault();
+    if (waitingForSeat && event.code !== "ArrowLeft" && event.code !== "ArrowRight") return;
     fireworkLook = undefined;
     if (event.repeat && !keys.has(event.code)) return;
     keys.add(event.code);
@@ -1256,6 +1270,8 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     },
     setRealtime(value) {
       if (realtime?.store !== value?.store) {
+        waitingForSeat = false;
+        waitForStickRelease = false;
         clearPracticeActions();
         playAction = "PUNCH";
         clearPlayRecovery();
@@ -1286,6 +1302,8 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       if (nextConsumption) consumption = nextConsumption;
       if (consumption && actor.heldItemId !== consumption.item.id && !(consumption.lastBite && !actor.heldItemId)) consumption = null;
       consuming = consumptionFrame(consumption, realtime.store.serverNow(), reduceMotion?.matches).active;
+      if (actor.seat || (state.type === "ROOM_SNAPSHOT" && state !== previousState &&
+        (!actionPending || state.connectionGeneration !== previousState?.connectionGeneration))) waitingForSeat = false;
       previousState = state;
       const seatChanged = actor.seat?.assetId !== seated?.assetId || actor.seat?.slot !== seated?.slot;
       const reset = state.type === "ROOM_SNAPSHOT" || appliedEpoch !== state.roomEpoch || appliedRevision !== state.layoutRevision || seatChanged;
@@ -1431,10 +1449,12 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     resize(width, height) { camera.aspect = width / height; camera.updateProjectionMatrix(); if (active()) syncCamera(); },
     setStick(forward, sideways, running = false) {
       if (forward || sideways) {
+        if (waitingForSeat || waitForStickRelease) { waitForStickRelease = true; return; }
         if (!acceptsInput() || menu || approaching) return;
         fireworkLook = undefined;
         stick = { forward, sideways, running };
       } else {
+        waitForStickRelease = false;
         if (!stick) return;
         stick = null;
         syncCamera();
@@ -1476,6 +1496,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       fireworkLook = undefined;
       const steps = { forward: [1, 0], backward: [-1, 0], left: [0, -1], right: [0, 1] };
       if (steps[action]) {
+        if (waitingForSeat) return;
         if (realtime && !seated) {
           walkStep = { direction: steps[action], remaining: 0.8 };
           if (!frame) frame = requestAnimationFrame(tick);

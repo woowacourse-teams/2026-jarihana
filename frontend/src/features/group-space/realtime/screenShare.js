@@ -18,6 +18,7 @@ export function createScreenShare(runtime, loadSdk = () => import("livekit-clien
   const viewers = new Map();
   let local = null;
   let localError = null;
+  let timedOutStart = null;
   let state = { local: null, sessions: {}, error: null, audioBlocked: false };
 
   function notify() {
@@ -84,7 +85,19 @@ export function createScreenShare(runtime, loadSdk = () => import("livekit-clien
     notify();
   }
 
+  function releaseTimedOutStart() {
+    if (!timedOutStart || !runtime.connection.ready()) return;
+    const { assetId, seatSlot, connectionGeneration, previousId } = timedOutStart;
+    timedOutStart = null;
+    const room = runtime.store.getState();
+    if (room.connectionGeneration !== connectionGeneration) return;
+    const reservation = screenSharesOf(room).find(share => share.presenterMemberId === room.selfId &&
+      share.assetId === assetId && share.seatSlot === seatSlot && share.status === "PREPARING" && share.shareId !== previousId);
+    if (reservation) release(reservation.shareId, true);
+  }
+
   async function connect(session, command) {
+    const before = runtime.store.getState();
     const connectionError = "화면 공유 서버에 연결하지 못했어요. 다시 시도해 주세요.";
     try {
       const { data, controlSeq } = await runtime.connection.command(command);
@@ -146,6 +159,12 @@ export function createScreenShare(runtime, loadSdk = () => import("livekit-clien
       if (!active(session)) { await room.disconnect(); return; }
       return true;
     } catch (error) {
+      // A late successful grant no longer settles the command. Reconcile only this start after RESYNC.
+      if (session.presenting && error?.code === "TIMEOUT" && !session.shareId && (!local || local === session)) {
+        timedOutStart = { assetId: session.assetId, seatSlot: session.seatSlot, connectionGeneration: before.connectionGeneration,
+          previousId: screenSharesOf(before).find(share => share.presenterMemberId === before.selfId)?.shareId };
+        releaseTimedOutStart();
+      }
       close(session, { error: error instanceof RoomConnectionError ? error.message : connectionError });
     }
   }
@@ -228,6 +247,7 @@ export function createScreenShare(runtime, loadSdk = () => import("livekit-clien
   }
 
   function closeAll() {
+    timedOutStart = null;
     close(local);
     for (const session of viewers.values()) close(session, { forget: true });
   }
@@ -258,6 +278,7 @@ export function createScreenShare(runtime, loadSdk = () => import("livekit-clien
         if (!liveIds.has(session.shareId)) close(session, { forget: true });
       }
       if (!room.selfId || !runtime.connection.ready()) return;
+      releaseTimedOutStart();
       for (const share of shares) {
         // Bound simultaneous grants and connections so a late joiner leaves room for other commands.
         if (joining >= 4) break;

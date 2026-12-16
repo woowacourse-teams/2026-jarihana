@@ -429,6 +429,51 @@ test("device rejection leaves the other device active", async () => {
   expect(controller.getState()).toMatchObject({ camera: false, cameraPending: false, microphone: true, error: expect.stringContaining("권한") });
 });
 
+test("resync immediately blocks both directions until a new roster and preserves only active devices", async () => {
+  const { controller, store, send, room, receive } = setup();
+  await controller.toggleCamera();
+  await controller.toggleMicrophone();
+  const [[camera], [mic]] = room.localParticipant.publishTrack.mock.calls;
+  send([peer]);
+  const { pub } = receive("video", "camera");
+  store.setStatus("syncing");
+  expect(controller.getState().paused).toBe(true);
+  expect(pub.isEnabled).toBe(false);
+  expect(room.localParticipant.setTrackSubscriptionPermissions).toHaveBeenLastCalledWith(false, []);
+  expect(camera.enabled).toBe(false);
+  expect(mic.enabled).toBe(false);
+  await controller.toggleMicrophone();
+  store.apply(snapshot());
+  expect(camera.enabled).toBe(false);
+  expect(send(undefined)).toBe("resync");
+  expect(camera.enabled).toBe(false);
+  send([peer]);
+  expect(camera.enabled).toBe(true);
+  expect(pub.isEnabled).toBe(true);
+  expect(camera.stop).not.toHaveBeenCalled();
+  expect(mic.stop).toHaveBeenCalledTimes(1);
+  expect(room.disconnect).not.toHaveBeenCalled();
+  expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(2);
+  expect(controller.getState()).toMatchObject({ camera: true, microphone: false, paused: false });
+});
+
+test.each(["timeout", "reconnecting", "disabled"])("resync ends capture on %s and never silently reopens devices", async reason => {
+  const { controller, store, send, room } = setup();
+  await controller.toggleCamera();
+  const [[camera]] = room.localParticipant.publishTrack.mock.calls;
+  send([peer]);
+  store.setStatus("syncing");
+  if (reason === "timeout") jest.advanceTimersByTime(6000);
+  if (reason === "reconnecting") store.setStatus("reconnecting");
+  if (reason === "disabled") store.apply(snapshot({ nearbyMedia: false }));
+  expect(camera.stop).toHaveBeenCalledTimes(1);
+  expect(room.disconnect).toHaveBeenCalledTimes(1);
+  store.apply(snapshot());
+  send([peer]);
+  expect(controller.getState().camera).toBe(false);
+  expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(1);
+});
+
 test("a late list blocks both directions at two seconds and resumes only fresh peers on the original devices", async () => {
   const { controller, send, room, receive } = setup();
   await controller.toggleCamera();
