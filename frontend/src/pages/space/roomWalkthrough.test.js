@@ -1514,6 +1514,26 @@ test("the ring marks the same unoccupied bench slot that E takes and follows the
   }
 });
 
+test("the third-person notice prompt opens the board without a wireframe box", () => {
+  const board = itemInteraction({
+    id: "notice", kind: "clubDashboard", rotation: 0, x: PLAYER.spawn.x, z: PLAYER.spawn.z - 1.2
+  }, 0, false, createInitialRoom("lounge"));
+  const onInteract = jest.fn();
+  const onInteractionChange = jest.fn();
+  const { scene, walk, container } = setup([], "lounge", {
+    getInteractionTargets: () => [board], onInteractionChange, onInteract
+  });
+  try {
+    walk.update("thirdPerson", "#336699", true, { playing: true });
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ target: board }));
+    expect(scene.getObjectByName("walk-interaction-highlight")).toBeUndefined();
+    container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyE" }));
+    expect(onInteract).toHaveBeenCalledWith(board);
+  } finally {
+    walk.dispose();
+  }
+});
+
 test("E toggles asset menus, numbers choose drinks or garden actions and R clears held items", () => {
   const room = createInitialRoom("lounge");
   const item = { id: "qa-counter", kind: "cafeCounter", rotation: 0, x: PLAYER.spawn.x, z: PLAYER.spawn.z - 1.2 };
@@ -1532,14 +1552,12 @@ test("E toggles asset menus, numbers choose drinks or garden actions and R clear
     const press = (key, code) => container.dispatchEvent(new KeyboardEvent("keydown", { key, code }));
     walk.update("thirdPerson", room.avatarColor, true, { playing: true });
     expect(interaction.target.label).toBe("커피 내리기");
-    const highlight = scene.getObjectByName("walk-interaction-highlight");
-    expect(highlight.visible).toBe(true);
+    expect(scene.getObjectByName("walk-interaction-highlight")).toBeUndefined();
     press("e", "KeyE");
     expect(interaction.menu.target).toBe(counter);
-    expect(highlight.visible).toBe(false);
     press("e", "KeyE");
     expect(interaction.menu).toBeNull();
-    expect(highlight.visible).toBe(true);
+    expect(interaction.target).toBe(counter);
     press("2", "Digit2");
     expect(interaction.held).toBeNull();
     press("e", "KeyE");
@@ -1549,7 +1567,6 @@ test("E toggles asset menus, numbers choose drinks or garden actions and R clear
     expect(scene.getObjectByName("walk-prop").visible).toBe(true);
     for (let step = 0; step < 3; step += 1) walk.command("backward");
     expect(interaction.target).toBeNull();
-    expect(highlight.visible).toBe(false);
     press("r", "KeyR");
     expect(interaction.held).toBeNull();
     expect(scene.getObjectByName("walk-prop")).toBeUndefined();

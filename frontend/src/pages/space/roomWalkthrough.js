@@ -78,7 +78,6 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
   let consumption = null;
   let previousState;
   let consuming = false;
-  let targetOutline;
   let seatMarker;
   let approaching = null;
   let seated = null;
@@ -680,28 +679,9 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
     if (!frame) frame = requestAnimationFrame(tick);
   }
 
-  function highlightInteraction(target, selectedSeat, seats = []) {
-    const seat = !menu && selectedSeat;
+  function updateSeatMarkers(seats = [], target) {
     if (seats.length && !seatMarker) seatMarker = createWalkSeatMarker(scene, container, hud);
-    seatMarker?.update(seats, seat, camera, position, view, Boolean(target?.seatAnchors));
-    if (seat || !playMode || view !== "thirdPerson" || menu || target?.customHighlight || !Number.isFinite(target?.minY)) {
-      if (targetOutline) targetOutline.visible = false;
-      return;
-    }
-    if (!targetOutline) {
-      const box = new THREE.BoxGeometry(1, 1, 1);
-      targetOutline = new THREE.LineSegments(new THREE.EdgesGeometry(box), new THREE.LineBasicMaterial({
-        color: "#fff4cf", opacity: 0.65, transparent: true, depthWrite: false, toneMapped: false
-      }));
-      targetOutline.name = "walk-interaction-highlight";
-      box.dispose();
-      scene.add(targetOutline);
-    }
-    if (targetOutline.visible && targetOutline.userData.target === target) return;
-    targetOutline.userData.target = target;
-    targetOutline.position.set(target.x, (target.minY + target.maxY) / 2, target.z);
-    targetOutline.scale.set(target.width + 0.08, target.maxY - target.minY + 0.08, target.depth + 0.08);
-    targetOutline.visible = true;
+    seatMarker?.update(seats, menu ? null : target?.aimedSeat, camera, position, view, Boolean(target?.seatAnchors));
   }
 
   function disposeAvatar() {
@@ -909,7 +889,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
     const next = interactionInView(candidates);
     const seat = next?.aimedSeat;
     if (next && playMode && hud?.dataset.hudPrompt && hud.dataset.hudPrompt !== "dock") positionPrompt(next, seat);
-    highlightInteraction(next, seat, candidates.seats);
+    updateSeatMarkers(candidates.seats, next);
     if (next === nearby || (next?.aimedSeat && next.aimedSeat === nearby?.aimedSeat)) return false;
     nearby = next;
     publishInteraction();
@@ -1491,7 +1471,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
         if (avatar) avatar.visible = false;
         placeAvatarVideo(null);
         if (prop) prop.visible = false;
-        highlightInteraction(null);
+        updateSeatMarkers();
         return;
       }
       if (!isWalkablePosition(position, room)) { stand(); spawn(); }
@@ -1692,7 +1672,6 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
       footsteps.dispose();
       disposeObject(speechAnchor);
       disposeAvatar();
-      if (targetOutline) disposeObject(targetOutline);
       seatMarker?.dispose();
     }
   };

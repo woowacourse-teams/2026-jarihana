@@ -290,7 +290,6 @@ export function createRoomScene(container, callbacks) {
   let walkMenuOpen = false;
   let nearbyRoomHighlights;
   let portableHighlightsEnabled;
-  const customHighlightTargets = new Set();
   let realtime = null;
   let unsubscribeRealtime;
   const appliedAssets = new Map();
@@ -826,15 +825,9 @@ export function createRoomScene(container, callbacks) {
     for (const bed of islandGround?.getObjectByName("island-garden")?.userData.flowerBeds || []) {
       interactionTargets.push({ ...bed, bed, minY: 0, maxY: bed.y, name: "정원 화단", label: "화단 돌보기", choices: GARDEN_CHOICES });
     }
-    if (customHighlightTargets.size) {
-      for (const target of interactionTargets) {
-        if (customHighlightTargets.has(target.id)) target.customHighlight = true;
-      }
-    }
   }
 
   function rebuildProximityHighlights(settings) {
-    customHighlightTargets.clear();
     nearbyRoomHighlights = undefined;
     portableHighlightsEnabled = remotePlayers.setProximityHighlights(settings);
     if (!settings) return;
@@ -846,7 +839,6 @@ export function createRoomScene(container, callbacks) {
         const radius = highlightRadius(settings, Object.hasOwn(settings, key) ? key : `furniture:${item.kind}`);
         const object = objects.get(item.id);
         if (!radius || !object) continue;
-        customHighlightTargets.add(item.id);
         candidates.push({ id: item.id, object, radius, x: item.x, z: item.z, y: itemElevation(item, room) });
       }
     }
@@ -864,7 +856,6 @@ export function createRoomScene(container, callbacks) {
         const baseY = bounds.isEmpty() ? center.y : bounds.min.y;
         const upperFloor = mezzanine && baseY >= mezzanine.height - 0.2 &&
           x >= mezzanine.minX && x <= mezzanine.maxX && z >= mezzanine.minZ && z <= mezzanine.maxZ;
-        customHighlightTargets.add(object.name);
         candidates.push({ id: object.name, object, radius, x, z, y: upperFloor ? mezzanine.height : groundElevation });
       }
       shell.traverse(addNamedModel);
