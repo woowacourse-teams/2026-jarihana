@@ -201,3 +201,101 @@ test("steady movement stays continuous with alternating 0 to 50ms packet delays"
     previous = position;
   }
 });
+
+function moving(x, movedAt, moveSeq, extra = {}) {
+  return { ...actor("2", x), locomotion: "walking", movedAt, moveSeq, ...extra };
+}
+
+test("interleaved movements and full room broadcasts never re-date another player's position", () => {
+  let time = 1000;
+  const store = createRoomStore({ now: () => time });
+  const receive = (at, message) => {
+    time = at;
+    store.apply(parseRoomMessage(JSON.stringify(snapshot({ serverTime: time, ...message }))));
+  };
+  const initial = moving(0, 1000, 0);
+  receive(1000, { participants: [actor(), initial] });
+  receive(1050, { type: "MOVEMENT_FRAME", frameSeq: 2, participants: [actor("1", 0.1)] });
+  receive(1075, { type: "ROOM_STATE", frameSeq: 2, controlSeq: 2, participants: [actor(), { ...initial, pose: "reading" }] });
+  receive(1125, { type: "MOVEMENT_FRAME", frameSeq: 3, controlSeq: 2, participants: [moving(0.3, 1100, 1)] });
+  expect(store.getParticipant("2").pose).toBe("reading");
+  expect(store.getParticipant("2").serverTime).toBe(1100);
+  for (time = 1150; time <= 1250; time += 10) {
+    expect(store.interpolate("2").position.x).toBeCloseTo((time - 1150) * 0.003);
+  }
+});
+
+test("a delayed frame can extrapolate horizontal motion for at most 100ms without changing authoritative positions", () => {
+  let time = 1000;
+  const store = createRoomStore({ now: () => time });
+  store.apply(snapshot({ participants: [moving(0, 1000, 0)] }));
+  time = 1100;
+  store.apply(snapshot({ type: "MOVEMENT_FRAME", serverTime: time, frameSeq: 2, participants: [moving(0.3, time, 1)] }));
+  expect(store.interpolate("2", 1300).position.x).toBeCloseTo(0.45);
+  expect(store.interpolate("2", 1350).position.x).toBeCloseTo(0.6);
+  expect(store.interpolate("2", 1600).position.x).toBeCloseTo(0.6);
+  expect(store.getParticipant("2").position.x).toBe(0.3);
+  expect(store.getState().participants[0].position.x).toBe(0.3);
+});
+
+test.each([
+  { locomotion: "idle" },
+  { locomotion: "jumping" },
+  { position: { x: 0.3, y: 0.1, z: 0 } },
+  { position: { x: 2, y: 0, z: 0 } },
+])("prediction stops on changes of movement, height or implausible speed: %j", extra => {
+  let time = 1000;
+  const store = createRoomStore({ now: () => time });
+  store.apply(snapshot({ participants: [moving(0, 1000, 0)] }));
+  time = 1100;
+  const latest = moving(0.3, time, 1, extra);
+  store.apply(snapshot({ type: "MOVEMENT_FRAME", serverTime: time, frameSeq: 2, participants: [latest] }));
+  expect(store.interpolate("2", 1300).position).toEqual(latest.position);
+});
+
+test("participant sequences ignore stale moves but allow corrections, seating and reconnects", () => {
+  let time = 1000;
+  const store = createRoomStore({ now: () => time });
+  store.apply(snapshot({ participants: [moving(1, 1000, 8)] }));
+  const receive = (type, seq, participant) => {
+    time += 10;
+    store.apply(snapshot({ type, serverTime: time, frameSeq: seq, participants: [participant] }));
+  };
+  receive("MOVEMENT_FRAME", 2, moving(9, 1010, 7));
+  receive("MOVEMENT_FRAME", 3, moving(9, 1020, 8));
+  expect(store.getState().participants[0].position.x).toBe(1);
+  receive("ROOM_STATE", 4, moving(8, 1030, 8, { locomotion: "idle" }));
+  expect(store.interpolate("2").position.x).toBe(8);
+  receive("ROOM_STATE", 5, moving(3, 1030, 8, { seat: { assetId: "sofa", slot: 0 } }));
+  expect(store.interpolate("2").position.x).toBe(3);
+  receive("ROOM_STATE", 6, moving(4, 1050, 8, { locomotion: "idle" }));
+  expect(store.interpolate("2").position.x).toBe(4);
+  receive("ROOM_STATE", 7, moving(5, 1060, 0, { locomotion: "idle" }));
+  receive("MOVEMENT_FRAME", 8, moving(5.1, 1070, 1));
+  expect(store.interpolate("2").position.x).toBe(5);
+  expect(store.getParticipant("2").position.x).toBe(5.1);
+});
+
+test("walking after a long idle interpolates only the new step", () => {
+  let time = 1000;
+  const store = createRoomStore({ now: () => time });
+  store.apply(snapshot({ participants: [moving(0, time, 0, { locomotion: "idle" })] }));
+  time = 9000;
+  store.apply(snapshot({ type: "MOVEMENT_FRAME", serverTime: time, frameSeq: 2, participants: [moving(0.3, time, 1)] }));
+  expect(store.interpolate("2").position.x).toBe(0);
+  expect(store.interpolate("2", 9100).position.x).toBeCloseTo(0.15);
+  expect(store.interpolate("2", 9150).position.x).toBeCloseTo(0.3);
+});
+
+test("starting again leaves the preceding stop at its accepted time", () => {
+  let time = 1000;
+  const store = createRoomStore({ now: () => time });
+  store.apply(snapshot({ participants: [moving(0, time, 0)] }));
+  time = 1100;
+  store.apply(snapshot({ type: "MOVEMENT_FRAME", serverTime: time, frameSeq: 2,
+    participants: [moving(0.3, time, 1, { locomotion: "idle" })] }));
+  time = 1250;
+  store.apply(snapshot({ type: "MOVEMENT_FRAME", serverTime: time, frameSeq: 3, participants: [moving(0.6, time, 2)] }));
+  expect(store.interpolate("2").position.x).toBeCloseTo(0.3);
+  expect(store.interpolate("2", 1350).position.x).toBeCloseTo(0.45);
+});

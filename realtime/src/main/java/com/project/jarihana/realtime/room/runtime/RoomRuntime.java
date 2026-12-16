@@ -101,6 +101,15 @@ public final class RoomRuntime {
     }
 
     public void message(Peer peer, Map<String, Object> message) {
+        // Receipt affects only this socket's writer. It must not split pending MOVE inputs.
+        if ("MOVEMENT_ACK".equals(message.get("type"))) {
+            if (peer.supportsMovementAck() && state.epoch().equals(message.get("roomEpoch"))
+                    && peer.generation().equals(message.get("connectionGeneration"))) {
+                double seq = Values.number(message, "frameSeq");
+                if (seq > 0 && seq == Math.floor(seq) && seq <= 9007199254740991L) peer.acknowledgeMovement((long) seq);
+            }
+            return;
+        }
         synchronized (peer) {
             if ("MOVE".equals(message.get("type"))) {
                 AtomicReference<Map<String, Object>> pending = pendingMoves.get(peer.generation());
@@ -350,9 +359,11 @@ public final class RoomRuntime {
         if (!mailbox.submit(() -> {
             try {
                 movementDirty = false;
+                List<ParticipantState> moved = state.drainMovements();
+                if (moved.isEmpty()) return;
                 long now = clock.millis();
                 for (Peer peer : peers.values()) {
-                    peer.send(state.movement(peer.identity().memberId(), peer.generation(), now, peer.seatRefs()), true, now);
+                    peer.send(state.movement(peer.identity().memberId(), peer.generation(), now, peer.seatRefs(), moved), true, now);
                 }
             } finally { publishingMovement.set(false); }
         }, false)) publishingMovement.set(false);
@@ -385,6 +396,7 @@ public final class RoomRuntime {
         Map<String, Object> snapshot = state.snapshot(type, peer.identity().memberId(), peer.generation(), now, peer.seatRefs());
         if (type.equals("ROOM_SNAPSHOT")) {
             snapshot.put("roomPlay", true);
+            if (peer.supportsMovementAck()) snapshot.put("movementAck", true);
             snapshot.put("speedOnlyMovement", true);
             if (peer.supportsRoomChat()) snapshot.put("roomChat", true);
             if (nearbyMedia.enabled(peer)) snapshot.put("nearbyMedia", true);

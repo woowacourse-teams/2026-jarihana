@@ -8,6 +8,7 @@ import com.project.jarihana.realtime.transport.protocol.ParticipantView;
 import com.project.jarihana.realtime.transport.protocol.Values;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -37,6 +38,7 @@ public final class RoomState {
     private final Map<String, ScreenShare> screenShares = new LinkedHashMap<>();
     private long controlSeq;
     private long frameSeq;
+    private final Set<String> movedMemberIds = new LinkedHashSet<>();
 
     public RoomState(String roomId, RoomLayout layout, int capacity, int maxItems) {
         this.roomId = roomId;
@@ -54,6 +56,7 @@ public final class RoomState {
                 : previous.reconnect(admission, generation, now);
         if (previous != null && previous.seat() == null) joined = joined.stand(layout.safe(previous.position()), now);
         participants.put(admission.memberId(), joined);
+        movedMemberIds.remove(admission.memberId());
         movementBudgets.put(admission.memberId(), new MoveBudget(MOVE_INITIAL_MARGIN_METERS, now));
         controlSeq++;
     }
@@ -71,6 +74,7 @@ public final class RoomState {
         }
         play.leave(memberId);
         participants.remove(memberId);
+        movedMemberIds.remove(memberId);
         movementBudgets.remove(memberId);
         controlSeq++;
         return true;
@@ -107,6 +111,7 @@ public final class RoomState {
         }
         participants.put(memberId, actor.move(point, yaw, motion, seq, now));
         movementBudgets.put(memberId, new MoveBudget(available - horizontal, now));
+        movedMemberIds.add(memberId);
         frameSeq++;
         return true;
     }
@@ -223,9 +228,16 @@ public final class RoomState {
         return result;
     }
 
-    public Map<String, Object> movement(String memberId, String generation, long now, boolean seatRefs) {
+    public List<ParticipantState> drainMovements() {
+        List<ParticipantState> moved = movedMemberIds.stream().map(participants::get).toList();
+        movedMemberIds.clear();
+        return moved;
+    }
+
+    public Map<String, Object> movement(String memberId, String generation, long now, boolean seatRefs,
+            List<ParticipantState> moved) {
         Map<String, Object> result = context("MOVEMENT_FRAME", memberId, generation, now);
-        result.put("participants", participants.values().stream()
+        result.put("participants", moved.stream()
                 .map(actor -> ParticipantView.movement(actor, layout, seatRefs)).toList());
         return result;
     }

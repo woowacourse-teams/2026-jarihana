@@ -24,7 +24,7 @@
 AUTH_JOIN 이후 클라이언트 메시지는 `{type,roomEpoch,connectionGeneration,layoutRevision,...}`를 갖는다. 서버는 인증된 소켓의 사용자·방을 기준으로 처리하고 수신자가 신원을 바꿀 수 없다.
 
 ```json
-{"type":"AUTH_JOIN","protocolVersion":1,"token":"<short-lived token>","seatRefs":true}
+{"type":"AUTH_JOIN","protocolVersion":1,"token":"<short-lived token>","seatRefs":true,"movementAck":true}
 ```
 
 `seatRefs`는 선택 항목이다. `true`로 입장한 연결은 좌석을 가구 ID와 슬롯 번호로 받는다. 생략한 연결의 좌석 호환 필드는 아래 서버 상태를 따른다.
@@ -99,7 +99,7 @@ type, protocolVersion:1, roomId, roomEpoch, connectionGeneration,
 layoutRevision, controlSeq, frameSeq, serverTime, selfId,
 participants: [{
   memberId, displayName, avatarColor, avatarAppearance?:object|null,
-  position:{x,y,z}, yaw, locomotion,
+  position:{x,y,z}, yaw, locomotion, movedAt, moveSeq,
   seat:{assetId,slot}|null,
   heldItemId:string|null, pose,
   emote:{kind,startedAt,expiresAt}|null
@@ -123,7 +123,21 @@ screenShare:null|{assetId,shareId,presenterMemberId,status:PREPARING|LIVE}
 
 실시간 방에서는 얼굴 브러시가 256점을 넘으면 각 획의 양 끝을 포함해 점을 골라 보낸다. 상세 꾸미기 메시지가 6,000바이트를 넘으면 오래된 획부터 줄인다. 저장한 외형에는 원래 브러시 데이터가 유지된다.
 
-서버는 이동 변경이 있는 방에서 25ms 주기로 `MOVEMENT_FRAME`을 발행한다. 눈덩이와 방 유지 작업은 50ms 주기로 처리한다. 이동 프레임은 같은 context와 `participants:[{memberId,position,yaw,locomotion}]`을 포함한다. controlSeq는 해당 프레임의 전제 상태 순번이다. 제어 상태를 먼저 적용하고 이후 프레임을 적용한다. frameSeq 공백은 허용하며, 이전 frame/epoch/generation은 버린다. ROOM_STATE는 전체 상태이므로 더 최신의 전체 상태로 건너뛰어도 복구할 수 있다.
+서버는 25ms마다 새로 수락한 `MOVE`가 있는 참가자만 모아 방 전체에 `MOVEMENT_FRAME`을 보낸다. 같은 주기에 여러 번 움직인 참가자는 마지막 상태만 보낸다. 눈덩이와 방 유지 작업은 50ms 주기로 처리한다.
+
+- 이동 프레임은 공통 context와 `participants:[{memberId,position,yaw,locomotion,movedAt,moveSeq}]`를 포함한다. 목록에서 빠진 참가자의 위치는 그대로 유지한다. 입장·복구 시 `ROOM_SNAPSHOT`과 제어 변경 시 `ROOM_STATE`는 전체 명단을 보낸다.
+- `serverTime`은 메시지 발행 시각이다. 각 참가자의 `movedAt`은 서버가 마지막 이동을 처리한 시각(ms), `moveSeq`는 해당 연결에서 마지막으로 수락한 이동 순번이다. 입장·재접속 시 순번은 0부터 시작한다. 전체 상태에서 같은 이동이 반복돼도 보간 시각을 갱신하지 않는다. 착석·일어서기와 강제 복귀는 순번이 그대로여도 전체 상태를 적용한다.
+- 소켓별 송신 큐에서는 연속한 이동 프레임을 참가자 ID별 최신 값으로 합친다. 제어 메시지나 방·연결·배치·제어 순번의 경계를 넘지 않는다. 합친 프레임은 최신 context와 각 참가자 고유의 이동 시각·순번을 유지한다.
+- `controlSeq`는 해당 프레임의 전제 상태 순번이다. 제어 상태를 먼저 적용하고 이후 프레임을 적용한다. `frameSeq` 공백은 허용하며 이전 프레임과 다른 방 세대·연결의 메시지는 버린다.
+
+### 이동 수신 확인
+
+`AUTH_JOIN.movementAck=true`를 요청하고 `ROOM_SNAPSHOT.movementAck=true`를 받은 연결에서만 사용한다. 어느 한쪽이 미지원이면 수신 확인 없이 기존 v1 방식으로 동작한다.
+
+- 브라우저는 같은 방·연결에서 이동 프레임 두 개를 받을 때마다 마지막 프레임의 순번을 보낸다. 예시는 `{"type":"MOVEMENT_ACK","roomEpoch":"...","connectionGeneration":"...","layoutRevision":1,"frameSeq":42}`이다. 본인이 움직이는지와 관계없이 보낸다. 프레임 순번에는 공백이 있으므로 받은 개수를 센다.
+- 수신 확인은 메시지를 읽었다는 뜻이다. 화면 표시 여부와 별개다. 같은 연결의 재동기화 중에도 수신 확인을 계속 보내 뒤에서 기다리는 스냅샷이 도착할 수 있게 한다.
+- 서버는 이 연결로 실제 전송을 시작한 순번 가운데 아직 확인받지 못한 순번만 인정한다. 해당 순번까지 누적 확인한다. 확인을 기다리는 이동 프레임이 4개이면 다음 이동을 큐에 남겨 합친다. 확인이 오면 새 이동이 없어도 송신을 재개한다.
+- 제어 메시지는 이 한도에 포함하지 않으며 기존 전송 순서를 지킨다. 앞에 대기 중인 이동이 있다면 제어 메시지도 기다린다. 송신이나 큐 맨 앞의 대기가 5초를 넘으면 기존 `SLOW_CONSUMER` 처리를 적용한다.
 
 `COMMAND_RESULT`는 `{type,commandId,success,code,message,...context}`를 요청한 연결에 보낸다. 성공 code는 `OK`다. 화면 공유를 시작하거나 시청하는 데 성공하면 아래의 `data`도 보낸다. 개별 결과가 방 controlSeq를 증가시키지 않는다.
 

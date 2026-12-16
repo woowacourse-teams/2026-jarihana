@@ -29,6 +29,7 @@ public final class Peer {
     private volatile boolean seatRefs;
     private volatile boolean roomChat;
     private volatile boolean nearbyMedia;
+    private volatile boolean movementAck;
     private long nextChatAt;
     private volatile String joinedDisplayName;
 
@@ -49,12 +50,20 @@ public final class Peer {
     }
 
     public boolean beginAuth(boolean seatRefs, boolean roomChat, boolean nearbyMedia) {
+        return beginAuth(seatRefs, roomChat, nearbyMedia, false);
+    }
+
+    public boolean beginAuth(boolean seatRefs, boolean roomChat, boolean nearbyMedia, boolean movementAck) {
         if (!authenticating.compareAndSet(false, true)) return false;
+        this.movementAck = movementAck;
+        if (movementAck) outbound.enableMovementAck();
         this.seatRefs = seatRefs;
         this.roomChat = roomChat;
         this.nearbyMedia = nearbyMedia;
         return true;
     }
+    public boolean supportsMovementAck() { return movementAck; }
+    public void acknowledgeMovement(long frameSeq) { outbound.acknowledge(frameSeq); }
     public boolean supportsRoomChat() { return roomChat; }
     public boolean supportsNearbyMedia() { return nearbyMedia; }
     public boolean allowChat(long now) {

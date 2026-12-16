@@ -26,11 +26,31 @@ async function setup() {
 }
 test("auth goes in first frame; movement sequence survives a same-session resync", async () => {
   const { socket } = await setup();
-  expect(socket.sent[0]).toEqual({ type: "AUTH_JOIN", protocolVersion: 1, token: "ticket", seatRefs: true, roomChat: true, nearbyMediaRoster: true });
+  expect(socket.sent[0]).toEqual({ type: "AUTH_JOIN", protocolVersion: 1, token: "ticket", seatRefs: true, roomChat: true, nearbyMediaRoster: true, movementAck: true });
   connection.move({ x: 0, y: 0, z: 0, yaw: 0, locomotion: "idle" }, true);
   socket.receive(snapshot());
   connection.move({ x: 1, y: 0, z: 0, yaw: 0, locomotion: "walking" }, true);
   expect(socket.sent.filter((message) => message.type === "MOVE").map((message) => message.moveSeq)).toEqual([1, 2]);
+});
+
+test("movement receipts require negotiation and continue during resync without sending a MOVE", async () => {
+  const { socket } = await setup();
+  const frame = (frameSeq, extra = {}) => snapshot({ type: "MOVEMENT_FRAME", frameSeq, ...extra });
+  socket.receive(frame(2));
+  socket.receive(frame(4));
+  expect(socket.sent).toHaveLength(1);
+  socket.receive(snapshot({ movementAck: true, frameSeq: 4 }));
+  socket.receive(frame(6, { connectionGeneration: "old" }));
+  socket.receive(frame(8));
+  expect(socket.sent).toHaveLength(1);
+  socket.receive(frame(10, { controlSeq: 2 }));
+  expect(socket.sent.at(-1).type).toBe("RESYNC");
+  socket.receive(frame(12));
+  socket.receive(frame(14));
+  expect(socket.sent.filter(m => m.type === "MOVEMENT_ACK").map(m => m.frameSeq)).toEqual([10, 14]);
+  expect(socket.sent.some(m => m.type === "MOVE")).toBe(false);
+  socket.receive(snapshot({ movementAck: true, frameSeq: 14, controlSeq: 2 }));
+  expect(connection.ready()).toBe(true);
 });
 
 test("nearby lists are private, ordered and discarded while waiting for resync", async () => {
