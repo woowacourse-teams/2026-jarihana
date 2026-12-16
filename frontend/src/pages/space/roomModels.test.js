@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { climbingPanelBacking, createFurniture, createRoomShell, disposeObject } from "./roomModels";
 import { populateStartrackCrew } from "./startrackCrewAvatar/populate";
 import seatModelAnchors from "./seatModelAnchors.json";
-import { blueprint, templateKeys } from "../../../tests/fixtures/clubhouse-seeds.cjs";
+import { blueprint, compactStageSeats, templateKeys } from "../../../tests/fixtures/clubhouse-seeds.cjs";
 import { curveCenterAt } from "../../features/group-space/curveProfile";
 import { furnitureFootprint } from "./curvedFootprint";
 import { boundsForBox, contains, getRoomLayout } from "./roomLayout";
@@ -10,6 +10,7 @@ import { addConcreteFloor, createInteriorEnvelope } from "./startrackFloor/build
 import { createStartrackFloor } from "./startrackFloor/scene";
 import { createStartrackModel } from "./startrackFloor/startrackModel";
 import { createProjectorSurface } from "./projectorSurface";
+import { itemInteraction, nearestSeat } from "./walkInteractions";
 import { buildingBounds, mechanicalDoor, planPoint, publicPartitions, restroomEntrances, rooms } from "./startrackFloor/floorPlan";
 import * as surfaceMaps from "./startrackFloor/surfaceMaps";
 import { CATALOG, assetType, canPlace, createInitialRoom, footprint, validateRoom, placedItemElevation } from "./roomState";
@@ -306,6 +307,23 @@ test("the resized 13th-floor stage fits a wider 16:9 screen without feet", () =>
     const floor = createStartrackFloor(true, false, true);
     root = floor.root;
     const { geometry } = floor;
+    const previous = blueprint("startrack", 19).geometry;
+    const previousSeats = new Map(previous.fixedItems.map(item => [item.id, item]));
+    for (const item of geometry.fixedItems) {
+      expect({ ...previousSeats.get(item.id), ...compactStageSeats.positions[item.id] }).toEqual(item);
+      const publishedAnchor = compactStageSeats.anchors[item.id] ?? previous.seatAnchors[item.id];
+      for (const [key, value] of Object.entries(publishedAnchor)) {
+        expect(geometry.seatAnchors[item.id][key]).toBeCloseTo(value, 10);
+      }
+    }
+    const room = createInitialRoom("startrack", { blueprint: {
+      blueprintRef: { templateKey: "startrack", version: 20 }, geometry, spawn: floor.spawn, defaultRoom: floor.defaultRoom
+    } });
+    const chair = room.items.find(item => item.id === "floor-seat-182");
+    const target = itemInteraction(chair, 0, false, room);
+    const oldChair = previousSeats.get(chair.id);
+    expect(nearestSeat(target, { x: oldChair.x, y: 0.22, z: oldChair.z }, room)).toBeNull();
+    expect(nearestSeat(target, { x: chair.x - 0.5, y: 0, z: chair.z }, room)).not.toBeNull();
     const bounds = (model, name) => new THREE.Box3().setFromObject(model.getObjectByName(name), true);
     const frame = bounds(root, "display-frame");
     const deck = bounds(root, "screen-plinth");

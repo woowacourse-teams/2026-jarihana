@@ -147,6 +147,12 @@ for (const [key, geometry] of geometries) {
   }
 }
 
+const stageSeatMigration = sql("align_startrack_stage_seats.sql");
+const compactStageSeats = {
+  positions: startrackSeed("seat_positions", stageSeatMigration),
+  anchors: startrackSeed("seat_anchors", stageSeatMigration)
+};
+
 const latestBlueprintVersion = { lounge: 12, startrack: 19 };
 function blueprint(templateKey, version = latestBlueprintVersion[templateKey] ?? 11) {
   const geometry = geometries.get(templateKey + ":" + version);
@@ -168,4 +174,4 @@ const themeCards = JSON.parse(sql("space_blueprint_theme_cards.sql").split("$the
   return { ...card, description, facility };
 });
 
-module.exports = { themeCards, templateKeys, spaceCatalog, furnitureCatalog, portableItems, blueprint };
+module.exports = { compactStageSeats, themeCards, templateKeys, spaceCatalog, furnitureCatalog, portableItems, blueprint };
