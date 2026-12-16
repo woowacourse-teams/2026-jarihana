@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -25,6 +26,9 @@ public class RoomDocumentValidator {
     private static final Pattern PHOTO = Pattern.compile("data:image/(?:jpeg|png);base64,[A-Za-z0-9+/]+={0,2}");
     private static final Set<String> COLORS = Set.of("#536bd6", "#7b9b6d", "#d99559", "#c991ba", "#7d8b9d");
     private final ObjectMapper mapper;
+
+    @Value("${jarihana.group-space.store-fixed-seats:true}")
+    private boolean storeFixedSeats;
 
     public JsonNode readRoom(String document) {
         return mapper.readTree(document);
@@ -125,7 +129,16 @@ public class RoomDocumentValidator {
             require(level == parentLevel && (!item.has("elevation") || item.get("elevation").doubleValue() == 0));
             if (item.has("surfaceIndex")) integer(item.get("surfaceIndex"), 0, slots - 1);
         }
-        return document;
+        if (storeFixedSeats) return document;
+        Set<String> fixedSeatIds = blueprint.fixedSeatIds();
+        if (fixedSeatIds.isEmpty()) return document;
+
+        ObjectNode storedRoom = mapper.createObjectNode().setAll((ObjectNode) room);
+        var storedItems = storedRoom.putArray("items");
+        items.valueStream()
+                .filter(item -> !fixedSeatIds.contains(item.path("id").asString()))
+                .forEach(storedItems::add);
+        return mapper.writeValueAsString(storedRoom);
     }
 
     private void validateSize(String document) {

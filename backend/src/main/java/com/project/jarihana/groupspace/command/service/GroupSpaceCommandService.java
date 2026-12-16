@@ -108,7 +108,7 @@ public class GroupSpaceCommandService {
         GroupSpace saved = spaces.saveAndFlush(current == null
                 ? GroupSpace.create(group, roomJson, blueprint.ref(), LocalDateTime.now(clock))
                 : current.replaceRoom(roomJson, blueprint.ref()));
-        return new SaveGroupSpaceResult(command.room(), saved.getRevision(), true, saved.getUpdatedAt(),
+        return new SaveGroupSpaceResult(blueprint.withFixedSeats(command.room()), saved.getRevision(), true, saved.getUpdatedAt(),
                 blueprint.ref(), blueprint.geometry(), blueprint.spawn(), blueprint.defaultAtmosphere());
     }
 
