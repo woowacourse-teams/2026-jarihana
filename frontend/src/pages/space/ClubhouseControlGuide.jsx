@@ -3,7 +3,7 @@ import { Crosshair, Gamepad2, Keyboard, Move } from "lucide-react";
 import { clubhouseViewport, useClubhouseTouch } from "./clubhouseViewport.js";
 
 const COMMON_STEP = {
-  title: "도움말 다시 보기", text: "오른쪽 위 메뉴의 조작 도움말에서 이 안내를 다시 볼 수 있어요.",
+  title: "도움말 다시 보기", text: "메뉴의 조작 도움말에서 이 안내를 다시 볼 수 있어요.",
   targets: "[data-guide-target=help]", point: [.86, .25]
 };
 

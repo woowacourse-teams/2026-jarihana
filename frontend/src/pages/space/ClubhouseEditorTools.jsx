@@ -1,9 +1,48 @@
-import { Box, Check, X } from "lucide-react";
+import { useLayoutEffect, useRef } from "react";
+import { ArrowLeft, Box, Check, Search, X } from "lucide-react";
 import { Modal } from "../../shared/ui/index.js";
 
 const paintColors = [
   ["코랄", "#ce495e"], ["골드", "#f4a435"], ["민트", "#26a58d"], ["남색", "#364677"], ["라일락", "#a276cb"]
 ];
+
+export function FurnitureFilters({ compact, collections, collection, search, onSearch, onSelect, placement }) {
+  const searchInput = useRef(null);
+  const lastCategory = useRef(null);
+  const backButton = useRef(null);
+  const browsing = compact && collection != null;
+  const searching = compact && Boolean(search.trim());
+
+  useLayoutEffect(() => {
+    if (!lastCategory.current) return;
+    if (browsing) backButton.current?.focus();
+    else {
+      lastCategory.current.focus();
+      lastCategory.current = null;
+    }
+  }, [browsing]);
+
+  return <div className="space-studio__asset-filters">
+    {browsing ? <button ref={backButton} type="button" className="clubhouse-catalog-back"
+      aria-label="카테고리로 돌아가기" data-ph-capture-attribute-action="space_asset_collection_back" onClick={() => onSelect(null)}>
+      <ArrowLeft size={17} aria-hidden="true" /><span>{collections.get(collection) || "전체"}</span>
+    </button> : <div className="space-studio__asset-search"><Search size={15} aria-hidden="true" />
+      <input ref={searchInput} aria-label="가구와 시설 검색" placeholder={compact ? "가구 검색" : "가구·시설 검색"} value={search}
+        data-ph-capture-attribute-action="space_asset_search" onChange={event => onSearch(event.target.value)} />
+      {searching && <button type="button" aria-label="검색 지우기" data-ph-capture-attribute-action="space_asset_filters_reset"
+        onClick={() => { onSearch(""); searchInput.current?.focus(); }}><X size={16} aria-hidden="true" /></button>}
+    </div>}
+    {(browsing || searching) && placement}
+    <div hidden={browsing || searching} role="group" aria-label="에셋 모음" className="space-studio__asset-collections">
+      {[["all", "전체"], ...collections].map(([id, label]) =>
+        <button key={id} type="button" aria-pressed={compact ? undefined : collection === id}
+          data-ph-capture-attribute-action="space_asset_collection" onClick={event => {
+            if (compact) lastCategory.current = event.currentTarget;
+            onSelect(id);
+          }}>{label}</button>)}
+    </div>
+  </div>;
+}
 
 export function EditorCatalog({ title, hidden, filters, onClose, children }) {
   return <footer className="space-studio__dock" hidden={hidden}>

@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
-  ArrowLeft, ChevronDown, ChevronRight, CircleHelp, House, Megaphone, Menu, MessageCircle, MonitorUp,
-  Music, Paintbrush, Settings2, Snowflake, Users
+  ChevronRight, CircleHelp, Megaphone, MessageCircle, MonitorUp,
+  Music, Paintbrush, Settings2, Users
 } from "lucide-react";
 import { Modal } from "../../shared/ui/index.js";
 import { ClubhouseHint } from "./ClubhouseHint.jsx";
 import { clubhouseLayout } from "./clubhouseLayouts.js";
-import { ClubhouseConfirm, MenuBack, MenuRow } from "./ClubhouseMenu.jsx";
+import { ClubhouseConfirm, ClubhouseMenuButton, ExitMenuRow, MenuBack, MenuRow } from "./ClubhouseMenu.jsx";
 import { NearbyMediaControls } from "./NearbyMediaControls.jsx";
-import { ChatTool, ClubhouseTool } from "./ClubhousePlayTools.jsx";
+import { ChatTool } from "./ClubhousePlayTools.jsx";
 import { RoomChat } from "./RoomChat.jsx";
 import { ClubhouseControlGuide } from "./ClubhouseControlGuide.jsx";
 import { ClubhouseSettings } from "./ClubhouseSettings.jsx";
@@ -55,28 +55,17 @@ function MusicButton({ widget }) {
 }
 
 const MEDIA_DIALOGS = new Set(["camera", "microphone"]);
-const MENU_TITLES = { menu: "아지트 메뉴", settings: "화면과 소리", help: "조작 도움말" };
+const MENU_TITLES = { menu: "아지트 메뉴", people: "함께 있는 사람", settings: "화면과 소리", help: "조작 도움말" };
 
-function RoomLocation({ name, dropdown, store, connected, open, onOpen, onClose }) {
-  const count = useSyncExternalStore(store.subscribe, () => store.getState().participants.length);
-  // Movement frames change positions, but only room updates change who is here.
-  useSyncExternalStore(store.subscribe, () => open ? store.getState().controlSeq : null);
+function RoomPeople({ store, connected }) {
+  // Re-render on membership updates, not movement frames.
+  useSyncExternalStore(store.subscribe, () => store.getState().controlSeq);
   const { participants, selfId } = store.getState();
-  return <>
-    <ClubhouseTool icon={dropdown ? House : Snowflake} className="clubhouse-surface clubhouse-hud-name"
-      label={connected ? `${name} 참여자 ${count}명` : name} caption={name} action="space_participants_open"
-      aria-haspopup="dialog" onClick={onOpen}>
-      {dropdown ? <ChevronDown aria-hidden="true" /> : connected &&
-        <span className="clubhouse-hud-count"><Users aria-hidden="true" />{count}</span>}
-    </ClubhouseTool>
-    <Modal panelClassName="clubhouse-dialog clubhouse-people" open={open} title="함께 있는 사람"
-      onClose={onClose} closeAction="space_participants_close">
-      {connected && participants.length ? participants.map(person =>
-        <div className="clubhouse-person" key={person.memberId} data-ph-private>
-          {person.displayName}<span>{person.memberId === selfId ? "나" : "접속 중"}</span>
-        </div>) : <p>현재 접속한 사람을 확인할 수 없어요.</p>}
-    </Modal>
-  </>;
+  if (!connected || !participants.length) return <p>현재 접속한 사람을 확인할 수 없어요.</p>;
+  return participants.map(person =>
+    <div className="clubhouse-person" key={person.memberId} data-ph-private>
+      {person.displayName}<span>{person.memberId === selfId ? "나" : "접속 중"}</span>
+    </div>);
 }
 
 export default function ClubhousePlayHud({
@@ -86,7 +75,8 @@ export default function ClubhousePlayHud({
   generalLighting, onToggleLighting, inputBlocked, onOverlayChange, ready = true,
   roomMessages, sendRoomChat, roomConnected, roomPlay, nearby, practicePlay, onRequestFullscreen
 }) {
-  const { location, tools } = clubhouseLayout(hudLayout);
+  const count = useSyncExternalStore(roomStore.subscribe, () => roomStore.getState().participants.length);
+  const { tools } = clubhouseLayout(hudLayout);
   const toolLayout = touch ? "touch" : tools;
   const [overlay, setOverlay] = useState(() => !dragLook && !hasSeenControlGuide() ? "guide" : null);
   const [noticeTarget, setNoticeTarget] = useState(null);
@@ -120,7 +110,8 @@ export default function ClubhousePlayHud({
   }, [onOverlayChange, visibleOverlay]);
 
   useLayoutEffect(() => {
-    if (MENU_TITLES[overlay]) menuAction.current?.focus({ preventScroll: true });
+    const target = overlay === "menu" ? menuAction.current?.querySelector("button") : menuAction.current;
+    target?.focus({ preventScroll: true });
   }, [overlay]);
 
   function close() { setOverlay(null); }
@@ -144,18 +135,10 @@ export default function ClubhousePlayHud({
     <div className="clubhouse-media-notices" ref={setNoticeTarget} inert={guideOpen || inputBlocked || roomChatOpen} />
     <div className="clubhouse-play-hud" data-guide-open={guideOpen || undefined}>
       <div inert={guideOpen}>
-        {onExit && <div className="clubhouse-play-hud__identity">
-          <ClubhouseTool icon={ArrowLeft} className="clubhouse-surface clubhouse-circle"
-            label="웹 상세로 돌아가기" action="group_space_collapse" onClick={() => setOverlay("leave")} />
-          <RoomLocation name={name} dropdown={location === "house"} store={roomStore} connected={roomConnected}
-            open={overlay === "people"} onOpen={() => setOverlay("people")} onClose={close} />
-        </div>}
-        <nav className="clubhouse-play-hud__corner" aria-label="아지트 도구 메뉴">
-          {onDecorate && <ClubhouseTool icon={Paintbrush} className="clubhouse-surface" label="꾸미기"
-            caption="꾸미기" action="space_mode_edit" onClick={onDecorate} />}
-          <ClubhouseTool icon={Menu} className="clubhouse-surface clubhouse-circle" label="메뉴 펼치기" aria-haspopup="dialog"
-            aria-expanded={Boolean(MENU_TITLES[overlay])} data-guide-target="help" action="group_playbar_toggle" onClick={() => setOverlay("menu")} />
-        </nav>
+        <div className="clubhouse-play-hud__identity">
+          <ClubhouseMenuButton name={name || "아지트"} count={roomConnected ? count : null} unread={canChat && hasUnread}
+            open={Boolean(MENU_TITLES[overlay])} data-guide-target="help" onClick={() => setOverlay("menu")} />
+        </div>
         {musicWidget && <MusicButton widget={musicWidget} />}
         <ClubhouseHint ready={dragLook && ready} hidden={visibleOverlay || inputBlocked} />
 
@@ -184,11 +167,16 @@ export default function ClubhousePlayHud({
 
       <Modal panelClassName="clubhouse-dialog clubhouse-hud-menu"
         open={Boolean(MENU_TITLES[overlay])} onClose={close} title={MENU_TITLES[overlay]}
-        closeAction={overlay === "help" ? "space_play_help_close" : overlay === "settings" ? "space_play_settings_toggle" : "group_playbar_toggle"}>
-        {(overlay === "settings" || overlay === "help") &&
+        closeAction={overlay === "people" ? "space_participants_close" : overlay === "help" ? "space_play_help_close" : overlay === "settings" ? "space_play_settings_toggle" : "group_playbar_toggle"}>
+        {MENU_TITLES[overlay] && overlay !== "menu" &&
           <MenuBack ref={menuAction} onClick={() => setOverlay("menu")} />}
-        {overlay === "menu" && <nav aria-label="아지트 메뉴">
-          <MenuRow ref={menuAction} icon={Settings2} title="화면과 소리"
+        {overlay === "people" && <RoomPeople store={roomStore} connected={roomConnected} />}
+        {overlay === "menu" && <nav aria-label="아지트 메뉴" ref={menuAction}>
+          {roomConnected && <MenuRow icon={Users} title="함께 있는 사람" detail={`${count}명 접속 중`}
+            action="space_participants_open" onClick={() => setOverlay("people")} />}
+          {onDecorate && <MenuRow icon={Paintbrush} title="아지트 꾸미기"
+            action="space_mode_edit" onClick={() => { close(); onDecorate(); }} />}
+          <MenuRow icon={Settings2} title="화면과 소리"
             detail={[onHudLayoutChange && "화면 디자인", "시점", onToggleMusicMuted && "음악", nearby?.media.enabled && "통화 설정"].filter(Boolean).join(" · ")}
             action="space_play_settings_toggle" onClick={() => setOverlay("settings")} />
           {onOpenFeature && <>
@@ -202,7 +190,8 @@ export default function ClubhousePlayHud({
             onClick={() => { setFullscreenRejected(false); setOverlay("help"); }} />
           {onOpenFeature && canChat && <MenuRow icon={MessageCircle} title="모임 채팅" detail={hasUnread ? `읽지 않은 메시지 ${unreadCount > 99 ? "99+" : unreadCount}개` : null}
             aria-label={hasUnread ? `모임 채팅, 읽지 않은 메시지 ${unreadCount}개` : "모임 채팅"}
-            action="group_chat_open" onClick={() => openFeature("chat")} />}
+            data-unread={hasUnread || undefined} action="group_chat_open" onClick={() => openFeature("chat")} />}
+          {onExit && <ExitMenuRow onClick={() => setOverlay("leave")} />}
         </nav>}
         {overlay === "settings" && <ClubhouseSettings view={view} onViewChange={onViewChange}
           onResetView={() => { resetPending.current = true; close(); }}

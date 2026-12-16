@@ -95,29 +95,26 @@ body:has(.group-clubhouse[data-hud-layout]) {
   .clubhouse-tool.clubhouse-surface:hover { translate: 0 -2px; }
 }
 .clubhouse-tool:active:not(:disabled) { filter: brightness(.9); }
-.clubhouse-play-hud__identity, .clubhouse-play-hud__corner,
+.clubhouse-play-hud__identity,
 .clubhouse-play-hud__dock, .clubhouse-play-hud__social, .clubhouse-play-tools__choices, .clubhouse-play-tools__held {
   display: flex;
   align-items: center;
   gap: 5px;
 }
-.clubhouse-play-hud__identity, .clubhouse-play-hud__corner {
+.clubhouse-play-hud__identity {
   position: absolute;
   top: var(--clubhouse-top);
   gap: 10px;
 }
 .clubhouse-play-hud__identity { left: var(--clubhouse-edge); max-width: min(48%, 420px); }
-.clubhouse-play-hud__corner { right: var(--clubhouse-edge); }
 .clubhouse-play-hud .clubhouse-surface.clubhouse-tool {
   height: 50px;
   padding: 0 18px;
   font-size: 15px;
 }
-.clubhouse-play-hud .clubhouse-tool.clubhouse-circle { width: 50px; border-radius: 50%; padding: 0; }
-[data-hud-layout="b"] .clubhouse-play-hud .clubhouse-circle { border-radius: var(--clubhouse-control-radius); }
 .clubhouse-play-hud .clubhouse-hud-name { min-width: 0; flex-shrink: 1; }
 .clubhouse-hud-name > span:first-of-type { overflow: hidden; text-overflow: ellipsis; }
-.clubhouse-surface.clubhouse-tool:not(.clubhouse-circle) > svg { color: var(--clubhouse-accent); }
+.clubhouse-surface.clubhouse-tool > svg { color: var(--clubhouse-accent); }
 .clubhouse-hud-count {
   display: flex;
   align-items: center;
@@ -128,6 +125,13 @@ body:has(.group-clubhouse[data-hud-layout]) {
   font-size: 13px;
 }
 .clubhouse-hud-count svg { width: 16px; }
+.clubhouse-menu-unread {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff635d;
+}
 
 /* Keep the viewport as the containing block for the detached B rail and C pocket. */
 .clubhouse-play-hud__bar {
@@ -343,11 +347,7 @@ body:has(.group-clubhouse[data-hud-layout]) {
   }
   [data-hud-layout] .room-chat form input { font-size: 16px; }
   [data-hud-layout] .room-chat form input::placeholder { font-size: 13px; }
-  .clubhouse-play-hud__identity, .clubhouse-play-hud__corner { gap: 6px; }
   .clubhouse-play-hud .clubhouse-surface.clubhouse-tool { gap: 5px; padding: 0 10px; height: 44px; font-size: var(--clubhouse-control-size); }
-  .clubhouse-play-hud .clubhouse-tool.clubhouse-circle { width: 44px; padding: 0; }
-  .clubhouse-hud-count, .clubhouse-hud-name > svg:first-child { display: none; }
-  .clubhouse-hud-name > svg:last-child { width: 15px; }
   .clubhouse-play-hud__dock { gap: 0; padding: 3px; }
   .clubhouse-play-hud__dock .clubhouse-tool { min-width: 46px; height: 44px; padding: 0 6px; gap: 2px; font-size: 11px; }
   .clubhouse-play-hud__dock .nearby-media__device { min-width: 70px; gap: 5px; }

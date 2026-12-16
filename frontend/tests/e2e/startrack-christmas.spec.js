@@ -163,7 +163,7 @@ test.describe("mobile Christmas visit", () => {
     await guide.getByRole("button", { name: "현황판 보기" }).tap();
     const board = page.getByRole("dialog", { name: "크리스마스 현황판" });
     await board.getByRole("button", { name: "닫기", exact: true }).tap();
-    const back = page.getByRole("button", { name: "웹 상세로 돌아가기" });
+    const menu = page.getByRole("button", { name: "메뉴 펼치기" });
     const stick = page.getByRole("button", { name: "이동 조이스틱" });
     await expect(stick).toBeVisible({ timeout: 50_000 });
     await expect(header).toBeHidden();
@@ -176,9 +176,9 @@ test.describe("mobile Christmas visit", () => {
       expect((await tree.boundingBox()).y).toBeGreaterThan(strip.y + strip.height);
       await tree.tap({ trial: true });
     }
-    const backBounds = await back.boundingBox();
-    expect(backBounds.width).toBeGreaterThanOrEqual(44);
-    expect(backBounds.height).toBeGreaterThanOrEqual(44);
+    const menuBounds = await menu.boundingBox();
+    expect(menuBounds.width).toBeGreaterThanOrEqual(44);
+    expect(menuBounds.height).toBeGreaterThanOrEqual(44);
     await expect(page.getByRole("button", { name: "점프", exact: true })).toBeVisible();
     const { x, y, width, height } = await stick.boundingBox();
     const client = await page.context().newCDPSession(page);
@@ -229,7 +229,8 @@ test.describe("mobile Christmas visit", () => {
     await expect(page.getByRole("button", { name: "맨손으로 돌아가기" })).toBeVisible();
     await touch("touchEnd", []);
     await expect(thumb).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
-    await back.tap();
+    await menu.tap();
+    await page.getByRole("button", { name: "아지트 나가기" }).tap();
     await page.getByRole("button", { name: "나가기", exact: true }).click();
     await expect(header).toBeVisible();
   });
@@ -315,7 +316,7 @@ test("opens the board after the welcome guide and lets crew use the progress but
   await page.keyboard.press("q");
   const clubhouse = page.locator(".group-clubhouse--expanded");
   await expect(clubhouse).toHaveAttribute("data-hud-layout", "e");
-  const header = clubhouse.getByRole("button", { name: "웹 상세로 돌아가기" });
+  const header = clubhouse.getByRole("button", { name: "메뉴 펼치기" });
   const back = await header.boundingBox();
   const strip = await progress.boundingBox();
   expect(Math.abs(strip.y + strip.height / 2 - back.y - back.height / 2)).toBeLessThan(2);
@@ -331,7 +332,8 @@ test("opens the board after the welcome guide and lets crew use the progress but
   await progress.getByRole("button", { name: /눈사람 수배 현황/ }).click();
   await expect(board.getByRole("tab", { name: "눈사람 수배", selected: true })).toBeVisible();
   await board.getByRole("button", { name: "닫기", exact: true }).click();
-  await page.getByRole("button", { name: "웹 상세로 돌아가기" }).click();
+  await header.click();
+  await page.getByRole("button", { name: "아지트 나가기" }).click();
   await page.getByRole("button", { name: "나가기", exact: true }).click();
   await expect(enter).toBeVisible();
   await expect(guide).toBeHidden();
@@ -667,7 +669,8 @@ for (const blocked of [false, true]) {
     await guide.getByRole("button", { name: "현황판 보기" }).click({ timeout: 90_000 });
     const board = page.getByRole("dialog", { name: "크리스마스 현황판" });
     await board.getByRole("button", { name: "닫기", exact: true }).click();
-    await page.getByRole("button", { name: "꾸미기", exact: true }).click();
+    await page.getByRole("button", { name: "메뉴 펼치기" }).click();
+    await page.getByRole("button", { name: "아지트 꾸미기", exact: true }).click();
     if (!blocked) {
       await page.getByRole("button", { name: "시점 도구 펼치기" }).click();
       const topView = page.getByRole("button", { name: "위에서 보기", exact: true });
@@ -679,8 +682,8 @@ for (const blocked of [false, true]) {
     }
 
     await page.getByRole("navigation", { name: "꾸미기 도구" }).getByRole("button", { name: "가구 추가", exact: true }).click();
-    await page.getByRole("button", { name: "마당에 놓기" }).click();
     await page.getByRole("textbox", { name: "가구와 시설 검색" }).fill("스타트렉 크루 벤치");
+    await page.getByRole("button", { name: "마당에 놓기" }).click();
     await page.getByRole("button", { name: "스타트렉 크루 벤치 추가" }).click();
     await expect(page.getByRole("textbox", { name: "가구와 시설 검색" })).toBeHidden();
     if (blocked) {

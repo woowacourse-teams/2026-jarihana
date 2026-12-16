@@ -9,8 +9,8 @@ import { clubhouseLayout } from "./clubhouseLayouts.js";
 import { useClubhouseTouch } from "./clubhouseViewport.js";
 import { ClubhouseSettings } from "./ClubhouseSettings.jsx";
 import { ClubhouseHint } from "./ClubhouseHint.jsx";
-import { EditorCatalog, EditorPaint } from "./ClubhouseEditorTools.jsx";
-import { ClubhouseConfirm, MenuBack, MenuRow, MenuSwitch } from "./ClubhouseMenu.jsx";
+import { EditorCatalog, EditorPaint, FurnitureFilters } from "./ClubhouseEditorTools.jsx";
+import { ClubhouseConfirm, ClubhouseMenuButton, ExitMenuRow, MenuBack, MenuRow, MenuSwitch } from "./ClubhouseMenu.jsx";
 import { ClubhouseNotice } from "./ClubhouseNotice.jsx";
 import { useRoomRealtime } from "../../features/group-space/realtime/useRoomRealtime.js";
 import { projectorReservation, screenSharesOf } from "../../features/group-space/realtime/protocol.js";
@@ -23,8 +23,8 @@ import { listenToRoomPlaySounds } from "./roomPlayAudio.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
-  EyeOff, Camera, Search, Armchair, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpFromLine, BookOpen, Box,
-  Check, ChevronDown, CircleAlert, CircleHelp, Dices, Ellipsis, ExternalLink, Flower2, Grid2X2, House, Image, LampDesk, LampFloor, Lightbulb, LightbulbOff, List, Maximize, Menu, Paintbrush, Palette,
+  EyeOff, Camera, Armchair, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpFromLine, BookOpen, Box,
+  Check, CircleAlert, CircleHelp, Dices, Ellipsis, ExternalLink, Flower2, Grid2X2, House, Image, LampDesk, LampFloor, Lightbulb, LightbulbOff, List, Maximize, Paintbrush, Palette,
   LayoutDashboard, LoaderCircle, Minus, MousePointer2, Music, Plus, Redo2, RotateCcw, RotateCw, Save, Settings2, Users,
   Sofa, Sparkles, Sun, Trash2, Undo2, UserRound, Utensils, X
 } from "lucide-react";
@@ -137,10 +137,11 @@ function EditorDialog({ dialog, open, onSelect, onExit, onMusic, onHide, setting
       <MenuRow ref={menuAction} icon={Settings2} title="화면과 소리"
         detail={[settings.onLayoutChange && "화면 디자인", "시점", settings.lighting.change && "조명", settings.music.change && "음악", "효과음"].filter(Boolean).join(" · ")}
         action="space_play_settings_toggle" onClick={() => open("settings")} />
+      <MenuRow icon={Paintbrush} title="공간 이름 편집" action="space_category_select" onClick={() => onSelect("personal")} />
       <MenuRow icon={CircleHelp} title="조작 도움말" action="space_play_help_open" onClick={() => open("help")} />
       <MenuRow icon={Music} title="모임 음악" action="space_music_open" onClick={onMusic} />
       <MenuRow icon={EyeOff} title="UI 접기" action="space_hud_toggle" onClick={onHide} />
-      {onExit && <MenuRow icon={ArrowLeft} title="웹 상세로 돌아가기" action="group_space_collapse" onClick={onExit} />}
+      {onExit && <ExitMenuRow onClick={onExit} />}
     </nav>}
     {dialog === "settings" && <ClubhouseSettings {...settings} />}
     {dialog === "help" && <dl className="clubhouse-play-help">
@@ -495,10 +496,12 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const selected = editableItems.find((item) => item.id === selectedId);
   const selectedType = furnitureType(selected?.kind);
   const editingFurniture = interior && canEdit && selected && !["atmosphere", "surfaces"].includes(category);
-  const needsThumbnails = category === "furniture" || category === "memories" || editorDialog === "paint";
-  const catalogItems = category === "furniture" || category === "memories"
+  const compactCatalog = immersiveEditor && category === "furniture";
+  const showItems = !compactCatalog || assetCollection !== null || Boolean(assetSearch.trim());
+  const needsThumbnails = (category === "furniture" && showItems) || category === "memories" || editorDialog === "paint";
+  const catalogItems = (category === "furniture" && showItems) || category === "memories"
     ? CATALOG.filter(item => item.category === category && canChooseCatalogItem(item.kind) &&
-      (category !== "furniture" || ((assetCollection === "all" || (item.collection || "common") === assetCollection) &&
+      (category !== "furniture" || ((!assetCollection || assetCollection === "all" || (item.collection || "common") === assetCollection) &&
         item.name.includes(assetSearch.trim())))) : [];
   const selectedPanel = commonFunctionForItem(selected) && COMMON_FUNCTION_ASSETS.find(({ feature }) => feature === selectedType?.interaction?.panel);
   const canDuplicate = Boolean(selected && canAddFurniture(selected.kind, room.version) &&
@@ -780,7 +783,13 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
 
   function selectEditorCategory(id) {
     if (!interior) changeView("perspective");
-    if (immersiveEditor) setMenuOpen(true);
+    if (immersiveEditor) {
+      setMenuOpen(true);
+      if (id === "furniture") {
+        setAssetCollection(null);
+        setAssetSearch("");
+      }
+    }
     setCameraOpen(false);
     selectCategory(id);
   }
@@ -1176,25 +1185,19 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
     setCameraOpen(open);
   }
 
-  const catalogFilters = category === "furniture" && <div className="space-studio__asset-filters">
-    <label className="space-studio__asset-search"><Search size={15} aria-hidden="true" />
-      <input aria-label="가구와 시설 검색" placeholder="가구·시설 검색" value={assetSearch}
-        data-ph-capture-attribute-action="space_asset_search" onChange={(event) => setAssetSearch(event.target.value)} />
-    </label>
-    <div role="group" aria-label="에셋 모음" className="space-studio__asset-collections">
-      {[["all", "전체"], ...collections].map(([id, label]) =>
-        <button key={id} type="button" aria-pressed={assetCollection === id}
-          data-ph-capture-attribute-action="space_asset_collection" onClick={() => setAssetCollection(id)}>{label}</button>)}
-    </div>
-  </div>;
   const placementControls = category === "furniture" && <div className="space-studio__placement" role="group" aria-label="새 가구를 놓을 곳">
-    <button type="button" aria-pressed={activePlacementArea === "building" || activePlacementArea === "ground"} data-ph-capture-attribute-action="space_place_building"
-      onClick={() => changePlacementArea("building")}>{restrictedGround ? `${layout.groundName || "아래층"}에 놓기` : hasMezzanine ? "1층에 놓기" : "실내에 놓기"}</button>
-    {hasMezzanine && <button type="button" aria-pressed={activePlacementArea === "mezzanine"} data-ph-capture-attribute-action="space_place_mezzanine"
-      onClick={() => changePlacementArea("mezzanine")}>{restrictedGround ? `${layout.upperName || "위층"}에 놓기` : layout.upperName ? "2층에 놓기" : "중층에 놓기"}</button>}
-    <button type="button" aria-pressed={activePlacementArea === "yard"} data-ph-capture-attribute-action="space_place_yard"
-      onClick={() => changePlacementArea("yard")}>마당에 놓기</button>
+    {[
+      ["building", restrictedGround ? layout.groundName || "아래층" : hasMezzanine ? "1층" : "실내", "space_place_building"],
+      ...(hasMezzanine ? [["mezzanine", restrictedGround ? layout.upperName || "위층" : layout.upperName ? "2층" : "중층", "space_place_mezzanine"]] : []),
+      ["yard", "마당", "space_place_yard"]
+    ].map(([area, label, action]) => <button key={area} type="button"
+      aria-pressed={area === (activePlacementArea === "ground" ? "building" : activePlacementArea)}
+      aria-label={`${label}에 놓기`} data-ph-capture-attribute-action={action}
+      onClick={() => changePlacementArea(area)}>{compactCatalog ? label : `${label}에 놓기`}</button>)}
   </div>;
+  const catalogFilters = category === "furniture" && <FurnitureFilters compact={compactCatalog} collections={collections}
+    collection={assetCollection} onSelect={setAssetCollection} search={assetSearch} onSearch={setAssetSearch}
+    placement={placementControls} />;
   const furnitureError = editorDialog === "paint" && notice && noticeError &&
     <ClubhouseNotice tone="error">{notice}</ClubhouseNotice>;
   const rotateButton = <IconButton label="가구 90도 회전" action="space_item_rotate" onClick={rotateSelected}><RotateCw size={20} /></IconButton>;
@@ -1333,22 +1336,16 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
       {immersiveEditor && !hudHidden && <>
         <ClubhouseHint editing ready={sceneReady} hidden={Boolean(editorDialog || category || notice || showBenchPreview)} />
         <header className="clubhouse-editor-mode" id="space-hud-header">
-          <SharedIconButton variant="tertiary" label="꾸미기 나가기" disabled={editorBusy}
-            data-ph-capture-attribute-action="space_mode_use" onClick={() => requestEditorExit("use")}><ArrowLeft size={20} /></SharedIconButton>
-          <Button variant="tertiary" className="clubhouse-editor-name" aria-label="공간 이름 편집" title={room.name} disabled={editorBusy}
-            aria-pressed={category === "personal"} data-ph-capture-attribute-action="space_category_select" onClick={() => selectEditorCategory("personal")}>
-            <Paintbrush size={19} aria-hidden="true" />아지트 꾸미기<ChevronDown size={16} aria-hidden="true" />
-          </Button>
+          <ClubhouseMenuButton ref={hudToggle} name="아지트 꾸미기" editing disabled={editorBusy}
+            open={editorDialog === "menu"} onClick={() => setEditorDialog("menu")} />
         </header>
+        <div className="clubhouse-editor-save clubhouse-editor-history">{historyControls}</div>
         <div className="clubhouse-editor-save">
-          {historyControls}{saveActions}
-          {compactEditor && <Button variant="tertiary" disabled={editorBusy}
-            data-ph-capture-attribute-action="space_mode_use" onClick={() => requestEditorExit("use")}>완료</Button>}
+          {saveActions}
+          <Button variant="tertiary" disabled={editorBusy}
+            data-ph-capture-attribute-action="space_mode_use" onClick={() => requestEditorExit("use")}>완료</Button>
         </div>
         {compactEditor && !walking && !cameraOpen && !category && !quickEdit && <div className="clubhouse-editor-zoom" role="toolbar" aria-label="화면 크기">{zoomButtons}</div>}
-        <SharedIconButton ref={hudToggle} className="clubhouse-editor-menu" variant="tertiary" label="메뉴"
-          aria-haspopup="dialog" aria-expanded={editorDialog === "menu"} disabled={editorBusy}
-          data-ph-capture-attribute-action="space_menu_toggle" onClick={() => setEditorDialog("menu")}><Menu size={20} /></SharedIconButton>
         {!category && <nav className="clubhouse-editor-dock" id="space-hud-menu" aria-label="꾸미기 도구">
           <EditorCategoryButton entry={addFurniture} onSelect={selectEditorCategory} disabled={editorBusy} />
           {quickEdit ? <>
@@ -1780,12 +1777,12 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
         filters={catalogFilters}
         title={CATEGORIES.find((entry) => entry.id === category)?.label}
         hidden={hudHidden || webPreview || !menuOpen} onClose={() => selectCategory(null)}>
-        <div className="space-studio__catalog" aria-label="꾸미기 항목">
-          {placementControls}
+        {showItems && <div className="space-studio__catalog" aria-label="꾸미기 항목">
+          {!compactCatalog && placementControls}
           {category === "furniture" && !catalogItems.length && <div className="clubhouse-editor-empty" role="status">
             <span>조건에 맞는 가구가 없어요.</span>
             <button type="button" data-ph-capture-attribute-action="space_asset_filters_reset"
-              onClick={() => { setAssetSearch(""); setAssetCollection("all"); }}>필터 초기화</button>
+              onClick={() => { setAssetSearch(""); setAssetCollection(compactCatalog ? null : "all"); }}>필터 초기화</button>
           </div>}
           {catalogItems.map(item => {
             const Icon = ITEM_ICONS[item.kind] || Box;
@@ -1810,7 +1807,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
             <span className="space-studio__summary-icon"><Sun aria-hidden="true" size={28} /></span>
             <div><strong>우리 방의 분위기</strong><p>배경·조명·벽과 바닥을 자유롭게</p></div>
           </div>}
-        </div>
+        </div>}
         <p className="space-studio__hint"><MousePointer2 aria-hidden="true" size={19} /><span>골라서 놓고,<br />테마를 섞어 꾸며요</span></p>
       </EditorCatalog> : null}
       {templateSwitching && <div className="space-studio__template-progress">

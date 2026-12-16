@@ -95,7 +95,7 @@ body:has(.group-clubhouse--expanded[data-hud-layout="e"]) .clubhouse-dialog .ui-
 }
 .group-clubhouse[data-hud-layout="e"] :is(
   .clubhouse-play-hud, .christmas-progress, .room-canvas__play-interaction, .space-studio__walk-dock,
-  .clubhouse-editor-mode, .clubhouse-editor-menu, .clubhouse-editor-save, .clubhouse-editor-dock,
+  .clubhouse-editor-mode, .clubhouse-editor-save, .clubhouse-editor-dock,
   .clubhouse-editor-zoom, .space-studio__view-toggle, .space-studio__inventory summary
 ) {
   --clubhouse-ink: var(--christmas-hud-text);
@@ -117,16 +117,14 @@ body:has(.group-clubhouse--expanded[data-hud-layout="e"]) .clubhouse-dialog .ui-
   color: var(--christmas-hud-text);
 }
 .group-clubhouse[data-hud-layout="e"] .clubhouse-play-hud__hint kbd { color: var(--christmas-hud-gold); }
-@media (min-width: 721px) {
-  [data-hud-layout="e"] .clubhouse-hud-name > svg:first-child,
-  [data-hud-layout="e"] .clubhouse-editor-name .lucide-paintbrush { display: none; }
-  [data-hud-layout="e"] :is(.clubhouse-hud-name, .clubhouse-editor-name)::before {
-    content: "";
-    flex: none;
-    width: 28px;
-    height: 28px;
-    background: url("../../../public/game-assets/christmas/wreath-thumb.png") center / contain no-repeat;
-  }
+body:has(.group-clubhouse--expanded[data-hud-layout="e"]) .clubhouse-hud-menu:has(nav) .ui-dialog__title::before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 8px;
+  width: 25px;
+  height: 25px;
+  background: url("../../../public/game-assets/christmas/wreath-thumb.png") center / contain no-repeat;
 }
 
 body:has(.group-clubhouse--expanded) .ui-overlay:has(> .clubhouse-dialog) {
@@ -537,9 +535,8 @@ body:has(.group-clubhouse--expanded) :is(.clubhouse-dialog, .group-music, .tree-
 }
 
 /* Menus and short lists stay alongside the room. Confirmations keep the scene blurred. */
-body:has(.group-clubhouse--expanded) .ui-overlay:has(> :is(.clubhouse-hud-menu, .clubhouse-people)),
+body:has(.group-clubhouse--expanded) .ui-overlay:has(> .clubhouse-hud-menu),
 body:has(.group-clubhouse--expanded:not([data-hud-layout="d"])) .ui-overlay:has(> .clubhouse-content-dialog) {
-  justify-content: flex-end;
   align-items: flex-start;
   padding: var(--clubhouse-top, 24px) var(--clubhouse-edge, 24px);
   background: #1c263322;
@@ -548,7 +545,10 @@ body:has(.group-clubhouse--expanded:not([data-hud-layout="d"])) .ui-overlay:has(
   --clubhouse-side-padding: 22px;
 }
 
-body:has(.group-clubhouse--expanded) .ui-dialog:is(.clubhouse-hud-menu, .clubhouse-people, .clubhouse-content-dialog) {
+body:has(.group-clubhouse--expanded) .ui-overlay:has(> .clubhouse-hud-menu) { justify-content: flex-start; }
+body:has(.group-clubhouse--expanded:not([data-hud-layout="d"])) .ui-overlay:has(> .clubhouse-content-dialog) { justify-content: flex-end; }
+
+body:has(.group-clubhouse--expanded) .ui-dialog:is(.clubhouse-hud-menu, .clubhouse-content-dialog) {
   width: min(var(--clubhouse-side-width, 44rem), 100%);
   padding: var(--clubhouse-side-padding, 22px);
   scrollbar-gutter: auto;
@@ -848,7 +848,6 @@ body:has(.group-clubhouse--expanded) .screen-share-settings :is(
 ) { color: var(--clubhouse-on-highlight); }
 
 @media (max-width: 720px) {
-  body:has(.group-clubhouse--expanded) .ui-overlay:has(> :is(.clubhouse-hud-menu, .clubhouse-people)),
   body:has(.group-clubhouse--expanded:not([data-hud-layout="d"])) .ui-overlay:has(> .clubhouse-content-dialog) {
     align-items: flex-end;
     justify-content: center;
@@ -867,13 +866,13 @@ body:has(.group-clubhouse--expanded) .screen-share-settings :is(
 }
 @media (max-width: 720px), (max-height: 510px) and (pointer: coarse) {
   body:has(.group-clubhouse--expanded) .ui-dialog.clubhouse-dialog { font-size: 13px; }
-  body:has(.group-clubhouse--expanded) .ui-dialog:is(.clubhouse-hud-menu, .clubhouse-people) {
+  body:has(.group-clubhouse--expanded) .ui-dialog.clubhouse-hud-menu {
     width: min(320px, 100%);
     padding: 14px;
   }
   body:has(.group-clubhouse--expanded) .clubhouse-dialog .ui-dialog__title { font-size: 17px; }
   body:has(.group-clubhouse--expanded) .clubhouse-dialog .ui-dialog__content { margin-top: 10px; }
-  body:has(.group-clubhouse--expanded) :is(.clubhouse-hud-menu, .clubhouse-people) .ui-dialog__close { top: 8px; right: 8px; }
+  body:has(.group-clubhouse--expanded) .clubhouse-hud-menu .ui-dialog__close { top: 8px; right: 8px; }
   .clubhouse-hud-menu .clubhouse-menu-back { top: 8px; left: 6px; }
   .clubhouse-hud-menu .clubhouse-menu-row { min-height: 44px; font-size: 13px; gap: 8px; padding: 5px 8px; }
   .clubhouse-menu-row small { font-size: 11px; }
@@ -894,4 +893,42 @@ body:has(.group-clubhouse--expanded[data-hud-layout="e"]) .clubhouse-gift__previ
     radial-gradient(ellipse at center, #436659, #173b33 80%);
   border: var(--clubhouse-outline);
   box-shadow: inset 0 0 0 4px #173b33, inset 0 0 0 5px #d0b17377;
+}
+
+.clubhouse-hud-menu .clubhouse-menu-row[data-exit] {
+  margin-top: 6px;
+  color: var(--clubhouse-danger);
+  background: var(--clubhouse-danger-soft);
+}
+@media (min-width: 520px) and (max-height: 510px) {
+  body:has(.group-clubhouse--expanded) .ui-dialog.clubhouse-hud-menu:has(nav) {
+    width: min(400px, 100%);
+    padding: 12px;
+  }
+  .clubhouse-hud-menu nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px 10px;
+  }
+  .clubhouse-hud-menu nav .clubhouse-menu-row {
+    font-size: 13px;
+    min-height: 44px;
+    gap: 8px;
+    margin: 0;
+    padding: 6px 8px;
+  }
+  .clubhouse-hud-menu nav .clubhouse-menu-row small { display: none; }
+  .clubhouse-hud-menu nav .clubhouse-menu-row[data-unread] span::after {
+    content: "";
+    display: inline-block;
+    margin-left: 6px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #ff635d;
+  }
+  .clubhouse-hud-menu nav .clubhouse-menu-row[data-exit] {
+    margin-top: 0;
+    grid-column: 2;
+  }
 }

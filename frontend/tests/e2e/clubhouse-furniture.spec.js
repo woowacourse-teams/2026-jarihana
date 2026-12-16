@@ -14,46 +14,57 @@ test.describe("모바일 꾸미기", () => {
     }));
     await page.addInitScript(() => sessionStorage.setItem("clubhouse-control-guide-seen", "true"));
     await page.goto(`/groups/${group.id}/space`);
-    await page.getByRole("button", { name: "꾸미기", exact: true }).tap({ timeout: 90_000 });
+    await page.getByRole("button", { name: "메뉴 펼치기" }).tap({ timeout: 90_000 });
+    await page.getByRole("button", { name: "아지트 꾸미기", exact: true }).tap();
     const inventory = page.locator(".space-studio__inventory summary");
     await expect(inventory).toBeVisible();
     for (const [width, height] of [[844, 390], [568, 320], [390, 844]]) {
       await page.setViewportSize({ width, height });
       const box = selector => page.locator(selector).boundingBox();
-      const back = await box(".clubhouse-editor-mode .ui-icon-button");
-      const save = await box(".clubhouse-editor-save");
+      const menu = await box(".clubhouse-editor-name");
+      const history = await box(".clubhouse-editor-history");
+      const save = await box(".clubhouse-editor-save:not(.clubhouse-editor-history)");
       const dock = await box(".clubhouse-editor-dock");
-      const menu = await box(".clubhouse-editor-menu");
-      expect(back.height).toBeGreaterThanOrEqual(44);
-      expect(menu.height).toBe(back.height);
-      expect(save.height).toBe(back.height);
-      expect(dock.height).toBe(back.height);
-      if (width > height) expect(save.y).toBe(back.y);
-      for (const selector of [".clubhouse-editor-mode .ui-icon-button", ".clubhouse-editor-menu"]) {
-        const icon = await box(selector + " svg");
-        expect(icon.y + icon.height / 2).toBeCloseTo(back.y + back.height / 2, 0);
-      }
+      expect(menu.height).toBeGreaterThanOrEqual(44);
+      expect(history.height).toBe(menu.height);
+      expect(save.height).toBe(menu.height);
+      expect(dock.height).toBe(menu.height);
+      expect(history.y).toBe(menu.y);
+      expect(save.y).toBe(menu.y);
+      expect(history.x).toBeGreaterThan(menu.x + menu.width);
+      expect(save.x).toBeGreaterThan(history.x + history.width);
+      if (width > height) expect(history.x + history.width / 2).toBeCloseTo(width / 2, 0);
+      const icon = await box(".clubhouse-editor-name svg");
+      expect(icon.y + icon.height / 2).toBeCloseTo(menu.y + menu.height / 2, 0);
       const zoom = await box(".clubhouse-editor-zoom");
       const placed = await inventory.boundingBox();
-      expect(zoom.width).toBe(menu.width);
+      expect(zoom.width).toBe(menu.height);
       expect(placed.height).toBe(dock.height);
       expect(placed.y).toBeGreaterThan(zoom.y + zoom.height);
       if (width > height) expect(placed.x).toBeGreaterThan(dock.x + dock.width);
       await inventory.tap({ trial: true });
-      await page.getByRole("button", { name: "가구 추가", exact: true }).tap({ trial: true });
+      await page.getByRole("button", { name: "가구 추가", exact: true }).tap();
+      const catalog = page.locator(".space-studio__dock");
+      expect((await catalog.boundingBox()).height).toBeLessThan(height * .25);
+      await page.getByRole("button", { name: "가구·조명" }).tap();
+      await expect(page.getByRole("group", { name: "에셋 모음" })).toBeHidden();
+      expect((await catalog.boundingBox()).height).toBeLessThan(height * .35);
+      await page.getByRole("button", { name: "카테고리로 돌아가기" }).tap();
+      await expect(page.getByRole("button", { name: "가구·조명" })).toBeFocused();
+      await page.getByRole("button", { name: "꾸미기 항목 닫기" }).tap();
     }
     await page.setViewportSize({ width: 568, height: 320 });
     for (const layout of ["a", "b", "c", "d", "e"]) {
-      await page.getByRole("button", { name: "메뉴", exact: true }).tap();
+      await page.getByRole("button", { name: "아지트 꾸미기 메뉴", exact: true }).tap();
       await page.getByRole("button", { name: "화면과 소리" }).tap();
       const settings = page.getByRole("dialog", { name: "화면과 소리" });
       await settings.getByRole("combobox", { name: "조작 화면 디자인" }).selectOption(layout);
       await settings.getByRole("button", { name: "닫기", exact: true }).tap();
       await page.getByRole("button", { name: "완료", exact: true }).tap({ trial: true });
-      const menu = await page.locator(".clubhouse-editor-menu").boundingBox();
+      const menu = await page.locator(".clubhouse-editor-name").boundingBox();
       const zoom = await page.locator(".clubhouse-editor-zoom").boundingBox();
-      expect(zoom.x).toBe(menu.x);
-      expect(zoom.width).toBe(menu.width);
+      expect(zoom.x + zoom.width).toBe(568 - menu.x);
+      expect(zoom.width).toBe(menu.height);
     }
   });
 });
@@ -81,7 +92,8 @@ test("a saved v9 room keeps a retired sofa across an edit and reload", { tag: "@
   });
 
   async function openEditor() {
-    await page.getByRole("button", { name: "꾸미기", exact: true }).click({ timeout: 90_000 });
+    await page.getByRole("button", { name: "메뉴 펼치기" }).click({ timeout: 90_000 });
+    await page.getByRole("button", { name: "아지트 꾸미기", exact: true }).click();
     await page.locator('[data-ph-capture-attribute-action="space_inventory_toggle"]').click();
     await expect(page.getByRole("button", { name: "보관 소파 1" })).toBeVisible();
     await page.locator('[data-ph-capture-attribute-action="space_inventory_toggle"]').click();
@@ -92,6 +104,7 @@ test("a saved v9 room keeps a retired sofa across an edit and reload", { tag: "@
   await openEditor();
   const tools = page.getByRole("navigation", { name: "꾸미기 도구" });
   await tools.getByRole("button", { name: "가구 추가", exact: true }).click();
+  await page.getByRole("button", { name: "전체", exact: true }).click();
   await expect(page.getByRole("button", { name: "보관 소파 추가" })).toHaveCount(0);
   const tableCard = page.getByRole("button", { name: `${table.name} 추가` });
   await expect(tableCard).toBeInViewport({ ratio: 1 });
@@ -104,6 +117,7 @@ test("a saved v9 room keeps a retired sofa across an edit and reload", { tag: "@
   await page.getByRole("button", { name: "보관 소파 1" }).click();
   await page.getByRole("button", { name: "가구 선택 해제" }).click({ timeout: 5_000 });
   await page.setViewportSize({ width: 1280, height: 820 });
+  await page.getByRole("button", { name: "아지트 꾸미기 메뉴" }).click();
   await page.getByRole("button", { name: "공간 이름 편집" }).click();
   await page.getByRole("textbox", { name: "공간 이름" }).fill("수정한 방");
   await page.getByRole("button", { name: "저장", exact: true }).click();
@@ -114,6 +128,7 @@ test("a saved v9 room keeps a retired sofa across an edit and reload", { tag: "@
   await expect(page.getByRole("button", { name: "저장", exact: true })).not.toHaveAttribute("data-unsaved", "true");
   await page.reload();
   await openEditor();
+  await page.getByRole("button", { name: "아지트 꾸미기 메뉴" }).click();
   await page.getByRole("button", { name: "공간 이름 편집" }).click();
   await expect(page.getByRole("textbox", { name: "공간 이름" })).toHaveValue("수정한 방");
 });

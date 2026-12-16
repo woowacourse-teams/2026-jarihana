@@ -54,7 +54,6 @@
 
 @media (pointer: coarse) {
   .clubhouse-play-hud .clubhouse-surface.clubhouse-tool { height: 46px; }
-  .clubhouse-play-hud .clubhouse-tool.clubhouse-circle { width: 46px; }
   .clubhouse-hud-count { display: flex; flex: none; font-size: 11px; gap: 3px; margin-left: 2px; padding-left: 6px; }
   .clubhouse-hud-count svg { width: 14px; }
   .group-clubhouse[data-clubhouse-rotated] {
@@ -173,13 +172,9 @@
   .group-clubhouse[data-hud-layout] .room-canvas__shared-tools { bottom: calc(var(--clubhouse-base) + 138px); }
 
   .space-studio__stage:has(.room-chat-sheet[open]) :is(
-    .clubhouse-play-hud__bar, .clubhouse-play-hud__identity, .clubhouse-play-hud__corner,
+    .clubhouse-play-hud__bar, .clubhouse-play-hud__identity,
     .space-studio__walk-dock, .christmas-progress, .room-canvas__play-interaction, .clubhouse-media-notices
   ) { visibility: hidden; }
-}
-
-@media (pointer: coarse) and (max-width: 680px) and (max-height: 680px) {
-  .space-studio__stage:has(.christmas-progress) .clubhouse-hud-count { display: none; }
 }
 
 @media (pointer: coarse) and (max-height: 510px), (pointer: coarse) and (max-width: 510px) {

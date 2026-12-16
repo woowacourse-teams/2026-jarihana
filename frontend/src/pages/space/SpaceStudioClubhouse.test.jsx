@@ -82,11 +82,11 @@ test("Christmas visits and decorating share the device postprocessing preference
   try {
     const { rerender } = render(<SpaceStudioPage {...props} clubhouse={clubhouse} />);
     act(() => sceneProps.onStatusChange("ready"));
-    fireEvent.click(openSettings("메뉴 펼치기"));
+    fireEvent.click(openSettings(/메뉴 펼치기/));
     expect(sceneProps.postProcessing).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "닫기" }));
     rerender(<SpaceStudioPage {...props} clubhouse={{ ...clubhouse, mode: "decorate" }} />);
-    const toggle = openSettings("메뉴");
+    const toggle = openSettings("아지트 꾸미기 메뉴");
     expect(toggle).toBeChecked();
     fireEvent.click(toggle);
     expect(sceneProps.postProcessing).toBe(false);
@@ -677,6 +677,7 @@ test("immersive links honor the same keep editing, discard and retry choices as 
   render(<SpaceStudioPage {...props} />);
   const click = name => fireEvent.click(screen.getByRole("button", { name }));
   const leave = () => fireEvent.click(screen.getByRole("link", { name: "모임 수정" }));
+  click("아지트 꾸미기 메뉴");
   click("공간 이름 편집");
   const change = value => fireEvent.change(screen.getByRole("textbox", { name: "공간 이름" }), { target: { value } });
   change("남겨 둘 배치");
@@ -887,9 +888,14 @@ test.each(["a", "b", "c", "d", "e"])("layout %s integrates the full studio catal
   click("가구 추가");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(sceneProps.editable).toBe(true);
-  const search = screen.getByRole("textbox", { name: "가구와 시설 검색" });
   expect(screen.getByRole("group", { name: "에셋 모음" })).toBeVisible();
+  expect(screen.queryByRole("group", { name: "새 가구를 놓을 곳" })).not.toBeInTheDocument();
+  click("가구·조명");
+  expect(screen.queryByRole("group", { name: "에셋 모음" })).not.toBeInTheDocument();
   expect(screen.getByRole("group", { name: "새 가구를 놓을 곳" })).toBeVisible();
+  click("카테고리로 돌아가기");
+  expect(screen.getByRole("button", { name: "가구·조명" })).toHaveFocus();
+  const search = screen.getByRole("textbox", { name: "가구와 시설 검색" });
   fireEvent.change(search, { target: { value: "없는가구" } });
   expect(screen.getByText("조건에 맞는 가구가 없어요.")).toBeVisible();
   click("필터 초기화");
@@ -935,7 +941,7 @@ test("immersive editor keeps real save and edit history, and keeps the draft whe
   expect(sceneProps.room.name).toBe(props.initialRoom.name);
   clickButton("다시 실행");
   expect(name).toHaveValue("다시 저장할 배치");
-  clickButton("꾸미기 나가기");
+  clickButton("완료");
   const confirmExit = screen.getByRole("dialog", { name: "변경한 배치를 저장할까요?" });
   expect(sceneProps.editable).toBe(false);
   fireEvent.click(within(confirmExit).getByRole("button", { name: "저장 후 나가기" }));
@@ -943,7 +949,7 @@ test("immersive editor keeps real save and edit history, and keeps the draft whe
   expect(sceneProps.room.name).toBe("다시 저장할 배치");
   expect(props.clubhouse.onModeChange).not.toHaveBeenCalled();
 
-  clickButton("꾸미기 나가기");
+  clickButton("완료");
   await act(async () => clickButton("저장 후 나가기"));
   expect(props.onSave).toHaveBeenCalledTimes(2);
   expect(props.onSave.mock.calls[1][0].name).toBe("다시 저장할 배치");
@@ -957,26 +963,39 @@ test("immersive editor can keep editing or discard before returning to the group
     hudLayout: "d", onHudLayoutChange: jest.fn() };
   render(<SpaceStudioPage {...props} />);
   const clickButton = name => fireEvent.click(screen.getByRole("button", { name, exact: true }));
-  clickButton("메뉴");
+  clickButton("아지트 꾸미기 메뉴");
   clickButton("화면과 소리");
   fireEvent.change(screen.getByLabelText("조작 화면 디자인"), { target: { value: "b" } });
   expect(props.clubhouse.onHudLayoutChange).toHaveBeenCalledWith("b");
   clickButton("메뉴로 돌아가기");
   clickButton("모임 음악");
   expect(mockOpenMusic).toHaveBeenCalledTimes(1);
+  clickButton("아지트 꾸미기 메뉴");
   clickButton("공간 이름 편집");
   fireEvent.change(screen.getByRole("textbox", { name: "공간 이름" }), { target: { value: "버릴 배치" } });
-  clickButton("메뉴");
-  clickButton("웹 상세로 돌아가기");
+  clickButton("아지트 꾸미기 메뉴");
+  clickButton("아지트 나가기");
   clickButton("계속 꾸미기");
   expect(props.clubhouse.onExit).not.toHaveBeenCalled();
   expect(sceneProps.room.name).toBe("버릴 배치");
-  clickButton("메뉴");
-  clickButton("웹 상세로 돌아가기");
+  clickButton("아지트 꾸미기 메뉴");
+  clickButton("아지트 나가기");
   clickButton("저장 안 함");
   expect(props.onSave).not.toHaveBeenCalled();
   expect(props.clubhouse.onExit).toHaveBeenCalledTimes(1);
   expect(sceneProps.room.name).toBe(props.initialRoom.name);
+});
+
+test("the visitor menu keeps unread messages visible without offering unauthorized editing", () => {
+  const props = options();
+  props.clubhouse = { ...props.clubhouse, presentation: "immersive", canDecorate: false, canChat: true, unreadCount: 2 };
+  render(<SpaceStudioPage {...props} />);
+  act(() => sceneProps.onStatusChange("ready"));
+  const menu = screen.getByRole("button", { name: /메뉴 펼치기.*읽지 않은 메시지 있음/ });
+  expect(menu).toHaveAttribute("data-ph-capture-attribute-action", "group_playbar_toggle");
+  fireEvent.click(menu);
+  expect(screen.queryByRole("button", { name: "아지트 꾸미기" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "모임 채팅, 읽지 않은 메시지 2개" })).toHaveAttribute("data-unread");
 });
 
 test("an open visitor list refreshes when the headcount stays the same", () => {
@@ -988,6 +1007,7 @@ test("an open visitor list refreshes when the headcount stays the same", () => {
   render(<SpaceStudioPage {...props} />);
   act(() => sceneProps.onStatusChange("ready"));
   fireEvent.click(screen.getByRole("button", { name: /참여자 1명/ }));
+  fireEvent.click(screen.getByRole("button", { name: "함께 있는 사람" }));
   const list = screen.getByRole("dialog", { name: "함께 있는 사람" });
   expect(list).toHaveTextContent("소라");
   act(() => mockRuntime.store.apply({ ...snapshot, type: "ROOM_STATE", controlSeq: 2,
@@ -1005,9 +1025,11 @@ test("immersive visits open the shared settings, playback and activity actions",
   render(<SpaceStudioPage {...props} />);
   act(() => sceneProps.onStatusChange("ready"));
   expect(sceneProps).toMatchObject({ dragLook: true, walkInputBlocked: false });
+  expect(screen.queryByRole("button", { name: "아지트 나가기" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "아지트 꾸미기" })).not.toBeInTheDocument();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   const clickButton = name => fireEvent.click(screen.getByRole("button", { name, exact: true }));
-  clickButton("메뉴 펼치기");
+  fireEvent.click(screen.getByRole("button", { name: /메뉴 펼치기/ }));
   clickButton("화면과 소리");
   expect(sceneProps.walkInputBlocked).toBe(true);
   expect(screen.getByLabelText("조작 화면 디자인")).toHaveValue("d");
@@ -1019,18 +1041,20 @@ test("immersive visits open the shared settings, playback and activity actions",
   fireEvent.click(screen.getByRole("switch", { name: "음악" }));
   expect(props.clubhouse.toggleMuted).toHaveBeenCalledTimes(1);
   clickButton("닫기");
-  clickButton("메뉴 펼치기");
+  fireEvent.click(screen.getByRole("button", { name: /메뉴 펼치기/ }));
   clickButton("화면과 소리");
   clickButton("시점 초기화");
   expect(sceneProps.walkCommand?.action).toBe("reset");
-  clickButton("메뉴 펼치기");
+  fireEvent.click(screen.getByRole("button", { name: /메뉴 펼치기/ }));
   clickButton("모임 소식");
   expect(props.clubhouse.onOpenFeature).toHaveBeenCalledWith("dashboard");
   expect(sceneProps.walkInputBlocked).toBe(false);
-  clickButton("웹 상세로 돌아가기");
+  fireEvent.click(screen.getByRole("button", { name: /메뉴 펼치기/ }));
+  clickButton("아지트 나가기");
   expect(props.clubhouse.onExit).not.toHaveBeenCalled();
   clickButton("취소");
-  clickButton("웹 상세로 돌아가기");
+  fireEvent.click(screen.getByRole("button", { name: /메뉴 펼치기/ }));
+  clickButton("아지트 나가기");
   clickButton("나가기");
   expect(props.clubhouse.onExit).toHaveBeenCalledTimes(1);
 });
@@ -1049,7 +1073,7 @@ test("the immersive share menu confirms before browser capture and stops only th
   try {
     const { rerender } = render(roomView(false));
     act(() => sceneProps.onStatusChange("ready"));
-    click("메뉴 펼치기");
+    fireEvent.click(screen.getByRole("button", { name: /메뉴 펼치기/ }));
     expect(screen.queryByRole("button", { name: "화면 공유" })).toBeNull();
     rerender(roomView(true));
     click("화면 공유");
@@ -1058,7 +1082,7 @@ test("the immersive share menu confirms before browser capture and stops only th
     click("화면 공유");
     click("취소");
     expect(getDisplayMedia).not.toHaveBeenCalled();
-    click("메뉴 펼치기");
+    fireEvent.click(screen.getByRole("button", { name: /메뉴 펼치기/ }));
     click("화면 공유");
     await act(async () => click("공유 시작"));
     expect(getDisplayMedia).toHaveBeenCalledTimes(1);
@@ -1066,7 +1090,7 @@ test("the immersive share menu confirms before browser capture and stops only th
 
     act(() => mockRuntime.store.apply({ type: "ROOM_SNAPSHOT", selfId: "1", serverTime: 1000, participants: [],
       screenShares: [{ assetId: projector.id, shareId: "my-share", presenterMemberId: "1", status: "LIVE" }] }));
-    click("메뉴 펼치기");
+    fireEvent.click(screen.getByRole("button", { name: /메뉴 펼치기/ }));
     click("화면 공유 종료");
     expect(mockSharedCommand).not.toHaveBeenCalledWith({ action: "STOP_SCREEN_SHARE", shareId: "my-share" });
     click("공유 종료");
