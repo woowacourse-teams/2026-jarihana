@@ -531,31 +531,57 @@
 }
 
 
+.group-music__hero-slot,
+.group-music__header-slot[data-music-hero] > .group-music {
+  --music-surface: #0b0d0d;
+  --music-raised: #222a29;
+  --music-ink: #f4f7f6;
+  --music-muted: #aebcba;
+  --music-line: #343e3c;
+  --music-accent: #a1e1d9;
+  --music-accent-ink: #102824;
+}
+
 .group-music__hero-slot:empty { display: none; }
 .group-music__hero-slot {
   width: max-content;
   max-width: min(224px, 45vw);
   pointer-events: auto;
-  color: var(--studio-ink);
+  color: var(--music-ink);
 }
 .group-music__hero-slot .group-music__mini--header {
-  border: 1px solid var(--studio-line);
+  padding: 1px;
+  border: 0;
   border-radius: 13px;
-  background: var(--studio-panel);
-  box-shadow: var(--studio-shadow);
+  background: var(--music-surface);
+}
+.group-music__hero-slot .group-music__mini--header button { border-radius: 12px; }
+.group-music__hero-slot .group-music__mini--header button:hover:not(:disabled) {
+  background: var(--music-raised);
+}
+.group-music__hero-slot .group-music__mini--header button:active:not(:disabled) {
+  background: var(--music-line);
+}
+.group-music__hero-slot .group-music__mini--header button:focus-visible {
+  outline-color: var(--music-accent);
+}
+.group-music__header-slot[data-music-hero] .group-music--expanded :is(.group-music__add, .group-music__primary):hover:not(:disabled) {
+  background-color: #c4eee8;
 }
 .group-music__hero-slot .group-music__mini-title { padding-inline: 6px 4px; }
 .group-music__hero-slot .group-music__mini-title > .group-music__hero-art {
   flex: 0 0 52px;
   height: 29.25px;
   border-radius: var(--radius-sm);
-  background: var(--studio-panel-inset);
+  background: var(--music-raised);
 }
 .group-music__header-slot[data-music-hero] { flex: 0; min-width: 0; }
 .group-music__header-slot[data-music-hero] > .group-music--expanded {
   position: fixed;
   inset: clamp(var(--header-height), calc(var(--music-hero-bottom) + 8px), 36dvh) var(--music-hero-right, 12px) auto auto;
   max-height: 60dvh;
+  border: 0;
+  box-shadow: none;
 }
 
 /* Keep one mounted iframe when moving between the hero and the clubhouse HUD. */
@@ -587,4 +613,27 @@
 
 .group-music__header-slot[data-music-hero] > .group-music--compact {
   clip-path: inset(max(0px, calc(var(--header-height) - var(--music-hero-y, -100px))) 0 0);
+}
+
+.group-music__header-slot[data-music-hero-offscreen] > .group-music {
+  clip-path: inset(100%);
+  pointer-events: none;
+}
+
+/* Do not pin the open list to the navbar or discard its draft as the hero scrolls away. */
+.group-music__header-slot[data-music-hero-offscreen] > .group-music--expanded {
+  visibility: hidden;
+}
+
+/* The mini player and the artwork must share the browser's scroll position, not
+   two snapshots of it taken before and after a JavaScript scroll callback. */
+@supports (top: anchor(top)) and (position-anchor: --music-hero-art) {
+  .group-music__hero-art { anchor-name: --music-hero-art; }
+
+  .group-music__header-slot[data-music-hero] > .group-music--compact {
+    position-anchor: --music-hero-art;
+    top: anchor(top, var(--music-hero-y, -100px));
+    left: anchor(left, var(--music-hero-x, -100px));
+    position-visibility: anchors-visible;
+  }
 }

@@ -60,7 +60,8 @@ body:has(.group-clubhouse--expanded, .group-clubhouse[data-camera-flight], .spac
 .space-studio.space-studio--overlay,
 .group-clubhouse,
 .ui-dialog:is(.clubhouse-content-dialog, .clubhouse-play-help-dialog, .screen-share-settings),
-body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo)) .group-music {
+body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo))
+  .group-music:where(:not(.group-music__header-slot[data-music-hero] > .group-music)) {
   --studio-ink: #233633;
   --studio-muted: #394b47;
   --studio-accent: #35675f;
@@ -109,7 +110,8 @@ body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo)) 
 .group-clubhouse__collapse,
 .group-clubhouse__lens,
 .ui-dialog:is(.clubhouse-content-dialog, .clubhouse-play-help-dialog),
-body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo)) .group-music {
+body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo))
+  .group-music:where(:not(.group-music__header-slot[data-music-hero] > .group-music)) {
   -webkit-backdrop-filter: var(--studio-glass-filter);
   backdrop-filter: var(--studio-glass-filter);
 }
@@ -118,7 +120,8 @@ body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo)) 
   .space-studio.space-studio--overlay,
   .group-clubhouse,
   .ui-dialog:is(.clubhouse-content-dialog, .clubhouse-play-help-dialog),
-  body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo)) .group-music {
+  body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo))
+  .group-music:where(:not(.group-music__header-slot[data-music-hero] > .group-music)) {
     --studio-panel: #eef1f0;
     --studio-panel-inset: #e4e9e7;
   }
@@ -128,7 +131,8 @@ body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo)) 
   .space-studio.space-studio--overlay,
   .group-clubhouse,
   .ui-dialog:is(.clubhouse-content-dialog, .clubhouse-play-help-dialog),
-  body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo)) .group-music {
+  body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo))
+  .group-music:where(:not(.group-music__header-slot[data-music-hero] > .group-music)) {
     --studio-panel: #eef1f0;
     --studio-panel-inset: #e4e9e7;
     --studio-glass-filter: none;
@@ -142,7 +146,8 @@ body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo)) 
   color: var(--studio-ink);
 }
 
-body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo)) .group-music {
+body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo))
+  .group-music:where(:not(.group-music__header-slot[data-music-hero] > .group-music)) {
   --music-surface: var(--studio-panel);
   --music-raised: var(--studio-panel-inset);
   --music-ink: var(--studio-ink);
