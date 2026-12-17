@@ -289,6 +289,13 @@ export function createRemotePlayers(scene, render, getRoom = () => null, prepare
   }
 
   return {
+    cullProps(occlusion) {
+      if (!layer.visible) return;
+      for (const { model } of objects.values()) occlusion.hideProp(model);
+      for (const { model, prop } of players.values()) {
+        if (model.visible && prop) occlusion.hideProp(prop);
+      }
+    },
     setSpeech(messages, factory) {
       speechMessages = messages;
       makeSpeech = factory;

@@ -10,6 +10,7 @@ import { createChristmasNoticeBoard, NOTICE_BOARD_SIZE } from "./christmasNotice
 import { createChristmasTreeSign } from "./christmasTreeSign";
 import { createChristmasGiftGlow } from "./christmasGiftGlow";
 import { highlightRadius, indexProximityHighlights } from "../proximityHighlights.js";
+import { createSnowmanBatches } from "./christmasSnowmanBatches";
 import { drawSnowmanDetails } from "./christmasSnowmanDetails";
 import { createChristmasFireworks } from "./christmasFireworks";
 import { CHRISTMAS_GIFT_IGNITION_MS } from "../roomPlayTiming.js";
@@ -24,7 +25,7 @@ const LEGACY_HIGHLIGHTS = {
 const GIFT_LID_OPEN_ANGLE = -Math.PI * .62;
 const GIFT_LID_MOTION_MS = 260;
 const SNOWMAN_PATCH_SIZE = 40;
-const SNOWMAN_DETAIL_DISTANCE = 48;
+const SNOWMAN_DETAIL_DISTANCE = 38;
 
 function addMesh(parent, geometry, material, x, y, z, scale) {
   const mesh = new THREE.Mesh(geometry, material);
@@ -192,9 +193,9 @@ function createSnowmen(placements, huntModels, compact) {
   }
   const paint = material("#ffffff");
   const simplifiedShapes = compact && new Map([
-    [sphere, new THREE.SphereGeometry(1, 6, 4)],
-    [cylinder, new THREE.CylinderGeometry(1, 1, 1, 6)],
-    [cone, new THREE.ConeGeometry(1, 1, 5)],
+    [sphere, new THREE.SphereGeometry(1, 4, 3)],
+    [cylinder, new THREE.CylinderGeometry(1, 1, 1, 4)],
+    [cone, new THREE.ConeGeometry(1, 1, 4)],
     [box, box]
   ]);
   for (const { x, z, models } of patches.values()) {
@@ -259,6 +260,8 @@ export function createChristmasWorld(scene, configuration, onReady, { compact = 
   const snowmanTargets = configuration.snowmen.map(placement => interaction("snowman", placement, 1.15, 1.65));
   const snowmen = createSnowmen(configuration.snowmen, huntModels, compact);
   group.add(snowmen);
+  const snowmanBatches = createSnowmanBatches(snowmen);
+  if (snowmanBatches) group.add(snowmanBatches.group);
   const giftLids = new Map();
   const openingGifts = new Map();
   const openedGiftIds = new Set();
@@ -475,6 +478,7 @@ export function createChristmasWorld(scene, configuration, onReady, { compact = 
   }
   return {
     group, setState, targets, letterAt,
+    updateSnowmen: snowmanBatches?.update,
     nearbyHighlights,
     playGiftGlow(id) {
       if (readOnly) return;

@@ -17,6 +17,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { capabilitiesFor, furnitureType } from "../../features/group-space/furnitureCatalog.js";
 import { assetType, ACCENT_COLORS, CATALOG, placedItemElevation, DEFAULT_ATMOSPHERE, THEMES, canPlace, footprint, isFixedMapItem, snapPosition } from "./roomState";
 import { climbingPanelBacking, createFurniture, createMascot, createRoomShell, disposeObject } from "./roomModels";
+import { createRoomDetail } from "./roomDetail";
 import { batchRoomDetails } from "./roomStaticParts";
 import { createVisitBatches } from "./roomVisitBatches";
 import { createRoomLighting } from "./roomLighting";
@@ -164,6 +165,10 @@ export function createRoomScene(container, callbacks) {
 
   const objects = new Map();
   const crewBenches = [];
+  // At most one row refresh per frame across the room. RGBA16F plus depth
+  // occupies up to 12 MiB for all benches combined.
+  const crewViews = { scene, renderer, remainingPixels: 1024 * 1024, lighting: 0, captured: false, outside: [], partial: [] };
+  const crewProjection = new THREE.Matrix4();
   const displays = new Map();
   const avatarVideos = createAvatarVideos(render);
 
@@ -238,28 +243,39 @@ export function createRoomScene(container, callbacks) {
     visitBatches?.dispose();
     visitBatches = undefined;
   }
-  function restoreDrawState() {
-    visitBatches?.restore();
-    wallOcclusion?.restore();
+  const roomDetail = createRoomDetail();
+  scene.userData.roomDetail = roomDetail;
+
+  function updateOcclusion(camera) {
+    wallOcclusion ??= createWallOcclusion(shell, objectLayer, christmasWorld?.group, identityLayer, mascotLayer, greetingLayer);
+    wallOcclusion.update(camera);
+    return wallOcclusion;
   }
+
   // The renderer has updated both camera and yard transforms before building the draw list.
-  scene.onBeforeRender = (_renderer, _scene, camera) => {
+  scene.onBeforeRender = (_renderer, _scene, camera, target) => {
     const walking = camera === walkthrough.camera && Boolean(shell);
     if (walking) {
-      wallOcclusion ??= createWallOcclusion(shell, objectLayer, mascotLayer, identityLayer);
-      wallOcclusion.update(camera);
+      if (!crewViews.occlusion) updateOcclusion(camera);
       // Occluded scenery can still cast visible shadows.
       if (!renderer.shadowMap.needsUpdate) {
-        wallOcclusion.hideParts();
+        wallOcclusion.hideParts(camera, target);
+        remotePlayers.cullProps(wallOcclusion);
         if (callbacks.isPlayMode?.()) {
           visitBatches ??= createVisitBatches(scene, shell, objectLayer, mascotLayer, identityLayer);
-          visitBatches.show(camera);
         }
       }
     }
+    if (!renderer.shadowMap.needsUpdate) roomDetail.apply(camera, renderer.domElement.height, walking ? wallOcclusion : undefined);
+    if (walking && !renderer.shadowMap.needsUpdate && callbacks.isPlayMode?.()) visitBatches?.show(camera);
+    christmasWorld?.updateSnowmen?.(walking ? camera : undefined, renderer.shadowMap.needsUpdate ? undefined : target);
     christmasYard?.userData.updateForest?.(camera, renderer.domElement.height, walking ? wallOcclusion : undefined);
   };
-  scene.onAfterRender = restoreDrawState;
+  scene.onAfterRender = () => {
+    visitBatches?.restore();
+    roomDetail.restore();
+    wallOcclusion?.restore();
+  };
   let signs = [];
   let islandGround;
   let christmasWorld;
@@ -448,7 +464,21 @@ export function createRoomScene(container, callbacks) {
       renderer.setDrawingBufferSize(renderWidth, renderHeight, pixelRatio);
     }
     christmasWorld?.animate(time, activeCamera, getRoomLayout(room).building);
-    for (const bench of crewBenches) bench.userData.updateCrewDetail?.(activeCamera, renderer.domElement.height);
+    crewViews.direct = scene.userData.developerTools?.directAvatars() ?? false;
+    crewViews.captured = false;
+    crewViews.outside.length = 0;
+    crewViews.partial.length = 0;
+    // Skip even the offscreen capture of a row fully behind a wall.
+    crewViews.occlusion = undefined;
+    if (wallOcclusion && crewBenches.length && options.walking && !options.flying && activeCamera === walkthrough.camera &&
+      shell && !renderer.shadowMap.needsUpdate) {
+      activeCamera.updateMatrixWorld();
+      crewViews.occlusion = updateOcclusion(activeCamera);
+    }
+    for (const bench of crewBenches) {
+      bench.userData.updateCrewDetail?.(activeCamera, renderer.domElement.height);
+      bench.userData.updateCrewRows?.(activeCamera, options.walking && !options.flying ? crewViews : undefined);
+    }
     if (activeCamera === walkthrough.camera) walkthrough.updateFireworkLook(time);
     const position = !options.flying && view === "firstPerson" && !walkMenuOpen &&
       activeCamera === walkthrough.camera && walkthrough.interactionPosition();
@@ -467,11 +497,23 @@ export function createRoomScene(container, callbacks) {
       ? [shell, objectLayer] : undefined;
     try {
       avatarVideos.beginFrame();
+      // Cull a whole row before Three tests each of its component meshes.
+      for (const row of crewViews.outside) row.visible = false;
+      // Row captures must see every instance, including offscreen hands.
+      if (crewViews.partial.length) {
+        crewProjection.multiplyMatrices(activeCamera.projectionMatrix, activeCamera.matrixWorldInverse);
+        for (const { mesh, visibility } of crewViews.partial) {
+          if (mesh.parent.visible) visibility.apply(crewProjection);
+        }
+      }
       rendering.render(activeCamera, room?.atmosphere || DEFAULT_ATMOSPHERE,
         { ...options, continuousGlow: Boolean(shell?.userData.startrackLighting), highlight, stillRoots });
     } finally {
+      crewViews.occlusion = undefined;
+      for (const { visibility } of crewViews.partial) visibility.restore();
+      for (const row of crewViews.outside) row.visible = true;
       // A failed WebGL draw can skip the scene's onAfterRender hook.
-      restoreDrawState();
+      scene.onAfterRender();
     }
   }
 
@@ -594,16 +636,20 @@ export function createRoomScene(container, callbacks) {
     window.clearTimeout(christmasTimer);
     christmasWorld?.dispose();
     christmasWorld = undefined;
+    wallOcclusion = undefined;
     if (room) rebuildInteractionTargets();
     if (!key) { walkthrough.refreshInteractions(); render(); return; }
     import("./christmas/christmasWorld").then(({ createChristmasWorld }) => {
       if (disposed || generation !== christmasGeneration) return;
       christmasWorld = createChristmasWorld(scene, christmasEvent.configuration, () => {
         if (disposed || generation !== christmasGeneration) return;
+        wallOcclusion = undefined;
+        roomDetail.add(christmasWorld.group);
         walkthrough.refreshInteractions();
         renderer.shadowMap.needsUpdate = true;
         render();
       }, { compact });
+      wallOcclusion = undefined;
       christmasWorld.setState(christmasEvent.state, christmasEvent.readOnly, christmasEvent.sharedGiftIds);
       rebuildInteractionTargets();
       walkthrough.refreshInteractions();
@@ -923,6 +969,13 @@ export function createRoomScene(container, callbacks) {
     }
   }
 
+  // All room templates and placed models pass through here after the bake.
+  // Live actors and dynamic instance batches manage their own geometry.
+  function prepareStaticModel(root) {
+    batchRoomDetails(root);
+    roomDetail.add(root);
+  }
+
   function rebuildShell(nextRoom) {
     gardenChanges.clear();
     detachFurnitureScreen(STARTRACK_STAGE_SCREEN.id);
@@ -945,11 +998,11 @@ export function createRoomScene(container, callbacks) {
     shell = floorPlan ? createStartrackFloor(false, winterYard, layout.compactStage === true).root : createRoomShell({ floorColor: colors.floor, wallColor: colors.wall,
       [ROOM_BLUEPRINT]: nextRoom[ROOM_BLUEPRINT], template: nextRoom.template, version: nextRoom.version, atmosphere: nextRoom.atmosphere, onSurfaceReady: render, accentColor: nextRoom.accentColor, matColor: nextRoom.matColor });
     applyBakedWallOcclusion(shell, nextRoom.template, geometryVersion(nextRoom));
-    batchRoomDetails(shell);
     signs = ["exterior-tenant-lettering", "entry-led-sign"].map((name) => shell.getObjectByName(name)).filter(Boolean);
     islandGround = shell.getObjectByName("floating-island");
     christmasYard = winterYard ? createChristmasYard(layout, render) : null;
     if (christmasYard) shell.add(christmasYard);
+    prepareStaticModel(shell);
     if (!floorPlan) shell.add(createRoomCeilingLighting(layout));
     scene.add(shell);
   }
@@ -1079,9 +1132,11 @@ export function createRoomScene(container, callbacks) {
         }
       }
     }
+    roomDetail.add(identityLayer);
   }
 
   function rebuildMascots(nextRoom) {
+    wallOcclusion = undefined;
     if (mascotLayer) { scene.remove(mascotLayer); disposeObject(mascotLayer); }
     mascotLayer = new THREE.Group();
     // Decorative occupants follow actual stools, never implied online members.
@@ -1096,7 +1151,7 @@ export function createRoomScene(container, callbacks) {
       character.rotation.y = Math.PI - fit.yaw;
       mascotLayer.add(character);
     });
-    batchRoomDetails(mascotLayer);
+    prepareStaticModel(mascotLayer);
     mascotLayer.visible = !realtime;
     scene.add(mascotLayer);
   }
@@ -1138,6 +1193,7 @@ export function createRoomScene(container, callbacks) {
   }
 
   function clearGreetings() {
+    wallOcclusion = undefined;
     if (!greetingLayer) return;
     greetingLayer.userData.disposeAvatars();
     disposeObject(greetingLayer);
@@ -1150,6 +1206,7 @@ export function createRoomScene(container, callbacks) {
     greetingLayer = createRoomGreeters(
       room, greetingMembers, presentedFrontage && roomArchitectureStyle(room) === "startrack", updateLighting.applyMaterial
     );
+    roomDetail.add(greetingLayer);
     scene.add(greetingLayer);
     updateGreetingVisibility();
   }
@@ -1319,12 +1376,15 @@ export function createRoomScene(container, callbacks) {
         object.userData.originalScale = object.scale.clone();
         applyAssetAppearance(object, { ...item, color: item.kind === "lowEdgeLight" ? undefined : color });
         applyBakedFurnitureOcclusion(object, item.kind);
-        batchRoomDetails(object);
+        prepareStaticModel(object);
         const common = commonFunctionForItem(item);
         if (common) object.add(commonFunctionMarker(common, furnitureType(item.kind).height));
         if (!furnitureType(item.kind)?.mount && !["rug", "loungeRug"].includes(item.kind)) object.add(furnitureContactShadow(item.kind));
         object.userData.modelKey = modelKey;
         object.userData.itemId = item.id;
+        object.userData.roomProp = Boolean(type?.prop);
+        object.userData.roomFurnishing = Boolean(type && !type.prop && !type.walkableHeight &&
+          !type.connectedSurface && item.kind !== STARTRACK_CREW_BENCH);
         objectLayer.add(object);
         objects.set(item.id, object);
       }
@@ -1447,6 +1507,7 @@ export function createRoomScene(container, callbacks) {
       skyOrb.update(outdoorLight, outdoorLightSource.position, presentedFrontage);
       renderer.shadowMap.needsUpdate = true;
       lastAtmosphere = atmosphereKey;
+      crewViews.lighting++;
     }
     sceneLights.sync();
   }
@@ -1793,6 +1854,7 @@ export function createRoomScene(container, callbacks) {
       renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
       renderer.domElement.removeEventListener("wheel", onWheel);
       renderer.domElement.removeEventListener("contextmenu", onContextMenu);
+      roomDetail.dispose();
       rendering.dispose();
       horizon.dispose();
       skyOrb.dispose();

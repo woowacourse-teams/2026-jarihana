@@ -564,7 +564,7 @@ export function createInteriorEnvelope(bounds, color, wallMaterial, floorContact
       (tint === color.concrete || tint === color.plaster ? wallMaterial?.(tint) : undefined) ??
       new THREE.MeshStandardMaterial({ color: tint, roughness: 0.88 });
     const mesh = new THREE.InstancedMesh(cube, surface, matrices.length);
-    if (tint === color.concrete || tint === color.plaster) mesh.userData.wallBoxes = true;
+    if (tint === color.concrete || tint === color.plaster || tint === palette.ceiling) mesh.userData.wallBoxes = true;
     if (tint === lightColor) mesh.userData.roomGeneralBulb = true;
     matrices.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
     mesh.receiveShadow = true;

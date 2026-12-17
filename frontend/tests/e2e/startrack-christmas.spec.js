@@ -666,9 +666,11 @@ for (const blocked of [false, true]) {
     }));
     await page.goto(`/groups/${group.id}/space`);
     const guide = page.getByRole("dialog", { name: "스타트랙 크리스마스" });
-    await guide.getByRole("button", { name: "현황판 보기" }).click({ timeout: 90_000 });
+    await expect(guide).toBeVisible({ timeout: 90_000 });
+    await guide.getByRole("button", { name: "현황판 보기" }).click();
     const board = page.getByRole("dialog", { name: "크리스마스 현황판" });
     await board.getByRole("button", { name: "닫기", exact: true }).click();
+    await expect(board).toBeHidden();
     await page.getByRole("button", { name: "메뉴 펼치기" }).click();
     await page.getByRole("button", { name: "아지트 꾸미기", exact: true }).click();
     if (!blocked) {
