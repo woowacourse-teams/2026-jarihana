@@ -340,6 +340,8 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const mobileCamera = immersiveEditor && touch;
   const [playOverlay, setPlayOverlay] = useState(null);
   const [playToolsTarget, setPlayToolsTarget] = useState(null);
+  const [youtubeWidgetAvailable, setYoutubeWidgetAvailable] = useState(false);
+  const [youtubeWidgetTarget, setYoutubeWidgetTarget] = useState(null);
   const [sceneReady, setSceneReady] = useState(false);
   const [effectsMuted, setEffectsMuted] = useState(false);
   const [postProcessing, setPostProcessing] = useState(() => {
@@ -447,6 +449,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
     if (!immersive || !canPresent || realtimeStatus.status !== "connected") return null;
     return stageScreen ?? canvasRoom.items.find(item => capabilitiesFor(item.kind).capabilities.includes("screenShare"));
   }, [immersive, canPresent, realtimeStatus.status, stageScreen, canvasRoom.items]);
+  const youtubeShare = shares.find(entry => entry.youtube);
   const ownShare = shares.find(entry => entry.presenterMemberId === String(memberId));
   const screenShare = ownShare && canPresent ? { active: true, confirm: () => stopOwnShare(ownShare) }
     : menuScreen && !share && !media.local
@@ -462,8 +465,9 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const christmasVisit = Boolean(playMode && christmasConfiguration);
   const christmasActive = Boolean(christmasVisit && memberId && christmasEvent);
   const visitDiscovery = useVisitDiscovery();
-  const playInputBlocked = playMode && Boolean(clubhouse?.inputBlocked || playOverlay || visitDiscovery.lesson || capturedPhoto ||
+  const playSceneBlocked = playMode && Boolean(clubhouse?.inputBlocked || (playOverlay && playOverlay !== "roomChat") || visitDiscovery.lesson || capturedPhoto ||
     openProjector || shareListOpen || media.local?.phase === "selecting");
+  const playInputBlocked = playSceneBlocked || (playMode && playOverlay === "roomChat");
   const christmasReady = christmasVisit && sceneReady && !clubhouse?.cameraFlight && !playInputBlocked;
   const christmas = useChristmasActivities(christmasEvent, {
     confirmGift: immersive,
@@ -1470,13 +1474,11 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
             void controller.start(openProjector.id, settings);
             setProjector(null);
           }} />}
-        {openProjector && share?.youtube && share.assetId === openProjector.id &&
-          <YoutubeWatchDialog key={share.shareId} share={share} runtime={mediaRuntime}
-            canControl={canPresent && share.presenterMemberId === String(memberId)} onClose={() => setProjector(null)} />}
         {openProjector && !projector.youtube && !(share?.youtube && share.assetId === openProjector.id) &&
           (!projector.settings || share || !canPresent) &&
           <ProjectorDialog assetId={openProjector.id} memberId={String(memberId)} connected={realtimeStatus.status === "connected"} canPresent={canPresent}
             share={share} media={dialogMedia} controller={controller} onClose={() => setProjector(null)}
+            onShareSettings={() => setProjector({ assetId: openProjector.id, controller, settings: true })}
             onYoutube={() => setProjector({ assetId: openProjector.id, controller, youtube: true })}
             onInfo={openProjector === stageScreen || !clubhouse ? undefined : () => clubhouse.onOpenFeature("info", openProjector)} />}
         {openProjector && projector.youtube && !(share?.youtube && share.assetId === openProjector.id) &&
@@ -1502,11 +1504,19 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
           onWalkTravel={guideAvailable ? visitDiscovery.onTravel : undefined}
           onVisitTarget={immersive && playMode && visitDiscovery.active ? visitDiscovery.setScene : undefined}
           visitHint={visitHint} onOpenVisitHint={guideAvailable ? visitDiscovery.open : undefined}
-          playMode={playMode} postProcessing={webPreview || postProcessing} walkInputBlocked={walkInputBlocked} walkGuideOpen={walkGuideOpen} effectsMuted={effectsMuted} preserveWalkPose={Boolean(clubhouse && !webPreview)}
+          playMode={playMode} postProcessing={!webPreview && postProcessing} walkInputBlocked={walkInputBlocked} youtubeProjectionBlocked={playSceneBlocked || Boolean(christmas.dialog)} walkGuideOpen={walkGuideOpen} effectsMuted={effectsMuted} preserveWalkPose={Boolean(clubhouse && !webPreview)}
           christmasEvent={christmasScene} onChristmasInteraction={christmasVisit ? christmas.interact : undefined}
           studioWideAngle={canEdit ? studioWideAngle : 0} studioCameraTurn={studioCameraTurn}
           onStatusChange={updateSceneStatus} realtime={sceneRealtime} realtimeStatus={realtimeStatus}
           onCapture={setCapturedPhoto} onSharedLighting={setGeneralLighting} projection={projections}
+          youtubeWidgetTarget={youtubeWidgetTarget} onYoutubeWidgetAvailable={setYoutubeWidgetAvailable}
+          youtube={mediaRuntime && youtubeShare ? { share: youtubeShare, runtime: mediaRuntime,
+            canControl: canPresent,
+            canStop: canPresent && youtubeShare.presenterMemberId === String(memberId),
+            singleShare: shares.length === 1,
+            onOpenControls: () => openShareDetails(youtubeShare),
+            controlsOpen: Boolean(openProjector?.id === youtubeShare.assetId && share?.shareId === youtubeShare.shareId),
+            onClose: () => setProjector(null) } : undefined}
           presentingScreen={media.local?.phase === "presenting"} nearbyVideos={nearby.media.videos}
           onOpenPresentation={shares.length && mediaRuntime ? () => {
             if (shares.length === 1) openShareDetails(shares[0]);
@@ -1526,7 +1536,8 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
           roomConnected={realtimeStatus.status === "connected"} roomPlay={shared && realtimeStatus.roomPlay}
           practicePlay={christmasVisit && !sceneRealtime}
           onDecorate={editPermission && clubhouse?.canDecorate !== false ? toggleSpaceMode : undefined}
-          musicWidget={musicWidget} musicMuted={clubhouse?.muted} onToggleMusicMuted={clubhouse?.toggleMuted}
+          musicWidget={musicWidget} youtubeWidgetAvailable={youtubeWidgetAvailable}
+          youtubeWidgetRef={setYoutubeWidgetTarget} musicMuted={clubhouse?.muted} onToggleMusicMuted={clubhouse?.toggleMuted}
           effectsMuted={effectsMuted} onToggleEffectsMuted={() => setEffectsMuted(muted => !muted)} postProcessingControl={postProcessingControl}
           generalLighting={generalLighting} onToggleLighting={canToggleLighting ? toggleGeneralLighting : undefined}
           inputBlocked={Boolean(clubhouse?.inputBlocked || capturedPhoto || openProjector || shareListOpen || media.local?.phase === "selecting" || christmas.dialog)} onOverlayChange={setPlayOverlay} ready={sceneReady} />}

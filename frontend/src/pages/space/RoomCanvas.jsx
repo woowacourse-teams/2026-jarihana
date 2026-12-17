@@ -5,6 +5,7 @@ import { useClubhouseTouch } from "./clubhouseViewport.js";
 import { isFixedMapItem } from "./roomState";
 import { activeSpeechMessages } from "./clubhouseInteractions";
 import { clubhouseLayout } from "./clubhouseLayouts.js";
+import { YoutubeStageWatch } from "./YoutubeWatchDialog.jsx";
 import { ClubhousePlayTools } from "./ClubhousePlayTools.jsx";
 import { VisitGuideAnchor } from "./ClubhouseVisitDiscovery.jsx";
 import { ClubhouseNotice } from "./ClubhouseNotice.jsx";
@@ -35,8 +36,12 @@ function visitGuideForTarget(target) {
 
 export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, onMove, onInvalid, view, zoom, onThumbnails, thumbnailKind, onTemplateTransition, onZoomChange, cameraReset = 0,
   visitPointerLockRef, walkMovementRef, walkCommand, dragLook = false, playToolsTarget, hudLayout, onExitWalk, onWalkPosition, onWalkTravel, onVisitTarget, visitHint, onOpenVisitHint, floorView = "all", editable = true, focusBuilding = false, interactive = true, speechMessages, greetingMembers, cameraFlight, activityExhibit, outdoorLight, generalLighting = true, previewExterior = true, previewWideAngle = 0,
-  avatarAppearance, playMode = false, postProcessing, walkInputBlocked = false, walkGuideOpen = false, effectsMuted = false, roomChatEnabled = false, preserveWalkPose = false, studioWideAngle = 0, studioCameraTurn, onStatusChange, realtime, onCapture, onSharedLighting, projection, nearbyVideos, presentingScreen = false, onOpenPresentation, christmasEvent, onChristmasInteraction, developer }) {
+  avatarAppearance, playMode = false, postProcessing, walkInputBlocked = false, youtubeProjectionBlocked = walkInputBlocked, walkGuideOpen = false, effectsMuted = false, roomChatEnabled = false, preserveWalkPose = false, studioWideAngle = 0, studioCameraTurn, onStatusChange, realtime, onCapture, onSharedLighting, projection, youtube, youtubeWidgetTarget, onYoutubeWidgetAvailable, nearbyVideos, presentingScreen = false, onOpenPresentation, christmasEvent, onChristmasInteraction, developer }) {
   const host = useRef(null);
+  const youtubeMount = useRef(null);
+  const [youtubeVisibility, setYoutubeVisibility] = useState("hidden");
+  const [youtubeNearby, setYoutubeNearby] = useState(false);
+  const youtubeAsset = youtube?.share.assetId;
   const scene = useRef(null);
   const interactionMenu = useRef(null);
   const callbacks = useRef({ dragLook, onSelect, onMove, onInvalid, onExitWalk, onWalkPosition, onWalkTravel, onOpenVisitHint, onZoomChange, onTemplateTransition, editable, focusBuilding, interactive, previewExterior, signName, playMode, walkInputBlocked, preserveWalkPose, onCapture, onSharedLighting, onChristmasInteraction });
@@ -69,7 +74,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
   const primaryAction = interaction?.camera ? { command: "capture", label: "사진 찍기", Icon: Camera, capture: "space_camera_capture" }
     : interaction?.consumable ? { command: "consume", label: interaction.held === "cookie" ? "쿠키 먹기" : "마시기",
       Icon: interaction.held === "cookie" ? Cookie : Coffee, capture: "space_item_consume" }
-    : playAction === "PUNCH" ? { command: "play", label: "때리기", Icon: Crosshair, capture: "space_play_punch" }
+    : playAction === "PUNCH" && !playToolsTarget ? { command: "play", label: "때리기", Icon: Crosshair, capture: "space_play_punch" }
     : playAction === "THROW_SNOWBALL" && !playToolsTarget ? { command: "play", label: "눈 던지기", Icon: Snowflake, capture: "space_play_throw_snowball" }
     : null;
   const showPlayTools = walking && status === "ready" && playMode && !menu;
@@ -208,6 +213,13 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
   useEffect(() => { if (status === "ready") scene.current?.setRealtime?.(realtime); }, [realtime, status]);
   useLayoutEffect(() => { if (status === "ready") scene.current?.setEffectsMuted?.(effectsMuted); }, [effectsMuted, status]);
   useEffect(() => { if (status === "ready") scene.current?.setScreenProjection?.(projection); }, [projection, status]);
+  const youtubeEnabled = status === "ready" && playMode && interactive && !youtubeProjectionBlocked && Boolean(youtubeAsset);
+  useLayoutEffect(() => {
+    if (!youtubeEnabled) return;
+    const runtime = scene.current;
+    runtime?.setYoutubeScreen?.(youtubeAsset, youtubeMount.current, setYoutubeVisibility, setYoutubeNearby);
+    return () => runtime?.setYoutubeScreen?.(null);
+  }, [youtubeAsset, youtubeEnabled]);
   useEffect(() => {
     if (status !== "ready") return;
     const selfId = realtime?.store?.getState().selfId;
@@ -265,8 +277,11 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
   useEffect(() => {
     let cancelled = false;
     let runtime;
-    import("./roomScene").then(({ createRoomScene }) => {
-      if (cancelled) return;
+    let failed = false;
+    import("./roomScene").then(async ({ createRoomScene }) => {
+      const deferred = current.current.view === "front";
+      if (deferred) await new Promise(resolve => setTimeout(resolve, 0));
+      if (cancelled || !host.current) return;
       runtime = createRoomScene(host.current, {
         canInteract: () => callbacks.current.interactive,
         dragLook: () => callbacks.current.dragLook,
@@ -291,18 +306,32 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
         onZoomChange: (value) => callbacks.current.onZoomChange?.(value),
         onTemplateTransition: callbacks.current.onTemplateTransition && ((pending) => callbacks.current.onTemplateTransition?.(pending)),
         postProcessing: currentPostProcessing.current,
-        onError: () => setStatus("error")
+        deferInitialPreview: deferred,
+        onError: () => { failed = true; setStatus("error"); }
       });
-      scene.current = runtime;
       const state = current.current;
       runtime.setActivityExhibit?.(state.activityExhibit);
       runtime.setPlayerAppearance?.(currentAvatarAppearance.current);
-      runtime.setOutdoorLight?.(currentOutdoorLight.current);
+      const initialLight = currentOutdoorLight.current;
+      runtime.setOutdoorLight?.(initialLight);
       runtime.setGeneralLighting?.(currentGeneralLighting.current);
       runtime.setPreviewWideAngle?.(currentWideAngle.current);
       runtime.setStudioWideAngle?.(currentStudioWideAngle.current);
       runtime.setWalkInputBlocked?.(callbacks.current.walkInputBlocked);
-      runtime.update(state.room, state.selectedId, state.view, state.zoom, state.floorView, state.cameraReset);
+      if (deferred) await runtime.prepareInitialPreview(state.room, state.selectedId, state.view, state.zoom, state.floorView, state.cameraReset);
+      else runtime.update(state.room, state.selectedId, state.view, state.zoom, state.floorView, state.cameraReset);
+      if (cancelled || failed) return;
+      scene.current = runtime;
+      if (deferred) {
+        // A notice or scene option can change while the initial model is being built.
+        const fresh = current.current;
+        if (fresh.activityExhibit !== state.activityExhibit) runtime.setActivityExhibit?.(fresh.activityExhibit);
+        if (fresh.room !== state.room || fresh.view !== state.view || fresh.zoom !== state.zoom ||
+            fresh.floorView !== state.floorView || fresh.cameraReset !== state.cameraReset) {
+          runtime.update(fresh.room, fresh.selectedId, fresh.view, fresh.zoom, fresh.floorView, fresh.cameraReset);
+        }
+        if (initialLight !== currentOutdoorLight.current) runtime.setOutdoorLight?.(currentOutdoorLight.current);
+      }
       runtime.setChristmasEvent?.(currentChristmasEvent.current);
       setStatus("ready");
     }).catch(() => { if (!cancelled) setStatus("error"); });
@@ -322,6 +351,9 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
     return () => controller.abort();
   }, [onThumbnails, status, thumbnailKind]);
 
+  const showYoutubeWidget = Boolean(youtube && youtubeEnabled && youtubeNearby && walkingReady && !menu && onOpenPresentation);
+  useEffect(() => { onYoutubeWidgetAvailable?.(showYoutubeWidget); }, [onYoutubeWidgetAvailable, showYoutubeWidget]);
+  const showPresentationButton = onOpenPresentation && !(showYoutubeWidget && youtubeWidgetTarget && youtube.singleShare);
   const target = !menu && interaction?.target;
   const targetGuide = visitGuideForTarget(target);
   const secondaryGuide = target && secondaryInteraction?.action === "space_screen_share_start" ? "seatScreen" : null;
@@ -377,7 +409,15 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
           const offset = offsets[event.key];
           const selected = room.items.find((item) => item.id === selectedId);
           if (offset && selected) { event.preventDefault(); onMove(selected.id, selected.x + offset[0], selected.z + offset[1]); }
-        } : undefined} />
+        } : undefined}>
+        {youtube && <div className="youtube-stage">
+          <div className="youtube-stage__surface" ref={youtubeMount}>
+            <YoutubeStageWatch key={youtube.share.shareId} {...youtube}
+              visibility={youtubeEnabled ? youtubeVisibility : "hidden"}
+              widgetTarget={showYoutubeWidget ? youtubeWidgetTarget : null} />
+          </div>
+        </div>}
+      </div>
       {walkingReady && playMode && showReticle && !menu && (
         <span className="room-canvas__reticle" data-aimed={Boolean(interaction?.target)}
           data-snowball={Boolean(interaction?.snowballSelected && (playAction || interaction?.canPracticeSnowball))} aria-hidden="true" />
@@ -467,8 +507,8 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
           canGreet={!interaction?.pending && (realtime ? realtime.connection.ready() : !interaction?.held)}
           canPlay={Boolean(playAction || interaction?.canPracticeSnowball)} snow={Boolean(interaction?.snowballSelected)}
           onCommand={interactionCommand} />, playToolsTarget.node)}
-      {walkingReady && realtime && (onOpenPresentation || interaction?.throwable || !playToolsTarget) && <div className="room-canvas__shared-tools" role="group" aria-label="아지트 행동">
-        {onOpenPresentation && <button type="button" className="room-canvas__shared-action" aria-label="공유 중인 화면" title="공유 중인 화면"
+      {walkingReady && realtime && (showPresentationButton || interaction?.throwable || !playToolsTarget) && <div className="room-canvas__shared-tools" role="group" aria-label="아지트 행동">
+        {showPresentationButton && <button type="button" className="room-canvas__shared-action" aria-label="공유 중인 화면" title="공유 중인 화면"
           data-ph-capture-attribute-action="space_projector_open" onClick={onOpenPresentation}>
           <MonitorPlay size={18} aria-hidden="true" /><span className="room-canvas__desktop-label">공유 중인 화면</span>
         </button>}

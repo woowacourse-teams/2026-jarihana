@@ -12,7 +12,7 @@ export function ScreenShareList({ shares, participants, onSelect, onClose }) {
   </Modal>;
 }
 
-export function ProjectorDialog({ assetId, memberId, connected, canPresent, share, media, controller, onClose, onInfo, onYoutube }) {
+export function ProjectorDialog({ assetId, memberId, connected, canPresent, share, media, controller, onClose, onInfo, onYoutube, onShareSettings }) {
   const ownScreen = share?.assetId === assetId;
   const laptop = ownScreen && share.seatSlot !== undefined;
   const canCapture = Boolean(navigator.mediaDevices?.getDisplayMedia);
@@ -32,11 +32,10 @@ export function ProjectorDialog({ assetId, memberId, connected, canPresent, shar
       : preparing ? "발표자가 화면을 준비하고 있어요." : live ? "발표가 진행 중이에요."
       : !canPresent ? "진행 중인 발표가 없어요."
       : "화면을 공유하거나 유튜브 영상을 함께 볼 수 있어요.")}</ClubhouseNotice>
-    {canStart && canCapture && <p>소리를 보내려면 브라우저에서 소리가 나는 탭을 선택하고 탭 오디오 공유를 켜 주세요.</p>}
     {media.error && <ClubhouseNotice as="p" tone="error">{media.error}</ClubhouseNotice>}
     <div className="room-photo-actions clubhouse-confirm-actions">
       {canStart && canCapture && <Button data-ph-capture-attribute-action="space_screen_share_start"
-        onClick={() => { void controller.start(assetId); onClose(); }}>화면 공유 시작</Button>}
+        onClick={onShareSettings}>화면 공유 시작</Button>}
       {canStart && <Button variant="secondary" data-ph-capture-attribute-action="space_youtube_watch_open"
         onClick={onYoutube}>유튜브 같이보기</Button>}
       {connected && viewer && phase === "idle" &&

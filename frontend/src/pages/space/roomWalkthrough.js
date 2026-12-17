@@ -150,7 +150,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
   const acceptsInput = () => active() && controlsEnabled && !inputBlocked;
   const running = () => sprintKeys.size > 0 || stick?.running;
   const hasMotion = () => jumpVelocity !== 0 || jumpHeight > 0 || keys.size > 0 || stepUntil > 0 || Boolean(stick || walkStep || approaching) ||
-    cupLiftMoving || consuming || practiceEffectActive || localWaveUntil > 0 ||
+    cupLiftMoving || consuming || practiceEffectActive || localWaveUntil > 0 || Boolean(waveHand) ||
     Boolean(serverEmote && realtime && serverEmote.expiresAt > realtime.store.serverNow());
   const needsAnimation = () => hasMotion() || locomotionBlend.active ||
     Boolean(realtime && !seated && !waitingForSeat && lastLocomotion !== "idle" && realtime.connection.ready());
@@ -818,15 +818,25 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
       avatar.visible = distance > 0.8;
     }
     camera.updateMatrixWorld();
-    if (localGreeting && view === "firstPerson") {
+    if (greeting && view === "firstPerson" && !inputBlocked) {
       if (!waveHand) {
         waveHand = createWalkGrip(avatarColor);
-        updateWalkPropAppearance(waveHand, appearance, avatarColor);
+        const palm = waveHand.getObjectByName("first-person-hand");
+        const sleeve = waveHand.getObjectByName("first-person-sleeve");
+        palm.position.set(0, 0.055, 0);
+        palm.scale.set(0.058, 0.098, 0.031);
+        sleeve.position.set(0.016, -0.076, 0.028);
+        sleeve.scale.set(0.049, 0.092, 0.049);
+        sleeve.rotation.set(0, 0, 0.10);
         scene.add(waveHand);
       }
-      waveHand.position.set(0.45, -0.24, -0.76).applyQuaternion(camera.quaternion).add(camera.position);
+      updateWalkPropAppearance(waveHand, appearance, avatarColor);
+      const depth = 0.74;
+      const halfHeight = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * depth;
+      waveHand.position.set(halfHeight * Math.min(camera.aspect, 1.6) * 0.64, -halfHeight * 0.36, -depth)
+        .applyQuaternion(camera.quaternion).add(camera.position);
       waveHand.quaternion.copy(camera.quaternion);
-      waveHand.rotateZ(Math.sin((localWaveUntil - now) * 0.018) * (reduceMotion?.matches ? 0 : 0.34));
+      waveHand.rotateZ(-0.20 + Math.sin((localGreeting ? now : time) / 140) * (reduceMotion?.matches ? 0 : 0.34));
     } else if (waveHand) {
       disposeObject(waveHand);
       waveHand = null;
@@ -1262,6 +1272,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
     camera, active,
     setEffectsMuted: footsteps.setMuted,
     interactionPosition: () => playMode && acceptsInput() && !seated ? position : undefined,
+    screenWidgetPosition: () => playMode && active() ? position : undefined,
     followFirework(getTarget) {
       if (view === "firstPerson" && acceptsInput() && !reduceMotion?.matches) {
         fireworkLook = { getTarget, originalYaw: yaw, originalPitch: pitch, expiresAt: performance.now() + 5500 };

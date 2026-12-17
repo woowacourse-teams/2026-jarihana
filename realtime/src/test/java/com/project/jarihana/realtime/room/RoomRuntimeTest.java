@@ -522,7 +522,7 @@ class RoomRuntimeTest {
     }
 
     @Test
-    void youtubeWatchSharesTheTimelineWithoutLiveKitAndOnlyItsPresenterCanChangeIt() throws Exception {
+    void youtubeWatchLetsMembersChangeTheTimelineButOnlyThePresenterCanStopIt() throws Exception {
         RoomLayout layout = screenLayout();
         List<JsonNode> own = new ArrayList<>(), observed = new ArrayList<>();
         Peer presenter = peer("first", own), viewer = peer("second", "2", observed);
@@ -545,13 +545,22 @@ class RoomRuntimeTest {
         assertThat(lastResult(observed).path("code").asString()).isEqualTo("SCREEN_SHARE_BUSY");
         var pause = Map.<String, Object>of("action", "UPDATE_YOUTUBE_WATCH", "shareId", shareId, "playing", false, "positionSeconds", 15);
         room.message(viewer, command(observed.getFirst(), "other-pause", pause));
+        assertThat(lastResult(observed).path("success").asBoolean()).isTrue();
+        assertThat(own.getLast().path("screenShare").path("youtube").path("playing").asBoolean()).isFalse();
+        assertThat(own.getLast().path("screenShare").path("youtube").path("positionSeconds").asDouble()).isEqualTo(15);
+        room.message(viewer, command(observed.getFirst(), "not-owner",
+                Map.of("action", "STOP_SCREEN_SHARE", "shareId", shareId)));
         assertThat(lastResult(observed).path("code").asString()).isEqualTo("SCREEN_SHARE_FORBIDDEN");
-        room.message(presenter, command(own.getFirst(), "pause", pause));
-        assertThat(observed.getLast().path("screenShare").path("youtube").path("playing").asBoolean()).isFalse();
 
         List<JsonNode> late = new ArrayList<>();
-        room.join(peer("late", "3", late), TestRooms.admission("3"), layout);
+        Peer guest = peer("late", "3", late);
+        room.join(guest, TestRooms.admission("3"), layout);
         assertThat(late.getFirst().path("screenShare").path("youtube").path("positionSeconds").asDouble()).isEqualTo(15);
+        room.updateRole(guest, "GUEST");
+        room.message(guest, command(late.getLast(), "guest-seek",
+                Map.of("action", "UPDATE_YOUTUBE_WATCH", "shareId", shareId, "playing", true, "positionSeconds", 45)));
+        assertThat(lastResult(late).path("code").asString()).isEqualTo("SCREEN_SHARE_FORBIDDEN");
+        assertThat(own.getLast().path("screenShare").path("youtube").path("positionSeconds").asDouble()).isEqualTo(15);
         room.updateRole(presenter, "GUEST");
         assertThat(observed.getLast().path("screenShares").isEmpty()).isTrue();
         verify(media, never()).grant(RealtimeEnvironment.DEV, "7", shareId, "1", true);

@@ -5,6 +5,8 @@ import { createInitialRoom } from "./roomState";
 
 jest.mock("./roomScene", () => ({ createRoomScene: jest.fn(), createFurnitureThumbnails: jest.fn() }));
 
+jest.mock("./YoutubeWatchDialog.jsx", () => ({ YoutubeStageWatch: () => null }));
+
 function props() { return { room: createInitialRoom(), selectedId: "sofa", view: "perspective", zoom: 1,
   onSelect: jest.fn(), onMove: jest.fn(), onInvalid: jest.fn(), onThumbnails: jest.fn() }; }
 
@@ -58,6 +60,23 @@ test("closing help preserves button focus, but returning from the screen picker 
   canvas.focus();
   rerender(draw(false));
   await waitFor(() => expect(runtime.command).toHaveBeenCalledWith("resumeMouseLook"));
+});
+
+test("blocking movement while typing keeps the YouTube screen registered until its own block changes", async () => {
+  const runtime = { update: jest.fn(), dispose: jest.fn(), setYoutubeScreen: jest.fn(), setWalkInputBlocked: jest.fn() };
+  createRoomScene.mockReturnValue(runtime);
+  const options = { ...props(), view: "firstPerson", playMode: true, youtube: { share: { assetId: "stage" } } };
+  const { rerender } = render(<RoomCanvas {...options} />);
+  await waitFor(() => expect(runtime.setYoutubeScreen).toHaveBeenCalledWith("stage", expect.any(HTMLElement),
+    expect.any(Function), expect.any(Function)));
+  runtime.setYoutubeScreen.mockClear();
+
+  rerender(<RoomCanvas {...options} walkInputBlocked youtubeProjectionBlocked={false} />);
+  expect(runtime.setWalkInputBlocked).toHaveBeenLastCalledWith(true);
+  expect(runtime.setYoutubeScreen).not.toHaveBeenCalled();
+
+  rerender(<RoomCanvas {...options} walkInputBlocked youtubeProjectionBlocked />);
+  expect(runtime.setYoutubeScreen).toHaveBeenLastCalledWith(null);
 });
 
 test("the Christmas event keeps the mouse guide until a dialog blocks walking", async () => {

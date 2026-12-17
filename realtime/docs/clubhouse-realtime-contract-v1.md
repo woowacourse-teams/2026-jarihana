@@ -164,7 +164,7 @@ screenShare:null|{assetId,shareId,presenterMemberId,status:PREPARING|LIVE}
 
 스타트렉 13층과 스타트렉 크리스마스의 대형 스크린은 `assetId: "startrack-stage-screen"`을 사용한다. 서버는 모임에 연결된 도면에서 스크린 위치를 읽고 공용 프로젝터와 같은 시작 조건을 검사한다.
 
-공용 스크린에서 `START_YOUTUBE_WATCH`(`assetId`, `videoId`)로 외부 재생이 가능한 단일 영상을 공유할 수 있다. 일반 화면 공유와 같은 공용 스크린 사용 권한과 거리 제한을 적용한다. 발표자만 `UPDATE_YOUTUBE_WATCH`(`shareId`, `playing`, `positionSeconds`)로 재생 위치를 갱신하거나 `STOP_SCREEN_SHARE`로 종료할 수 있다. 시청자는 스냅샷의 재생 위치와 서버 기준 밀리초 `anchorTime`으로 자신의 YouTube 플레이어를 맞춘다.
+공용 스크린에서 `START_YOUTUBE_WATCH`(`assetId`, `videoId`)로 외부 재생이 가능한 단일 영상을 공유할 수 있다. 일반 화면 공유와 같은 공용 스크린 사용 권한과 거리 제한을 적용한다. 같은 방의 모임원·모임장은 거리와 관계없이 `UPDATE_YOUTUBE_WATCH`(`shareId`, `playing`, `positionSeconds`)로 재생 상태와 위치를 갱신할 수 있다. 방의 처리 순서대로 적용하며 마지막 갱신이 현재 상태다. 게스트는 이를 갱신할 수 없고 `STOP_SCREEN_SHARE`는 시작한 발표자만 호출할 수 있다. 시청자는 스냅샷의 재생 위치와 서버 기준 밀리초 `anchorTime`으로 자신의 YouTube 플레이어를 맞춘다.
 
 화면 캡처의 시작·시청 성공 응답의 `data`는 `{"shareId":"…","livekitUrl":"…","token":"…","audioEnabled":true}`이다. 화면 소리 게시 권한이 있는 발표자에게만 `audioEnabled`가 `true`다. realtime은 환경·모임·공유 ID로 구분한 LiveKit 방에만 입장할 수 있는 60초짜리 토큰을 발급한다. 같은 방의 다른 연결과 늦게 입장한 연결에는 `ROOM_STATE` 또는 `ROOM_SNAPSHOT`의 공개 상태를 보낸다. `screenShares`는 준비 중이거나 송출 중인 모든 공유를 포함한다. 이전 클라이언트용 `screenShare`에는 공용 프로젝터 공유 또는 `null`을 담는다. 좌석 공유에는 0부터 시작하는 `seatSlot`이 포함된다. `RESYNC`도 공개 상태만 복구한다.
 

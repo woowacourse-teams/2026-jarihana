@@ -23,7 +23,8 @@ export function drawClubhouseAvatar(characters, index, appearance, position, sca
     leftKick: jumping * 0.23,
     rightKick: jumping * 0.43,
     ...(snowPose && {
-      lunge: snowPose.lunge, rightGrip: snowPose.rightGrip, leftElbow: snowPose.leftElbow,
+      lunge: snowPose.lunge, rightGrip: snowPose.rightGrip, leftGrip: snowPose.leftGrip,
+      leftElbow: snowPose.leftElbow === undefined ? undefined : -0.12 + snowPose.leftElbow,
       torsoTwist: snowPose.torsoTwist, lean: snowPose.lean, head: snowPose.head, crouch: snowPose.crouch,
       rightArm: gait * 0.48 + snowPose.rightArm, rightSpread: 0.10 + snowPose.rightSpread, rightElbow: -0.12 + snowPose.rightElbow,
       leftArm: -gait * 0.48 + snowPose.leftArm, leftSpread: -0.10 + snowPose.leftSpread,

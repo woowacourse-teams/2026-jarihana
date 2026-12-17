@@ -1,0 +1,139 @@
+.walk-entrance {
+  --walk-split: 34%;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.walk-entrance__view {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #10262b;
+}
+
+.walk-entrance__room {
+  display: block;
+  position: absolute;
+  inset: 0 0 0 var(--walk-split);
+  inline-size: calc(100% - var(--walk-split));
+  block-size: 100%;
+  object-fit: cover;
+  object-position: 53% 49%;
+  transform-origin: 58% 61%;
+  transition:
+    inline-size 620ms cubic-bezier(.32,.08,.13,1),
+    inset-inline-start 620ms cubic-bezier(.32,.08,.13,1),
+    transform 620ms cubic-bezier(.32,.08,.13,1);
+}
+
+.walk-entrance__cover {
+  overflow: hidden;
+  position: absolute;
+  inset: 0 auto 0 0;
+  inline-size: calc(var(--walk-split) + 7%);
+  background: #17302f;
+  -webkit-mask-image: linear-gradient(to right, black 80%, transparent);
+  mask-image: linear-gradient(to right, black 80%, transparent);
+  transform-origin: left center;
+  transition: transform 580ms cubic-bezier(.4,0,.28,1), opacity 440ms ease-in;
+}
+
+.walk-entrance__cover img {
+  display: block;
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: center;
+  filter: brightness(.67) saturate(.92);
+}
+
+.walk-entrance__shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, rgb(8 24 26 / 69%), transparent 34%, transparent 60%, rgb(8 24 26 / 62%));
+  transition: opacity 460ms ease;
+}
+
+.walk-entrance__threshold {
+  position: absolute;
+  inset: auto auto 0 var(--walk-split);
+  width: 68%;
+  height: 22%;
+  background: radial-gradient(ellipse at 54% 122%, rgb(232 255 226 / 37%), transparent 66%);
+  opacity: .65;
+  transform-origin: 54% 100%;
+  transition: opacity 540ms ease, transform 620ms cubic-bezier(.32,.08,.13,1);
+}
+
+.walk-entrance__button {
+  position: absolute;
+  inset: auto auto clamp(16px, 3vw, 34px) calc(var(--walk-split) + clamp(16px, 2.35vw, 40px));
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 58px;
+  padding: 6px 12px 6px 6px;
+  border: 1px solid #d8f8cb;
+  border-radius: 15px;
+  background: #e2ffda;
+  color: #142d24;
+  box-shadow: 0 4px 0 #547856, 0 14px 26px #091c1b77;
+  cursor: pointer;
+  pointer-events: auto;
+  text-align: start;
+  transition: transform 260ms ease, opacity 230ms ease, background-color 200ms ease;
+}
+
+.walk-entrance__button:hover:not(:disabled) {
+  background-color: #efffeb;
+  transform: translate(4px, -2px);
+}
+
+.walk-entrance__button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 4px;
+}
+
+.walk-entrance__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 42px;
+  block-size: 42px;
+  border-radius: 8px;
+  background: #bdedb5;
+}
+
+.walk-entrance__label { display: grid; gap: 2px; white-space: nowrap; }
+.walk-entrance__label > span { font-size: 11px; line-height: 1.25; }
+.walk-entrance__label > strong { font-size: 16px; line-height: 1.2; }
+.walk-entrance__arrow { flex: none; margin-inline-start: 2px; }
+
+.walk-entrance[data-entering] .walk-entrance__cover { opacity: 0; transform: translateX(-85%) scale(1.12); }
+.walk-entrance[data-entering] .walk-entrance__room {
+  inline-size: 100%;
+  inset-inline-start: 0;
+  transform: translateY(3.5%) scale(1.15);
+}
+.walk-entrance[data-entering] .walk-entrance__shade { opacity: .55; }
+.walk-entrance[data-entering] .walk-entrance__threshold { opacity: 0; transform: scale(1.75); }
+.walk-entrance[data-entering] .walk-entrance__button { opacity: 0; transform: translateY(6px); }
+
+@media (max-width: 620px) {
+  .walk-entrance { --walk-split: 23%; }
+  .walk-entrance__cover { inline-size: calc(var(--walk-split) + 11%); }
+  .walk-entrance__button { inset-inline-start: auto; inset-inline-end: 14px; min-block-size: 50px; gap: 6px; }
+  .walk-entrance__icon { inline-size: 34px; block-size: 34px; }
+  .walk-entrance__label > strong { font-size: 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .walk-entrance :is(.walk-entrance__room, .walk-entrance__cover, .walk-entrance__shade, .walk-entrance__threshold, .walk-entrance__button) {
+    transition: none;
+  }
+  .walk-entrance[data-entering] .walk-entrance__room { transform: none; }
+  .walk-entrance__button:hover:not(:disabled) { transform: none; }
+}

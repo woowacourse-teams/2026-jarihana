@@ -80,15 +80,18 @@ test("personalized rigs swing their throwing hand and reduce their recoil for re
   } finally { rig.dispose(); }
 });
 
-test("a jab chambers the elbow, reaches in front at contact, then brings the same hand home", () => {
+test("a third-person jab starts on the player's right, reaches forward and returns", () => {
   const scene = new THREE.Scene(), rig = createWalkingCharacters(scene, 1), position = new THREE.Vector3();
   const gesture = attackGesture({ kind: "PUNCH" }, 0);
-  const hand = (at, reduced = false) => drawClubhouseAvatar(rig, 0, AVATAR_PRESETS[0].appearance, position, 1, 0,
-    { seated: false, locomotion: "idle", stride: 0, time: 0, snowPose: samplePlayPose(gesture, at, reduced) }).rightHand.clone();
+  const hand = (at, reduced = false) => drawClubhouseAvatar(rig, 0, AVATAR_PRESETS[0].appearance, position, 1, Math.PI,
+    { seated: false, locomotion: "idle", stride: 0, time: 0, snowPose: samplePlayPose(gesture, at, reduced) }).leftHand.clone();
   try {
+    // With player yaw 0, the avatar faces world -Z and the player's right is world +X.
     const rest = hand(0), windup = hand(55), contact = hand(PUNCH_CONTACT_MS);
+    expect(rest.x).toBeGreaterThan(0);
+    expect(windup.x).toBeGreaterThan(0);
     expect(windup.distanceTo(rest)).toBeGreaterThan(0.15);
-    expect(contact.z).toBeGreaterThan(windup.z + 0.14);
+    expect(contact.z).toBeLessThan(windup.z - 0.14);
     expect(contact.distanceTo(rest)).toBeGreaterThan(0.4);
     expect(hand(PUNCH_CONTACT_MS, true).distanceTo(rest)).toBeLessThan(contact.distanceTo(rest));
     expect(hand(PLAY_ACTION_DURATION_MS.PUNCH).distanceTo(rest)).toBeCloseTo(0);
@@ -109,6 +112,6 @@ test("a punch rocks the target away from the attacker at contact and lets them k
   expect(samplePlayPose(fromLeft, PLAY_ACTION_DURATION_MS.PUNCH)).toBeNull();
   const action = attackGesture(event, 0);
   const overlap = samplePlayerGestures({ action, hit: fromRight }, peak);
-  expect(overlap.rightArm).toBe(samplePlayPose(action, peak).rightArm);
+  expect(overlap.leftArm).toBe(samplePlayPose(action, peak).leftArm);
   expect(overlap.lean).toBeLessThan(samplePlayPose(action, peak).lean - 0.3);
 });

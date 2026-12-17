@@ -101,8 +101,9 @@ html:has(.group-clubhouse) {
 .group-clubhouse .space-studio, .group-clubhouse .space-studio__stage[data-background-style] { background: transparent; }
 .space-studio--web-preview { position: relative; display: block; background: transparent; }
 .group-clubhouse--web .space-studio--web-preview > .space-studio__stage { position: absolute; inset: 0; }
-.group-clubhouse--web .space-studio__stage > .room-canvas { z-index: 1; inset: 0; width: 100%; }
+.group-clubhouse--web .space-studio__stage > .room-canvas { z-index: 1; inset: 0; width: 100%; touch-action: pan-y; }
 .group-clubhouse--web:not([data-camera-flight]) .room-canvas[data-canvas-status="ready"] { pointer-events: auto; }
+.group-clubhouse--web:not([data-camera-flight]) .room-canvas:not([data-canvas-status="ready"]) { pointer-events: none; }
 .group-clubhouse:has(.space-studio--climbing) { --group-hero-height: clamp(440px, 44vw, 720px); }
 .space-studio--web-preview [hidden] { display: none !important; }
 .space-studio--web-preview .space-studio__notice { display: none; }
@@ -126,8 +127,7 @@ html:has(.group-clubhouse) {
 .group-clubhouse__badges > span:not(.ui-badge) { background: #414450; color: var(--color-surface); }
 .group-clubhouse__badges > .ui-badge { text-shadow: none; }
 .group-clubhouse__hero-actions { position: absolute; z-index: 1; right: calc(var(--clubhouse-side-gap) + clamp(16px, 2.2vw, 32px)); top: 24px; display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 8px; }
-.group-clubhouse__hero-controls { display: flex; gap: 8px; }
-.group-clubhouse__visit { position: absolute; right: calc(var(--clubhouse-side-gap) + clamp(16px, 2.2vw, 32px)); bottom: 20px; }
+
 .group-clubhouse__rotation-hint {
   position: absolute;
   z-index: 4;
@@ -146,13 +146,6 @@ html:has(.group-clubhouse) {
   word-break: keep-all;
   pointer-events: none;
 }
-.group-clubhouse__lens {
-  position: absolute; top: calc(100% + 8px); right: 0; width: min(216px, 75vw); box-sizing: border-box;
-  display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 16px 8px;
-  border: 1px solid var(--studio-line); border-radius: 16px; color: var(--studio-ink); background: var(--studio-panel);
-  box-shadow: var(--studio-shadow); font-size: 13px; font-weight: 700; pointer-events: auto;
-}
-.group-clubhouse__lens input { grid-column: 1 / -1; width: 100%; height: 28px; margin: 0; accent-color: var(--studio-accent); cursor: pointer; }
 .group-clubhouse__expand, .group-clubhouse__collapse { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 18px; border: 1px solid var(--studio-line); border-radius: 14px; background: var(--studio-panel); color: var(--studio-ink); box-shadow: var(--studio-shadow); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .group-clubhouse__expand:hover, .group-clubhouse__collapse:hover { background: var(--studio-accent-soft); }
 .group-clubhouse__expand:focus-visible, .group-clubhouse__collapse:focus-visible { outline: 3px solid var(--studio-accent); outline-offset: 4px; }
@@ -235,7 +228,6 @@ body:has(.group-clubhouse[data-safari-visit][data-clubhouse-rotated]) {
   .group-clubhouse__hero-actions { right: calc(var(--clubhouse-side-gap) + 12px); top: 10px; }
   .group-clubhouse__expand { min-height: 44px; padding: 0 12px; font-size: 13px; }
   .group-clubhouse__expand:not(.group-clubhouse__visit) > span { display: none; }
-  .group-clubhouse__visit { right: 12px; bottom: 12px; }
 
 
 }
@@ -311,9 +303,8 @@ body:has(.group-clubhouse[data-safari-visit][data-clubhouse-rotated]) {
 /* In landscape the cutout occupies the middle of one edge. Keep the corners usable. */
 @media (pointer: coarse) and (orientation: landscape) {
   /* Keep the visit button above the fold even with the browser toolbar open. */
-  .group-clubhouse--web .group-clubhouse__visit {
-    bottom: max(20px, 100% + var(--header-height) + var(--group-hero-top-gap) + 12px - 100dvh);
-    right: max(var(--clubhouse-side-gap) + 16px, var(--space-5) + var(--touch-target-lg) + var(--space-3));
+  .group-clubhouse--web .group-clubhouse__visit-block {
+    bottom: max(24px, 100% + var(--header-height) + var(--group-hero-top-gap) + 12px - 100dvh);
   }
   .app-shell:has(.group-clubhouse[data-iphone-top]) {
     --clubhouse-corner-gap: clamp(4px, env(safe-area-inset-right), 14px);
@@ -472,4 +463,56 @@ body:has(.group-clubhouse[data-clubhouse-rotated="true"]) :is(.ui-overlay > .ui-
   max-width: none;
   max-height: calc(100vw - 16px);
   transform: translate(-50%, -50%) rotate(90deg);
+}
+
+.group-clubhouse__visit-block {
+  position: absolute;
+  left: calc(var(--clubhouse-side-gap) + clamp(16px, 2.2vw, 32px));
+  bottom: 24px;
+  max-width: calc(100% - 36px);
+}
+.group-clubhouse__visit-block .group-clubhouse__visit {
+  min-height: 58px;
+  gap: 12px;
+  padding: 6px 14px 6px 8px;
+  border-radius: 16px;
+  background: var(--color-brand-strong);
+  color: var(--color-surface);
+  box-shadow: 0 4px 0 rgb(9 42 32 / 78%), 0 9px 25px rgb(12 33 30 / 42%);
+  transition: transform var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast);
+}
+.group-clubhouse__visit-block .group-clubhouse__visit:hover:not(:disabled) { transform: translateY(-2px); }
+.group-clubhouse__visit-block .group-clubhouse__visit:active:not(:disabled) { transform: translateY(2px); }
+.group-clubhouse__visit-icon {
+  display: grid;
+  inline-size: 40px;
+  block-size: 40px;
+  place-items: center;
+  border-radius: 9px;
+  background: rgb(255 255 255 / 15%);
+}
+.group-clubhouse__visit-label { display: grid; gap: 1px; text-align: start; white-space: nowrap; }
+.group-clubhouse__visit-label small { font-size: 11px; font-weight: 600; }
+.group-clubhouse__visit-label strong { font-size: 17px; line-height: 1.1; }
+.group-clubhouse__visit-arrow { margin-inline-start: 3px; }
+.group-clubhouse__visit-error {
+  margin: 10px 0 0;
+  padding: 6px 10px;
+  border-radius: 9px;
+  color: var(--studio-ink);
+  background: var(--studio-panel);
+  font-size: 13px;
+}
+@media (max-width: 767px) {
+  .group-clubhouse__visit-block { left: calc(var(--clubhouse-side-gap) + 12px); }
+  .group-clubhouse__hero-actions:has(.group-music__hero-slot:not(:empty)) {
+    top: auto;
+    bottom: 100px;
+    right: auto;
+    left: calc(var(--clubhouse-side-gap) + 12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .group-clubhouse__visit-block .group-clubhouse__visit { transition: none; }
+  .group-clubhouse__visit-block .group-clubhouse__visit:is(:hover, :active) { transform: none; }
 }

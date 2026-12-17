@@ -693,3 +693,59 @@ test("an automatic listener join failure never offers to turn on a device", asyn
   expect(controller.getState()).toMatchObject({ error: expect.any(String), errorDevice: null });
   expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
 });
+
+test("conversation volume multiplies distance attenuation, survives movement and is restored", async () => {
+  const { controller, receive, send } = setup({ participants: [actor("1", 0), actor("2", 11.5)] });
+  send([peer]);
+  await flush();
+  receive("audio", "microphone");
+  const audio = HTMLMediaElement.prototype.play.mock.contexts.at(-1);
+  controller.setConversationVolume(40);
+  expect(audio.volume).toBeCloseTo(0.25);
+  controller.onLocalMove({ x: 9, y: 0, z: 0 });
+  expect(audio.volume).toBeCloseTo(0.4);
+  controller.setConversationVolume(0);
+  expect(audio.volume).toBe(0);
+  expect(audio.muted).toBe(true);
+  expect(setup().controller.getState().conversationVolume).toBe(0);
+});
+
+test("microphone volume adjusts the published signal and tears down with the microphone", async () => {
+  const originalContext = window.AudioContext;
+  const output = track("audio");
+  const input = track("audio");
+  const inputNode = { connect: jest.fn(), disconnect: jest.fn() };
+  const gain = { connect: jest.fn(), gain: { value: 1 } };
+  const context = { state: "running", createGain: () => gain, createMediaStreamSource: () => inputNode,
+    createMediaStreamDestination: () => ({ stream: new MediaStream([output]) }), close: jest.fn().mockResolvedValue() };
+  window.AudioContext = jest.fn(() => context);
+  try {
+    const { controller, room } = setup();
+    controller.setMicrophoneVolume(50);
+    expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+    navigator.mediaDevices.getUserMedia.mockResolvedValueOnce(new MediaStream([input]));
+    await controller.toggleMicrophone();
+    expect(room.localParticipant.publishTrack).toHaveBeenCalledWith(output, { source: "microphone" });
+    expect(gain.gain.value).toBe(0.5);
+    controller.setMicrophoneVolume(20);
+    expect(gain.gain.value).toBe(0.2);
+    await controller.toggleMicrophone();
+    expect(input.stop).toHaveBeenCalled();
+    expect(output.stop).toHaveBeenCalled();
+    expect(context.close).toHaveBeenCalledTimes(1);
+  } finally {
+    if (originalContext) window.AudioContext = originalContext;
+    else delete window.AudioContext;
+  }
+});
+
+test("never publishes unattenuated input when the selected microphone gain cannot be applied", async () => {
+  const { controller, room } = setup();
+  const input = track("audio");
+  navigator.mediaDevices.getUserMedia.mockResolvedValueOnce(new MediaStream([input]));
+  controller.setMicrophoneVolume(0);
+  await controller.toggleMicrophone();
+  expect(input.stop).toHaveBeenCalled();
+  expect(room.localParticipant.publishTrack).not.toHaveBeenCalled();
+  expect(controller.getState()).toMatchObject({ microphone: false, errorDevice: "microphone" });
+});

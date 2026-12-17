@@ -119,9 +119,14 @@ test("the actual clubhouse shares five layouts and preserves settings, drafts an
   await quality.getByRole("button", { name: "닫기" }).click();
   const resumeLook = page.getByRole("button", { name: "클릭해서 둘러보기" });
   await expect(resumeLook).toBeVisible();
+  const topRow = await menu.boundingBox();
+  expect((await resumeLook.boundingBox()).y).toBeCloseTo(topRow.y, 0);
   await expect(page.locator(".room-canvas__reticle")).toBeHidden();
   await resumeLook.click();
   await expect(canvas).toHaveAttribute("data-mouse-look", "active");
+  const qHint = page.getByText("를 누르면 커서가 나타나요");
+  await expect(qHint).toBeVisible();
+  expect((await qHint.locator("..").boundingBox()).y).toBeCloseTo(topRow.y, 0);
   await page.keyboard.press("q");
   await expect(resumeLook).toBeVisible();
   await resumeLook.click();
@@ -189,19 +194,29 @@ test("the actual clubhouse shares five layouts and preserves settings, drafts an
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(toggle).toHaveAttribute("data-ph-capture-attribute-action", "space_chat_tools_toggle");
   await expect(page.getByRole("button", { name: "웹캠 켜기" })).toBeHidden();
-  const play = page.getByRole("button", { name: "놀이", exact: true });
+  const play = page.getByRole("group", { name: "놀이 도구", exact: true });
   await expect(play).toBeVisible();
   const dockTools = page.getByRole("group", { name: "아지트 도구" });
   const folded = await dockTools.boundingBox();
-  expect(folded.height).toBeLessThanOrEqual(32);
+  expect(folded.height).toBeGreaterThan(44);
+  await expect(toggle).toHaveCSS("height", "44px");
+  expect(folded.y + folded.height).toBeCloseTo(820 - 28);
   expect(folded.width).toBeLessThanOrEqual(112);
-  const restingDockColor = await dockTools.evaluate(node => getComputedStyle(node).backgroundColor);
+  const foldedPlay = await play.boundingBox();
+  const foldedGap = folded.y - (foldedPlay.y + foldedPlay.height);
+  expect(foldedGap).toBeGreaterThan(0);
+  expect(foldedGap).toBeLessThanOrEqual(24);
+  const pillStyle = () => toggle.evaluate(el => {
+    const style = getComputedStyle(el, "::before");
+    return [style.height, style.borderRadius, style.opacity, style.backgroundColor];
+  });
+  const [paintedHeight, radius, opacity, baseColor] = await pillStyle();
+  expect([paintedHeight, radius, opacity]).toEqual(["30px", "999px", "1"]);
   await toggle.hover();
-  await expect(dockTools).not.toHaveCSS("background-color", restingDockColor);
-  await expect(toggle).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  await expect(dockTools).toHaveCSS("border-top-left-radius", "16px");
+  await expect.poll(async () => (await pillStyle())[3]).not.toBe(baseColor);
+  await expect(dockTools).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(dockTools.getByRole("button", { name: "아지트 대화 열기" })).toHaveCount(0);
-  await expect(dockTools.getByRole("button", { name: "놀이" })).toHaveCount(0);
+  await expect(dockTools.getByRole("group", { name: "놀이 도구" })).toHaveCount(0);
   await expect(toggle).toHaveAccessibleName(/마이크 꺼짐 · 웹캠 꺼짐/);
   await expect(toggle.locator(".lucide-mic-off")).toBeVisible();
   await expect(toggle.locator(".lucide-video-off")).toBeVisible();
@@ -237,24 +252,53 @@ test("the actual clubhouse shares five layouts and preserves settings, drafts an
       await page.mouse.up();
     }
     const microphone = await micButton.boundingBox();
-    expect(microphone.height).toBe(layout === "c" ? 48 : 58);
+    expect(microphone.height).toBe(44);
     expect(dock.y + dock.height).toBe(820 - 28);
     expect(dock.x + dock.width / 2).toBeCloseTo(640, 0);
     const playBox = await play.boundingBox();
-    expect(playBox.x).toBeGreaterThan(1100);
-    expect(playBox.y + playBox.height / 2).toBeCloseTo(410, 0);
+    expect(playBox.x + playBox.width / 2).toBeCloseTo(640, 0);
+    expect(dock.y - (playBox.y + playBox.height)).toBeGreaterThan(0);
     const chat = page.getByRole("button", { name: "아지트 대화 열기", exact: true });
     const chatBox = await chat.boundingBox();
     expect(chatBox.x).toBeCloseTo(24, 0);
     expect(chatBox.y + chatBox.height).toBeCloseTo(820 - 28, 0);
     if (layout === "e") {
-      await play.click();
-      await expect(page.getByRole("button", { name: "눈덩이", exact: true })).toHaveAttribute("aria-keyshortcuts", "2");
-      await page.keyboard.press("Escape");
+      const hand = play.getByRole("button", { name: "주먹", exact: true });
+      const snowball = play.getByRole("button", { name: "눈덩이", exact: true });
+      const greet = play.getByRole("button", { name: "인사", exact: true });
+      const [greetBox, handBox, snowballBox] = await Promise.all([greet.boundingBox(), hand.boundingBox(), snowball.boundingBox()]);
+      for (const box of [greetBox, handBox, snowballBox]) {
+        expect(box.height).toBe(44);
+        expect(box.width).toBe(54);
+      }
+      expect(greetBox.y).toBeCloseTo(handBox.y, 0);
+      expect(handBox.y).toBeCloseTo(snowballBox.y, 0);
+      expect(greetBox.x + greetBox.width).toBeLessThan(handBox.x);
+      expect(handBox.x + handBox.width).toBeLessThan(snowballBox.x);
+      await expect(play.getByRole("button", { name: "때리기", exact: true })).toHaveCount(0);
+      for (const slot of [greet, hand, snowball]) {
+        const key = slot.locator("kbd");
+        await expect(key).toHaveCSS("border-bottom-width", "0px");
+        await expect(key).toHaveCSS("background-image", "none");
+        await expect(key).toHaveCSS("box-shadow", "none");
+        const icon = await slot.locator("svg").boundingBox();
+        const label = await slot.locator("span").boundingBox();
+        expect(icon.width).toBe(21);
+        const keyBox = await key.boundingBox();
+        expect(keyBox.x + keyBox.width).toBeLessThanOrEqual(icon.x);
+        expect(icon.y + icon.height).toBeLessThan(label.y);
+      }
+      await expect(hand).toHaveAttribute("aria-keyshortcuts", "1");
+      await expect(snowball).toHaveAttribute("aria-keyshortcuts", "2");
+      await expect(hand).toHaveAttribute("aria-pressed", "true");
+      await snowball.click();
+      await expect(snowball).toHaveAttribute("aria-pressed", "true");
+      await hand.click();
+      await expect(hand).toHaveAttribute("aria-pressed", "true");
       await page.keyboard.press("2");
-      await expect(page.getByRole("button", { name: "눈 던지기", exact: true })).toBeVisible();
+      await expect(snowball).toHaveAttribute("aria-pressed", "true");
       await page.keyboard.press("1");
-      await expect(page.getByRole("button", { name: "눈 던지기", exact: true })).toBeHidden();
+      await expect(hand).toHaveAttribute("aria-pressed", "true");
       await chat.click();
       const compose = page.getByRole("textbox", { name: "아지트 대화 입력" });
       await expect(compose).toBeFocused();
@@ -262,15 +306,22 @@ test("the actual clubhouse shares five layouts and preserves settings, drafts an
       await expect(compose).toHaveCSS("border-radius", "0px");
       await expect(compose).toHaveCSS("border-top-width", "0px");
       await expect(compose).toHaveCSS("border-bottom-style", "solid");
+      await expect(compose).toHaveCSS("height", "44px");
+      await expect(compose).toHaveCSS("margin-inline-start", "6px");
+      await expect(compose).toHaveCSS("margin-inline-end", "6px");
+      const composerInset = await compose.evaluate(el => {
+        const form = el.form.getBoundingClientRect();
+        const panel = el.closest(".room-chat").getBoundingClientRect();
+        return [form.left - panel.left, panel.right - form.right];
+      });
+      expect(composerInset[0]).toBeCloseTo(composerInset[1]);
       await compose.press("Escape");
     }
     await page.screenshot({ animations: "disabled", path: testInfo.outputPath(`visit-${layout}.png`) });
   }
 
-  await page.getByRole("button", { name: "놀이", exact: true }).click();
-  await expect(page.getByRole("button", { name: "인사", exact: true })).toHaveAttribute("aria-keyshortcuts", "H");
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "인사", exact: true })).toBeHidden();
+  await expect(play.getByRole("button", { name: "인사", exact: true })).toHaveAttribute("aria-keyshortcuts", "H");
+  await expect(dockTools.getByRole("button", { name: /인사/ })).toHaveCount(0);
 
   await devices.getByRole("button", { name: "웹캠 켜기" }).click();
   const consent = page.getByRole("dialog", { name: "웹캠을 켤까요?" });

@@ -1,0 +1,158 @@
+.clubhouse-swipe {
+  --swipe-split: calc(22px + (100% - 44px) * var(--swipe-ratio, .4));
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  background: #13231d;
+  pointer-events: none;
+}
+
+.clubhouse-swipe__room,
+.clubhouse-swipe__cover,
+.clubhouse-swipe__shade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.clubhouse-swipe__room {
+  object-position: 55% 47%;
+  transform-origin: 62% 54%;
+  transition: transform 660ms cubic-bezier(.23, .8, .25, 1);
+}
+
+.clubhouse-swipe__cover {
+  clip-path: inset(0 calc(100% - var(--swipe-split)) 0 0);
+  object-position: 32% 49%;
+}
+
+.clubhouse-swipe__shade {
+  background: linear-gradient(180deg, #0b1616cb, transparent 42%, #081610b5 100%);
+}
+
+.clubhouse-swipe__divider {
+  position: absolute;
+  inset: 0 auto 0 var(--swipe-split);
+  width: 2px;
+  background: #fff8dfd9;
+  box-shadow: 0 0 18px #163629b3;
+  transform: translateX(-50%);
+}
+
+.clubhouse-swipe__handle {
+  position: absolute;
+  left: 50%;
+  top: 51%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid #ffffffe0;
+  border-radius: 50%;
+  background: #203d32;
+  color: #fff9e7;
+  box-shadow: 0 4px 14px #09110e91;
+}
+
+.clubhouse-swipe__slider {
+  position: absolute;
+  left: 0;
+  top: 51%;
+  transform: translateY(-50%);
+  width: 100%;
+  height: 52px;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  opacity: 0;
+  cursor: ew-resize;
+  pointer-events: auto;
+  touch-action: pan-y;
+}
+
+.clubhouse-swipe__slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 44px;
+  height: 44px;
+}
+
+.clubhouse-swipe__slider::-moz-range-thumb {
+  width: 44px;
+  height: 44px;
+  border: 0;
+}
+
+.clubhouse-swipe:has(.clubhouse-swipe__slider:focus-visible) .clubhouse-swipe__handle {
+  outline: 3px solid #fff9e7;
+  outline-offset: 4px;
+}
+
+.clubhouse-swipe__caption {
+  position: absolute;
+  left: clamp(16px, 5vw, 76px);
+  bottom: 17px;
+  display: grid;
+  gap: 2px;
+  color: #fff9e7;
+  text-shadow: 0 2px 7px #000;
+}
+
+.clubhouse-swipe__caption strong { font-size: clamp(15px, 2vw, 21px); }
+.clubhouse-swipe__caption span { font-size: 12px; }
+
+.clubhouse-swipe__enter {
+  position: absolute;
+  right: clamp(16px, 5vw, 76px);
+  bottom: 15px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline: 14px;
+  border: 1px solid #faf4ca;
+  border-radius: 10px;
+  background: #faf4ca;
+  color: #19362b;
+  font-size: 14px;
+  line-height: 1.2;
+  font-family: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.clubhouse-swipe__enter:focus-visible {
+  outline: 3px solid #fff9e7;
+  outline-offset: 3px;
+}
+
+.clubhouse-swipe[data-entering] {
+  --swipe-split: 0%;
+}
+
+.clubhouse-swipe[data-entering] .clubhouse-swipe__cover {
+  transition: clip-path 520ms cubic-bezier(.21, .85, .24, 1);
+}
+
+.clubhouse-swipe[data-entering] .clubhouse-swipe__room { transform: scale(1.12); }
+.clubhouse-swipe[data-entering] .clubhouse-swipe__divider {
+  opacity: 0;
+  transition: left 520ms cubic-bezier(.21, .85, .24, 1), opacity 120ms;
+}
+.clubhouse-swipe[data-entering] .clubhouse-swipe__slider { pointer-events: none; }
+
+@media (max-width: 520px) {
+  .clubhouse-swipe__caption span { display: none; }
+  .clubhouse-swipe__caption { bottom: 28px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clubhouse-swipe[data-entering] :is(.clubhouse-swipe__room, .clubhouse-swipe__cover, .clubhouse-swipe__divider) {
+    transition: none;
+    transform: none;
+  }
+}

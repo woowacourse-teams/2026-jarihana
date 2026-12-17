@@ -54,7 +54,7 @@ test("postprocessing is on by default and follows the browser across visits and 
     expect(sceneProps.postProcessing).toBe(false);
     expect(localStorage.getItem(key)).toBe("false");
     rerender(<SpaceStudioPage {...props} clubhouse={{ ...props.clubhouse, presentation: "web" }} />);
-    expect(sceneProps.postProcessing).toBe(true);
+    expect(sceneProps.postProcessing).toBe(false);
     rerender(<SpaceStudioPage {...props} clubhouse={{ ...props.clubhouse, mode: "decorate" }} />);
     expect(document.getElementById("space-hud-scene")).toBeInTheDocument();
     expect(sceneProps.postProcessing).toBe(false);
@@ -481,8 +481,14 @@ test.each(["startrack", "startrack-christmas"])("a member can start and stop sha
     await act(async () => render(<SpaceStudioPage {...props} initialRoom={room} memberId="1"
       clubhouse={{ ...props.clubhouse, canShareScreen: true }} />));
     act(() => sceneProps.onSelect(assetId));
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "화면 공유 시작" })));
-    expect(getDisplayMedia).toHaveBeenCalledWith({ video: true, audio: true });
+    fireEvent.click(screen.getByRole("button", { name: "화면 공유 시작" }));
+    expect(getDisplayMedia).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("radio", { name: "1080p" }));
+    fireEvent.click(screen.getByRole("radio", { name: "60 fps" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "화면 소리 공유" }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "공유할 화면 선택" })));
+    expect(getDisplayMedia).toHaveBeenCalledWith({ video: { height: { ideal: 1080, max: 1080 },
+      frameRate: { ideal: 60, max: 60 } }, audio: false });
     expect(mockSharedCommand).toHaveBeenCalledWith({ action: "START_SCREEN_SHARE", assetId });
 
     act(() => store.apply({ ...snapshot, screenShares: [{ assetId, shareId: "stage-share", presenterMemberId: "1", status: "LIVE" }] }));
@@ -510,6 +516,25 @@ test("a member can submit a video link from the projector without opening screen
   fireEvent.change(link, { target: { value: "https://youtu.be/dQw4w9WgXcQ" } });
   await act(async () => fireEvent.click(start));
   expect(mockSharedCommand.mock.calls).toEqual([[{ action: "START_YOUTUBE_WATCH", assetId: projector.id, videoId: "dQw4w9WgXcQ" }]]);
+});
+
+test("a guest gets the built-in YouTube screen from the room snapshot, without a dialog or LiveKit subscription", async () => {
+  const props = options();
+  const blueprint = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack");
+  const room = bindRoomBlueprint({ ...blueprint.defaultRoom, items: [] }, blueprint);
+  const store = createRoomStore();
+  mockRuntime.store = store;
+  mockRealtimeStatus = { status: "connected" };
+  const snapshot = { type: "ROOM_SNAPSHOT", selfId: "2", serverTime: 1000, participants: [] };
+  const youtube = { assetId: STARTRACK_STAGE_SCREEN.id, shareId: "stage-youtube",
+    presenterMemberId: "1", status: "LIVE", youtube: { videoId: "M7lc1UVf-VE", playing: true, positionSeconds: 6, anchorTime: 1000 } };
+  render(<SpaceStudioPage {...props} initialRoom={room} memberId="2" canEdit={false} />);
+  await act(async () => store.apply({ ...snapshot, screenShares: [youtube] }));
+  expect(sceneProps.youtube).toMatchObject({ share: youtube, controlsOpen: false, canControl: false });
+  expect(screen.queryByRole("dialog", { name: "유튜브 같이보기" })).not.toBeInTheDocument();
+  expect(mockSharedCommand).not.toHaveBeenCalled();
+  act(() => store.apply({ ...snapshot, screenShares: [] }));
+  expect(sceneProps.youtube).toBeUndefined();
 });
 
 test("a guest can reopen a live built-in stage share from the toolbar", async () => {
@@ -1177,7 +1202,8 @@ test("the immersive share menu confirms before browser capture and stops only th
     fireEvent.click(screen.getByRole("button", { name: /메뉴 펼치기/ }));
     click("화면 공유");
     click("발표 스크린 열기");
-    await act(async () => click("화면 공유 시작"));
+    click("화면 공유 시작");
+    await act(async () => click("공유할 화면 선택"));
     expect(getDisplayMedia).toHaveBeenCalledTimes(1);
     expect(mockSharedCommand).toHaveBeenCalledWith({ action: "START_SCREEN_SHARE", assetId: projector.id });
 

@@ -1,12 +1,13 @@
 import { clubhouseViewport } from "./clubhouseViewport.js";
-import { createStartrackFloor } from "./startrackFloor/scene";
+import { createStartrackFloorSteps } from "./startrackFloor/scene";
 import { createWallOcclusion } from "./wallOcclusion";
 import { CHRISTMAS_TEMPLATE } from "../../features/group-space/christmasPlacement";
 import { createChristmasYard } from "./christmas/christmasYard";
 import { createRoomRendering } from "./roomRendering";
 import { highlightRadius, indexProximityHighlights, selectProximityHighlight } from "./proximityHighlights.js";
 import { createRoomFrameQuality, TOUCH_RENDER_PIXELS } from "./roomFrameQuality";
-import { createProjectorSurface } from "./projectorSurface.js";
+import { createProjectorSurface, projectorFrame } from "./projectorSurface.js";
+import { createYoutubeScreenCutout, createYoutubeScreenProjection } from "./youtubeScreenProjection.js";
 import { createAvatarVideos } from "./avatarVideoSurface.js";
 import { createDetailAsset } from "./detailAssets.js";
 import { applyAssetAppearance } from "./assetAppearance";
@@ -117,6 +118,7 @@ export function createRoomScene(container, callbacks) {
     gl?.getParameter(gl.MAX_RENDERBUFFER_SIZE) ?? Infinity);
   const frameQuality = createRoomFrameQuality();
   let nativePixelRatio;
+  let renderDisplayRatio;
   let pixelRatio;
   let frameProbe = 0;
   let refreshProbe = 0;
@@ -170,6 +172,68 @@ export function createRoomScene(container, callbacks) {
   const crewViews = { scene, renderer, remainingPixels: 1024 * 1024, lighting: 0, captured: false, outside: [], partial: [] };
   const crewProjection = new THREE.Matrix4();
   const displays = new Map();
+  const youtubeProjection = createYoutubeScreenProjection();
+  let youtubeDisplay, youtubeCutout, capturingPhoto;
+  const youtubeCenter = new THREE.Vector3();
+
+  function showYoutubeScreen(projection) {
+    const display = youtubeDisplay;
+    if (!display) return;
+    const visibility = projection ? (projection.mostlyVisible ? "mostly" : "partial") : "hidden";
+    youtubeCutout.visible = Boolean(projection) && !capturingPhoto;
+    if (projection) {
+      const transform = `matrix3d(${projection.matrix.elements.join(",")})`;
+      if (display.node.style.transform !== transform) display.node.style.transform = transform;
+      youtubeCutout.matrix.copy(projection.surface);
+      youtubeCutout.matrixWorldNeedsUpdate = true;
+    }
+    if (display.visibility !== visibility) {
+      display.visibility = visibility;
+      display.node.toggleAttribute("data-projected", Boolean(projection));
+      display.onVisibility(visibility);
+    }
+  }
+
+  function showYoutubeWidget(nearby) {
+    if (!youtubeDisplay || youtubeDisplay.nearby === nearby) return;
+    youtubeDisplay.nearby = nearby;
+    youtubeDisplay.onNearby(nearby);
+  }
+
+  function setYoutubeScreen(assetId, node, onVisibility, onNearby) {
+    showYoutubeScreen(null);
+    showYoutubeWidget(false);
+    youtubeDisplay = node ? { assetId, node, onVisibility, onNearby, visibility: "hidden", nearby: false } : undefined;
+    if (!youtubeDisplay) return;
+    if (!youtubeCutout) {
+      youtubeCutout = createYoutubeScreenCutout();
+      scene.add(youtubeCutout);
+    }
+    render();
+  }
+
+  function updateYoutubeScreen(camera, options) {
+    if (!youtubeDisplay) return;
+    if (!options.walking || options.flying || !canvasOnScreen || document.hidden || !shell) {
+      showYoutubeScreen(null);
+      showYoutubeWidget(false);
+      return;
+    }
+    const { assetId } = youtubeDisplay;
+    const owner = assetId === STARTRACK_STAGE_SCREEN.id && hasStartrackStageScreen(room) ? shell : objects.get(assetId);
+    const screen = owner?.getObjectByName("presentation-screen");
+    const visitor = walkthrough.screenWidgetPosition();
+    let nearby = false;
+    if (screen && visitor) {
+      const frame = projectorFrame(screen);
+      screen.localToWorld(youtubeCenter.set(0, frame.y, frame.z));
+      const limit = youtubeDisplay.nearby ? 9 : 8;
+      nearby = Math.abs(visitor.y - youtubeCenter.y) < 3.5 &&
+        Math.hypot(visitor.x - youtubeCenter.x, visitor.z - youtubeCenter.z) <= limit;
+    }
+    showYoutubeWidget(nearby);
+    showYoutubeScreen(screen && youtubeProjection.project(screen, camera, renderWidth, renderHeight, updateOcclusion(camera)));
+  }
   const avatarVideos = createAvatarVideos(render);
 
   function setNearbyVideos(videos) {
@@ -336,6 +400,21 @@ export function createRoomScene(container, callbacks) {
   let renderWidth;
   let renderHeight;
   let flight;
+  let previewBuilding = Boolean(callbacks.deferInitialPreview);
+  let previewFrameDone;
+  let previewInputAt = -Infinity;
+  let previewRetry;
+  const recordPreviewInput = () => { previewInputAt = performance.now(); };
+  const previewEvents = ["scroll", "wheel", "touchmove", "pointerdown", "keydown"];
+  if (previewBuilding) {
+    for (const event of previewEvents) window.addEventListener(event, recordPreviewInput, { passive: true, capture: true });
+  }
+  function finishInitialPreview() {
+    clearTimeout(previewRetry);
+    for (const event of previewEvents) window.removeEventListener(event, recordPreviewInput, true);
+    previewFrameDone?.();
+    previewFrameDone = undefined;
+  }
   let preparationGeneration = 0;
   let preparing = false;
   let preparationInvalidated = false;
@@ -494,11 +573,12 @@ export function createRoomScene(container, callbacks) {
     const drawCamera = diagnostics?.prepareFrame(activeCamera, horizonCamera, time) ?? activeCamera;
     sky.frame(horizonCamera, presentedFrontage, pixelRatio, reduceMotion?.matches || document.hidden ? undefined : time);
     skyOrb.frame(horizonCamera, sky.mesh.position);
+    updateYoutubeScreen(drawCamera, options);
     updateSignScroll(activeCamera, time);
     // Only reuse frames scheduled by ambient animation. All scene changes and
     // controls use render(), including asynchronous asset loads and remote updates.
     const stillRoots = drawCamera === activeCamera && options.walking && christmasWorld && shell && time - lastChange > STILL_FRAME_DELAY_MS &&
-      !displays.size && !christmasWorld.effectsActive() && !document.hidden && canvasOnScreen
+      !displays.size && !youtubeCutout?.visible && !christmasWorld.effectsActive() && !document.hidden && canvasOnScreen
       ? [shell, objectLayer] : undefined;
     try {
       avatarVideos.beginFrame();
@@ -558,14 +638,20 @@ export function createRoomScene(container, callbacks) {
   }
 
   function scheduleFrame() {
-    if (disposed || animationFrame || templateFrame || preparing) return;
+    if (disposed || animationFrame || templateFrame || preparing || previewBuilding) return;
+    if (previewFrameDone && performance.now() - previewInputAt < 120) {
+      clearTimeout(previewRetry);
+      previewRetry = setTimeout(scheduleFrame, 120);
+      return;
+    }
     stopAmbientTimers();
     animationFrame = requestAnimationFrame((time) => {
       animationFrame = 0;
-      if (disposed || templateFrame || preparing) return;
+      if (disposed || templateFrame || preparing || previewBuilding) return;
       try {
         if (renderWidth && nativePixelRatio !== screenPixelRatio(renderWidth, renderHeight)) resize(false);
         renderFrame(time);
+        if (previewFrameDone) finishInitialPreview();
         waitForTemplateFrame();
       } catch (error) {
         if (!templateSwitching) throw error;
@@ -716,10 +802,12 @@ export function createRoomScene(container, callbacks) {
     const { width, height } = clubhouseViewport(container);
     if (!width || !height) return;
     const resized = width !== renderWidth || height !== renderHeight;
-    const displayRatio = screenPixelRatio(width, height);
-    const ratioChanged = nativePixelRatio !== displayRatio;
+    const deviceRatio = screenPixelRatio(width, height);
+    const displayRatio = view === "front" && callbacks.deferInitialPreview ? Math.min(1, deviceRatio) : deviceRatio;
+    const ratioChanged = nativePixelRatio !== deviceRatio || renderDisplayRatio !== displayRatio;
+    renderDisplayRatio = displayRatio;
     if (ratioChanged || flight || view === "front") resetFrameQuality();
-    nativePixelRatio = displayRatio;
+    nativePixelRatio = deviceRatio;
     const nextPixelRatio = displayRatio * frameQuality.scale;
     if (resized || pixelRatio !== nextPixelRatio) {
       pixelRatio = nextPixelRatio;
@@ -791,8 +879,14 @@ export function createRoomScene(container, callbacks) {
     const ratio = Math.min(1, 1600 / Math.max(renderer.domElement.width, renderer.domElement.height));
     photo.width = Math.round(renderer.domElement.width * ratio); photo.height = Math.round(renderer.domElement.height * ratio);
     avatarVideos.withoutVideos(() => {
-      renderFrame(performance.now());
-      photo.getContext("2d").drawImage(renderer.domElement, 0, 0, photo.width, photo.height);
+      capturingPhoto = true;
+      try {
+        renderFrame(performance.now());
+        photo.getContext("2d").drawImage(renderer.domElement, 0, 0, photo.width, photo.height);
+      } finally {
+        capturingPhoto = false;
+        if (youtubeDisplay) render();
+      }
     });
     photo.toBlob((blob) => {
       if (blob && !disposed) callbacks.onCapture?.(new File([blob], `jarihana-${Date.now()}.jpg`, { type: "image/jpeg" }));
@@ -981,27 +1075,34 @@ export function createRoomScene(container, callbacks) {
     roomDetail.add(root);
   }
 
-  function rebuildShell(nextRoom) {
+  function ensureStartrackReflections() {
+    if (startrackReflections || roomArchitectureStyle(room) !== "startrack") return false;
+    const studio = new RoomEnvironment();
+    const reflections = new THREE.PMREMGenerator(renderer);
+    try {
+      startrackReflections = reflections.fromScene(studio);
+      startrackReflections.texture.userData.startrackReflections = true;
+      return true;
+    } finally {
+      studio.dispose();
+      reflections.dispose();
+    }
+  }
+
+  function* rebuildShell(nextRoom, nextView) {
     gardenChanges.clear();
     detachFurnitureScreen(STARTRACK_STAGE_SCREEN.id);
     if (shell) { scene.remove(shell); disposeObject(shell); }
     const colors = surfaceColors(nextRoom);
-    if (roomArchitectureStyle(nextRoom) === "startrack" && !startrackReflections) {
-      const studio = new RoomEnvironment();
-      const reflections = new THREE.PMREMGenerator(renderer);
-      try {
-        startrackReflections = reflections.fromScene(studio);
-        startrackReflections.texture.userData.startrackReflections = true;
-      } finally {
-        studio.dispose();
-        reflections.dispose();
-      }
-    }
+    // A passive detail preview does not need to synchronously read back a reflection map.
+    if (!previewBuilding || nextView !== "front") ensureStartrackReflections();
+    yield;
     const layout = getRoomLayout(nextRoom);
     const floorPlan = hasStartrackStageScreen(nextRoom);
     const winterYard = floorPlan && Boolean(layout.christmasScenery);
-    shell = floorPlan ? createStartrackFloor(false, winterYard, layout.compactStage === true, layout.galaxyMeetingRoom === true).root : createRoomShell({ floorColor: colors.floor, wallColor: colors.wall,
+    shell = floorPlan ? (yield* createStartrackFloorSteps(false, winterYard, layout.compactStage === true, layout.galaxyMeetingRoom === true)).root : createRoomShell({ floorColor: colors.floor, wallColor: colors.wall,
       [ROOM_BLUEPRINT]: nextRoom[ROOM_BLUEPRINT], template: nextRoom.template, version: nextRoom.version, atmosphere: nextRoom.atmosphere, onSurfaceReady: render, accentColor: nextRoom.accentColor, matColor: nextRoom.matColor });
+    yield;
     applyBakedWallOcclusion(shell, nextRoom.template, geometryVersion(nextRoom));
     signs = ["exterior-tenant-lettering", "entry-led-sign"].map((name) => shell.getObjectByName(name)).filter(Boolean);
     islandGround = shell.getObjectByName("floating-island");
@@ -1281,7 +1382,12 @@ export function createRoomScene(container, callbacks) {
     });
   }
 
-  function updateScene(nextRoom, nextSelectedId, nextView, nextZoom = DEFAULT_ROOM_ZOOM, nextFloorView = "all", nextCameraReset = 0, nextFlight) {
+  function updateScene(...args) {
+    const steps = updateSceneSteps(...args);
+    while (!steps.next().done) { /* Non-preview changes remain synchronous. */ }
+  }
+
+  function* updateSceneSteps(nextRoom, nextSelectedId, nextView, nextZoom = DEFAULT_ROOM_ZOOM, nextFloorView = "all", nextCameraReset = 0, nextFlight) {
     if (disposed) return;
     const flightChanged = flight?.job !== nextFlight;
     if (flightChanged) {
@@ -1299,6 +1405,8 @@ export function createRoomScene(container, callbacks) {
       }
     }
     const interactive = callbacks.canInteract?.() ?? true;
+    // The detail preview keeps baked lighting; the live room still uses dynamic shadow maps.
+    renderer.shadowMap.enabled = nextView !== "front" || !callbacks.deferInitialPreview;
     renderer.domElement.style.touchAction = interactive && nextView !== "front" ? "none" : "auto";
     if (!interactive || (drag && isFixedMapItem(nextRoom, drag.id))) {
       cameraControls.reset();
@@ -1328,7 +1436,9 @@ export function createRoomScene(container, callbacks) {
     const atmosphere = room.atmosphere || DEFAULT_ATMOSPHERE;
     const themeKey = [room.template, geometryVersion(room), galaxyMeetingRoom, room.accentColor, room.matColor, atmosphere.wallMaterial, atmosphere.floorMaterial, atmosphere.wallPatternScale, atmosphere.floorPatternScale].join(":");
     const shellChanged = lastTheme !== themeKey;
-    if (shellChanged) { rebuildShell(room); lastTheme = themeKey; }
+    if (shellChanged) { yield* rebuildShell(room, nextView); lastTheme = themeKey; }
+    const reflectionsChanged = !shellChanged && nextView !== "front" && ensureStartrackReflections();
+    yield;
     updateSigns();
     const surfaces = surfaceColors(room);
     const surfaceKey = JSON.stringify(surfaces);
@@ -1347,6 +1457,7 @@ export function createRoomScene(container, callbacks) {
     const identityKey = JSON.stringify([activityExhibitKey, room.template, geometryVersion(room), room.name, room.accentColor, room.coverPhoto, room.notice,
       displayRoom.items.filter((item) => ["memory", "clubPinboard", "climbingBoard", "gameWallBoard", "activityBoard", "clubDashboard"].includes(item.kind))]);
     if (lastIdentity !== identityKey) { rebuildIdentity(displayRoom); lastIdentity = identityKey; }
+    yield;
     const ids = new Set(room.items.map((item) => item.id));
     objects.forEach((object, id) => {
       if (!ids.has(id)) {
@@ -1355,8 +1466,9 @@ export function createRoomScene(container, callbacks) {
       }
     });
     crewBenches.length = 0;
-    displayRoom.items.forEach((item) => {
-      if (item.kind === "startrackFloorSeat") return;
+    for (const item of displayRoom.items) {
+      if (item.kind === "startrackFloorSeat") continue;
+      yield;
       let object = objects.get(item.id);
       const soft = ["sofa", "armchair", "beanbag", "gameChair", "roundChair", "clubSofa"].includes(item.kind);
       const seatIndex = [...item.id].reduce((sum, character) => sum + character.charCodeAt(0), 0);
@@ -1425,7 +1537,8 @@ export function createRoomScene(container, callbacks) {
         addPhoto(photoGroup, item.photo, 0.77, 0.65, 0, 0.94, 0.08);
         object.userData.photo = item.photo;
       }
-    });
+    }
+    yield;
     displays.forEach(positionScreen);
     showSelection(selectedId == null ? null : room.items.find((item) => item.id === selectedId));
     if (resetCamera || zoom !== nextZoom || shellChanged || flightChanged || christmasPreviewChanged) {
@@ -1448,12 +1561,13 @@ export function createRoomScene(container, callbacks) {
       rebuildInteractionTargets();
     }
     if (!walking || !callbacks.isPlayMode?.()) clearVisitBatches();
+    yield;
     scene.updateMatrixWorld(true);
     walkthrough.update(view, room.avatarColor, interactive, {
       preservePose: callbacks.preserveWalkPose?.(), playing: callbacks.isPlayMode?.(),
       allowFlightLook: Boolean(flight?.fromFrontage && view === "firstPerson")
     });
-    updateRoomLighting(shellChanged || furnishingsChanged || avatarsChanged);
+    updateRoomLighting(shellChanged || furnishingsChanged || avatarsChanged || reflectionsChanged);
     applyRealtimeState();
     rebuildSpeech();
     if (shellChanged || furnishingsChanged || avatarsChanged || preparationInvalidated || (preparing && (view === "front" || walking))) prepareAssets();
@@ -1700,6 +1814,7 @@ export function createRoomScene(container, callbacks) {
     queuedTemplateUpdate = undefined;
     finishTemplateTransition();
     callbacks.onError();
+    finishInitialPreview();
   }
   function updateSigns() {
     const signName = callbacks.getSignName?.()?.trim() || room?.name?.trim() || "우리 공간";
@@ -1712,6 +1827,7 @@ export function createRoomScene(container, callbacks) {
   }
   function onSceneVisibilityChange() {
     if (document.hidden) {
+      showYoutubeScreen(null);
       resetFrameQuality();
       stopAmbientTimers();
     } else render();
@@ -1719,7 +1835,10 @@ export function createRoomScene(container, callbacks) {
   const signObserver = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(([entry]) => {
     canvasOnScreen = entry.isIntersecting;
     if (canvasOnScreen) render();
-    else stopAmbientTimers();
+    else {
+      showYoutubeScreen(null);
+      stopAmbientTimers();
+    }
   });
   signObserver?.observe(container);
   reduceMotion?.addEventListener?.("change", onSignMotionChange);
@@ -1786,6 +1905,27 @@ export function createRoomScene(container, callbacks) {
       return remove;
     },
     update,
+    async prepareInitialPreview(...args) {
+      const steps = updateSceneSteps(...args);
+      let started = performance.now();
+      while (!steps.next().done) {
+        if (disposed) return;
+        if (performance.now() - started < 7) continue;
+        // Use a new task so queued scroll/click events can run between build slices.
+        await new Promise(resolve => setTimeout(resolve, 0));
+        if (disposed) return;
+        started = performance.now();
+      }
+      if (disposed) return;
+      // Driver support lets shader linking finish without blocking the first onscreen draw.
+      if (renderer.extensions.has("KHR_parallel_shader_compile")) await rendering.compile(activePreviewCamera());
+      if (disposed) return;
+      previewBuilding = false;
+      await new Promise(resolve => {
+        previewFrameDone = resolve;
+        render();
+      });
+    },
     setStudioWideAngle(value) {
       const next = Number.isFinite(value) ? THREE.MathUtils.clamp(value, 0, 100) : 0;
       if (next === studioWideAngle) return;
@@ -1853,7 +1993,7 @@ export function createRoomScene(container, callbacks) {
       remotePlayers.refresh();
       walkthrough.refreshInteractions();
     },
-    setRealtime, capturePhoto, setScreenProjection, setNearbyVideos, setChristmasEvent,
+    setRealtime, capturePhoto, setScreenProjection, setYoutubeScreen, setNearbyVideos, setChristmasEvent,
     requestVisitPointerLock: walkthrough.requestVisitPointerLock,
     setWalkInputBlocked: walkthrough.setInputBlocked,
     setPostProcessing(enabled) {
@@ -1865,10 +2005,12 @@ export function createRoomScene(container, callbacks) {
     command: (action) => { if (callbacks.canInteract?.() !== false) walkthrough.command(action); },
     dispose() {
       disposed = true;
+      finishInitialPreview();
       christmasGeneration += 1;
       stopAmbientTimers();
       christmasWorld?.dispose();
       setScreenProjection([]);
+      setYoutubeScreen(null);
       avatarVideos.dispose();
       preparationGeneration += 1;
       cancelAnimationFrame(animationFrame);

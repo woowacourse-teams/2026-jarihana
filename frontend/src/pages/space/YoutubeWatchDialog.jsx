@@ -1,26 +1,41 @@
+import { Link2, MonitorPlay, Pause, Play, Square } from "lucide-react";
+import { createPortal } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 import { loadYoutubeApi } from "../../features/group-music/youtubeApi.js";
 import { parseYoutubeUrl } from "../../features/group-music/youtubeUrl.js";
 import { Button, Modal } from "../../shared/ui/index.js";
+import { MediaScrubber, MediaStepButton, MediaTransport, MediaVolume } from "../../shared/ui/MediaWidgetControls.jsx";
+import { ClubhouseMediaWidget } from "./ClubhouseMediaWidget.jsx";
 import "./youtube-watch.css";
 
 function positionAt(playback, now) {
   return playback.positionSeconds + (playback.playing ? Math.max(0, now - playback.anchorTime) / 1000 : 0);
 }
 
-function YoutubeWatchPlayer({ playback, serverNow, canControl, pending, onUpdate }) {
+export function YoutubeStageWatch({ share, runtime, canControl, canStop, visibility, controlsOpen, onClose, onOpenControls, widgetTarget }) {
+  const playback = share.youtube;
+  const serverNow = runtime.store.serverNow;
+  const { command, pending, error: commandError } = useWatchCommand(runtime, onClose);
   const host = useRef(null);
   const player = useRef(null);
   const synchronize = useRef(null);
   const latest = useRef(playback);
-  const following = useRef(false);
+  const screenVisibility = useRef(visibility);
   const blocked = useRef(false);
-  const [joined, setJoined] = useState(false);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [ready, setReady] = useState(false);
+  const [duration, setDuration] = useState(0);
   const [ended, setEnded] = useState(false);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(true);
+  const [volume, setVolume] = useState(65);
   const [error, setError] = useState("");
+  const [thumbnailFailed, setThumbnailFailed] = useState(false);
   const { videoId, playing, positionSeconds, anchorTime } = playback;
+
+  useEffect(() => {
+    screenVisibility.current = visibility;
+    synchronize.current?.(true);
+  }, [visibility]);
 
   useEffect(() => {
     latest.current = { playing, positionSeconds, anchorTime };
@@ -34,13 +49,15 @@ function YoutubeWatchPlayer({ playback, serverNow, canControl, pending, onUpdate
     let readyTimeout;
     function sync(force = false) {
       const target = player.current;
-      if (!target || !following.current || blocked.current) return;
+      if (!target) return;
+      const duration = target.getDuration();
+      if (duration > 0 && Number.isFinite(duration)) setDuration(duration);
+      if (blocked.current) return;
       const state = target.getPlayerState();
       const desired = positionAt(latest.current, serverNow());
-      const duration = target.getDuration();
       const finished = duration > 0 && desired >= duration;
       setEnded(finished);
-      if (document.hidden || finished) {
+      if (screenVisibility.current === "hidden" || document.hidden || finished) {
         if (state === 1 || state === 3) target.pauseVideo();
         return;
       }
@@ -51,7 +68,7 @@ function YoutubeWatchPlayer({ playback, serverNow, canControl, pending, onUpdate
       if ((force || state !== 3) && Math.abs(target.getCurrentTime() - desired) > (force ? 0.3 : 2)) {
         target.seekTo(desired, true);
       }
-      if (latest.current.playing && state !== 1 && state !== 3) target.playVideo();
+      if (latest.current.playing && state !== 1 && state !== 3 && screenVisibility.current === "mostly") target.playVideo();
       if (!latest.current.playing && (state === 1 || state === 3)) target.pauseVideo();
     }
     synchronize.current = sync;
@@ -61,7 +78,7 @@ function YoutubeWatchPlayer({ playback, serverNow, canControl, pending, onUpdate
       if (disposed) return;
       const mount = document.createElement("div");
       host.current.replaceChildren(mount);
-      readyTimeout = setTimeout(() => setError("유튜브에 연결하지 못했어요. 창을 다시 열어 주세요."), 20000);
+      readyTimeout = setTimeout(() => setError("유튜브에 연결하지 못했어요. 같이보기를 다시 시작해 주세요."), 20000);
       instance = new YT.Player(mount, {
         videoId, width: "100%", height: "100%",
         playerVars: { origin: window.location.origin, playsinline: 1, controls: 0, disablekb: 1, rel: 0 },
@@ -70,21 +87,17 @@ function YoutubeWatchPlayer({ playback, serverNow, canControl, pending, onUpdate
             if (disposed) return;
             clearTimeout(readyTimeout);
             player.current = target;
+            target.mute();
+            target.setVolume?.(65);
+            sync(true);
             setReady(true);
             setError("");
             timer = setInterval(sync, 1000);
           },
-          onStateChange: ({ data }) => {
-            if (disposed || data !== 1 || (following.current && !blocked.current)) return;
-            following.current = true;
-            blocked.current = false;
-            setJoined(true);
-            sync(true);
-          },
           onAutoplayBlocked: () => {
             if (disposed) return;
             blocked.current = true;
-            setJoined(false);
+            setAutoplayBlocked(true);
           },
           onError: ({ data }) => {
             if (disposed) return;
@@ -93,12 +106,12 @@ function YoutubeWatchPlayer({ playback, serverNow, canControl, pending, onUpdate
             setReady(false);
             setError([100, 101, 150].includes(data)
               ? "삭제되었거나 외부 재생이 허용되지 않은 영상이에요."
-              : "유튜브 영상을 재생하지 못했어요. 창을 다시 열어 주세요.");
+              : "유튜브 영상을 재생하지 못했어요. 같이보기를 다시 시작해 주세요.");
           }
         }
       });
     }).catch(() => {
-      if (!disposed) setError("유튜브에 연결하지 못했어요. 창을 다시 열어 주세요.");
+      if (!disposed) setError("유튜브에 연결하지 못했어요. 같이보기를 다시 시작해 주세요.");
     });
     return () => {
       disposed = true;
@@ -111,48 +124,119 @@ function YoutubeWatchPlayer({ playback, serverNow, canControl, pending, onUpdate
     };
   }, [videoId, serverNow]);
 
-  function join() {
-    following.current = true;
+  function retryAutoplay() {
     blocked.current = false;
-    setJoined(true);
+    setAutoplayBlocked(false);
+    player.current?.mute();
+    setMuted(true);
+    onClose();
     synchronize.current?.(true);
   }
+  function changeVolume(value) {
+    const target = player.current;
+    if (!target) return;
+    target.setVolume(value);
+    setVolume(value);
+    if (value === 0) target.mute();
+    else target.unMute();
+    setMuted(value === 0);
+  }
   function toggleSound() {
-    if (muted) player.current?.unMute();
-    else player.current?.mute();
-    setMuted(!muted);
+    if (muted) changeVolume(volume || 65);
+    else {
+      player.current?.mute();
+      setMuted(true);
+    }
   }
-  function update(offset) {
-    const duration = player.current?.getDuration() || Infinity;
-    const currentPosition = Math.min(duration, positionAt(playback, serverNow()));
-    const position = Math.min(duration, Math.max(0, currentPosition + (offset ?? 0)));
-    onUpdate({ playing: offset !== undefined ? playback.playing : ended || !playback.playing,
-      positionSeconds: ended && offset === undefined ? 0 : position });
+  function setPlayback(playing, position) {
+    void command({ action: "UPDATE_YOUTUBE_WATCH", shareId: share.shareId, playing,
+      positionSeconds: Math.min(duration || Infinity, Math.max(0, position)) });
   }
-  return <>
-    <div ref={host} className="youtube-watch__player" aria-label="유튜브 영상 플레이어" />
-    {error && <p role="alert">{error}</p>}
-    {!joined && !error && <Button disabled={!ready} data-ph-capture-attribute-action="space_youtube_watch_join" onClick={join}>
-      {ready ? "현재 위치에서 함께 보기" : "영상 불러오는 중"}
+  function togglePlayback() {
+    const currentPosition = Math.min(duration || Infinity, positionAt(playback, serverNow()));
+    setPlayback(ended || !playback.playing, ended ? 0 : currentPosition);
+  }
+  function seek(position) { setPlayback(playback.playing && !ended, position); }
+  function step(seconds) { seek(positionAt(playback, serverNow()) + seconds); }
+  const playingNow = playback.playing && !ended;
+  const PlaybackIcon = playingNow ? Pause : Play;
+  const playLabel = ended ? "처음부터 재생" : playingNow ? "모두 일시 정지" : "모두 재생";
+  const status = !ready ? "불러오는 중" : ended ? "재생 완료" : playingNow ? "재생 중" : "일시 정지";
+  const artwork = thumbnailFailed ? <MonitorPlay aria-hidden="true" /> :
+    <img src={`https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`} alt="" onError={() => setThumbnailFailed(true)} />;
+  const renderTrack = (active, onOpen) => <YoutubeWatchTrack active={active} playback={playback}
+    duration={duration} serverNow={serverNow} status={status} onOpen={onOpen}
+    canControl={canControl} pending={pending} onSeek={seek} />;
+  const transport = (isDialog = false) => <MediaTransport volume={
+    <MediaVolume label="내 영상 음량" muted={muted} value={volume} disabled={!ready}
+      onChange={changeVolume} onMute={toggleSound} capture="space_youtube_watch_volume"
+      muteCapture={isDialog ? "space_youtube_watch_mute" : undefined} />
+  }>
+    {canControl && <>
+      <MediaStepButton seconds={-10} onClick={() => step(-10)} disabled={!duration || pending}
+        capture="space_youtube_watch_rewind" />
+      <button type="button" className="group-music__icon-button"
+        aria-label={playLabel} title={playLabel} disabled={pending}
+        data-ph-capture-attribute-action="space_youtube_watch_toggle" onClick={togglePlayback}>
+        <PlaybackIcon size={18} aria-hidden="true" />
+      </button>
+      <MediaStepButton seconds={10} onClick={() => step(10)} disabled={!duration || pending}
+        capture="space_youtube_watch_forward" />
+    </>}
+  </MediaTransport>;
+  const feedback = <>
+    {(error || commandError) && <p className="youtube-watch__error" role="alert">{error || commandError}</p>}
+    {autoplayBlocked && !error && <Button data-ph-capture-attribute-action="space_youtube_watch_join" onClick={retryAutoplay}>
+      <Play aria-hidden="true" />재생 다시 시도
     </Button>}
-    {joined && <p role="status">{ended ? "영상이 끝났어요." : playback.playing ? "함께 재생 중" : "모두 일시 정지 중"}</p>}
-    <div className="room-photo-actions">
-      {joined && <Button variant="secondary" data-ph-capture-attribute-action="space_youtube_watch_mute" onClick={toggleSound}>
-        {muted ? "소리 켜기" : "음소거"}
-      </Button>}
-      {canControl && joined && <>
-        <Button variant="secondary" disabled={pending} data-ph-capture-attribute-action="space_youtube_watch_rewind" onClick={() => update(-10)}>10초 뒤로</Button>
-        <Button disabled={pending} data-ph-capture-attribute-action="space_youtube_watch_toggle" onClick={() => update()}>
-          {ended ? "처음부터 재생" : playback.playing ? "모두 일시 정지" : "모두 재생"}
+  </>;
+
+  return <>
+    {widgetTarget && createPortal(
+      <ClubhouseMediaWidget title="영상" expandAction="space_youtube_watch_widget_expand" collapseAction="space_youtube_watch_widget_collapse"
+        artwork={artwork}>
+        {open => <>{renderTrack(open, onOpenControls)}{transport()}</>}
+      </ClubhouseMediaWidget>, widgetTarget)}
+    <div ref={host} className="youtube-watch__player" aria-label="대형 스크린 유튜브 영상" inert aria-hidden="true" />
+    <Modal open={controlsOpen} title="유튜브 같이보기" panelClassName="clubhouse-dialog youtube-watch"
+      closeAction="space_projector_close" onClose={onClose}>
+      <div className="youtube-watch__controls">
+        <div className="youtube-watch__media">
+          <span className="clubhouse-music__art" aria-hidden="true">{artwork}</span>
+          {renderTrack(controlsOpen)}
+        </div>
+        {transport(true)}
+      </div>
+      {canStop && <div className="youtube-watch__stop">
+        <Button variant="danger" disabled={pending} data-ph-capture-attribute-action="space_youtube_watch_stop"
+          onClick={() => void command({ action: "STOP_SCREEN_SHARE", shareId: share.shareId })}>
+          <Square fill="currentColor" aria-hidden="true" />같이보기 중단
         </Button>
-        <Button variant="secondary" disabled={pending || ended} data-ph-capture-attribute-action="space_youtube_watch_forward" onClick={() => update(10)}>10초 앞으로</Button>
-      </>}
-    </div>
+      </div>}
+      {feedback}
+    </Modal>
   </>;
 }
 
-export function YoutubeWatchDialog({ assetId, share, runtime, canControl, onClose }) {
-  const [url, setUrl] = useState("");
+function YoutubeWatchTrack({ active, playback, duration, serverNow, status, onOpen, canControl, pending, onSeek }) {
+  const [sampledAt, setSampledAt] = useState(serverNow);
+  useEffect(() => {
+    if (!active) return;
+    const timer = setInterval(() => setSampledAt(serverNow()), 500);
+    return () => clearInterval(timer);
+  }, [active, serverNow]);
+  return <div className="clubhouse-music__track">
+    {onOpen ? <button type="button" className="youtube-watch__hud-track" aria-label="영상 설정 열기" title="영상 설정"
+      data-ph-capture-attribute-action="space_projector_open" onClick={onOpen}>
+      <strong>유튜브 같이보기</strong>
+    </button> : <strong role="status">{status}</strong>}
+    {duration ? <MediaScrubber label={canControl ? "모두의 영상 재생 위치" : "현재 영상 재생 위치"} duration={duration}
+      position={positionAt(playback, sampledAt)} pending={pending} onSeek={canControl ? onSeek : undefined}
+      capture="space_youtube_watch_seek" title={canControl ? "모두의 재생 위치" : "현재 재생 위치"} /> : onOpen && <small>{status}</small>}
+  </div>;
+}
+
+function useWatchCommand(runtime, onClose) {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -162,7 +246,7 @@ export function YoutubeWatchDialog({ assetId, share, runtime, canControl, onClos
     setPending(true);
     try {
       await runtime.connection.command(payload);
-      if (payload.action === "STOP_SCREEN_SHARE") onClose();
+      if (payload.action !== "UPDATE_YOUTUBE_WATCH") onClose();
     } catch (failure) {
       setError(failure.message);
     } finally {
@@ -170,32 +254,38 @@ export function YoutubeWatchDialog({ assetId, share, runtime, canControl, onClos
     }
   }
 
+  return { command, error, pending };
+}
+
+export function YoutubeWatchDialog({ assetId, runtime, canControl, onClose }) {
+  const [url, setUrl] = useState("");
+  const [invalidUrl, setInvalidUrl] = useState(false);
+  const { command, pending, error } = useWatchCommand(runtime, onClose);
+
   function start(event) {
     event.preventDefault();
     const videoId = parseYoutubeUrl(url.trim())?.videoId;
     if (!videoId) {
-      setError("유튜브 영상 링크를 입력해 주세요.");
+      setInvalidUrl(true);
       return;
     }
+    setInvalidUrl(false);
     void command({ action: "START_YOUTUBE_WATCH", assetId, videoId });
   }
 
   return <Modal open title="유튜브 같이보기" panelClassName="clubhouse-dialog youtube-watch"
     closeAction="space_projector_close" onClose={onClose}>
-    {share ? <>
-      <YoutubeWatchPlayer playback={share.youtube} serverNow={runtime.store.serverNow} canControl={canControl} pending={pending}
-        onUpdate={(playback) => void command({ action: "UPDATE_YOUTUBE_WATCH", shareId: share.shareId, ...playback })} />
-      {canControl && <Button variant="secondary" disabled={pending} data-ph-capture-attribute-action="space_youtube_watch_stop"
-        onClick={() => void command({ action: "STOP_SCREEN_SHARE", shareId: share.shareId })}>같이보기 종료</Button>}
-    </> : <form className="screen-share-settings__form" data-ph-capture-attribute-action="space_youtube_watch_start" onSubmit={start}>
+    <form className="screen-share-settings__form" data-ph-capture-attribute-action="space_youtube_watch_start" onSubmit={start}>
+      <p className="youtube-watch__intro">링크를 붙여 넣으면 아지트 스크린에 표시돼요.</p>
       <label className="youtube-watch__url" data-ph-private>
-        유튜브 영상 링크
+        <span><Link2 aria-hidden="true" />유튜브 영상 링크</span>
         <input type="url" inputMode="url" placeholder="https://www.youtube.com/watch?v=…" required maxLength={500}
           value={url} onChange={(event) => setUrl(event.target.value)}
           data-ph-capture-attribute-action="space_youtube_watch_url" />
       </label>
-      <Button type="submit" disabled={pending || !canControl} data-ph-capture-attribute-action="space_youtube_watch_submit">같이보기 시작</Button>
-    </form>}
+      <Button type="submit" disabled={pending || !canControl} data-ph-capture-attribute-action="space_youtube_watch_submit"><Play aria-hidden="true" />같이보기 시작</Button>
+    </form>
+    {invalidUrl && <p role="alert">유튜브 영상 링크를 입력해 주세요.</p>}
     {error && <p role="alert">{error}</p>}
   </Modal>;
 }

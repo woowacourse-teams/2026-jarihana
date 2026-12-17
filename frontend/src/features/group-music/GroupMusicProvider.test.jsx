@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useAuth } from "../auth/index.js";
 import { advanceMusicPlayback, enqueueGroupMusic, fetchGroupMusic, saveMusicPlayback, skipGroupMusic } from "./api.js";
 import { loadYoutubeApi } from "./youtubeApi.js";
-import { GroupMusicHeaderSlot, GroupMusicProvider, musicGroupId, useGroupMusic } from "./GroupMusicProvider.jsx";
+import { GroupMusicHeaderSlot, GroupMusicHeroSlot, GroupMusicProvider, musicGroupId, useGroupMusic } from "./GroupMusicProvider.jsx";
 let mockPath = "/groups/41";
 jest.mock("react-router", () => ({ useLocation: () => ({ pathname: mockPath }) }));
 jest.mock("../auth/index.js", () => ({ useAuth: jest.fn() }));
@@ -23,9 +23,9 @@ function Consumer() {
   const { openMusic, muted, toggleMuted } = useGroupMusic();
   return <><button onClick={openMusic}>스피커 열기</button><button onClick={toggleMuted} aria-pressed={muted}>아지트 음소거</button></>;
 }
-function setup() {
+function setup({ hero = false } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const tree = () => <QueryClientProvider client={client}><GroupMusicProvider><header aria-label="사이트 헤더"><GroupMusicHeaderSlot /></header><Consumer /></GroupMusicProvider></QueryClientProvider>;
+  const tree = () => <QueryClientProvider client={client}><GroupMusicProvider><header aria-label="사이트 헤더"><GroupMusicHeaderSlot /></header>{hero && <section aria-label="모임 아지트 미리보기"><GroupMusicHeroSlot /></section>}<Consumer /></GroupMusicProvider></QueryClientProvider>;
   const view = render(tree());
   return { ...view, client, refresh: () => view.rerender(tree()), refetch: () => client.refetchQueries({ queryKey: ["group-music"] }) };
 }
@@ -480,4 +480,22 @@ test("leader can pause the room before the local YouTube iframe becomes ready", 
   await waitFor(() => expect(saveMusicPlayback).toHaveBeenCalledTimes(1));
   expect(saveMusicPlayback.mock.calls[0][1]).toMatchObject({ state: "PAUSED", expectedRevision: 3 });
   expect(await screen.findByRole("button", { name: "모두 재생" })).toBeEnabled();
+});
+
+test("the group hero shows an inert preview of the one player instead of a header control", async () => {
+  fetchGroupMusic.mockResolvedValue(snapshot({ music: { ...music, title: "Playlist" } }));
+  setup({ hero: true });
+  const hero = within(screen.getByRole("region", { name: "모임 아지트 미리보기" }));
+  const frame = await screen.findByTitle("실제 유튜브 플레이어");
+  const toggle = hero.getByRole("button", { name: "모임 음악 · 대기열 열기" });
+  expect(frame.parentElement).toHaveAttribute("inert");
+  expect(toggle.querySelector(".group-music__hero-art")).not.toBeNull();
+  expect(toggle.querySelector("svg.lucide-music")).toBeNull();
+  expect(screen.queryByText("Playlist")).toBeNull();
+  expect(within(screen.getByRole("banner")).queryByRole("button", { name: /대기열/ })).toBeNull();
+  fireEvent.click(toggle);
+  expect(screen.getByRole("complementary", { name: "우리 모임 음악" })).toBeVisible();
+  expect(screen.getByTitle("실제 유튜브 플레이어")).toBe(frame);
+  fireEvent.keyDown(toggle, { key: "Escape" });
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
 });

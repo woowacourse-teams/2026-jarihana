@@ -1,6 +1,6 @@
 .group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction {
   top: auto;
-  bottom: calc(var(--clubhouse-base) + 108px);
+  bottom: calc(var(--clubhouse-base) + var(--prompt-clearance, 108px));
   left: 50%;
   transform: translateX(-50%);
   max-width: min(38rem, 100% - 28px);
@@ -127,7 +127,7 @@
 }
 
 .group-clubhouse[data-hud-layout="b"] .space-studio .room-canvas__play-interaction :is(kbd, .room-canvas__tap) { border-radius: 9px; }
-.group-clubhouse[data-hud-layout="b"] .space-studio .room-canvas__play-interaction:has([data-anchored]) { bottom: var(--clubhouse-base); }
+.group-clubhouse[data-hud-layout="b"] .space-studio .room-canvas__play-interaction:has([data-anchored]) { bottom: calc(var(--clubhouse-base) + var(--prompt-clearance, 0px)); }
 .group-clubhouse[data-hud-layout="b"] .room-canvas__play-interaction .space-studio__interaction-actions { display: contents; }
 .group-clubhouse[data-hud-layout="b"] .room-canvas__play-interaction [data-anchored] { order: 1; }
 .group-clubhouse[data-hud-layout="b"] .space-studio .room-canvas__play-interaction [data-anchored] .space-studio__interaction-prompt {
@@ -157,8 +157,8 @@
   box-shadow: 0 3px #895e46;
 }
 
-.group-clubhouse[data-hud-prompt="bubble"]:has(.clubhouse-play-tools__trigger[aria-expanded="true"]) .room-canvas__play-interaction {
-  display: none;
+.group-clubhouse:has(.clubhouse-desktop-play .clubhouse-play-tools__choices) .space-studio .room-canvas__play-interaction {
+  --prompt-clearance: 174px;
 }
 
 @media (max-width: 860px) {
@@ -237,7 +237,7 @@
   }
 }
 
-.group-clubhouse[data-hud-layout="d"]:has(.clubhouse-play-tools__trigger[aria-expanded="true"], .clubhouse-play-tools__held) .space-studio .room-canvas__play-interaction {
+.group-clubhouse[data-hud-layout="d"]:has(.clubhouse-desktop-play .clubhouse-play-tools__choices) .space-studio .room-canvas__play-interaction {
   bottom: calc(var(--clubhouse-base) + 190px);
 }
 
@@ -260,4 +260,25 @@
 .group-clubhouse[data-hud-layout="e"] .space-studio .room-canvas__play-interaction .space-studio__interaction-feedback {
   background: var(--clubhouse-surface);
   color: var(--clubhouse-ink);
+}
+
+/* Match the inset of the keyboard badge on its three visible edges. */
+@media (pointer: fine) {
+  .group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction .space-studio__interaction-prompt:has(> kbd) {
+    --prompt-inset: 5px;
+    --prompt-stroke: 1px;
+    --prompt-radius: min(18px, var(--clubhouse-radius, 12px));
+    min-height: 36px;
+    gap: 7px;
+    padding: var(--prompt-inset) 11px var(--prompt-inset) var(--prompt-inset);
+    border-width: var(--prompt-stroke);
+    border-radius: var(--prompt-radius);
+  }
+
+  .group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction .space-studio__interaction-prompt > kbd {
+    width: 24px;
+    height: 24px;
+    border-radius: max(0px, calc(var(--prompt-radius) - var(--prompt-inset) - var(--prompt-stroke)));
+    font: 800 12px/1 system-ui;
+  }
 }
