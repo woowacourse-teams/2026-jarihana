@@ -186,6 +186,27 @@ export const restroomWalls = [
   [1677, restroomY(633), 1973, restroomY(633), 1.87, "#c7c4bb"],
   ...restroomEntrances.flat().map(edge => [1677, edge, 1747, edge, 1.79])
 ];
+export const serviceWallHalfWidth = 0.10;
+export const restroomWallBounds = restroomWalls.map(([x1, y1, x2, y2, , tint]) => {
+  const a = planPoint(x1, y1), b = planPoint(x2, y2);
+  const half = serviceWallHalfWidth;
+  return x1 === x2
+    ? { minX: a.x - half, maxX: a.x + half,
+      minZ: a.z - (y1 === restroomNorth ? 0 : half), maxZ: b.z + (y2 === restroomSouth ? -half : half), tint }
+    : { minX: a.x + (y1 === restroomSouth ? -half : half), maxX: b.x,
+      minZ: a.z - half, maxZ: a.z + half, tint };
+});
+
+export function restroomVestibule(startY, endY) {
+  const { x, z: start } = planPoint(mechanicalDoor.fixed, startY);
+  const end = planPoint(mechanicalDoor.fixed, endY).z;
+  return {
+    x, start, end,
+    outerLeaf: { x: x + 0.67, z: start + 0.13, width: 1.21, depth: 0.08 },
+    innerLeaf: { x: x + 3.69, z: end - 0.09, width: 1.05, depth: 0.035 }
+  };
+}
+
 export const startrackAnchor = centerOf(rect(originalWestFacade, 392, 437, 1253));
 export const rooms = {
   startrack: rect(westFacade, 392, 437, 1253),

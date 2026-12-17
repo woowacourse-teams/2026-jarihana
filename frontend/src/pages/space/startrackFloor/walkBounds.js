@@ -1,8 +1,10 @@
 import {
   coworkLounge, coworkPantryBounds, entrancePortals, focusDeskDividers, focusDeskPoint, focusDesks, focusDivider, focusWindowBar,
   galleryPlanting, libraryLounge, pairingBooths, planPoint,
-  publicPartitions, restroomShift, restroomWalls, restroomY, rooms, structuralColumns
+  publicPartitions, restroomEntrances, restroomShift, restroomVestibule, restroomWallBounds, restroomWalls, restroomY, rooms, structuralColumns
 } from "./floorPlan";
+
+import { galaxyMeetingObstacles } from "./galaxyMeetingRoom";
 
 const wallHalfWidth = 0.10;
 
@@ -50,6 +52,33 @@ export function alignRestroomBounds(areas) {
   });
   alignedFacilities.set(areas, aligned);
   return aligned;
+}
+
+// The published 13F collision uses its original restroom position and treats
+// the entire Galaxy room as solid. Keep the change local to those footprints.
+export function eventEastWingCollision(previousAreas) {
+  const previous = movedBounds.map(({ bounds, previousMinZ, previousMaxZ }) => ({
+    minX: bounds.minX, maxX: bounds.maxX, minZ: previousMinZ, maxZ: previousMaxZ
+  }));
+  const doorLeaves = restroomEntrances.flatMap(([start, end]) => {
+    const { outerLeaf, innerLeaf } = restroomVestibule(start, end);
+    return [outerLeaf, innerLeaf].map(({ x, z, width, depth }) => ({
+      minX: x - width / 2, maxX: x + width / 2, minZ: z - depth / 2, maxZ: z + depth / 2
+    }));
+  });
+  return {
+    remove: previous.map(expected => {
+      const found = previousAreas.find(area => area.level === 1 && !area.walkSurface &&
+        Object.keys(expected).every(key => Math.abs(area[key] - expected[key]) < 0.001));
+      if (!found) throw new Error("Missing published Startrack east wing boundary");
+      return found;
+    }),
+    add: [
+      rooms.mechanical,
+      ...restroomWallBounds.map(({ minX, maxX, minZ, maxZ }) => ({ minX, maxX, minZ, maxZ })),
+      restroomObstacles.at(-1), ...doorLeaves, ...galaxyMeetingObstacles
+    ].map(area => ({ ...area, level: 1 }))
+  };
 }
 
 // The public corridors wrap around the lift cores and connect through the

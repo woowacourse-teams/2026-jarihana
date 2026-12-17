@@ -46,6 +46,7 @@ const geometrySchema = z.object({
   island: z.object({ surface: bounds, walkable: bounds, bottomY: z.number() }).passthrough().optional(),
   terrace: bounds.extend({ fixtures: z.array(wall) }).optional(),
   seatAnchors: z.record(z.string().min(1), seatAnchor).optional(),
+  galaxyMeetingRoom: z.boolean().optional(),
   grandstandCamera: floorPoint.extend({ targetX: z.number(), targetZ: z.number() }).optional(),
   floorLabels: z.array(floorPoint.extend({ title: z.string().min(1), elevation: z.number().optional(),
     yard: z.boolean().optional() })).optional(),

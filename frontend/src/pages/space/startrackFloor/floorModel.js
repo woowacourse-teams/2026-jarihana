@@ -4,6 +4,7 @@ import {
   atrium, atriumEdges, buildingBounds, galaxyDoor, libraryElevation, libraryStairs, libraryStairSteps, mechanicalDoor, northFacade,
   planPoint, publicPartitions, restroomNorth, restroomSouth, structuralColumns, westFacade, yardBounds
 } from "./floorPlan";
+import { addGalaxyMeetingRoom } from "./galaxyMeetingRoom";
 import { addLibrary, createFacadeGlass, createInteriorEnvelope } from "./buildingDetails";
 import { addServiceAreas } from "./serviceAreasModel";
 import { addStartrackSurroundings } from "./startrackSurroundings";
@@ -19,7 +20,7 @@ const color = {
   road: "#d8d1bb", teal: "#80aba2", cushion: "#726c75"
 };
 
-export function createFloorModel(winterYard, ceilingHeight) {
+export function createFloorModel(winterYard, ceilingHeight, galaxyMeetingRoom) {
   const root = new THREE.Group();
   const seats = [];
   function addSeat(x, z, surfaceY, yaw, floor = 0) {
@@ -105,7 +106,7 @@ export function createFloorModel(winterYard, ceilingHeight) {
     }
   }
 
-  function chair(x, z, yaw, seatTint = color.wood, high = false) {
+  function chair(x, z, yaw, seatTint = color.wood, high = false, seatable = true) {
     const seatY = high ? 0.72 : 0.45;
     for (const dx of [-0.22, 0.22]) for (const dz of [-0.20, 0.20]) {
       box(color.charcoal, x + dx * Math.cos(yaw) + dz * Math.sin(yaw),
@@ -113,7 +114,7 @@ export function createFloorModel(winterYard, ceilingHeight) {
     }
     box(seatTint, x, z, 0.53, 0.52, 0.07, seatY, yaw);
     box(seatTint, x + Math.sin(yaw) * 0.23, z + Math.cos(yaw) * 0.23, 0.49, 0.065, 0.26, seatY + 0.22, yaw);
-    addSeat(x, z, seatY + 0.07, -yaw);
+    if (seatable) addSeat(x, z, seatY + 0.07, -yaw);
   }
 
   function table(x, z, topTint, diameter = 1.35) {
@@ -256,7 +257,8 @@ export function createFloorModel(winterYard, ceilingHeight) {
   addStartrackSurroundings(parts);
   addLibrary({ ...parts, lowerElevation: libraryElevation, lowerWalkables });
   addServiceAreas(parts);
-  const interiors = createInteriorEnvelope(b, color, material, floorContacts, ceilingHeight);
+  if (galaxyMeetingRoom) addGalaxyMeetingRoom(parts);
+  const interiors = createInteriorEnvelope(b, color, material, floorContacts, ceilingHeight, galaxyMeetingRoom);
   addWorkspaces({ ...parts, interiors, partition, place });
   root.add(interiors);
 
