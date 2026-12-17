@@ -22,7 +22,7 @@
 .space-studio button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .space-studio button:disabled { cursor: default; opacity: .4; }
 .space-studio button:focus-visible, .space-studio a:focus-visible,
-.space-studio input:focus-visible, .space-studio textarea:focus-visible,
+.space-studio :is(input, textarea):not(.ui-field__control--underline):focus-visible,
 .space-studio summary:focus-visible { outline: 3px solid var(--studio-accent); outline-offset: 3px; }
 .space-studio__template-progress {
   position: absolute;
@@ -235,7 +235,7 @@
 .space-studio__memory-heading h2 { font-size: 14px; margin: 0; }
 .space-studio__memory-heading > .space-icon-button { margin-left: auto; }
 .space-studio__memory label { display: block; margin: 10px 0 7px; font-size: 12px; font-weight: 600; }
-.space-studio input, .space-studio textarea { color: var(--studio-ink); background: var(--studio-panel-inset, white); border: 1px solid var(--studio-line); border-radius: 9px; padding: 10px 11px; min-height: 44px; min-width: 0; }
+.space-studio :is(input, textarea):not(.ui-field__control--underline) { color: var(--studio-ink); background: var(--studio-panel-inset, white); border: 1px solid var(--studio-line); border-radius: 9px; padding: 10px 11px; min-height: 44px; min-width: 0; }
 .space-studio textarea { resize: vertical; }
 .space-studio__memory input, .space-studio__memory textarea { width: 100%; font-size: 13px; }
 .space-studio__memory small { font-size: 11px; color: var(--studio-muted); display: block; line-height: 1.7; margin-top: 9px; }
