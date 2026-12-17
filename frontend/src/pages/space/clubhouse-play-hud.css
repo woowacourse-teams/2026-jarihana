@@ -104,8 +104,14 @@
   border: 0;
   border-radius: var(--clubhouse-control-radius);
 }
-.clubhouse-music__controls button:enabled:hover { background: var(--clubhouse-hover); }
-.clubhouse-music__controls button:enabled:active { background: var(--clubhouse-pressed); }
+.clubhouse-play-hud .clubhouse-music__bar :is(.clubhouse-tool, .group-music__icon-button) {
+  border: var(--clubhouse-control-trim) solid transparent;
+  background-clip: padding-box;
+}
+@media (hover: hover) {
+  .clubhouse-music__controls button:enabled:hover { background-color: var(--clubhouse-hover); }
+}
+.clubhouse-music__controls button:enabled:active { background-color: var(--clubhouse-pressed); }
 .clubhouse-music__controls button:disabled { opacity: .45; }
 /* Keep the event board centered and the four music targets at full size. */
 .space-studio__stage:has(> .christmas-progress) .clubhouse-music__track {
