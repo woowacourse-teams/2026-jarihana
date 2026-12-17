@@ -97,7 +97,8 @@ function createBatch(parts) {
 
 function canDraw(entry, scene, camera, frustum) {
   const { mesh, material } = entry;
-  if (!mesh.visible || !mesh.layers.test(camera.layers) || mesh.material !== material || !material.visible ||
+  // A screen can gain a video child after the scenery was batched.
+  if (mesh.children.length || !mesh.visible || !mesh.layers.test(camera.layers) || mesh.material !== material || !material.visible ||
     material.transparent || material.version !== entry.version ||
     !material.color.equals(entry.color) || mesh.geometry !== entry.geometry || !mesh.matrixWorld.equals(entry.matrix) ||
     (mesh.isInstancedMesh && (mesh.count !== entry.count || mesh.instanceMatrix.version !== entry.instances))) return false;

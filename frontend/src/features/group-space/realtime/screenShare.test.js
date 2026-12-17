@@ -2,7 +2,7 @@ import { createScreenShare } from "./screenShare.js";
 import { createRoomStore } from "./roomStore.js";
 import { parseRoomMessage, RoomConnectionError } from "./protocol.js";
 
-const credentials = { shareId: "first", livekitUrl: "ws://localhost:7880", token: "private" };
+const credentials = { shareId: "first", livekitUrl: "ws://localhost:7880", token: "private", audioEnabled: true };
 const share = { assetId: "projector", shareId: "first", presenterMemberId: "1", status: "LIVE" };
 const originalStream = global.MediaStream;
 const originalDevices = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
@@ -66,7 +66,7 @@ afterEach(() => {
 test("starting opens the picker immediately and browser stop releases the presentation", async () => {
   const { controller, command, room, track } = setup();
   const published = controller.start("projector");
-  expect(navigator.mediaDevices.getDisplayMedia).toHaveBeenCalledWith({ video: true, audio: false });
+  expect(navigator.mediaDevices.getDisplayMedia).toHaveBeenCalledWith({ video: true, audio: true });
   expect(command).not.toHaveBeenCalled();
   await published;
   expect(command).toHaveBeenCalledWith({ action: "START_SCREEN_SHARE", assetId: "projector" });
@@ -131,7 +131,7 @@ test("starting tells the browser to keep focus before opening the picker", async
   const picker = navigator.mediaDevices.getDisplayMedia;
 
   const starting = controller.start("projector");
-  expect(picker).toHaveBeenCalledWith({ video: true, audio: false, controller: expect.any(CaptureController) });
+  expect(picker).toHaveBeenCalledWith({ video: true, audio: true, controller: expect.any(CaptureController) });
   expect(setFocusBehavior).toHaveBeenCalledWith("no-focus-change");
   expect(setFocusBehavior.mock.invocationCallOrder[0]).toBeLessThan(picker.mock.invocationCallOrder[0]);
   await starting;
@@ -151,6 +151,25 @@ test("optional settings cap video and publish display audio as its own source", 
   });
   controller.stop();
   expect(audio.stop).toHaveBeenCalledTimes(1);
+});
+
+test("a failed audio publication leaves the captured video live", async () => {
+  const { controller, room, track } = setup();
+  const audio = { kind: "audio", stop: jest.fn() };
+  navigator.mediaDevices.getDisplayMedia.mockResolvedValue(new MediaStream([track, audio]));
+  room.localParticipant.publishTrack.mockRejectedValueOnce(new Error("audio unavailable"));
+  await controller.start("projector");
+  expect(audio.stop).toHaveBeenCalledTimes(1);
+  expect(room.localParticipant.publishTrack).toHaveBeenLastCalledWith(track, { source: "screen_share" });
+  expect(controller.getState()).toMatchObject({ local: { phase: "presenting" }, error: expect.stringContaining("영상만") });
+});
+
+test("a YouTube share is parsed and never opens a LiveKit viewer session", () => {
+  const { command, loadSdk, store } = setup({ ...share, presenterMemberId: "2",
+    youtube: { videoId: "dQw4w9WgXcQ", playing: true, positionSeconds: 4, anchorTime: 1000 } });
+  expect(store.getState().screenShares[0].youtube).toMatchObject({ positionSeconds: 4, playing: true });
+  expect(command).not.toHaveBeenCalled();
+  expect(loadSdk).not.toHaveBeenCalled();
 });
 
 test("cancelling the screen picker returns to idle silently and can retry from the same seat", async () => {
@@ -464,7 +483,7 @@ test("cancelling a new capture leaves the remote video playing", async () => {
 test("failed remote subscriptions can retry individually while local capture stays live", async () => {
   const { store, controller, command, rooms } = setup();
   setSeats(store, []);
-  await controller.start("sofa", { seatSlot: 1 });
+  await controller.start("sofa", { seatSlot: 1, audio: false });
   command.mockRejectedValueOnce(new Error("connection lost"));
   setSeats(store, [myLaptop, otherLaptop]);
   await new Promise(resolve => setTimeout(resolve, 0));

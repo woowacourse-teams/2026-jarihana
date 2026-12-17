@@ -71,10 +71,13 @@ async function enterRoom(page) {
 }
 
 async function startShare(page, byKeyboard) {
-  const start = projectorAction(page, "space_screen_share_start");
+  const start = projectorAction(page, "space_projector_open");
+  const startDefaultShare = () =>
+    button(page.getByRole("dialog", { name: "발표 스크린", exact: true }), "화면 공유 시작").click();
   if (!settingsEnabled) {
     if (byKeyboard) await start.press("KeyE");
     else await start.click();
+    await startDefaultShare();
     return;
   }
   const settings = page.getByRole("dialog", { name: "화면 공유 설정", exact: true });
@@ -109,6 +112,7 @@ async function startShare(page, byKeyboard) {
     await releaseMouseLook(page);
     console.log("시점 설정, 모임 소식, 화면 공유 설정을 닫은 뒤 시점 조작 확인");
     await start.click();
+    await startDefaultShare();
     return;
   }
   await start.press("KeyF");
@@ -133,7 +137,7 @@ try {
   for (const [speaker, viewer, sender] of [[pages[0], pages[1], "A"], [pages[1], pages[0], "B"]]) {
     const source = await openSourceTab(speaker, sender);
     await speaker.bringToFront();
-    const start = projectorAction(speaker, "space_screen_share_start");
+    const start = projectorAction(speaker, "space_projector_open");
     if (sender === "A") {
       // Wait for the signed publish webhook to make the share LIVE before B joins.
       await Promise.all([

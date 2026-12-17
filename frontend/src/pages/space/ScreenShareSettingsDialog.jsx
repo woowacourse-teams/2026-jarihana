@@ -25,7 +25,7 @@ function SettingChoices({ label, name, values, unit, value, onChange, action }) 
 export function ScreenShareSettingsDialog({ onClose, onShare }) {
   const [height, setHeight] = useState(720);
   const [frameRate, setFrameRate] = useState(30);
-  const [audio, setAudio] = useState(false);
+  const [audio, setAudio] = useState(true);
 
   return (
     <Modal open title="화면 공유 설정" panelClassName="screen-share-settings clubhouse-dialog" closeAction="space_screen_share_settings_close" onClose={onClose}>

@@ -15,6 +15,7 @@ import { ClubhouseNotice } from "./ClubhouseNotice.jsx";
 import { useRoomRealtime } from "../../features/group-space/realtime/useRoomRealtime.js";
 import { projectorReservation, screenSharesOf } from "../../features/group-space/realtime/protocol.js";
 import { RoomPhotoDialog } from "./RoomPhotoDialog.jsx";
+import { YoutubeWatchDialog } from "./YoutubeWatchDialog.jsx";
 import { ProjectorDialog, ScreenShareList } from "./ProjectorDialog.jsx";
 import { useRoomMedia } from "./useRoomMedia.js";
 import { ScreenShareSettingsDialog } from "./ScreenShareSettingsDialog.jsx";
@@ -446,7 +447,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   }, [immersive, canPresent, realtimeStatus.status, stageScreen, canvasRoom.items]);
   const ownShare = shares.find(entry => entry.presenterMemberId === String(memberId));
   const screenShare = ownShare && canPresent ? { active: true, confirm: () => stopOwnShare(ownShare) }
-    : menuScreen && !share && !media.local && navigator.mediaDevices?.getDisplayMedia
+    : menuScreen && !share && !media.local
       ? { active: false, confirm: () => openItemFeature(menuScreen) } : null;
   const projectorAsset = projector && (projector.assetId === stageScreen?.id
     ? stageScreen : canvasRoom.items.find(item => item.id === projector.assetId));
@@ -766,12 +767,10 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
 
   function openItemFeature(item) {
     const feature = featureForRoomItem(item);
-    if (canPresent && capabilitiesFor(item.kind).capabilities.includes("screenShare")) {
-      const active = projectorReservation(mediaRuntime.store?.getState());
-      if (active?.assetId === item.id && active.presenterMemberId === String(memberId)) {
+    const active = mediaRuntime && projectorReservation(mediaRuntime.store.getState());
+    if ((canPresent || active?.assetId === item.id) && capabilitiesFor(item.kind).capabilities.includes("screenShare")) {
+      if (active?.assetId === item.id && !active.youtube && active.presenterMemberId === String(memberId)) {
         stopOwnShare(active);
-      } else if (!active && !controller.getState().local && navigator.mediaDevices?.getDisplayMedia) {
-        void controller.start(item.id);
       } else {
         setProjector({ assetId: item.id, controller });
       }
@@ -1098,7 +1097,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   }
 
   function stopOwnShare(entry) {
-    if (controller.getState().local) controller.stop();
+    if (!entry.youtube && controller.getState().local) controller.stop();
     else controller.release(entry.shareId);
   }
 
@@ -1126,7 +1125,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
       return;
     }
     if (id && id === stageScreen?.id) {
-      if (canPresent) openItemFeature(stageScreen);
+      openItemFeature(stageScreen);
       return;
     }
     if (hudHidden && !id) return;
@@ -1464,9 +1463,18 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
             void controller.start(openProjector.id, settings);
             setProjector(null);
           }} />}
-        {openProjector && (!projector.settings || share || !canPresent) && <ProjectorDialog assetId={openProjector.id} memberId={String(memberId)} connected={realtimeStatus.status === "connected"} canPresent={canPresent}
-          share={share} media={dialogMedia} controller={controller} onClose={() => setProjector(null)}
-          onInfo={openProjector === stageScreen ? undefined : () => clubhouse.onOpenFeature("info", openProjector)} />}
+        {openProjector && share?.youtube && share.assetId === openProjector.id &&
+          <YoutubeWatchDialog key={share.shareId} share={share} runtime={mediaRuntime}
+            canControl={canPresent && share.presenterMemberId === String(memberId)} onClose={() => setProjector(null)} />}
+        {openProjector && !projector.youtube && !(share?.youtube && share.assetId === openProjector.id) &&
+          (!projector.settings || share || !canPresent) &&
+          <ProjectorDialog assetId={openProjector.id} memberId={String(memberId)} connected={realtimeStatus.status === "connected"} canPresent={canPresent}
+            share={share} media={dialogMedia} controller={controller} onClose={() => setProjector(null)}
+            onYoutube={() => setProjector({ assetId: openProjector.id, controller, youtube: true })}
+            onInfo={openProjector === stageScreen || !clubhouse ? undefined : () => clubhouse.onOpenFeature("info", openProjector)} />}
+        {openProjector && projector.youtube && !(share?.youtube && share.assetId === openProjector.id) &&
+          <YoutubeWatchDialog assetId={openProjector.id} runtime={mediaRuntime} canControl={canPresent}
+            onClose={() => setProjector(null)} />}
         {!openProjector && media.error && <ClubhouseNotice className="room-canvas__connection-notice" tone="error">
           <CircleAlert size={18} aria-hidden="true" />
           <span>{media.error}</span>

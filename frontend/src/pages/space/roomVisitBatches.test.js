@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createProjectorSurface } from "./projectorSurface";
 import { createVisitBatches } from "./roomVisitBatches";
 import { pickRoomItem } from "./roomPicking";
 
@@ -165,4 +166,28 @@ test("includes small static instance groups and leaves lights, transparent and a
   expect(seats.visible).toBe(true);
   batches.dispose();
   expect(left.visible).toBe(true);
+});
+
+test("keeps a projected video visible when sharing starts after scenery was batched", () => {
+  const { scene, camera, shell, left: screen, right: scenery, build } = setup();
+  screen.name = "presentation-screen";
+  const batches = build();
+  batches.show(camera);
+  expect(screen.visible).toBe(false);
+  batches.restore();
+
+  const surface = createProjectorSurface(jest.fn());
+  const video = document.createElement("video");
+  surface.set(shell, video);
+  scene.updateMatrixWorld(true);
+  batches.show(camera);
+  expect(screen.visible).toBe(true);
+  expect(screen.children[0].children[0].material.map.image).toBe(video);
+  expect(scenery.visible).toBe(false);
+
+  batches.restore();
+  surface.detach();
+  batches.show(camera);
+  expect(screen.visible).toBe(false);
+  batches.dispose();
 });

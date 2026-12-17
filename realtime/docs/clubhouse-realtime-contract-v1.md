@@ -111,7 +111,7 @@ items: [{
   velocity:{x,y,z}|null, startedAt:number|null
 }],
 assets:{ [assetId]:{open,on,wateredAt,production} },
-screenShares:[{assetId,shareId,presenterMemberId,status:PREPARING|LIVE,seatSlot?:integer}],
+screenShares:[{assetId,shareId,presenterMemberId,status:PREPARING|LIVE,seatSlot?:integer,youtube?:{videoId,playing,positionSeconds,anchorTime}}],
 screenShare:null|{assetId,shareId,presenterMemberId,status:PREPARING|LIVE}
 ```
 
@@ -164,9 +164,11 @@ screenShare:null|{assetId,shareId,presenterMemberId,status:PREPARING|LIVE}
 
 스타트렉 13층과 스타트렉 크리스마스의 대형 스크린은 `assetId: "startrack-stage-screen"`을 사용한다. 서버는 모임에 연결된 도면에서 스크린 위치를 읽고 공용 프로젝터와 같은 시작 조건을 검사한다.
 
-시작·시청 성공 응답의 `data`는 `{"shareId":"…","livekitUrl":"…","token":"…"}`이다. realtime은 환경·모임·공유 ID로 구분한 LiveKit 방에만 입장할 수 있는 60초짜리 토큰을 발급한다. 같은 방의 다른 연결과 늦게 입장한 연결에는 `ROOM_STATE` 또는 `ROOM_SNAPSHOT`의 공개 상태를 보낸다. `screenShares`는 준비 중이거나 송출 중인 모든 공유를 포함한다. 이전 클라이언트용 `screenShare`에는 공용 프로젝터 공유 또는 `null`을 담는다. 좌석 공유에는 0부터 시작하는 `seatSlot`이 포함된다. `RESYNC`도 공개 상태만 복구한다.
+공용 스크린에서 `START_YOUTUBE_WATCH`(`assetId`, `videoId`)로 외부 재생이 가능한 단일 영상을 공유할 수 있다. 일반 화면 공유와 같은 공용 스크린 사용 권한과 거리 제한을 적용한다. 발표자만 `UPDATE_YOUTUBE_WATCH`(`shareId`, `playing`, `positionSeconds`)로 재생 위치를 갱신하거나 `STOP_SCREEN_SHARE`로 종료할 수 있다. 시청자는 스냅샷의 재생 위치와 서버 기준 밀리초 `anchorTime`으로 자신의 YouTube 플레이어를 맞춘다.
 
-시청자는 자신의 송출 여부와 무관하게 `ROOM_STATE`나 `ROOM_SNAPSHOT`에 있는 다른 사람의 `LIVE` 공유를 `shareId`별로 요청할 수 있다. 좌석 공유의 발표자가 일어나거나 배치 변경으로 자리를 잃으면 서버는 해당 공유를 종료한다.
+화면 캡처의 시작·시청 성공 응답의 `data`는 `{"shareId":"…","livekitUrl":"…","token":"…","audioEnabled":true}`이다. 화면 소리 게시 권한이 있는 발표자에게만 `audioEnabled`가 `true`다. realtime은 환경·모임·공유 ID로 구분한 LiveKit 방에만 입장할 수 있는 60초짜리 토큰을 발급한다. 같은 방의 다른 연결과 늦게 입장한 연결에는 `ROOM_STATE` 또는 `ROOM_SNAPSHOT`의 공개 상태를 보낸다. `screenShares`는 준비 중이거나 송출 중인 모든 공유를 포함한다. 이전 클라이언트용 `screenShare`에는 공용 프로젝터 공유 또는 `null`을 담는다. 좌석 공유에는 0부터 시작하는 `seatSlot`이 포함된다. `RESYNC`도 공개 상태만 복구한다.
+
+시청자는 자신의 송출 여부와 무관하게 `ROOM_STATE`나 `ROOM_SNAPSHOT`에 있는 다른 사람의 `LIVE` 화면 캡처를 `shareId`별로 요청할 수 있다. 좌석 공유의 발표자가 일어나거나 배치 변경으로 자리를 잃으면 서버는 해당 공유를 종료한다.
 
 같은 연결이 시작·시청 명령의 `commandId`를 다시 보내면, 서버는 기존 `shareId`와 요청자의 발표 또는 시청 권한이 현재도 유효한지 확인한다. 유효하면 기존 응답을 돌려주며 토큰 만료 시각도 그대로다. 조건이 달라졌으면 `SCREEN_SHARE_NOT_FOUND`를 반환하고 토큰은 보내지 않는다.
 

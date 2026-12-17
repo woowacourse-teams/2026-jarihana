@@ -36,14 +36,12 @@ export function sharedInteractionTarget(target, state) {
   if (target.sharedItem || target.bed) return target.bed ? null : target;
   if (target.projector) {
     const share = projectorReservation(state);
-    if (share?.assetId === target.id && share.presenterMemberId === state.selfId) {
+    if (share?.assetId === target.id && !share.youtube && share.presenterMemberId === state.selfId) {
       return { ...target, label: "발표 종료", action: "space_screen_share_stop" };
     }
-    if (share || !navigator.mediaDevices?.getDisplayMedia) {
-      return { ...target, label: "발표 스크린 열기", action: "space_projector_open" };
-    }
-    return { ...target, label: "화면 공유", action: "space_screen_share_start",
-      screenShareSettings: process.env.APP_SCREEN_SHARE_SETTINGS_ENABLED === "true" };
+    return { ...target, label: share?.assetId === target.id && share.youtube ? "유튜브 같이보기" : "발표 스크린 열기", action: "space_projector_open",
+      screenShareSettings: !share && Boolean(navigator.mediaDevices?.getDisplayMedia) &&
+        process.env.APP_SCREEN_SHARE_SETTINGS_ENABLED === "true" };
   }
   const occupiedSlots = target.seatCount ? occupiedSeatSlots(target, state) : null;
   if (target.modelSeats?.every(seat => occupiedSlots.has(seat.slot))) return null;

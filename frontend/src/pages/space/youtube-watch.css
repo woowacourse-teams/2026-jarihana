@@ -1,0 +1,32 @@
+.ui-dialog.youtube-watch {
+  max-width: 44rem;
+}
+
+.youtube-watch .ui-dialog__content,
+.youtube-watch__url {
+  display: grid;
+  gap: .75rem;
+}
+
+.youtube-watch__url input {
+  min-width: 0;
+  width: 100%;
+  padding: .65rem;
+  border: 1px solid var(--studio-line);
+  border-radius: var(--radius-md);
+  background: var(--studio-panel-inset);
+  color: inherit;
+}
+
+.youtube-watch__player {
+  aspect-ratio: 16 / 9;
+  min-height: 200px;
+  background: #111;
+}
+
+.youtube-watch__player iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
