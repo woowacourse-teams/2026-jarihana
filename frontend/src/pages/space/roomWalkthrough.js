@@ -1157,7 +1157,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
     if (!playMode || !acceptsInput() || menu || approaching || event.defaultPrevented ||
       event.altKey || event.ctrlKey || event.metaKey || !isPlayHudTarget(event.target)) return;
     // Keep native button shortcuts and focus traversal available after a panel returns focus to the HUD.
-    if (dragLook() && (["KeyE", "KeyF", "KeyG", "KeyH", "KeyR"].includes(event.code) || /^[1-9]$/.test(event.key))) {
+    if (event.code === "KeyH" || (dragLook() && (["KeyE", "KeyF", "KeyG", "KeyR"].includes(event.code) || /^[1-9]$/.test(event.key)))) {
       onKeyDown(event, true);
       return;
     }

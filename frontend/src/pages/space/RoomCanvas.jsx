@@ -452,7 +452,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
         </div>
       )}
       {showPlayTools && playToolsTarget && createPortal(
-        <ClubhousePlayTools layout={playToolsTarget.layout} inert={walkInputBlocked}
+        <ClubhousePlayTools touch={playToolsTarget.touch} inert={walkInputBlocked}
           canGreet={!interaction?.pending && (realtime ? realtime.connection.ready() : !interaction?.held)}
           canPlay={Boolean(playAction || interaction?.canPracticeSnowball)} snow={Boolean(interaction?.snowballSelected)}
           onCommand={interactionCommand} />, playToolsTarget.node)}

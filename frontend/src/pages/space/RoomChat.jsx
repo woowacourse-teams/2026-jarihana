@@ -100,7 +100,7 @@ export function RoomChat({ messages, sendChat, connected, open, onOpen, onClose,
     {open ? <>
       {!connected && <ClubhouseNotice as="p" tone="loading">아지트에 다시 연결하는 중이에요.</ClubhouseNotice>}
       <form onSubmit={submit} data-ph-capture-attribute-action="space_chat_send">
-        <input ref={input} aria-label="아지트 대화 입력" placeholder="한마디 남기기" maxLength={ROOM_CHAT_MAX_LENGTH}
+        <input ref={input} className="ui-field__control ui-field__control--underline" aria-label="아지트 대화 입력" placeholder="한마디 남기기" maxLength={ROOM_CHAT_MAX_LENGTH}
           autoComplete="off" enterKeyHint="send" value={draft} readOnly={sending && !touch}
           data-ph-capture-attribute-action="space_chat_input" onChange={(event) => { setDraft(event.target.value); setError(""); }}
           onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
@@ -125,7 +125,7 @@ export function RoomChat({ messages, sendChat, connected, open, onOpen, onClose,
           onClick={close}><X size={14} aria-hidden="true" /></button>
       </form>
       {error && <ClubhouseNotice as="p" tone="error">{error}</ClubhouseNotice>}
-    </> : !hideToggle && <button type="button" className="room-chat__toggle" aria-label="아지트 대화 열기" aria-keyshortcuts="Enter"
+    </> : !hideToggle && <button type="button" className="room-chat__toggle" disabled={blocked} aria-label="아지트 대화 열기" aria-keyshortcuts="Enter"
       data-ph-capture-attribute-action="space_chat_open" onClick={onOpen}>
       <span className="clubhouse-play-hud__keyboard-copy"><kbd>Enter</kbd>로 대화</span>
       <span className="clubhouse-play-hud__touch-copy">탭하여 대화</span>

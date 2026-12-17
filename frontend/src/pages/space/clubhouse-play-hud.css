@@ -64,7 +64,7 @@
   border-radius: var(--clubhouse-control-radius);
   background: var(--studio-panel);
   color: var(--studio-ink);
-  box-shadow: inset 0 0 0 1px var(--studio-line), var(--studio-shadow);
+  box-shadow: inset 0 0 0 1px var(--music-button-line, var(--studio-line)), var(--studio-shadow);
 }
 .clubhouse-music__bar[data-open] .clubhouse-music__art {
   position: absolute;
@@ -73,6 +73,7 @@
   pointer-events: none;
 }
 .clubhouse-music__bar > .clubhouse-visit-anchor { height: 100%; }
+.clubhouse-music__bar:has(> .clubhouse-visit-anchor[data-hint]) { --music-button-line: var(--clubhouse-highlight); }
 .clubhouse-music__bar .clubhouse-tool {
   width: var(--clubhouse-action-size);
   height: 100%;
@@ -239,7 +240,7 @@
   pointer-events: auto;
 }
 
-.room-chat button, .room-chat form input {
+.room-chat button {
   border: 0;
   color: inherit;
   background: transparent;
@@ -258,14 +259,20 @@
 .room-chat form {
   display: flex;
   align-items: center;
-  padding-inline: 6px 2px;
-  border-radius: 4px;
-  background: var(--chat-surface);
+  gap: 5px;
   pointer-events: auto;
 }
-.room-chat form:focus-within { box-shadow: inset 0 -1px rgb(255 255 255 / 65%); }
-.room-chat form input { min-width: 0; min-height: 30px; height: 30px; flex: 1; padding: 0; border-radius: 0; }
-.room-chat form input:focus-visible { outline: none; }
+.room-chat form input {
+  --color-line: color-mix(in srgb, currentColor 44%, transparent);
+  --color-brand: var(--clubhouse-highlight, #fff);
+  min-width: 0;
+  min-height: var(--touch-target);
+  flex: 1;
+  padding-block: 6px;
+  color: inherit;
+  font: inherit;
+  text-shadow: var(--chat-text-shadow);
+}
 .room-chat form input::placeholder { color: inherit; opacity: .9; }
 .room-chat form button {
   display: grid;
@@ -594,16 +601,6 @@
   isolation: isolate;
 }
 
-.clubhouse-visit-anchor[data-hint]::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: -3px;
-  border: 2px solid var(--clubhouse-highlight, #c6f5d7);
-  border-radius: var(--clubhouse-control-radius, 12px);
-  pointer-events: none;
-}
-
 .clubhouse-visit-hint {
   position: absolute;
   z-index: 1;
@@ -638,11 +635,6 @@
   background: inherit;
 }
 
-[data-hud-layout="b"] .clubhouse-play-hud__dock .clubhouse-visit-hint,
-[data-hud-layout="c"] .clubhouse-play-hud__dock .clubhouse-visit-hint {
-  inset-inline-start: 0;
-  transform: none;
-}
 .clubhouse-visit-anchor[data-align="below"] .clubhouse-visit-hint {
   inset: calc(100% + 8px) 0 auto auto;
   transform: none;

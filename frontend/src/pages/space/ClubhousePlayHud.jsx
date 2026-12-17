@@ -5,7 +5,6 @@ import {
 } from "lucide-react";
 import { Modal } from "../../shared/ui/index.js";
 import { ClubhouseHint } from "./ClubhouseHint.jsx";
-import { clubhouseLayout } from "./clubhouseLayouts.js";
 import { ClubhouseConfirm, ClubhouseMenuButton, ExitMenuRow, MenuBack, MenuRow, MenuSwitch } from "./ClubhouseMenu.jsx";
 import { ChatToolsToggle, NearbyMediaControls } from "./NearbyMediaControls.jsx";
 import { ClubhouseTool } from "./ClubhousePlayTools.jsx";
@@ -83,8 +82,6 @@ export default function ClubhousePlayHud({
   visitDiscovery, visitHint
 }) {
   const count = useSyncExternalStore(roomStore.subscribe, () => roomStore.getState().participants.length);
-  const { tools } = clubhouseLayout(hudLayout);
-  const toolLayout = touch ? "touch" : tools;
   const [overlay, setOverlay] = useState(() => hasSeenControlGuide() ? null : "guide");
   const [noticeTarget, setNoticeTarget] = useState(null);
   const menuAction = useRef(null);
@@ -107,10 +104,10 @@ export default function ClubhousePlayHud({
   const hasUnread = unreadCount > 0;
   const [toolsOpen, setToolsOpen] = useState(false);
   const media = nearby?.media.enabled ? nearby.media : null;
-  const hasTools = Boolean(roomMessages || media);
+  const hasTools = Boolean(media || (touch && roomMessages));
   const setPlayToolsOutlet = useCallback((node) => {
-    playToolsRef(node ? { node, layout: toolLayout } : null);
-  }, [playToolsRef, toolLayout]);
+    playToolsRef(node ? { node, touch } : null);
+  }, [playToolsRef, touch]);
 
   if (shareDialog && screenShare?.active !== (overlay === "stopShare")) setOverlay(null);
   if (overlay && overlay !== "guide" && (inputBlocked || (mediaDialog && !nearby?.media.enabled) || (roomChatOpen && !roomMessages))) setOverlay(null);
@@ -154,7 +151,7 @@ export default function ClubhousePlayHud({
 
   return <>
     <div className="clubhouse-media-notices" ref={setNoticeTarget} inert={guideOpen || discoveryOpen || inputBlocked || roomChatOpen} />
-    <div className="clubhouse-play-hud" data-guide-open={guideOpen || undefined}>
+    <div className="clubhouse-play-hud" data-guide-open={guideOpen || undefined} data-desktop={!touch || undefined}>
       <div inert={guideOpen || discoveryOpen}>
         <div className="clubhouse-play-hud__identity">
           <ClubhouseMenuButton ref={menuButton} name={name || "아지트"} count={roomConnected ? count : null} unread={canChat && hasUnread}
@@ -169,7 +166,7 @@ export default function ClubhousePlayHud({
           <div className="clubhouse-play-hud__dock clubhouse-surface" role="group" aria-label="아지트 도구"
             data-folded={(hasTools && !toolsOpen) || undefined}>
             {hasTools && <VisitGuideAnchor kind={visitHint === "media" ? "media" : null} onOpen={visitDiscovery?.open}>
-              <ChatToolsToggle open={toolsOpen} hasChat={Boolean(roomMessages)} media={media} onClick={() => {
+              <ChatToolsToggle open={toolsOpen} hasChat={Boolean(touch && roomMessages)} media={media} onClick={() => {
                 if (!toolsOpen && media && ready && visitDiscovery?.open("media")) return;
                 setToolsOpen(!toolsOpen);
               }} />
@@ -177,12 +174,13 @@ export default function ClubhousePlayHud({
             {media && <NearbyMediaControls {...nearby} noticeTarget={noticeTarget} firstPerson={view === "firstPerson"} docked
               collapsed={!toolsOpen} disabled={!ready}
               dialog={mediaDialog ? overlay : null} onDialogChange={setOverlay} />}
-            {toolsOpen && roomMessages && <ClubhouseTool icon={MessageCircle} label="아지트 대화 열기" caption="대화"
+            {touch && toolsOpen && roomMessages && <ClubhouseTool icon={MessageCircle} label="아지트 대화 열기" caption="대화"
               action="space_chat_open" aria-keyshortcuts="Enter" onClick={() => setOverlay("roomChat")} />}
-            <div className="clubhouse-play-hud__play-target" ref={setPlayToolsOutlet} />
+            {touch && <div className="clubhouse-play-hud__play-target" ref={setPlayToolsOutlet} />}
           </div>
         </div>
-        {roomMessages && <RoomChat hideToggle touch={touch} blocked={inputBlocked || discoveryOpen || (visibleOverlay && !roomChatOpen)}
+        {!touch && <div className="clubhouse-desktop-play" ref={setPlayToolsOutlet} />}
+        {roomMessages && <RoomChat hideToggle={touch} touch={touch} blocked={inputBlocked || discoveryOpen || (visibleOverlay && !roomChatOpen)}
           messages={roomMessages} sendChat={sendRoomChat} connected={roomConnected} open={roomChatOpen}
           onOpen={() => setOverlay("roomChat")} onClose={close} />}
       </div>
