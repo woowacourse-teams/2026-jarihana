@@ -384,13 +384,17 @@ function createCharacterBatch(scene, capacity, {
     const material = pivot === null ? bucket.material
       : bendLimbMaterial(lightweight ? bucket.material.clone() : sculptSurface(bucket.material.clone(), bucket.material.userData.surface,finish?.variation), pivot);
     const limbSurface = {studioLeftSleeve:'leftSleeve',studioRightSleeve:'rightSleeve',studioLeftLeg:'leftLeg',studioRightLeg:'rightLeg'}[bucket.materialName];
-    const plainLimb = staticParts && limbSurface && studioSurfaces.plainLimb(limbSurface, fixedStudio.outfit);
-    if (studioSurfaces && limbSurface && !plainLimb) studioSurfaces.material(material, limbSurface);
+    const clothSurface = bucket.materialName === 'studioTop' ? 'outfit' : limbSurface;
+    const clothKey = staticParts && clothSurface && studioSurfaces.exhibitClothKey(clothSurface, fixedStudio.outfit);
+    if (studioSurfaces && limbSurface && clothKey !== 'plain') studioSurfaces.material(material, limbSurface);
     finish?.material(material);
     const mesh = new THREE.InstancedMesh(geometry, material, count);
-    // These plain shapes only vary by instance color and the shared body finish.
-    if (staticParts && finish && (plainLimb || ['sphere', 'soft', 'rounded', 'collar'].includes(bucket.shape))) {
-      const key = bucket.shape + ':' + finish.variation.value;
+    // Painted heads and flat marks have extra uniforms. Keep their own materials.
+    const face = staticParts && bucket.materialName === 'complexion' &&
+      !coversHeadWithFlag(fixedStudio.face) && fixedStudio.face?.eyeShape !== 'p-mark';
+    if (staticParts && finish && (face || clothKey || ['sphere', 'soft', 'rounded', 'collar'].includes(bucket.shape))) {
+      if (face) mesh.userData.faceTexture = studioSurfaces.faceTexture;
+      const key = [face ? 'face' : clothKey, bucket.shape, finish.variation.value].join(':');
       if (!staticParts.has(key)) staticParts.set(key, []);
       staticParts.get(key).push(mesh);
     }

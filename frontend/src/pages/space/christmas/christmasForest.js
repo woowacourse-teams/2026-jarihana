@@ -1,5 +1,9 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { canCluster, clusterGeometry, fitsFarDetail, withDetailIndex } from "../roomDetail";
+import { beyondDrawDistance, TREE_RANGE } from "../roomDrawDistance";
+import { canopySections, createForestOcclusion } from "./pineOcclusion";
+import { loadSimplifier } from "../loadSimplifier";
 import { disposeObject } from "../roomModels";
 
 const FOREST_ASSETS = [
@@ -24,57 +28,75 @@ function forestRaycast(instances, trees, local) {
   };
 }
 
-// Keep the original trees when the optional WASM module cannot load.
-async function loadSimplifier() {
-  try {
-    const { MeshoptSimplifier } = await import("three/addons/libs/meshopt_simplifier.module.js");
-    if (!MeshoptSimplifier.supported) return;
-    await MeshoptSimplifier.ready;
-    return MeshoptSimplifier;
-  } catch {
-    return undefined;
-  }
-}
+const MAX_WIDTH = 1.15;
 
-function distantGeometry(geometry, simplifier) {
+function distantGeometry(geometry, simplifier, error) {
   const { index, attributes: { position } } = geometry;
   if (!simplifier || !index || index.count < 900 || !(position.array instanceof Float32Array)
     || position.isInterleavedBufferAttribute) return geometry;
-  // The pine has faceted normals. Allow collapses across seams with a low relative error.
+  // Allocate the same absolute error across the trunk and smaller clusters of leaves.
   const [indices] = simplifier.simplify(index.array, position.array, 3,
-    3 * Math.floor(index.count / 9), 0.008, ["Permissive"]);
-  if (indices.length === index.count) return geometry;
-  const reduced = new THREE.BufferGeometry();
-  for (const [name, attribute] of Object.entries(geometry.attributes)) reduced.setAttribute(name, attribute);
-  reduced.setIndex(new THREE.BufferAttribute(indices, 1));
-  return reduced;
+    3 * Math.floor(index.count / 15), error, ["Permissive", "ErrorAbsolute"]);
+  if (indices.length < 3 || indices.length >= index.count) return geometry;
+  return withDetailIndex(geometry, new THREE.BufferAttribute(indices, 1));
 }
 
-function addPineInstances(group, model, pines, simplifier) {
+function addPineInstances(group, model, pines, simplifier, blockers) {
   model.updateMatrixWorld();
   const bounds = new THREE.Box3().setFromObject(model, true);
   const height = bounds.max.y - bounds.min.y;
   const plant = new THREE.Object3D();
   const base = new THREE.Matrix4().makeTranslation(0, -bounds.min.y, 0);
   bounds.applyMatrix4(base);
+  // Rotating an axis-aligned box around a pine also rotates its empty corners.
+  // All vertices (including the distant index) fit inside this vertical cylinder.
+  let radiusSquared = 0;
+  const point = new THREE.Vector3();
+  model.traverse(part => {
+    if (!part.isMesh) return;
+    const positions = part.geometry.attributes.position;
+    for (let i = 0; i < positions.count; i++) {
+      point.fromBufferAttribute(positions, i).applyMatrix4(part.matrixWorld);
+      radiusSquared = Math.max(radiusSquared, point.x ** 2 + point.z ** 2);
+    }
+  });
+  const radius = Math.sqrt(radiusSquared);
   const trees = pines.map(([x, z, treeHeight, ground]) => {
     const turn = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
     const variation = turn - Math.floor(turn);
     const scale = treeHeight / height;
-    const width = scale * (0.95 + variation * 0.2);
+    const width = scale * (0.95 + variation * (MAX_WIDTH - 0.95));
     plant.position.set(x, ground, z);
     plant.scale.set(width, scale, width);
     plant.rotation.y = variation * Math.PI * 2;
     plant.updateMatrix();
+    const box = bounds.clone().applyMatrix4(plant.matrix);
+    const extent = width * radius + 0.001;
+    box.min.x = Math.max(box.min.x, x - extent);
+    box.max.x = Math.min(box.max.x, x + extent);
+    box.min.z = Math.max(box.min.z, z - extent);
+    box.max.z = Math.min(box.max.z, z + extent);
     return {
       matrix: plant.matrix.clone(),
       center: new THREE.Vector3(x, ground + treeHeight / 2, z), height: treeHeight,
-      bounds: bounds.clone().applyMatrix4(plant.matrix),
+      bounds: box,
       tint: new THREE.Color().setScalar(0.83 + variation * 0.17)
     };
   });
 
+  // Nearby trees share a visibility test before the exact per-tree checks.
+  // Use the full union, including branches that extend outside the grid cell.
+  const patches = new Map();
+  const cellSize = 24;
+  for (const tree of trees) {
+    const key = Math.floor(tree.center.x / cellSize) + ":" + Math.floor(tree.center.z / cellSize);
+    if (!patches.has(key)) patches.set(key, { bounds: new THREE.Box3(), trees: [] });
+    const patch = patches.get(key);
+    patch.bounds.union(tree.bounds);
+    patch.trees.push(tree);
+  }
   const parts = [];
+  let farError = 0;
   model.traverse((part) => {
     if (!part.isMesh) return;
     const material = part.material;
@@ -87,14 +109,31 @@ function addPineInstances(group, model, pines, simplifier) {
 
     const local = new THREE.Matrix4().multiplyMatrices(base, part.matrixWorld);
     const geometry = part.geometry;
-    parts.push({ geometry, distant: distantGeometry(geometry, simplifier), material, local });
+    // Include the widest placement in the bound, not only a unit-scale tree.
+    const localHeight = height / (local.getMaxScaleOnAxis() * MAX_WIDTH);
+    const distant = distantGeometry(geometry, simplifier, localHeight * 0.013);
+    // Preserve nearby branches. Between 96 and 192 pixels high the error
+    // budget is under 0.7 pixels, even on the widest trees.
+    const middle = distant === geometry ? geometry : distantGeometry(geometry, simplifier, localHeight * 0.0035);
+    const candidate = canCluster(part) && clusterGeometry(geometry, simplifier);
+    let tiny = distant;
+    const elements = distant.index ?? distant.attributes.position;
+    if (candidate && candidate.index.count < elements.count * 0.8) {
+      tiny = withDetailIndex(geometry, candidate.index);
+      farError = Math.max(farError, candidate.error / localHeight);
+    }
+    parts.push({ geometry, middle, distant, tiny, material, local });
   });
 
-  function createBatch(distant) {
+  function createBatch(level, order) {
     const transforms = [];
-    const meshes = parts.map(({ geometry, distant: reduced, material, local }) => {
-      const instances = new THREE.InstancedMesh(distant ? reduced : geometry, material, trees.length);
+    const meshes = parts.map(part => {
+      const { material, local } = part;
+      const instances = new THREE.InstancedMesh(part[level], material, trees.length);
       instances.frustumCulled = false;
+      // The opaque forest surrounds the room. Draw it behind the foreground
+      // and nearer foliage so the depth buffer can reject hidden fragments.
+      instances.renderOrder = order;
       // Snow, needles and trunk use the same positions and tint on each pine.
       const shared = transforms.find(part => part.local.equals(local));
       if (shared) {
@@ -108,41 +147,58 @@ function addPineInstances(group, model, pines, simplifier) {
       }
       instances.count = 0;
       // Only the original model participates in camera collisions, including offscreen trees.
-      instances.raycast = distant ? () => {} : forestRaycast(instances, trees, local);
+      instances.raycast = level === "geometry" ? forestRaycast(instances, trees, local) : () => {};
       group.add(instances);
       return instances;
     });
     return { meshes, transforms, slots: [], count: 0, changed: false };
   }
 
-  const near = createBatch(false);
-  const far = parts.some(part => part.distant !== part.geometry) && createBatch(true);
-  const batches = far ? [near, far] : [near];
+  const near = createBatch("geometry", 0.5);
+  const middle = parts.some(part => part.middle.index?.count < part.geometry.index?.count * 0.9 &&
+    part.middle.index.count > part.distant.index.count) && createBatch("middle", 0.55);
+  const far = parts.some(part => part.distant !== part.geometry) && createBatch("distant", 0.6);
+  const tiny = parts.some(part => part.tiny !== part.distant) && createBatch("tiny", 0.7);
+  const batches = [near, middle, far, tiny].filter(Boolean);
+  if (batches.length === 1) {
+    parts.forEach((part, i) => {
+      const sections = canopySections(part);
+      const mesh = near.meshes[i];
+      if (sections.length) blockers.push({ mesh, geometry: part.geometry, matrix: mesh.matrix.clone(), sections, patches });
+    });
+  }
   const matrix = new THREE.Matrix4();
   return (frustum, projection, pixelsPerUnit, occlusion) => {
     for (const batch of batches) {
       batch.count = 0;
       batch.changed = false;
     }
-    for (const tree of trees) {
-      if (!frustum.intersectsBox(tree.bounds)) continue;
-      if (occlusion && occlusion.hidden(tree)) continue;
-      if (far) {
-        // Clip-space w is depth in perspective and 1 for an orthographic camera.
-        const { x, y, z } = tree.center;
-        const e = projection.elements;
-        const depth = e[3] * x + e[7] * y + e[11] * z + e[15];
-        // Hysteresis avoids flicker when hovering at the detail boundary.
-        tree.distant = tree.height * pixelsPerUnit < depth * (tree.distant ? 112 : 96);
-      }
-      const batch = tree.distant ? far : near;
-      const index = batch.count++;
-      if (batch.slots[index] === tree) continue;
-      batch.slots[index] = tree;
-      batch.changed = true;
-      for (const { instances, local } of batch.transforms) {
-        instances.setMatrixAt(index, matrix.multiplyMatrices(tree.matrix, local));
-        instances.setColorAt(index, tree.tint);
+    for (const patch of patches.values()) {
+      if (patch.trees.length >= 8 && (!frustum.intersectsBox(patch.bounds) || occlusion?.hidden(patch))) continue;
+      for (const tree of patch.trees) {
+        if (!frustum.intersectsBox(tree.bounds)) continue;
+        if (occlusion?.hidden(tree)) continue;
+        if (far || tiny || occlusion) {
+          // Clip-space w is depth in perspective and 1 for an orthographic camera.
+          const { x, y, z } = tree.center;
+          const e = projection.elements;
+          const depth = e[3] * x + e[7] * y + e[11] * z + e[15];
+          // Hysteresis avoids flicker when hovering at the detail boundary.
+          const height = depth > 0 ? tree.height * pixelsPerUnit / depth : Infinity;
+          if (occlusion && beyondDrawDistance(tree, TREE_RANGE, depth, height)) continue;
+          tree.middle = Boolean(middle) && height < (tree.middle ? 192 : 172);
+          tree.distant = Boolean(far) && height < (tree.distant ? 112 : 96);
+          tree.tiny = Boolean(tiny) && fitsFarDetail(height, height * farError, tree.tiny);
+        }
+        const batch = tree.tiny ? tiny : tree.distant ? far : tree.middle ? middle : near;
+        const index = batch.count++;
+        if (batch.slots[index] === tree) continue;
+        batch.slots[index] = tree;
+        batch.changed = true;
+        for (const { instances, local } of batch.transforms) {
+          instances.setMatrixAt(index, matrix.multiplyMatrices(tree.matrix, local));
+          instances.setColorAt(index, tree.tint);
+        }
       }
     }
     for (const batch of batches) {
@@ -156,7 +212,7 @@ function addPineInstances(group, model, pines, simplifier) {
   };
 }
 
-export async function addChristmasForest(group, pines, onReady) {
+export async function addChristmasForest(group, pines, onReady, terrain = []) {
   if (!pines.length) return;
   const loader = new GLTFLoader();
   const [results, simplifier] = await Promise.all([
@@ -176,19 +232,24 @@ export async function addChristmasForest(group, pines, onReady) {
     locations[models[preferred] ? preferred : 1 - preferred].push(pine);
   });
   const batches = [];
+  const blockers = [...terrain];
   models.forEach((model, index) => {
     if (!model) return;
-    if (locations[index].length) batches.push(addPineInstances(group, model, locations[index], simplifier));
+    if (locations[index].length) batches.push(addPineInstances(group, model, locations[index], simplifier, blockers));
     else disposeObject(model);
   });
   const previous = new THREE.Matrix4().makeScale(0, 0, 0);
   const projection = new THREE.Matrix4();
   const frustum = new THREE.Frustum();
-  let previousScale, previousOcclusion;
-  group.userData.updateForest = (camera, height = Infinity, occlusion) => {
+  const forestOcclusion = createForestOcclusion(group, blockers);
+  let previousScale, previousOcclusion, previousRevision;
+  group.userData.updateForest = (camera, height = Infinity, walls) => {
+    const occlusion = forestOcclusion(camera, walls);
     projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(group.matrixWorld);
     const pixelsPerUnit = height * camera.projectionMatrix.elements[5] * group.matrixWorld.getMaxScaleOnAxis() / 2;
-    if (pixelsPerUnit === previousScale && occlusion === previousOcclusion && projection.equals(previous)) return;
+    if (pixelsPerUnit === previousScale && occlusion === previousOcclusion &&
+      occlusion?.revision === previousRevision && projection.equals(previous)) return;
+    previousRevision = occlusion?.revision;
     previousOcclusion = occlusion;
     previousScale = pixelsPerUnit;
     previous.copy(projection);

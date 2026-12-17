@@ -184,6 +184,7 @@ export function addStartrackSurroundings({ root, p, addSeat }) {
   function batch(name, geometry, material, placements, castsShadow) {
     const mesh = new THREE.InstancedMesh(geometry, material, placements.length);
     mesh.name = name;
+    mesh.userData.roomFurnishing = true;
     for (const [index, entry] of placements.entries()) {
       mesh.setMatrixAt(index, entry.matrix);
       if (entry.tint) mesh.setColorAt(index, new THREE.Color(entry.tint));
@@ -212,6 +213,7 @@ export function addStartrackSurroundings({ root, p, addSeat }) {
     const { x, z } = p(px, py);
     const table = new THREE.Group();
     table.name = "startrack-window-table";
+    table.userData.roomFurnishing = true;
     table.position.set(x, 0, z);
     table.rotation.y = turn;
     furnitureMesh(table, tableTop, furnitureShell, 0, 0.721, 0);
@@ -224,6 +226,7 @@ export function addStartrackSurroundings({ root, p, addSeat }) {
     root.add(table);
     const chair = new THREE.Group();
     chair.name = "startrack-window-chair";
+    chair.userData.roomFurnishing = true;
     chair.position.set(x + Math.sin(turn) * 0.80, 0, z + Math.cos(turn) * 0.80);
     chair.rotation.y = turn;
     furnitureMesh(chair, chairShell, furnitureShell, 0, 0, 0);

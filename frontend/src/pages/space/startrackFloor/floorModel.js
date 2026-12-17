@@ -280,6 +280,7 @@ export function createFloorModel(winterYard, ceilingHeight) {
   for (const { shape, tint, transforms, colors } of batches.values()) {
     const mesh = new THREE.InstancedMesh(shape, material(colors ? "#ffffff" : tint), transforms.length);
     mesh.name = shape.name;
+    if (shape === pebble || shape.userData.roomFurnishing) mesh.userData.roomFurnishing = true;
     if (shape === cube) mesh.userData.wallBoxes = true;
     transforms.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
     if (colors) {

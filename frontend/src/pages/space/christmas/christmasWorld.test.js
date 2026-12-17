@@ -451,3 +451,70 @@ test("disposing an event removes its objects", () => {
   runtime.dispose(); runtime = undefined;
   expect(scene.children).toHaveLength(0);
 });
+
+test.each([true, false])("walking combines visible snowman patches without losing colors or distance levels (compact %s)", compact => {
+  const scene = new THREE.Scene();
+  const snowmen = [2, 42, 82].map((x, i) => ({
+    ...wantedSnowman, id: String(i), x, hatColor: ["#ff0000", "#00ff00", "#0000ff"][i]
+  }));
+  runtime = createChristmasWorld(scene, { ...configuration, snowmen }, jest.fn(), { compact });
+  scene.updateMatrixWorld(true);
+  const patches = scene.getObjectByName("christmas-snowmen");
+  const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 200);
+  const frame = (x, z) => {
+    camera.position.set(x, 1.6, z);
+    camera.updateMatrixWorld();
+    runtime.updateSnowmen(camera);
+    expect(patches.visible).toBe(false);
+    const frustum = new THREE.Frustum().setFromProjectionMatrix(
+      new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const expected = [], actual = [];
+    function collect(mesh, target) {
+      if (!mesh.isInstancedMesh || !mesh.count) return;
+      for (let i = 0; i < mesh.count; i++) {
+        target.push(JSON.stringify([mesh.geometry.id, mesh.material.id,
+          mesh.instanceMatrix.array.slice(16 * i, 16 * i + 16), mesh.instanceColor?.array.slice(3 * i, 3 * i + 3)]));
+      }
+    }
+    for (const patch of patches.children) {
+      if (patch.isLOD) patch.update(camera);
+      patch.traverseVisible(mesh => {
+        if (mesh.isInstancedMesh && frustum.intersectsObject(mesh)) collect(mesh, expected);
+      });
+    }
+    runtime.group.traverseVisible(mesh => collect(mesh, actual));
+    expect(actual.sort()).toEqual(expected.sort());
+    return actual.length;
+  };
+  const all = frame(42, 100);
+  expect(all).toBeGreaterThan(0);
+  expect(frame(2, 6)).toBeGreaterThan(0);
+  expect(frame(82, 6)).toBeGreaterThan(0);
+  expect(frame(42, -10)).toBe(0);
+  expect(frame(42, 100)).toBe(all);
+  runtime.updateSnowmen();
+  expect(patches.visible).toBe(true);
+  expect(runtime.targets().filter(target => target.christmasKind === "snowman")).toHaveLength(3);
+});
+
+test("snowman sources re-evaluate their distant bounds on resize without losing interaction targets", () => {
+  const scene = new THREE.Scene();
+  const snowmen = [2, 42].map((x, i) => ({ ...wantedSnowman, id: String(i), x, y: 0, z: 0 }));
+  runtime = createChristmasWorld(scene, { ...configuration, snowmen }, jest.fn(), { compact: true });
+  scene.updateMatrixWorld(true);
+  const camera = new THREE.PerspectiveCamera(90, 1, .1, 480);
+  camera.position.set(22, 1, 300);
+  camera.updateMatrixWorld();
+  const batches = scene.getObjectByName("christmas-snowmen").parent.children
+    .find(child => child.children.some(mesh => mesh.isInstancedMesh && !mesh.frustumCulled));
+  const draw = size => {
+    runtime.updateSnowmen(camera, { width: size, height: size, samples: 0,
+      viewport: new THREE.Vector4(0, 0, size, size) });
+    return batches.children.reduce((sum, mesh) => sum + mesh.count, 0);
+  };
+  const full = draw(4000);
+  expect(full).toBeGreaterThan(0);
+  expect(draw(300)).toBeLessThan(full);
+  expect(draw(4000)).toBe(full);
+  expect(runtime.targets().filter(target => target.christmasKind === "snowman")).toHaveLength(2);
+});

@@ -1,6 +1,7 @@
 import * as THREE from "three";
-import { createStaticStudioCharacter } from "../../../../public/sparring-arena/src/walking-characters.js";
+import { createStaticStudioCharacter, createStaticStudioResources } from "../../../../public/sparring-arena/src/walking-characters.js";
 import { disposeObject } from "../roomModels";
+import { createCrewDetail } from "./crewDetail";
 import { populateStartrackCrew } from "./populate";
 import presets from "./presets.json";
 
@@ -77,11 +78,15 @@ test("reuses identical hair and painted clothing within a bench but keeps faces 
   const released = jest.fn();
   try {
     const hair = part(first, "hairCrown").geometry;
-    const plain = artwork(first, "studioTop");
+    const shirts = crew.children.filter(mesh => mesh.userData.avatarMaterial === "studioTop");
+    expect(shirts).toHaveLength(1);
+    expect(shirts[0].count).toBe(2);
+    const plain = artwork(crew, "studioTop");
     hair.addEventListener("dispose", released);
     plain.addEventListener("dispose", released);
     expect(part(second, "hairCrown").geometry).toBe(hair);
-    expect(artwork(second, "studioTop")).toBe(plain);
+    expect(part(first, "studioTop")).toBeUndefined();
+    expect(part(second, "studioTop")).toBeUndefined();
     expect(artwork(striped, "studioTop")).not.toBe(plain);
     expect(artwork(first, "complexion")).not.toBe(artwork(second, "complexion"));
   } finally {
@@ -90,7 +95,7 @@ test("reuses identical hair and painted clothing within a bench but keeps faces 
   expect(released).toHaveBeenCalledTimes(2);
 });
 
-test("keeps distant faces and hairlines intact and restores the full model on approach", async () => {
+test("retains painted faces and hairlines on lighter grids and restores the full model on approach", async () => {
   const bench = new THREE.Group();
   const crew = new THREE.Group();
   bench.position.set(-12, 1, 4);
@@ -125,7 +130,11 @@ test("keeps distant faces and hairlines intact and restores the full model on ap
     expect(distant[hair].attributes.uv).toBe(original[hair].attributes.uv);
     expect(crew.getObjectsByProperty("name", "startrack-crew-avatar")).toHaveLength(figures.length);
     meshes.forEach((mesh, i) => {
-      if (mesh.userData.avatarMaterial === "complexion") expect(mesh.geometry).toBe(original[i]);
+      if (mesh.userData.avatarMaterial === "complexion") {
+        expect(mesh.geometry.index.count).toBe(140 * 3);
+        expect(mesh.geometry.attributes.uv).toBe(original[i].attributes.uv);
+        expect(mesh.geometry.attributes.color).toBe(original[i].attributes.color);
+      }
       expect(mesh.geometry.attributes.position).toBe(original[i].attributes.position);
       expect(mesh.geometry.attributes.normal).toBe(original[i].attributes.normal);
       expect(mesh.geometry.attributes.limbBend).toBe(original[i].attributes.limbBend);
@@ -134,7 +143,13 @@ test("keeps distant faces and hairlines intact and restores the full model on ap
     camera.rotateY(Math.PI);
     bench.userData.updateCrewDetail(camera, 800);
     meshes.forEach((mesh, i) => expect(mesh.geometry).toBe(distant[i]));
+    bench.userData.updateCrewDetail(camera, 2000);
+    faces.forEach(mesh => expect(mesh.geometry.index.count).toBe(352 * 3));
+    bench.userData.updateCrewDetail(camera, 3000);
+    faces.forEach(mesh => expect(mesh.geometry.index.count).toBe(600 * 3));
     bench.userData.updateCrewDetail(camera, 4000);
+    expect(meshes[hair].geometry).toBe(distant[hair]);
+    bench.userData.updateCrewDetail(camera, 5000);
     expect(meshes[hair].geometry).toBe(original[hair]);
     camera.position.copy(bench.position);
     bench.userData.updateCrewDetail(camera, 800);
@@ -147,6 +162,90 @@ test("keeps distant faces and hairlines intact and restores the full model on ap
   }
   expect(released).toHaveBeenCalledTimes(1);
   expect(bench.userData.updateCrewDetail).toBeUndefined();
+});
+
+test("selects detail from the depth of a wide row without flickering around a boundary", () => {
+  const resources = createStaticStudioResources();
+  const detail = createCrewDetail(resources.shapes, new THREE.Group());
+  const camera = new THREE.PerspectiveCamera(90, 1, 0.1, 100);
+  const sphere = resources.shapes.sphere;
+  const hands = new THREE.InstancedMesh(sphere, new THREE.MeshBasicMaterial(), 2);
+  hands.setMatrixAt(0, new THREE.Matrix4().makeScale(0.03, 0.03, 0.03).setPosition(-1.2, 0, 0));
+  hands.setMatrixAt(1, new THREE.Matrix4().makeScale(0.03, 0.03, 0.03).setPosition(1.2, 0, 0));
+  detail.add(hands);
+  const at = z => {
+    camera.position.z = z;
+    detail.update(camera, 1200);
+    return hands.geometry;
+  };
+  try {
+    const mid = at(2.7);
+    expect(mid).not.toBe(sphere);
+    expect(at(2.02)).toBe(sphere);
+    expect(at(2.07)).toBe(sphere);
+    expect(at(2.2)).toBe(mid);
+    expect(at(2.07)).toBe(mid);
+    expect(mid.index.count).toBe(120 * 3);
+    const tiny = at(6);
+    expect(tiny.index.count).toBe(36 * 3);
+    expect(at(2.84)).toBe(tiny);
+    const small = at(2.72);
+    expect(small.index.count).toBe(80 * 3);
+    expect(at(2.84)).toBe(small);
+    expect(at(3)).toBe(tiny);
+    expect(at(0.5)).toBe(sphere);
+  } finally {
+    detail.dispose();
+    hands.dispose();
+    hands.material.dispose();
+    resources.dispose();
+  }
+  expect(hands.geometry).toBe(sphere);
+});
+
+test("prepares each hair panel once and locks the fringe without mixing shared vertices", () => {
+  const resources = createStaticStudioResources();
+  const detail = createCrewDetail(resources.shapes, new THREE.Group());
+  const camera = new THREE.PerspectiveCamera(90, 1, 0.1, 100);
+  const avatar = new THREE.Group();
+  const material = new THREE.MeshBasicMaterial();
+  const source = new THREE.SphereGeometry(0.1, 32, 24);
+  const panels = [0, 1].map(side => {
+    const part = new THREE.BufferGeometry();
+    part.setAttribute("position", source.attributes.position);
+    part.setAttribute("normal", source.attributes.normal);
+    const half = source.index.count / 2;
+    part.setIndex(new THREE.BufferAttribute(source.index.array.slice(half * side, half * (side + 1)), 1));
+    part.userData.fringeGrid = { columns: 32, edgeRow: 12 };
+    const mesh = new THREE.InstancedMesh(part, material, 1);
+    mesh.userData.avatarMaterial = side ? "hairSide" : "hairCrown";
+    avatar.add(mesh);
+    return mesh;
+  });
+  const originals = panels.map(mesh => mesh.geometry);
+  const simplifyWithAttributes = jest.fn((indices, ...args) => [indices.slice(0, args[6])]);
+  try {
+    detail.prepareHair(avatar, { simplifyWithAttributes });
+    detail.prepareHair(avatar, { simplifyWithAttributes });
+    panels.forEach(detail.add);
+    const [args] = simplifyWithAttributes.mock.calls;
+    expect(Array.from(args[6].slice(12 * 33, 13 * 33))).toEqual(Array(33).fill(1));
+    expect(args[7]).toBe(96 * 3);
+    expect(args[9]).toContain("LockBorder");
+    camera.position.z = 4;
+    detail.update(camera, 1200);
+    panels.forEach((mesh, i) => expect(mesh.geometry.index.array).toEqual(originals[i].index.array.slice(0, args[7])));
+    camera.position.z = 2;
+    detail.update(camera, 1200);
+    panels.forEach((mesh, i) => expect(mesh.geometry).toBe(originals[i]));
+    expect(simplifyWithAttributes).toHaveBeenCalledTimes(2);
+  } finally {
+    detail.dispose();
+    panels.forEach(mesh => { mesh.dispose(); mesh.geometry.dispose(); });
+    material.dispose();
+    source.dispose();
+    resources.dispose();
+  }
 });
 
 test("batches static figures without losing a part, changing its pose or sharing its color", async () => {
@@ -179,4 +278,80 @@ test("batches static figures without losing a part, changing its pose or sharing
     releases.forEach(release => release());
     disposeObject(crew);
   }
+});
+
+test("batches matching heads in pose order and keeps special face shaders independent", async () => {
+  const crew = new THREE.Group();
+  const ids = ["A01", "A03", "A02", "C03", "B01", "D13", "B05"];
+  const figures = ids.map((id, x) => ({ id, x, y: 0, z: 0, scale: 0.3 }));
+  await populateStartrackCrew(crew, figures, 1, jest.fn());
+  try {
+    const heads = [];
+    crew.traverse(mesh => {
+      if (mesh.userData.avatarMaterial === "complexion") heads.push(mesh);
+    });
+    expect(heads.reduce((count, mesh) => count + mesh.count, 0)).toBe(ids.length);
+    expect(heads.filter(mesh => mesh.count === 1).map(mesh => mesh.parent.userData.characterId))
+      .toEqual(["A03", "C03", "D13"]);
+    const batch = heads.find(mesh => mesh.count === 4);
+    const shader = { uniforms: {}, vertexShader: "#include <begin_vertex>", fragmentShader: "#include <common>\n#include <color_fragment>" };
+    batch.material.onBeforeCompile(shader);
+    expect(batch.material.defines.EXHIBIT_FACES).toBe(4);
+    expect(shader.vertexShader).toContain("faceIndex = gl_InstanceID");
+    const textures = shader.uniforms.studioArt.value;
+    expect(new Set(textures).size).toBe(4);
+    const matrix = new THREE.Matrix4();
+    for (const [i, x] of [0, 2, 4, 6].entries()) {
+      batch.getMatrixAt(i, matrix);
+      expect(matrix.elements[12]).toBeCloseTo(x);
+      expect(textures[i].isCanvasTexture).toBe(true);
+      expect(shader.fragmentShader).toContain(`textureGrad(studioArt[${i}]`);
+    }
+    const release = jest.fn();
+    textures.forEach(texture => texture.addEventListener("dispose", release));
+    disposeObject(crew);
+    expect(release).toHaveBeenCalledTimes(4);
+  } finally {
+    if (crew.children.length) disposeObject(crew);
+  }
+});
+
+test("a close row reuses the shared pixel budget for small parts but keeps larger copies intact", () => {
+  const resources = createStaticStudioResources();
+  const detail = createCrewDetail(resources.shapes, new THREE.Group());
+  const camera = new THREE.PerspectiveCamera(90, 1, 0.1, 100);
+  const sphere = resources.shapes.sphere;
+  const material = new THREE.MeshLambertMaterial();
+  const hands = new THREE.InstancedMesh(sphere, material, 2);
+  const large = new THREE.InstancedMesh(sphere, material, 2);
+  const matrix = new THREE.Matrix4();
+  for (const mesh of [hands, large]) {
+    mesh.setMatrixAt(0, matrix.makeScale(.02, .02, .02));
+    mesh.setMatrixAt(1, matrix.makeScale(.025, mesh === hands ? .025 : .1, .025));
+  }
+  const simplifyWithAttributes = jest.fn(index => [index.slice(0, index.length / 2), .025]);
+  const released = jest.fn();
+  try {
+    detail.prepareShape({ simplifyWithAttributes });
+    detail.add(hands);
+    detail.add(large);
+    camera.position.z = 1.8;
+    detail.update(camera, 1200);
+    const close = hands.geometry;
+    expect(close.index.count).toBe(sphere.index.count / 2);
+    expect(close.attributes.position).toBe(sphere.attributes.position);
+    expect(large.geometry).toBe(sphere);
+    close.addEventListener("dispose", released);
+    camera.position.z = .5;
+    detail.update(camera, 1200);
+    expect(hands.geometry).toBe(sphere);
+    expect(simplifyWithAttributes).toHaveBeenCalledTimes(1);
+  } finally {
+    detail.dispose();
+    hands.dispose();
+    large.dispose();
+    material.dispose();
+    resources.dispose();
+  }
+  expect(released).toHaveBeenCalledTimes(1);
 });

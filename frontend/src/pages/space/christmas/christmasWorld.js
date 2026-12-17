@@ -10,6 +10,7 @@ import { createChristmasNoticeBoard, NOTICE_BOARD_SIZE } from "./christmasNotice
 import { createChristmasTreeSign } from "./christmasTreeSign";
 import { createChristmasGiftGlow } from "./christmasGiftGlow";
 import { highlightRadius, indexProximityHighlights } from "../proximityHighlights.js";
+import { createSnowmanBatches } from "./christmasSnowmanBatches";
 import { drawSnowmanDetails } from "./christmasSnowmanDetails";
 import { createChristmasFireworks } from "./christmasFireworks";
 import { CHRISTMAS_GIFT_IGNITION_MS } from "../roomPlayTiming.js";
@@ -259,6 +260,8 @@ export function createChristmasWorld(scene, configuration, onReady, { compact = 
   const snowmanTargets = configuration.snowmen.map(placement => interaction("snowman", placement, 1.15, 1.65));
   const snowmen = createSnowmen(configuration.snowmen, huntModels, compact);
   group.add(snowmen);
+  const snowmanBatches = createSnowmanBatches(snowmen);
+  if (snowmanBatches) group.add(snowmanBatches.group);
   const giftLids = new Map();
   const openingGifts = new Map();
   const openedGiftIds = new Set();
@@ -475,6 +478,7 @@ export function createChristmasWorld(scene, configuration, onReady, { compact = 
   }
   return {
     group, setState, targets, letterAt,
+    updateSnowmen: snowmanBatches?.update,
     nearbyHighlights,
     playGiftGlow(id) {
       if (readOnly) return;

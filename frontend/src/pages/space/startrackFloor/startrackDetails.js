@@ -110,11 +110,13 @@ function addStageProps(stage, bounds) {
 
   const table = createReferenceFurnishing("cafeTable", { color: "#f4f3ee" });
   table.name = "stage-presenter-table";
+  table.userData.roomFurnishing = true;
   table.scale.set(0.80, 1, 0.80);
   table.position.set(stageMounted ? deck.halfWidth + 0.85 : deck.halfWidth * 0.70,
     stageMounted ? 0 : deck.height, frameZ + 0.72);
   stage.add(table);
   const chair = chairShell(ivory);
+  chair.userData.roomFurnishing = true;
   chair.rotation.y = 0.50;
   chair.position.set(table.position.x + (stageMounted ? 0.64 : -0.42), table.position.y, table.position.z - 0.26);
   stage.add(chair);
@@ -124,6 +126,7 @@ function addStageProps(stage, bounds) {
   for (const side of [-1, 1]) {
     const monitor = new THREE.Group();
     monitor.name = "stage-side-display";
+    monitor.userData.roomFurnishing = true;
     monitor.position.set(side * (deck.halfWidth + 0.53), 0, frameZ + 0.63);
     monitor.rotation.y = -side * 1.76;
     stage.add(monitor);

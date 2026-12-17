@@ -271,9 +271,13 @@ function addScreen(root, bounds, box) {
   const height = activeHeight + 0.08, centerY = deck.height + (stageMounted ? 0 : 0.07) + height / 2;
   const mount = freestanding ? display : root.getObjectByName("startrack-back-wall-construction");
   if (freestanding && !stageMounted) {
-    for (const x of [-0.36, 0.36]) box("display-foot", 0.24, 0.07, 0.48, "#52585c", frameX + width * x, deck.height + 0.035, frameZ, display);
+    for (const x of [-0.36, 0.36]) {
+      const foot = box("display-foot", 0.24, 0.07, 0.48, "#52585c", frameX + width * x, deck.height + 0.035, frameZ, display);
+      foot.userData.roomFurnishing = true;
+    }
   }
   const frame = box("display-frame", width, height, depth, "#333a3e", frameX, centerY, frameZ, mount);
+  frame.userData.roomFurnishing = true;
   const slide = presentationSlide();
   const pixels = new THREE.Mesh(new THREE.PlaneGeometry(activeWidth, activeHeight),
     new THREE.MeshBasicMaterial({ color: slide ? "#ffffff" : "#1c302e", map: slide, toneMapped: false }));
@@ -675,6 +679,7 @@ function addCounterSection(station, profile, name, bottom, height, color) {
 function addMonitorStation(root, bounds, box, integrated, rack, stairRail) {
   const station = new THREE.Group();
   station.name = "startrack-monitor-station";
+  station.userData.roomFurnishing = true;
   station.position.set((bounds.minX + bounds.maxX) / 2, 0, (bounds.minZ + bounds.maxZ) / 2);
   root.add(station);
   const width = bounds.maxX - bounds.minX - 0.02, depth = bounds.maxZ - bounds.minZ - 0.02;

@@ -61,9 +61,11 @@ function boundaryCliffs(yard, random) {
   });
 }
 
+const HILL_RINGS = 32;
+
 function hillGeometry(mound) {
   const slices = 72;
-  const rings = 32;
+  const rings = HILL_RINGS;
   const positions = [0, mound.height, 0], indices = [];
   for (let ring = 1; ring <= rings; ring += 1) {
     for (let slice = 0; slice < slices; slice += 1) {
@@ -121,9 +123,13 @@ export function createChristmasYard(layout, onReady) {
   hillSnow.flatShading = false;
   hillSnow.vertexColors = true;
   const groundAt = (x, z) => Math.max(0, ...hills.map(mound => moundHeightAt({ x, z }, mound)));
-  for (const hill of hills) {
-    add(hillGeometry(hill), hillSnow, hill.x, -.026, hill.z).receiveShadow = true;
-  }
+  const terrain = hills.map(hill => {
+    const geometry = hillGeometry(hill);
+    const mesh = add(geometry, hillSnow, hill.x, -.026, hill.z);
+    mesh.receiveShadow = true;
+    mesh.updateMatrix();
+    return { mesh, geometry, matrix: mesh.matrix.clone(), hill, rings: HILL_RINGS };
+  });
   const yardRadius = Math.hypot(Math.max(-yard.minX, yard.maxX), Math.max(-yard.minZ, yard.maxZ));
   const horizon = Math.ceil(yardRadius) + 90;
   for (const [left, right, front, back] of [
@@ -170,7 +176,7 @@ export function createChristmasYard(layout, onReady) {
     if (x > yard.minX && x < yard.maxX && z > yard.minZ && z < yard.maxZ) continue;
     pines.push([x, z, 4 + random() * 8, 0]);
   }
-  void addChristmasForest(group, pines, onReady);
+  void addChristmasForest(group, pines, onReady, terrain);
 
   const post = new THREE.BoxGeometry(.12, 2.1, .12);
   const fixture = new THREE.BoxGeometry(.36, .37, .36);
