@@ -8,11 +8,12 @@ import { createTimelineFollower, playbackPosition } from "./timeline.js";
 
 export function YoutubePlayer(props) {
   const [attempt, setAttempt] = useState(0);
-  return <PlayerInstance key={`${props.snapshot.music.currentQueueId ?? props.snapshot.music.url}:${attempt}`} {...props} onRetry={() => setAttempt((value) => value + 1)} />;
+  const playbackWasVisible = useRef(false);
+  return <PlayerInstance playbackWasVisible={playbackWasVisible} key={`${props.snapshot.music.currentQueueId ?? props.snapshot.music.url}:${attempt}`} {...props} onRetry={() => setAttempt((value) => value + 1)} />;
 }
 
 function PlayerInstance({ audioPreferences, onAudioPreferencesChange, snapshot, canEdit, commandPending, onCommand, onSkip, onAdvance, onRetry,
-  expanded, queueId, queueToggle, onToggleQueue, toggleSlot, hero, canListenLocally, muteControlRef, hudControls }) {
+  expanded, queueId, queueToggle, onToggleQueue, toggleSlot, hero, canListenLocally, muteControlRef, hudControls, playbackWasVisible }) {
   const mount = useRef(null);
   const latestAudio = useRef(audioPreferences);
   const player = useRef(null);
@@ -21,6 +22,8 @@ function PlayerInstance({ audioPreferences, onAudioPreferencesChange, snapshot, 
   const listening = useRef(!canListenLocally || audioPreferences.listening);
   const autoplayBlocked = useRef(false);
   const videoVisible = useRef(typeof IntersectionObserver === "undefined");
+  const heroPlacement = useRef(hero);
+  useEffect(() => { heroPlacement.current = hero; synchronize.current?.(); }, [hero]);
   const [ready, setReady] = useState(false);
   const [state, setState] = useState(-1);
   const [blocked, setBlocked] = useState(false);
@@ -53,14 +56,21 @@ function PlayerInstance({ audioPreferences, onAudioPreferencesChange, snapshot, 
       setDuration(Math.floor(target.getDuration() || 0));
       setElapsed(Math.floor(target.getCurrentTime() || 0));
     };
+    // The detail hero may scroll away after playback begins. The visible tab is still
+    // listening, including when a queued track replaces the mounted player.
+    const playbackSurfaceActive = () => videoVisible.current || (heroPlacement.current && playbackWasVisible.current);
     const follow = createTimelineFollower({ source, getSnapshot: () => latest.current.snapshot,
-      getPlayer: () => player.current, isListening: () => listening.current && videoVisible.current && !document.hidden,
+      getPlayer: () => player.current, isListening: () => listening.current && playbackSurfaceActive() && !document.hidden,
       isBlocked: () => autoplayBlocked.current, onAdvance: (command) => latest.current.onAdvance(command) });
     synchronize.current = follow;
-    const checkVisibility = () => follow({ force: videoVisible.current && !document.hidden && !autoplayBlocked.current });
+    const canForce = () => !document.hidden && !autoplayBlocked.current;
+    const checkVisibility = () => follow({ force: playbackSurfaceActive() && canForce() });
     const observer = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(([entry]) => {
+      const wasActive = playbackSurfaceActive();
       videoVisible.current = entry.intersectionRatio >= 0.51;
-      checkVisibility();
+      if (videoVisible.current) playbackWasVisible.current = true;
+      const active = playbackSurfaceActive();
+      if (active !== wasActive) follow({ force: active && canForce() });
     }, { threshold: 0.51 });
     if (observer && mount.current) observer.observe(mount.current);
     document.addEventListener("visibilitychange", checkVisibility);
@@ -127,7 +137,7 @@ function PlayerInstance({ audioPreferences, onAudioPreferencesChange, snapshot, 
       cancelled = true; clearTimeout(readyTimeout); clearInterval(correctionTimer);
       instance?.pauseVideo?.(); instance?.destroy?.(); player.current = null; synchronize.current = null;
     };
-  }, [url]);
+  }, [url, playbackWasVisible]);
 
   function listen() {
     const nextListening = !listening.current || blocked;

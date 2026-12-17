@@ -55,10 +55,14 @@ export function GroupMusicHeaderSlot() {
   useLayoutEffect(() => {
     const header = slotRef.current;
     if (!header || !heroSlot) return undefined;
+    const appHeader = header.closest(".app-header");
     function align() {
       const artwork = heroSlot.querySelector(".group-music__hero-art");
       const bounds = artwork?.getBoundingClientRect();
       const anchor = heroSlot.getBoundingClientRect();
+      const navBottom = appHeader?.getBoundingClientRect().bottom ?? 0;
+      const offscreen = anchor.height > 0 && (anchor.bottom <= navBottom || anchor.top >= window.innerHeight);
+      header.toggleAttribute("data-music-hero-offscreen", offscreen);
       header.style.setProperty("--music-hero-x", `${bounds?.left ?? anchor.left}px`);
       header.style.setProperty("--music-hero-y", `${bounds?.top ?? anchor.top}px`);
       header.style.setProperty("--music-hero-right", `${Math.max(12, window.innerWidth - anchor.right)}px`);
@@ -67,12 +71,16 @@ export function GroupMusicHeaderSlot() {
     align();
     const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(align);
     resize?.observe(heroSlot);
+    const clubhouse = heroSlot.closest(".group-clubhouse");
+    if (clubhouse) resize?.observe(clubhouse);
+    if (appHeader) resize?.observe(appHeader);
     window.addEventListener("resize", align);
     window.addEventListener("scroll", align, true);
     return () => {
       resize?.disconnect();
       window.removeEventListener("resize", align);
       window.removeEventListener("scroll", align, true);
+      header.removeAttribute("data-music-hero-offscreen");
       for (const edge of ["x", "y", "right", "bottom"]) header.style.removeProperty(`--music-hero-${edge}`);
     };
   }, [heroSlot, groupId]);

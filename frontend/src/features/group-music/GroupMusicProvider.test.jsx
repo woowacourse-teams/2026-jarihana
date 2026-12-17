@@ -499,3 +499,58 @@ test("the group hero shows an inert preview of the one player instead of a heade
   fireEvent.keyDown(toggle, { key: "Escape" });
   expect(toggle).toHaveAttribute("aria-expanded", "false");
 });
+
+test("a group detail keeps the same song playing when the hero scrolls offscreen", async () => {
+  let notifyVisibility;
+  global.IntersectionObserver = class {
+    constructor(callback) { notifyVisibility = callback; }
+    observe() {}
+    disconnect() {}
+  };
+  setup({ hero: true });
+  const frame = await screen.findByTitle("실제 유튜브 플레이어");
+  await waitFor(() => expect(players).toHaveLength(1));
+  const player = players[0];
+  expect(player.actual.state).toBe(2);
+  act(() => notifyVisibility([{ intersectionRatio: 1 }]));
+  expect(player.actual.state).toBe(1);
+
+  act(() => notifyVisibility([{ intersectionRatio: 0 }]));
+  expect(player.actual.state).toBe(1);
+  expect(player.pauseVideo).not.toHaveBeenCalled();
+  expect(screen.getByTitle("실제 유튜브 플레이어")).toBe(frame);
+  expect(saveMusicPlayback).not.toHaveBeenCalled();
+});
+
+test("the hero keeps queued tracks playing while scrolled away but still pauses a hidden tab", async () => {
+  let notifyVisibility;
+  global.IntersectionObserver = class {
+    constructor(callback) { notifyVisibility = callback; }
+    observe() {}
+    disconnect() {}
+  };
+  const view = setup({ hero: true });
+  await screen.findByTitle("실제 유튜브 플레이어");
+  act(() => notifyVisibility([{ intersectionRatio: 1 }]));
+  act(() => notifyVisibility([{ intersectionRatio: 0 }]));
+  fetchGroupMusic.mockResolvedValue(snapshot({
+    music: { ...music, currentQueueId: "another-track", url: "https://youtu.be/lmnopqrstuv" },
+    playback: { ...snapshot().playback, revision: 4 }
+  }));
+  await act(async () => { await view.refetch(); });
+  await waitFor(() => expect(players).toHaveLength(2));
+  const player = players[1];
+  await waitFor(() => expect(player.actual.state).toBe(1));
+
+  const hidden = jest.spyOn(document, "hidden", "get");
+  try {
+    hidden.mockReturnValue(true);
+    fireEvent(document, new Event("visibilitychange"));
+    expect(player.actual.state).toBe(2);
+    hidden.mockReturnValue(false);
+    fireEvent(document, new Event("visibilitychange"));
+    expect(player.actual.state).toBe(1);
+  } finally {
+    hidden.mockRestore();
+  }
+});
