@@ -105,6 +105,46 @@ test("read-only permission blocks keyboard and drag editing and updates without 
   expect(createRoomScene).toHaveBeenCalledTimes(1);
 });
 
+test.each([
+  ["projector", "빔프로젝터", { projector: true, feature: "screenShare", label: "화면 공유하기" }, null],
+  ["seat", "좌석에 앉기", { aimedSeat: { slot: 0 }, label: "앉기" }, null],
+  ["music", "음악 재생", { feature: "music", label: "재생목록 보기" }, null],
+  ["seatScreen", "좌석 화면 공유", { id: "current-seat", label: "일어서기" }, { type: "startSeatScreenShare" }]
+])("the %s callout follows the real interaction and never activates it on its own", async (kind, label, target, seatScreen) => {
+  const runtime = { update: jest.fn(), command: jest.fn(), dispose: jest.fn() };
+  const onVisitTarget = jest.fn();
+  const onOpenVisitHint = jest.fn().mockReturnValue(true);
+  createRoomScene.mockReturnValue(runtime);
+  render(<RoomCanvas {...props()} view="thirdPerson" playMode dragLook visitHint={kind}
+    realtime={{ canShareScreen: true, connection: { ready: () => true } }}
+    onVisitTarget={onVisitTarget} onOpenVisitHint={onOpenVisitHint} />);
+  await waitFor(() => expect(createRoomScene).toHaveBeenCalledTimes(1));
+  const { onWalkInteraction } = createRoomScene.mock.calls[0][1];
+  expect(screen.queryByRole("button", { name: `${label} 안내` })).not.toBeInTheDocument();
+
+  act(() => onWalkInteraction({ target, seatScreen }));
+  expect(onVisitTarget).toHaveBeenLastCalledWith(kind);
+  const hint = screen.getByRole("button", { name: `${label} 안내` });
+  const action = screen.getByRole("button", { name: seatScreen ? "화면 공유하기" : target.label });
+  expect(hint.parentElement).toBe(action.parentElement);
+  fireEvent.click(hint);
+  expect(onOpenVisitHint).toHaveBeenCalledWith(kind);
+  expect(runtime.command).not.toHaveBeenCalled();
+
+  fireEvent.click(action);
+  expect(onOpenVisitHint).toHaveBeenLastCalledWith(kind);
+  expect(onOpenVisitHint).toHaveBeenCalledTimes(2);
+  expect(runtime.command).not.toHaveBeenCalled();
+
+  onOpenVisitHint.mockReturnValue(false);
+  fireEvent.click(action);
+  expect(runtime.command).toHaveBeenCalledTimes(1);
+
+  act(() => onWalkInteraction(null));
+  expect(onVisitTarget).toHaveBeenLastCalledWith(null);
+  expect(hint).not.toBeInTheDocument();
+});
+
 test("the seated F control starts and stops sharing independently of standing", async () => {
   const runtime = { update: jest.fn(), command: jest.fn(), dispose: jest.fn() };
   createRoomScene.mockReturnValue(runtime);

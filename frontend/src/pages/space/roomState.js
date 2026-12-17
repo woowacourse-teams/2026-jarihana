@@ -9,7 +9,7 @@ import { FLOOR_MATERIALS, WALL_MATERIALS } from "./surfaceCatalog";
 import { DINING_BAND_KINDS, createDiningBandPresetItems } from "./diningBandAssets";
 import { LEGACY_FACILITY_KINDS, createLegacyFacilityItems } from "./legacyFacilityCatalog";
 import { commonAssetStatus, commonFunctionForItem } from "./commonFunctionAssets";
-import { initialRoomDocument, bindRoomBlueprint, geometryVersion, ROOM_BLUEPRINT, BUILDING, BUILDING_WALLS, CLIMBING_V5, CLIMBING_V6, BOARDGAME_V6, CLEAR_PATHS, LOUNGE_LOFT_VERSION, PLAYER, ROOM_ZONES, YARD, boundsForBox, contains, facilityBounds, getRoomLayout, itemElevation, overlaps, roomArchitectureStyle } from "./roomLayout";
+import { initialRoomDocument, bindRoomBlueprint, geometryVersion, ROOM_BLUEPRINT, BUILDING, BUILDING_WALLS, CLIMBING_V5, CLIMBING_V6, BOARDGAME_V6, CLEAR_PATHS, LOUNGE_LOFT_VERSION, PLAYER, ROOM_ZONES, YARD, boundsForBox, contains, facilityBounds, getRoomLayout, itemElevation, overlaps, roomArchitectureStyle, roomSpawn } from "./roomLayout";
 
 export { CATALOG } from "../../features/group-space/furnitureCatalog.js";
 
@@ -204,7 +204,24 @@ function overlapsFurniture(item, items, version = 9) {
   });
 }
 
-function canPlaceInLayout(item, items, layout, facilities, version = 9, keepSavedPlacement = false) {
+function placementPaths(layout, level, room) {
+  if (level === 1) return layout.mezzaninePaths;
+  const paths = layout.clearPaths;
+  if (!room || (!room[ROOM_BLUEPRINT] && room.version < 10)) return paths;
+  const front = layout.building.maxZ;
+  const doorClearance = front + PLAYER.radius;
+  const crossesEntrance = path => path.minZ <= front && path.maxZ > doorClearance;
+  if (!paths.some(crossesEntrance)) return paths;
+
+  const inside = paths.map(path => crossesEntrance(path) ? { ...path, maxZ: doorClearance } : path);
+  const spawn = roomSpawn(room);
+  if (spawn.z <= front) return inside;
+  // Keep the point where players appear clear when the outdoor corridor is opened for furniture.
+  const diameter = PLAYER.radius * 2;
+  return [...inside, boundsForBox({ ...spawn, width: diameter, depth: diameter })];
+}
+
+function canPlaceInLayout(item, items, layout, facilities, version = 9, keepSavedPlacement = false, room) {
   const level = item.level ?? 0;
   if (Math.abs(item.x) > 64 || Math.abs(item.z) > 64) return false;
   if (!validAssetCustomization(item)) return false;
@@ -234,7 +251,7 @@ function canPlaceInLayout(item, items, layout, facilities, version = 9, keepSave
   if (level === 0 && layout.groundObstacles?.some(area => footprintsOverlap(bounds, area))) return false;
   if (level === 0 && layout.handrails && !layout.fixedItems?.some(fixed => fixed.id === item.id) &&
     handrailCrossesFootprint(layout, bounds)) return false;
-  const paths = level === 1 ? layout.mezzaninePaths : layout.clearPaths;
+  const paths = placementPaths(layout, level, room);
   if (!isRug(item) && !isMounted(item) && paths.some((area) => footprintsOverlap(bounds, area))) return false;
   return !overlapsFurniture(item, items, version);
 }
@@ -247,7 +264,8 @@ export function canPlace(item, items, template = "lounge") {
   const nextItems = previous ? transformAttachedItems(items, item.id, item) : [...items, item];
   const attachedItems = item.id ? nextItems.filter((entry) => entry.parentId === item.id) : [];
   return [item, ...attachedItems].every((entry) =>
-    canPlaceInLayout(entry, nextItems, getRoomLayout(template), facilityBounds(template, true), template?.[ROOM_BLUEPRINT] ? template.version : undefined));
+    canPlaceInLayout(entry, nextItems, getRoomLayout(template), facilityBounds(template, true),
+      template?.[ROOM_BLUEPRINT] ? template.version : undefined, false, template));
 }
 function legacyLayout(layout) {
   return { ...layout, entrance: YARD, clearPaths: layout.clearPaths.map((path) => ({ ...path,
@@ -314,7 +332,7 @@ export function findOpenPosition(kind, items, template = "lounge", region, rotat
   if (typeof region === "string" && !preferred) return null;
   const areas = region === "ground" && restrictedGround ? layout.groundWalkAreas :
     preferred ? [preferred] : [layout.building, ...(layout.exterior || [layout.entrance])];
-  const commonPaths = commonFunctionForItem({ kind }) ? (level === 1 ? layout.mezzaninePaths : layout.clearPaths) : [];
+  const commonPaths = commonFunctionForItem({ kind }) ? placementPaths(layout, level, template) : [];
   for (const area of areas) {
     for (let z = area.maxZ - 0.5; z >= area.minZ + 0.5; z -= 0.5) {
       for (let x = area.minX + 0.5; x <= area.maxX - 0.5; x += 0.5) {
@@ -472,7 +490,7 @@ export function validateRoom(value, { preserveVersion = Boolean(value?.[ROOM_BLU
     const saved = savedItems.get(clean.id);
     const keepPlacement = sameLayout && saved && PLACEMENT_FIELDS.every(key => clean[key] === saved[key]);
     const placed = blueprint ? fixed && usesPublishedPlacements ||
-      canPlaceInLayout(clean, candidates, getRoomLayout(value), facilityBounds(value, true), value.version, keepPlacement) :
+      canPlaceInLayout(clean, candidates, getRoomLayout(value), facilityBounds(value, true), value.version, keepPlacement, value) :
       validPlacement(clean, candidates, value.version >= 10 ? value : template);
     if (!placed) return null;
     items.push(clean);

@@ -6,6 +6,7 @@ import { isFixedMapItem } from "./roomState";
 import { activeSpeechMessages } from "./clubhouseInteractions";
 import { clubhouseLayout } from "./clubhouseLayouts.js";
 import { ClubhousePlayTools } from "./ClubhousePlayTools.jsx";
+import { VisitGuideAnchor } from "./ClubhouseVisitDiscovery.jsx";
 import { ClubhouseNotice } from "./ClubhouseNotice.jsx";
 import "./room-canvas-play.css";
 import "./clubhouse-interaction.css";
@@ -27,12 +28,12 @@ function TouchAction({ action, label, icon: Icon, capture, disabled, pressed, on
 }
 
 export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, onMove, onInvalid, view, zoom, onThumbnails, thumbnailKind, onTemplateTransition, onZoomChange, cameraReset = 0,
-  visitPointerLockRef, walkMovementRef, walkCommand, dragLook = false, playToolsTarget, hudLayout, onExitWalk, onWalkPosition, floorView = "all", editable = true, focusBuilding = false, interactive = true, speechMessages, greetingMembers, cameraFlight, activityExhibit, outdoorLight, generalLighting = true, previewExterior = true, previewWideAngle = 0,
+  visitPointerLockRef, walkMovementRef, walkCommand, dragLook = false, playToolsTarget, hudLayout, onExitWalk, onWalkPosition, onWalkTravel, onVisitTarget, visitHint, onOpenVisitHint, floorView = "all", editable = true, focusBuilding = false, interactive = true, speechMessages, greetingMembers, cameraFlight, activityExhibit, outdoorLight, generalLighting = true, previewExterior = true, previewWideAngle = 0,
   avatarAppearance, playMode = false, postProcessing, walkInputBlocked = false, walkGuideOpen = false, effectsMuted = false, roomChatEnabled = false, preserveWalkPose = false, studioWideAngle = 0, studioCameraTurn, onStatusChange, realtime, onCapture, onSharedLighting, projection, nearbyVideos, presentingScreen = false, onOpenPresentation, christmasEvent, onChristmasInteraction, developer }) {
   const host = useRef(null);
   const scene = useRef(null);
   const interactionMenu = useRef(null);
-  const callbacks = useRef({ dragLook, onSelect, onMove, onInvalid, onExitWalk, onWalkPosition, onZoomChange, onTemplateTransition, editable, focusBuilding, interactive, previewExterior, signName, playMode, walkInputBlocked, preserveWalkPose, onCapture, onSharedLighting, onChristmasInteraction });
+  const callbacks = useRef({ dragLook, onSelect, onMove, onInvalid, onExitWalk, onWalkPosition, onWalkTravel, onZoomChange, onTemplateTransition, editable, focusBuilding, interactive, previewExterior, signName, playMode, walkInputBlocked, preserveWalkPose, onCapture, onSharedLighting, onChristmasInteraction });
   const current = useRef({ room, selectedId, view, zoom, floorView, cameraReset, activityExhibit });
   const currentAvatarAppearance = useRef(avatarAppearance);
   const currentOutdoorLight = useRef(outdoorLight);
@@ -84,8 +85,8 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
   }, [status]);
   useImperativeHandle(walkMovementRef, () => (forward, sideways, running) => scene.current?.setWalkStick(forward, sideways, running), []);
 
-  useLayoutEffect(() => { callbacks.current = { dragLook, onSelect, onMove, onInvalid, onExitWalk, onWalkPosition, onZoomChange, onTemplateTransition, editable, focusBuilding, interactive, previewExterior, signName, playMode, walkInputBlocked, preserveWalkPose, onCapture, onSharedLighting, onChristmasInteraction }; },
-    [dragLook, onSelect, onMove, onInvalid, onExitWalk, onWalkPosition, onZoomChange, onTemplateTransition, editable, focusBuilding, interactive, previewExterior, signName, playMode, walkInputBlocked, preserveWalkPose, onCapture, onSharedLighting, onChristmasInteraction]);
+  useLayoutEffect(() => { callbacks.current = { dragLook, onSelect, onMove, onInvalid, onExitWalk, onWalkPosition, onWalkTravel, onZoomChange, onTemplateTransition, editable, focusBuilding, interactive, previewExterior, signName, playMode, walkInputBlocked, preserveWalkPose, onCapture, onSharedLighting, onChristmasInteraction }; },
+    [dragLook, onSelect, onMove, onInvalid, onExitWalk, onWalkPosition, onWalkTravel, onZoomChange, onTemplateTransition, editable, focusBuilding, interactive, previewExterior, signName, playMode, walkInputBlocked, preserveWalkPose, onCapture, onSharedLighting, onChristmasInteraction]);
   useLayoutEffect(() => {
     scene.current?.setWalkInputBlocked?.(walkInputBlocked);
   }, [walkInputBlocked]);
@@ -141,6 +142,8 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
   }, [menu, walkingReady, lookMode]);
 
   function interactionCommand(action) {
+    const lesson = action === "interact" ? targetGuide : action === secondaryInteraction?.command ? secondaryGuide : null;
+    if (lesson && onOpenVisitHint?.(lesson)) return;
     host.current?.focus({ preventScroll: true });
     scene.current?.command(action);
   }
@@ -271,6 +274,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
         onSharedLighting: (enabled) => callbacks.current.onSharedLighting?.(enabled),
         onWalkPointerLock: setLookMode,
         onWalkPosition: (position) => callbacks.current.onWalkPosition?.(position),
+        onWalkTravel: (distance) => callbacks.current.onWalkTravel?.(distance),
         onExitWalk: () => callbacks.current.onExitWalk?.(),
         onZoomChange: (value) => callbacks.current.onZoomChange?.(value),
         onTemplateTransition: callbacks.current.onTemplateTransition && ((pending) => callbacks.current.onTemplateTransition?.(pending)),
@@ -306,7 +310,14 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
     return () => controller.abort();
   }, [onThumbnails, status, thumbnailKind]);
 
-  const targetPrompt = !menu && interaction?.target && (
+  const target = !menu && interaction?.target;
+  const targetGuide = target?.projector ? "projector" : target?.aimedSeat ? "seat"
+    : target?.feature === "music" ? "music" : null;
+  const secondaryGuide = target && secondaryInteraction?.action === "space_screen_share_start" ? "seatScreen" : null;
+  const sceneGuide = walkingReady ? secondaryGuide || targetGuide : null;
+  useLayoutEffect(() => { onVisitTarget?.(sceneGuide); }, [onVisitTarget, sceneGuide]);
+
+  const targetPrompt = target && (
     <button type="button" className="space-studio__interaction-prompt" aria-keyshortcuts="E"
       data-ph-capture-attribute-action={interaction.target.action || "space_walk_interact"}
       onKeyDown={interactionKey} onClick={() => interactionCommand("interact")}>
@@ -317,8 +328,20 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
     </button>
   );
   const separatePrompt = playMode && Boolean(hudLayout) && prompt === "bubble";
-  const inlinePrompt = !separatePrompt && targetPrompt;
-  const showSecondary = targetPrompt && secondaryInteraction;
+  const guidedPrompt = visitHint && visitHint === targetGuide
+    ? <VisitGuideAnchor kind={visitHint} onOpen={onOpenVisitHint}>{targetPrompt}</VisitGuideAnchor>
+    : targetPrompt;
+  const inlinePrompt = !separatePrompt && guidedPrompt;
+  const secondaryPrompt = target && secondaryInteraction && (
+    <button type="button" className="space-studio__interaction-prompt" aria-keyshortcuts="F"
+      data-ph-capture-attribute-action={secondaryInteraction.action}
+      onKeyDown={interactionKey} onClick={() => interactionCommand(secondaryInteraction.command)}>
+      <kbd aria-hidden="true">F</kbd>{secondaryInteraction.label}
+    </button>
+  );
+  const guidedSecondary = visitHint && visitHint === secondaryGuide
+    ? <VisitGuideAnchor kind={visitHint} onOpen={onOpenVisitHint}>{secondaryPrompt}</VisitGuideAnchor>
+    : secondaryPrompt;
 
   return (
     <>
@@ -367,21 +390,15 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
       )}
       {walkingReady && separatePrompt && targetPrompt && (
         <div className="space-studio__interaction room-canvas__play-interaction" data-anchored>
-          {targetPrompt}
+          {guidedPrompt}
         </div>
       )}
-      {walkingReady && (inlinePrompt || showSecondary || choices || interaction?.held || interaction?.feedback) && (
+      {walkingReady && (inlinePrompt || guidedSecondary || choices || interaction?.held || interaction?.feedback) && (
         <div className={`space-studio__interaction${playMode ? " room-canvas__play-interaction" : ""}`}>
-          {(inlinePrompt || showSecondary) && (
+          {(inlinePrompt || guidedSecondary) && (
             <div className="space-studio__interaction-actions">
               {playMode && prompt === "reticle" ? <div data-anchored>{inlinePrompt}</div> : inlinePrompt}
-              {showSecondary && (
-                <button type="button" className="space-studio__interaction-prompt" aria-keyshortcuts="F"
-                  data-ph-capture-attribute-action={secondaryInteraction.action}
-                  onKeyDown={interactionKey} onClick={() => interactionCommand(secondaryInteraction.command)}>
-                  <kbd aria-hidden="true">F</kbd>{secondaryInteraction.label}
-                </button>
-              )}
+              {guidedSecondary}
             </div>
           )}
           {choices && (

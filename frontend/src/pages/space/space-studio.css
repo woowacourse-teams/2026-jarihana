@@ -227,6 +227,7 @@
 .space-studio__selection-title > .space-icon-button { margin-left: auto; height: 44px; }
 .space-studio__selection-dot { width: 7px; height: 7px; border-radius: 50%; background: #76bf66; }
 .space-studio__selection-actions { display: flex; align-items: center; gap: 1px; }
+.space-studio__placement-controls { display: flex; align-items: center; gap: inherit; }
 .space-studio__control-divider { width: 1px; height: 23px; background: var(--studio-line); margin: 0 5px; }
 .space-icon-button--danger:not(:disabled):hover { color: #aa3b46; background: #f9e9eb; }
 .space-studio__memory { position: absolute; top: 20px; right: 84px; width: 286px; padding: 14px 18px 18px; border: 1px solid #ffffff9c; border-radius: 20px; box-shadow: var(--studio-shadow); background: #fffcf7f5; max-height: calc(100% - 140px); overflow-y: auto; z-index: 4; }

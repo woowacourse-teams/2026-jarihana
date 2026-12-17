@@ -60,10 +60,12 @@ test("the actual clubhouse shares five layouts and preserves settings, drafts an
     json: { success: true, error: null, data: { token: "room-ticket",
       websocketUrl: "ws://127.0.0.1:4174/ws/realtime", expiresAt: Date.now() + 60000 } }
   }));
+  let lastWalkPosition;
+  let walkedDistance = 0;
   await page.routeWebSocket("**/ws/realtime", (socket) => {
     const selfId = String(leader.id);
     const participant = { memberId: selfId, displayName: leader.crewName, avatarColor: "#445566",
-      position: { x: 0, y: 0, z: 0 }, yaw: 0, locomotion: "idle", seat: null, heldItemId: null, pose: "standing", emote: null };
+      position: { x: -2, y: 0, z: 6.8 }, yaw: 0, locomotion: "idle", seat: null, heldItemId: null, pose: "standing", emote: null };
     const send = (message) => socket.send(JSON.stringify({
       protocolVersion: 1, roomId: String(group.id), roomEpoch: "hud", connectionGeneration: String(snapshot.revision),
       layoutRevision: snapshot.revision, controlSeq: 1, frameSeq: 0, serverTime: Date.now(), ...message
@@ -71,9 +73,14 @@ test("the actual clubhouse shares five layouts and preserves settings, drafts an
     socket.onMessage((wire) => {
       const message = JSON.parse(wire);
       if (message.type === "AUTH_JOIN") send({
-        type: "ROOM_SNAPSHOT", selfId, nearbyMedia: true, roomChat: true, roomPlay: true,
+        type: "ROOM_SNAPSHOT", selfId, nearbyMedia: true, roomChat: true, roomPlay: true, speedOnlyMovement: true,
         participants: [participant], items: [], assets: {}
       });
+      if (message.type === "MOVE") {
+        const next = message.payload;
+        if (lastWalkPosition) walkedDistance += Math.hypot(next.x - lastWalkPosition.x, next.z - lastWalkPosition.z);
+        lastWalkPosition = next;
+      }
       if (message.type === "PING") send({ type: "PONG" });
     });
   });
@@ -90,12 +97,70 @@ test("the actual clubhouse shares five layouts and preserves settings, drafts an
   const menu = page.getByRole("button", { name: "메뉴 펼치기" });
   await expect(visit).toBeVisible({ timeout: 90_000 });
   await visit.click();
-  await expect(menu).toBeVisible();
+  const movementGuide = page.getByRole("dialog", { name: "키보드로 이동" });
+  const next = name => page.getByRole("dialog", { name }).getByRole("button", { name: "다음" });
+  await expect(movementGuide).toBeVisible({ timeout: 60_000 });
+  await expect(movementGuide.getByRole("button", { name: "다음" })).toBeFocused();
+  await page.screenshot({ path: testInfo.outputPath("visit-tutorial-keyboard.png") });
+  await next("키보드로 이동").click();
+  const lookGuide = page.getByRole("dialog", { name: "마우스로 둘러보고 행동하기" });
+  await expect(lookGuide).toContainText("빈 화면을 한 번 클릭");
+  await lookGuide.getByRole("button", { name: "이전" }).click();
+  await next("키보드로 이동").click();
+  await lookGuide.getByRole("button", { name: "시작" }).click();
+  await expect(menu).toBeFocused();
   await expect(clubhouse).toHaveAttribute("data-hud-layout", "e");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "클릭해서 둘러보기" })).toHaveCount(0);
+  const resumeLook = page.getByRole("button", { name: "클릭해서 둘러보기" });
+  await expect(resumeLook).toBeVisible();
   await expect(page.locator(".room-canvas__reticle")).toBeHidden();
+  await resumeLook.click();
+  await expect(canvas).toHaveAttribute("data-mouse-look", "active");
+  await page.keyboard.press("q");
+  await expect(resumeLook).toBeVisible();
+  await resumeLook.click();
+  await expect(canvas).toHaveAttribute("data-mouse-look", "active");
+  await page.keyboard.press("q");
+  await expect(resumeLook).toBeVisible();
+  const mediaHint = page.getByRole("button", { name: "통화·웹캠 안내" });
+  const skip = page.getByRole("button", { name: "안내 건너뛰기" });
+  await expect(skip).toBeVisible();
+  await expect(mediaHint).toBeHidden();
+  await canvas.focus();
+  for (const key of ["w", "a", "d", "s"]) {
+    await page.keyboard.down(key);
+    try {
+      await mediaHint.waitFor({ state: "visible", timeout: 5000 });
+      break;
+    } catch (error) {
+      if (error.name !== "TimeoutError") throw error;
+    } finally {
+      await page.keyboard.up(key);
+    }
+  }
+  await expect.poll(() => walkedDistance).toBeGreaterThanOrEqual(2.9);
+  await expect(mediaHint).toBeVisible();
+  const toolsToggle = page.getByRole("button", { name: /대화 도구 펼치기/ });
+  await expect(mediaHint.locator("..").getByRole("button", { name: /대화 도구 펼치기/ })).toBeVisible();
+  const hintBox = await mediaHint.boundingBox();
+  const toggleBox = await toolsToggle.boundingBox();
+  const invisibleTrim = await toolsToggle.evaluate((element) => parseFloat(getComputedStyle(element).borderTopWidth));
+  expect(toggleBox.y + invisibleTrim - (hintBox.y + hintBox.height)).toBeCloseTo(8, 0);
+  await page.screenshot({ path: testInfo.outputPath("visit-tutorial-media-hint.png") });
+  await toolsToggle.click();
+  const mediaLesson = page.getByRole("dialog", { name: "가까운 사람과 통화하기" });
+  await expect(mediaLesson).toBeVisible();
+  await expect(mediaLesson.getByRole("button", { name: "안내 건너뛰기" })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => typeof window.denyClubhouseMedia)).toBe("undefined");
+  await page.screenshot({ animations: "disabled", path: testInfo.outputPath("visit-tutorial-media-dialog.png") });
+  await mediaLesson.getByRole("button", { name: "대화 도구 열기" }).click();
+  const openedTools = page.getByRole("button", { name: /대화 도구 접기/ });
+  await expect(openedTools).toBeVisible();
+  await openedTools.click();
+  await skip.click();
+  await expect(skip).toBeHidden();
   const initialSettings = await openPlaySettings(page);
+  await expect(initialSettings.getByRole("switch", { name: "화면 후처리" })).toBeChecked();
   await expect(initialSettings.getByRole("combobox", { name: "조작 화면 디자인" })).toHaveValue("e");
   await expect(initialSettings.getByRole("button", { name: "3인칭" })).toHaveAttribute("aria-pressed", "true");
   await initialSettings.getByRole("button", { name: "1인칭" }).click();
@@ -103,11 +168,13 @@ test("the actual clubhouse shares five layouts and preserves settings, drafts an
   await expect(page.locator(".room-canvas__reticle")).toBeVisible();
 
   const bounds = await canvas.boundingBox();
+  await resumeLook.click();
+  await expect(canvas).toHaveAttribute("data-mouse-look", "active");
   await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-  await page.mouse.down();
   await page.mouse.move(bounds.x + bounds.width / 2 + 80, bounds.y + bounds.height / 2 + 40, { steps: 4 });
-  await page.mouse.up();
-  await expect.poll(() => page.evaluate(() => document.pointerLockElement === null)).toBe(true);
+  await expect(canvas).toHaveAttribute("data-mouse-look", "active");
+  await page.keyboard.press("q");
+  await expect(resumeLook).toBeVisible();
 
   const devices = page.getByRole("group", { name: "주변 사람과 대화" });
   const notices = clubhouse.locator(".clubhouse-media-notices");
@@ -277,7 +344,9 @@ test("the actual clubhouse shares five layouts and preserves settings, drafts an
   const help = page.getByRole("dialog", { name: "조작 도움말" });
   await expect(help).toHaveCSS("opacity", "1");
   await page.screenshot({ animations: "disabled", path: testInfo.outputPath("visit-help.png") });
-  await help.getByRole("button", { name: "닫기" }).click();
+  await help.getByRole("button", { name: "튜토리얼 다시 보기" }).click();
+  await expect(movementGuide).toBeVisible();
+  await movementGuide.getByRole("button", { name: "다음" }).press("Escape");
   await expect(menu).toBeFocused();
 
   await expect(page.getByRole("button", { name: "아지트 꾸미기", exact: true })).toHaveCount(0);
@@ -358,6 +427,7 @@ test.describe("touch devices", () => {
   test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
 
   test("keeps the music retry action compact when loading fails", async ({ page }) => {
+    await page.addInitScript(() => sessionStorage.setItem("clubhouse-control-guide-seen", "true"));
     await installApiFixture(page);
     await page.route(`**/api/groups/${group.id}/music`, route => route.fulfill({ status: 503, json: { success: false } }));
     await page.goto(`/groups/${group.id}/space`);
@@ -510,13 +580,12 @@ test.describe("touch devices", () => {
     }
   });
 
-  test("iPhone Safari enters immediately in portrait, stays fixed and follows rotation", async ({ page }) => {
+  test("iPhone Safari enters immediately in portrait, stays fixed and follows rotation", async ({ page }, testInfo) => {
     test.setTimeout(150_000);
     await page.addInitScript(() => {
       Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (iPhone) Version/26.5 Mobile/15E148 Safari/604.1" });
       Object.defineProperty(document, "fullscreenEnabled", { value: false });
       Object.defineProperty(screen.orientation, "lock", { value: undefined });
-      sessionStorage.setItem("clubhouse-control-guide-seen", "true");
     });
     await installApiFixture(page);
     await page.goto(`/groups/${group.id}`);
@@ -531,15 +600,36 @@ test.describe("touch devices", () => {
     await expect(rotationHint).toHaveCount(0);
     await page.evaluate(() => window.scrollTo(0, 68));
     const scrollBeforeRotation = await page.evaluate(() => window.scrollY);
-    await visit.tap();
+    await Promise.all([
+      expect(rotationHint).toHaveCSS("pointer-events", "none", { timeout: 60_000 }),
+      visit.tap()
+    ]);
     await expect(clubhouse).toHaveAttribute("data-clubhouse-rotated", "true");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(rotationHint).toBeVisible();
-    await expect(rotationHint).toHaveCSS("pointer-events", "none");
-    await expect(menu).toBeVisible();
+    const tutorial = page.getByRole("dialog", { name: "왼쪽을 눌러 이동" });
+    await expect(tutorial).toBeVisible({ timeout: 60_000 });
+    const nextStep = tutorial.getByRole("button", { name: "다음" });
+    await expect(nextStep).toBeInViewport({ ratio: 1 });
+    await expectMobileClubhouseAction(nextStep);
+    await page.screenshot({ path: testInfo.outputPath("visit-tutorial-portrait.png") });
+    await nextStep.tap();
+    const look = page.getByRole("dialog", { name: "오른쪽을 밀어 둘러보기" });
+    await expect(look).toBeVisible();
 
     await page.setViewportSize({ width: 844, height: 390 });
     await expect(rotationHint).toHaveCount(0);
+    await expect(look.getByRole("button", { name: "시작" })).toBeInViewport({ ratio: 1 });
+    const hand = look.locator(".clubhouse-guide-demo__hand");
+    await expect(hand).toBeVisible();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(hand).toHaveCSS("animation-name", "none");
+    await page.screenshot({ path: testInfo.outputPath("visit-tutorial-landscape.png") });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await expect(hand).toHaveCSS("animation-name", "clubhouse-demo-drag");
+    await look.getByRole("button", { name: "시작" }).tap();
+    const skipGuide = page.getByRole("button", { name: "안내 건너뛰기" });
+    await expect(skipGuide).toBeInViewport({ ratio: 1 });
+    await expectMobileClubhouseAction(skipGuide);
+    await skipGuide.tap();
     await expect(menu).toBeVisible();
     await expect(visit).toBeHidden();
     await expect(clubhouse).not.toHaveAttribute("data-clubhouse-rotated", "true");

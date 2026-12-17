@@ -38,7 +38,7 @@ const LOCAL_PLAYER = "visitor";
 const WALK_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]);
 const MOVEMENT_KEYS = new Set([...WALK_KEYS, "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 
-export function createWalkthrough(scene, container, { dragLook = () => false, getRoom, getObstacles, render, onPosition, getInteractionTargets, getChristmasLetterAt, hasChristmasEvent, onInteractionChange, onInteract, onSeatScreenShare, onPointerLockChange, onCapture, prepareAvatarMaterial = () => {}, placeAvatarVideo = () => {} }) {
+export function createWalkthrough(scene, container, { dragLook = () => false, getRoom, getObstacles, render, onPosition, onTravel, getInteractionTargets, getChristmasLetterAt, hasChristmasEvent, onInteractionChange, onInteract, onSeatScreenShare, onPointerLockChange, onCapture, prepareAvatarMaterial = () => {}, placeAvatarVideo = () => {} }) {
   const camera = new THREE.PerspectiveCamera(62, 1, 0.08, 120);
   const keys = new Set();
   const sprintKeys = new Set();
@@ -981,6 +981,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
       jumpVelocity = jumpHeight ? jumpVelocity - GRAVITY * elapsed : 0;
     }
     const distance = Math.hypot(position.x - beforeX, position.z - beforeZ);
+    if (distance && (forward || sideways)) onTravel?.(distance);
     walkPhase += distance * 5 / PLAYER.speed;
     stride = distance > 0.001 ? Math.sin(walkPhase) : 0;
     updateFootsteps(distance, wasAirborne);
