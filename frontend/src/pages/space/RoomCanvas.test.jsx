@@ -119,7 +119,7 @@ test.each([
     realtime={{ canShareScreen: true, connection: { ready: () => true } }}
     onVisitTarget={onVisitTarget} onOpenVisitHint={onOpenVisitHint} />);
   await waitFor(() => expect(createRoomScene).toHaveBeenCalledTimes(1));
-  const { onWalkInteraction } = createRoomScene.mock.calls[0][1];
+  const { onWalkInteraction, onWalkShortcut } = createRoomScene.mock.calls[0][1];
   expect(screen.queryByRole("button", { name: `${label} 안내` })).not.toBeInTheDocument();
 
   act(() => onWalkInteraction({ target, seatScreen }));
@@ -136,7 +136,12 @@ test.each([
   expect(onOpenVisitHint).toHaveBeenCalledTimes(2);
   expect(runtime.command).not.toHaveBeenCalled();
 
+  const shortcut = seatScreen || "interact";
+  expect(onWalkShortcut(shortcut, target)).toBe(true);
+  expect(onOpenVisitHint).toHaveBeenLastCalledWith(kind);
+
   onOpenVisitHint.mockReturnValue(false);
+  expect(onWalkShortcut(shortcut, target)).toBe(false);
   fireEvent.click(action);
   expect(runtime.command).toHaveBeenCalledTimes(1);
 

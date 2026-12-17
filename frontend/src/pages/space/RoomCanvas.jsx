@@ -27,13 +27,19 @@ function TouchAction({ action, label, icon: Icon, capture, disabled, pressed, on
   </button>;
 }
 
+function visitGuideForTarget(target) {
+  if (target?.projector) return "projector";
+  if (target?.aimedSeat) return "seat";
+  return target?.feature === "music" ? "music" : null;
+}
+
 export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, onMove, onInvalid, view, zoom, onThumbnails, thumbnailKind, onTemplateTransition, onZoomChange, cameraReset = 0,
   visitPointerLockRef, walkMovementRef, walkCommand, dragLook = false, playToolsTarget, hudLayout, onExitWalk, onWalkPosition, onWalkTravel, onVisitTarget, visitHint, onOpenVisitHint, floorView = "all", editable = true, focusBuilding = false, interactive = true, speechMessages, greetingMembers, cameraFlight, activityExhibit, outdoorLight, generalLighting = true, previewExterior = true, previewWideAngle = 0,
   avatarAppearance, playMode = false, postProcessing, walkInputBlocked = false, walkGuideOpen = false, effectsMuted = false, roomChatEnabled = false, preserveWalkPose = false, studioWideAngle = 0, studioCameraTurn, onStatusChange, realtime, onCapture, onSharedLighting, projection, nearbyVideos, presentingScreen = false, onOpenPresentation, christmasEvent, onChristmasInteraction, developer }) {
   const host = useRef(null);
   const scene = useRef(null);
   const interactionMenu = useRef(null);
-  const callbacks = useRef({ dragLook, onSelect, onMove, onInvalid, onExitWalk, onWalkPosition, onWalkTravel, onZoomChange, onTemplateTransition, editable, focusBuilding, interactive, previewExterior, signName, playMode, walkInputBlocked, preserveWalkPose, onCapture, onSharedLighting, onChristmasInteraction });
+  const callbacks = useRef({ dragLook, onSelect, onMove, onInvalid, onExitWalk, onWalkPosition, onWalkTravel, onOpenVisitHint, onZoomChange, onTemplateTransition, editable, focusBuilding, interactive, previewExterior, signName, playMode, walkInputBlocked, preserveWalkPose, onCapture, onSharedLighting, onChristmasInteraction });
   const current = useRef({ room, selectedId, view, zoom, floorView, cameraReset, activityExhibit });
   const currentAvatarAppearance = useRef(avatarAppearance);
   const currentOutdoorLight = useRef(outdoorLight);
@@ -85,8 +91,8 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
   }, [status]);
   useImperativeHandle(walkMovementRef, () => (forward, sideways, running) => scene.current?.setWalkStick(forward, sideways, running), []);
 
-  useLayoutEffect(() => { callbacks.current = { dragLook, onSelect, onMove, onInvalid, onExitWalk, onWalkPosition, onWalkTravel, onZoomChange, onTemplateTransition, editable, focusBuilding, interactive, previewExterior, signName, playMode, walkInputBlocked, preserveWalkPose, onCapture, onSharedLighting, onChristmasInteraction }; },
-    [dragLook, onSelect, onMove, onInvalid, onExitWalk, onWalkPosition, onWalkTravel, onZoomChange, onTemplateTransition, editable, focusBuilding, interactive, previewExterior, signName, playMode, walkInputBlocked, preserveWalkPose, onCapture, onSharedLighting, onChristmasInteraction]);
+  useLayoutEffect(() => { callbacks.current = { dragLook, onSelect, onMove, onInvalid, onExitWalk, onWalkPosition, onWalkTravel, onOpenVisitHint, onZoomChange, onTemplateTransition, editable, focusBuilding, interactive, previewExterior, signName, playMode, walkInputBlocked, preserveWalkPose, onCapture, onSharedLighting, onChristmasInteraction }; },
+    [dragLook, onSelect, onMove, onInvalid, onExitWalk, onWalkPosition, onWalkTravel, onOpenVisitHint, onZoomChange, onTemplateTransition, editable, focusBuilding, interactive, previewExterior, signName, playMode, walkInputBlocked, preserveWalkPose, onCapture, onSharedLighting, onChristmasInteraction]);
   useLayoutEffect(() => {
     scene.current?.setWalkInputBlocked?.(walkInputBlocked);
   }, [walkInputBlocked]);
@@ -142,10 +148,15 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
   }, [menu, walkingReady, lookMode]);
 
   function interactionCommand(action) {
-    const lesson = action === "interact" ? targetGuide : action === secondaryInteraction?.command ? secondaryGuide : null;
-    if (lesson && onOpenVisitHint?.(lesson)) return;
+    if (openInteractionGuide(action, target)) return;
     host.current?.focus({ preventScroll: true });
     scene.current?.command(action);
+  }
+
+  function openInteractionGuide(action, target) {
+    const lesson = action === "interact" ? visitGuideForTarget(target)
+      : action?.type === "startSeatScreenShare" ? "seatScreen" : null;
+    return Boolean(lesson && callbacks.current.onOpenVisitHint?.(lesson));
   }
 
   function touchCommand(action) {
@@ -270,6 +281,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
         onMove: (...values) => callbacks.current.onMove(...values),
         onInvalid: () => callbacks.current.onInvalid(),
         onWalkInteraction: setInteraction,
+        onWalkShortcut: openInteractionGuide,
         onCapture: (file) => callbacks.current.onCapture?.(file),
         onSharedLighting: (enabled) => callbacks.current.onSharedLighting?.(enabled),
         onWalkPointerLock: setLookMode,
@@ -311,8 +323,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
   }, [onThumbnails, status, thumbnailKind]);
 
   const target = !menu && interaction?.target;
-  const targetGuide = target?.projector ? "projector" : target?.aimedSeat ? "seat"
-    : target?.feature === "music" ? "music" : null;
+  const targetGuide = visitGuideForTarget(target);
   const secondaryGuide = target && secondaryInteraction?.action === "space_screen_share_start" ? "seatScreen" : null;
   const sceneGuide = walkingReady ? secondaryGuide || targetGuide : null;
   useLayoutEffect(() => { onVisitTarget?.(sceneGuide); }, [onVisitTarget, sceneGuide]);

@@ -376,6 +376,7 @@ export function createRoomScene(container, callbacks) {
       if (hasProximityHighlights()) render();
     },
     onInteract: interactWithTarget,
+    onInteractionShortcut: callbacks.onWalkShortcut,
     onSeatScreenShare: callbacks.onSelect,
     render: (moving) => moving ? renderMoving() : render()
   });
