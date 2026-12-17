@@ -244,6 +244,7 @@ export function createRoomScene(container, callbacks) {
     visitBatches = undefined;
   }
   const roomDetail = createRoomDetail();
+  scene.userData.roomDetail = roomDetail;
 
   function updateOcclusion(camera) {
     wallOcclusion ??= createWallOcclusion(shell, objectLayer, christmasWorld?.group, identityLayer, mascotLayer, greetingLayer);
@@ -463,6 +464,7 @@ export function createRoomScene(container, callbacks) {
       renderer.setDrawingBufferSize(renderWidth, renderHeight, pixelRatio);
     }
     christmasWorld?.animate(time, activeCamera, getRoomLayout(room).building);
+    crewViews.direct = scene.userData.developerTools?.directAvatars() ?? false;
     crewViews.captured = false;
     crewViews.outside.length = 0;
     crewViews.partial.length = 0;

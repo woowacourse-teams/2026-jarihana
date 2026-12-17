@@ -74,7 +74,7 @@ test("switches only small pines to a lighter index buffer and retains full colli
     return yard.children.map(mesh => mesh.count);
   };
   try {
-    expect(counts(1200)).toEqual([0, 1, 0, 1]);
+    expect(counts(2200)).toEqual([0, 1, 0, 1]);
     const [near, middle, far, tiny] = yard.children;
     expect(tiny.geometry.index.count).toBeLessThan(far.geometry.index.count);
     expect(tiny.geometry.attributes.position).toBe(original.attributes.position);
@@ -85,16 +85,17 @@ test("switches only small pines to a lighter index buffer and retains full colli
     expect(middle.geometry.index.count).toBeLessThan(original.index.count);
     expect(middle.geometry.index.count).toBeGreaterThan(far.geometry.index.count);
     const first = middle.instanceMatrix.array.slice(0, 16);
-    expect(counts(1040)).toEqual([0, 1, 0, 1]);
-    expect(counts(900)).toEqual([0, 0, 1, 1]);
-    expect(counts(1040)).toEqual([0, 0, 1, 1]);
+    expect(counts(2100)).toEqual([0, 1, 0, 1]);
+    expect(counts(1900)).toEqual([0, 0, 1, 1]);
+    expect(counts(2100)).toEqual([0, 0, 1, 1]);
     const ray = new THREE.Raycaster(camera.position, new THREE.Vector3(0, 0, -1));
     const hits = ray.intersectObjects(yard.children);
     expect(hits[0].distance).toBeCloseTo(9);
     expect(hits.every(hit => hit.object === near)).toBe(true);
-    expect(counts(1200)).toEqual([0, 1, 0, 1]);
+    expect(counts(2200)).toEqual([0, 1, 0, 1]);
     expect(middle.instanceMatrix.array.slice(0, 16)).toEqual(first);
-    expect(counts(4600)).toEqual([1, 1, 0, 0]);
+    expect(counts(7200)).toEqual([1, 0, 1, 0]);
+    expect(counts(9200)).toEqual([1, 1, 0, 0]);
   } finally {
     disposeObject(yard);
   }
@@ -188,16 +189,16 @@ test("only tiny distant pines take the third level and zoom restores the previou
       yard.userData.updateForest(camera, height);
       return yard.children.map(mesh => mesh.count);
     }
-    expect(counts(1200)).toEqual([1, 0, 0]);
-    expect(counts(800)).toEqual([0, 1, 0]);
-    expect(counts(500)).toEqual([0, 0, 1]);
-    expect(counts(600)).toEqual([0, 0, 1]);
-    expect(counts(660)).toEqual([0, 1, 0]);
-    expect(counts(1200)).toEqual([1, 0, 0]);
+    expect(counts(2400)).toEqual([1, 0, 0]);
+    expect(counts(1600)).toEqual([0, 1, 0]);
+    expect(counts(1100)).toEqual([0, 0, 1]);
+    expect(counts(1400)).toEqual([0, 0, 1]);
+    expect(counts(1600)).toEqual([0, 1, 0]);
+    expect(counts(2400)).toEqual([1, 0, 0]);
     expect(yard.children[2].geometry.attributes.position).toBe(original.attributes.position);
     expect(simplify).toHaveBeenCalledTimes(2);
     expect(simplifySloppy).toHaveBeenCalledTimes(1);
-    expect(yard.children[2].geometry.index.count).toBe(96 * 3);
+    expect(yard.children[2].geometry.index.count).toBe(12 * 3);
   } finally {
     loader.mockRestore();
     disposeObject(yard);
@@ -244,7 +245,7 @@ test("only skips small distant trees in play, keeps their collisions and restore
   model.add(new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1), new THREE.MeshStandardMaterial()));
   const loadAsync = jest.fn().mockResolvedValueOnce({ scene: model }).mockRejectedValueOnce(new Error("missing"));
   GLTFLoader.mockImplementation(() => ({ loadAsync }));
-  await addChristmasForest(yard, [[0, -200, 6, 0], [15, -200, 16, 0]]);
+  await addChristmasForest(yard, [[0, -120, 6, 0], [15, -120, 24, 0]]);
   scene.updateMatrixWorld();
   const camera = new THREE.PerspectiveCamera(90, 1, 0.1, 480);
   const occlusion = { hidden: () => false };
@@ -265,7 +266,7 @@ test("only skips small distant trees in play, keeps their collisions and restore
     expect(ray.intersectObject(batch).length).toBeGreaterThan(0);
     expect(draw(0, 3)).toBe(2);
     expect(draw(0, 1)).toBe(1);
-    expect(draw(-55, 1)).toBe(2);
+    expect(draw(-36, 1)).toBe(2);
     expect(draw(0, 1)).toBe(1);
     expect(draw(0, 1, false)).toBe(2);
   } finally {

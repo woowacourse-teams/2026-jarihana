@@ -4,15 +4,15 @@ function range(depth, pixels) {
   return { depth, pixels, returnDepth: depth * 0.95, returnPixels: pixels * 1.1 };
 }
 
-export const PROP_RANGE = range(24, 2.5);
-export const FURNITURE_RANGE = range(48, 1.6);
+export const PROP_RANGE = range(16, 4);
+export const FURNITURE_RANGE = range(28, 3.5);
 // A whole furnishing can disappear well before its individual painted
 // surfaces. Keep the building, displays on the crew bench and game targets.
-export const FURNITURE_GROUP_RANGE = range(64, 24);
+export const FURNITURE_GROUP_RANGE = range(38, 34);
 export const EVENT_RANGE = range(64, 1.5);
 export const DETAIL_RANGE = range(64, 0.9);
 export const AVATAR_RANGE = range(96, 1.75);
-export const TREE_RANGE = range(154, 36);
+export const TREE_RANGE = range(90, 66);
 
 export function beyondDrawDistance(part, limit, depth, pixels) {
   part.outOfRange = part.outOfRange

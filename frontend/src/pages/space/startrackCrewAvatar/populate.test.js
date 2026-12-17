@@ -131,7 +131,7 @@ test("retains painted faces and hairlines on lighter grids and restores the full
     expect(crew.getObjectsByProperty("name", "startrack-crew-avatar")).toHaveLength(figures.length);
     meshes.forEach((mesh, i) => {
       if (mesh.userData.avatarMaterial === "complexion") {
-        expect(mesh.geometry.index.count).toBe(140 * 3);
+        expect(mesh.geometry.index.count).toBe(16 * 3);
         expect(mesh.geometry.attributes.uv).toBe(original[i].attributes.uv);
         expect(mesh.geometry.attributes.color).toBe(original[i].attributes.color);
       }
@@ -144,12 +144,14 @@ test("retains painted faces and hairlines on lighter grids and restores the full
     bench.userData.updateCrewDetail(camera, 800);
     meshes.forEach((mesh, i) => expect(mesh.geometry).toBe(distant[i]));
     bench.userData.updateCrewDetail(camera, 2000);
-    faces.forEach(mesh => expect(mesh.geometry.index.count).toBe(352 * 3));
-    bench.userData.updateCrewDetail(camera, 3000);
-    faces.forEach(mesh => expect(mesh.geometry.index.count).toBe(600 * 3));
+    faces.forEach(mesh => expect(mesh.geometry.index.count).toBe(16 * 3));
+    bench.userData.updateCrewDetail(camera, 3900);
+    faces.forEach(mesh => expect(mesh.geometry.index.count).toBe(56 * 3));
+    bench.userData.updateCrewDetail(camera, 5450);
+    faces.forEach(mesh => expect(mesh.geometry.index.count).toBe(168 * 3));
     bench.userData.updateCrewDetail(camera, 4000);
     expect(meshes[hair].geometry).toBe(distant[hair]);
-    bench.userData.updateCrewDetail(camera, 5000);
+    bench.userData.updateCrewDetail(camera, 7300);
     expect(meshes[hair].geometry).toBe(original[hair]);
     camera.position.copy(bench.position);
     bench.userData.updateCrewDetail(camera, 800);
@@ -181,16 +183,16 @@ test("selects detail from the depth of a wide row without flickering around a bo
   try {
     const mid = at(2.7);
     expect(mid).not.toBe(sphere);
-    expect(at(2.02)).toBe(sphere);
-    expect(at(2.07)).toBe(sphere);
-    expect(at(2.2)).toBe(mid);
-    expect(at(2.07)).toBe(mid);
-    expect(mid.index.count).toBe(120 * 3);
+    expect(at(1.79)).toBe(sphere);
+    expect(at(1.83)).toBe(sphere);
+    expect(at(1.96)).toBe(mid);
+    expect(at(1.83)).toBe(mid);
+    expect(mid.index.count).toBe(48 * 3);
     const tiny = at(6);
-    expect(tiny.index.count).toBe(36 * 3);
+    expect(tiny.index.count).toBe(16 * 3);
     expect(at(2.84)).toBe(tiny);
     const small = at(2.72);
-    expect(small.index.count).toBe(80 * 3);
+    expect(small.index.count).toBe(36 * 3);
     expect(at(2.84)).toBe(small);
     expect(at(3)).toBe(tiny);
     expect(at(0.5)).toBe(sphere);
@@ -230,7 +232,7 @@ test("prepares each hair panel once and locks the fringe without mixing shared v
     panels.forEach(detail.add);
     const [args] = simplifyWithAttributes.mock.calls;
     expect(Array.from(args[6].slice(12 * 33, 13 * 33))).toEqual(Array(33).fill(1));
-    expect(args[7]).toBe(96 * 3);
+    expect(args[7]).toBe(40 * 3);
     expect(args[9]).toContain("LockBorder");
     camera.position.z = 4;
     detail.update(camera, 1200);

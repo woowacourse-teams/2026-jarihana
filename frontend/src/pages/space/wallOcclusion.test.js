@@ -348,33 +348,33 @@ describe("draw distance", () => {
   test("shares limits across props and fixed trim, retains furniture longer and restores on approach", () => {
     const { prepare, camera } = setup();
     const draw = prepare();
-    expect(draw(-10)).toEqual([true, true, true]);
-    expect(draw(0)).toEqual([false, true, false]);
-    expect(draw(20, 1500)).toEqual([false, false, false]);
-    expect(draw(0, 3000)).toEqual([true, true, true]);
-    camera.zoom = 3;
+    expect(draw(-17)).toEqual([true, true, true]);
+    expect(draw(-8)).toEqual([false, true, false]);
+    expect(draw(0, 1500)).toEqual([false, false, false]);
+    expect(draw(0, 4000)).toEqual([true, true, true]);
+    camera.zoom = 4;
     expect(draw(0)).toEqual([true, true, true]);
     camera.zoom = 1;
     expect(draw(0, 1000, true)).toEqual([true, true, true]);
-    expect(draw(-15)).toEqual([true, true, true]);
+    expect(draw(-17)).toEqual([true, true, true]);
   });
 
-  test("omits a two-pixel prop in the distance but restores it on approach or zoom", () => {
+  test("omits a small prop and furnishing at intermediate distance but restores them when they look larger", () => {
     const { prepare } = setup();
     const draw = prepare();
-    expect(draw(0, 1800)).toEqual([false, true, false]);
-    expect(draw(0, 2200)).toEqual([true, true, true]);
-    expect(draw(0, 1800)).toEqual([false, true, false]);
-    expect(draw(-11, 1000)).toEqual([true, true, true]);
+    expect(draw(0, 2500)).toEqual([false, false, false]);
+    expect(draw(0, 4000)).toEqual([true, true, true]);
+    expect(draw(0, 2500)).toEqual([false, false, false]);
+    expect(draw(-17, 1000)).toEqual([true, true, true]);
   });
 
   test("keeps the previous decision within a narrow band and does not mask moved parts", () => {
     const { prepare, prop } = setup();
     const draw = prepare();
-    expect(draw(-8.5)[0]).toBe(true);
-    expect(draw(-7)[0]).toBe(false);
-    expect(draw(-8.5)[0]).toBe(false);
-    expect(draw(-10)[0]).toBe(true);
+    expect(draw(-16.5)[0]).toBe(true);
+    expect(draw(-15)[0]).toBe(false);
+    expect(draw(-16.5)[0]).toBe(false);
+    expect(draw(-17.5)[0]).toBe(true);
     prop.position.z = -50;
     expect(draw(0)[0]).toBe(true);
   });
@@ -426,7 +426,7 @@ test("fixed greeters, event decorations, lamps, signs and bench parts share the 
     return visible;
   };
   expect(draw(0, 1000)).toEqual([]);
-  expect(draw(0, 4000)).toEqual(all);
+  expect(draw(0, 11000)).toEqual(all);
   expect(draw(-80, 1000)).toEqual(all);
   guest.instanceMatrix.needsUpdate = true;
   expect(draw(0, 1000)).toEqual([guest]);
@@ -488,7 +488,8 @@ test("omits a distant furnishing as a unit, including its screen, but keeps the 
     expect(desk.visible).toBe(true);
     return visible;
   };
-  expect(draw(45)).toBe(true);
+  expect(draw(32)).toBe(true);
+  expect(draw(45)).toBe(false);
   expect(draw(100)).toBe(false);
   expect(draw(100, 5)).toBe(true);
   expect(draw(100, 1, true)).toBe(true);

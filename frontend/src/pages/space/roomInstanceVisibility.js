@@ -24,6 +24,7 @@ export function createInstanceVisibility(mesh) {
   const frustum = new Frustum();
   let previous;
   const subset = new InstancedMesh(geometry, mesh.material, count);
+  subset.userData.lodSourceMesh = mesh;
   if (mesh.userData.avatarMaterial) subset.userData.avatarMaterial = mesh.userData.avatarMaterial;
   subset.instanceMatrix.setUsage(DynamicDrawUsage);
   subset.matrixAutoUpdate = subset.matrixWorldAutoUpdate = subset.frustumCulled = false;

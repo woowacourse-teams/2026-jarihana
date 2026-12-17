@@ -75,10 +75,9 @@ function smallHairIndex(geometry, simplifier) {
     locked = new Uint8Array(position.count);
     locked.fill(1, edgeRow * (columns + 1), (edgeRow + 1) * (columns + 1));
   }
-  // Keep seams between independently coloured panels closed. At scale 0.3
-  // the local error target corresponds to 0.32 px at 235 pixels per unit.
+  // Keep seams between independently coloured panels closed while thinning the crown.
   const [indices] = simplifier.simplifyWithAttributes(index.array, position.array, 3,
-    normal.array, 3, [0.04, 0.04, 0.04], locked, farIndexCount(index), 0.0045, ["ErrorAbsolute", "LockBorder"]);
+    normal.array, 3, [0.04, 0.04, 0.04], locked, farIndexCount(index), 0.010, ["ErrorAbsolute", "LockBorder"]);
   if (indices.length && indices.length < index.count) return new BufferAttribute(indices, 1);
 }
 
@@ -96,31 +95,31 @@ export function createCrewDetail(shapes, bench) {
     const soft = sphere === shapes.soft;
     const position = sphere.attributes.position;
     const rings = (across, down) => gridIndex(widthSegments, heightSegments, across, down, { poles: true });
-    indices.set(position, rings(widthSegments / 2, heightSegments / 3));
-    small.set(position, soft ? rings(12, 8) : rings(8, 6));
-    tiny.set(position, soft ? rings(8, 6) : rings(6, 4));
+    indices.set(position, rings(Math.floor(widthSegments / 3), Math.floor(heightSegments / 4)));
+    small.set(position, soft ? rings(8, 6) : rings(6, 4));
+    tiny.set(position, soft ? rings(5, 4) : rings(4, 3));
   }
   for (const body of [shapes.sleeve, shapes.trouser, shapes.avatarSweater]) {
     const { points, segments } = body.parameters;
-    indices.set(body.attributes.position, gridIndex(points.length - 1, segments, 16, 16));
-    small.set(body.attributes.position, gridIndex(points.length - 1, segments, 12, 8));
-    tiny.set(body.attributes.position, gridIndex(points.length - 1, segments, 8, 8));
+    indices.set(body.attributes.position, gridIndex(points.length - 1, segments, 12, 12));
+    small.set(body.attributes.position, gridIndex(points.length - 1, segments, 8, 6));
+    tiny.set(body.attributes.position, gridIndex(points.length - 1, segments, 5, 4));
   }
   const { tubularSegments, radialSegments } = shapes.collar.parameters;
-  indices.set(shapes.collar.attributes.position, gridIndex(tubularSegments, radialSegments, 32, 5, { reverse: true }));
-  small.set(shapes.collar.attributes.position, gridIndex(tubularSegments, radialSegments, 16, 5, { reverse: true }));
+  indices.set(shapes.collar.attributes.position, gridIndex(tubularSegments, radialSegments, 20, 4, { reverse: true }));
+  small.set(shapes.collar.attributes.position, gridIndex(tubularSegments, radialSegments, 10, 3, { reverse: true }));
 
   const rounded = shapes.rounded;
   if (rounded?.parameters.widthSegments === 8 && rounded.parameters.heightSegments === 8 && rounded.parameters.depthSegments === 8) {
-    indices.set(rounded.attributes.position, roundedIndex([0, 1, 2, 6, 7, 8]));
-    small.set(rounded.attributes.position, roundedIndex([0, 2, 6, 8]));
+    indices.set(rounded.attributes.position, roundedIndex([0, 1, 7, 8]));
+    small.set(rounded.attributes.position, roundedIndex([0, 8]));
   }
 
   // Avoid the general simplifier on faces. Sample the same UV grid and
   // vertex colours, keeping the poles, seam and one texture per instance.
-  const faceIndex = gridIndex(40, 32, 20, 16, { poles: true });
-  const smallFaceIndex = gridIndex(40, 32, 16, 12, { poles: true });
-  const tinyFaceIndex = gridIndex(40, 32, 10, 8, { poles: true });
+  const faceIndex = gridIndex(40, 32, 12, 8, { poles: true });
+  const smallFaceIndex = gridIndex(40, 32, 7, 5, { poles: true });
+  const tinyFaceIndex = gridIndex(40, 32, 4, 3, { poles: true });
   // Prepare one shared body shape at a time, never during camera movement.
   const pending = [shapes.collar, shapes.avatarSweater, shapes.soft, shapes.sphere];
   const fine = new Map();
@@ -172,7 +171,7 @@ export function createCrewDetail(shapes, bench) {
         const distant = farIndex ? withDetailIndex(original, farIndex) : reduced;
         const tinyIndex = face ? tinyFaceIndex : tiny.get(position);
         const smallest = tinyIndex && withDetailIndex(original, tinyIndex);
-        const limit = sculpted.get(original) ? 235 : original.userData.fringeGrid ? 130 : 300;
+        const limit = sculpted.get(original) ? 310 : original.userData.fringeGrid ? 180 : 340;
         const detail = fine.get(position);
         const close = detail && withDetailIndex(original, detail.index);
         level = { original, reduced, distant, smallest, limit, close, error: detail?.error };
@@ -183,15 +182,14 @@ export function createCrewDetail(shapes, bench) {
       mesh.computeBoundingBox();
       const instanceScale = largestInstanceScale(mesh, matrix);
       const error = level.close ? instanceScale * level.error : 0;
-      // A 20-sided face has less than 0.35 px of circular silhouette error
-      // at 26 px radius. Use the largest instance in the entire batch.
+      // Use the largest instance in the batch to preserve nearby faces.
       if (!original.boundingSphere) original.computeBoundingSphere();
       const radius = original.boundingSphere.radius * instanceScale;
       let limit = level.limit, farLimit = DISTANT_PIXELS, tinyLimit = 0;
       if (face) {
-        limit = Math.min(limit, 26 / radius);
-        farLimit = Math.min(limit, 16 / radius);
-        tinyLimit = Math.min(farLimit, 10 / radius);
+        limit = Math.min(limit, 44 / radius);
+        farLimit = Math.min(limit, 30 / radius);
+        tinyLimit = Math.min(farLimit, 22 / radius);
       } else if (position === shapes.sphere.attributes.position) {
         farLimit = Math.min(245, Math.max(DISTANT_PIXELS, 7 / radius));
         tinyLimit = Math.min(farLimit, 6.5 / radius);
@@ -201,8 +199,8 @@ export function createCrewDetail(shapes, bench) {
       } else if (level.smallest) {
         // Keep extra samples along a bent knee or elbow even when the
         // whole row is small. Both levels share the original bend data.
-        farLimit = Math.min(215, Math.max(DISTANT_PIXELS, 23 / radius));
-        tinyLimit = Math.min(165, 18 / radius);
+        farLimit = Math.min(255, Math.max(DISTANT_PIXELS, 27 / radius));
+        tinyLimit = Math.min(200, 22 / radius);
       } else if (level.distant !== level.reduced) {
         farLimit = Math.max(farLimit, Math.min(185, 21 / radius));
       }

@@ -30,13 +30,13 @@ function forestRaycast(instances, trees, local) {
 
 const MAX_WIDTH = 1.15;
 
-function distantGeometry(geometry, simplifier, error) {
+function distantGeometry(geometry, simplifier, error, triangles) {
   const { index, attributes: { position } } = geometry;
   if (!simplifier || !index || index.count < 900 || !(position.array instanceof Float32Array)
     || position.isInterleavedBufferAttribute) return geometry;
   // Allocate the same absolute error across the trunk and smaller clusters of leaves.
   const [indices] = simplifier.simplify(index.array, position.array, 3,
-    3 * Math.floor(index.count / 15), error, ["Permissive", "ErrorAbsolute"]);
+    3 * Math.min(triangles, Math.floor(index.count / 15)), error, ["Permissive", "ErrorAbsolute"]);
   if (indices.length < 3 || indices.length >= index.count) return geometry;
   return withDetailIndex(geometry, new THREE.BufferAttribute(indices, 1));
 }
@@ -111,11 +111,9 @@ function addPineInstances(group, model, pines, simplifier, blockers) {
     const geometry = part.geometry;
     // Include the widest placement in the bound, not only a unit-scale tree.
     const localHeight = height / (local.getMaxScaleOnAxis() * MAX_WIDTH);
-    const distant = distantGeometry(geometry, simplifier, localHeight * 0.013);
-    // Preserve nearby branches. Between 96 and 192 pixels high the error
-    // budget is under 0.7 pixels, even on the widest trees.
-    const middle = distant === geometry ? geometry : distantGeometry(geometry, simplifier, localHeight * 0.0035);
-    const candidate = canCluster(part) && clusterGeometry(geometry, simplifier);
+    const distant = distantGeometry(geometry, simplifier, localHeight * 0.065, 38);
+    const middle = distant === geometry ? geometry : distantGeometry(geometry, simplifier, localHeight * 0.018, 120);
+    const candidate = canCluster(part) && clusterGeometry(geometry, simplifier, 36);
     let tiny = distant;
     const elements = distant.index ?? distant.attributes.position;
     if (candidate && candidate.index.count < elements.count * 0.8) {
@@ -186,9 +184,14 @@ function addPineInstances(group, model, pines, simplifier, blockers) {
           // Hysteresis avoids flicker when hovering at the detail boundary.
           const height = depth > 0 ? tree.height * pixelsPerUnit / depth : Infinity;
           if (occlusion && beyondDrawDistance(tree, TREE_RANGE, depth, height)) continue;
-          tree.middle = Boolean(middle) && height < (tree.middle ? 192 : 172);
-          tree.distant = Boolean(far) && height < (tree.distant ? 112 : 96);
-          tree.tiny = Boolean(tiny) && fitsFarDetail(height, height * farError, tree.tiny);
+          const fartherAway = depth - tree.height / 2 >= 8;
+          const middleLimit = fartherAway ? (tree.middle ? 320 : 285) : (tree.middle ? 192 : 172);
+          const farLimit = fartherAway ? (tree.distant ? 220 : 195) : (tree.distant ? 112 : 96);
+          tree.middle = Boolean(middle) && height < middleLimit;
+          tree.distant = Boolean(far) && height < farLimit;
+          tree.tiny = Boolean(tiny) && (fartherAway
+            ? height < (tree.tiny ? 152 : 132) && height * farError < (tree.tiny ? 9 : 7.5)
+            : fitsFarDetail(height, height * farError, tree.tiny));
         }
         const batch = tree.tiny ? tiny : tree.distant ? far : tree.middle ? middle : near;
         const index = batch.count++;

@@ -246,7 +246,7 @@ export function createCrewRows(group) {
               frustum.planes.some(plane => plane.intersectsBox(bounds))) budget.partial.push(part);
           }
         }
-        if (!row.group) continue;
+        if (!row.group || budget.direct) continue;
         const distance = Math.abs(local.z - row.center.z);
         if (distance < MIN_DISTANCE || Math.abs(local.x - row.center.x) > distance * 1.15) continue;
         frame(row, local);

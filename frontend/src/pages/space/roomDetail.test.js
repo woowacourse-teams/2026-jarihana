@@ -57,7 +57,7 @@ test("new models share only the reduced index and stay full resolution for close
   expect(second.geometry).toBe(original);
   detail.restore();
   expect(first.geometry).toBe(original);
-  detail.apply(camera, 3000);
+  detail.apply(camera, 9000);
   expect(first.geometry).toBe(original);
   detail.restore();
 
@@ -223,7 +223,7 @@ test("repeated scenery omits only the tiny distant blocks and restores the sourc
   const floor = new THREE.Group();
   const batch = new THREE.InstancedMesh(new THREE.SphereGeometry(.05, 20, 12), new THREE.MeshStandardMaterial(), 12);
   for (let i = 0; i < batch.count; i++) {
-    batch.setMatrixAt(i, new THREE.Matrix4().makeTranslation(i * .2, 0, i < 7 ? -80 : -10));
+    batch.setMatrixAt(i, new THREE.Matrix4().makeTranslation(i * .2, 0, i < 7 ? -40 : -10));
   }
   await prepare(batch);
   const occlusion = createWallOcclusion(floor, batch);
@@ -240,7 +240,7 @@ test("repeated scenery omits only the tiny distant blocks and restores the sourc
     return shown;
   }
   expect(draw(1000)).toEqual([5]);
-  expect(draw(3000)).toEqual([12]);
+  expect(draw(3400)).toEqual([12]);
   expect(draw(1000)).toEqual([5]);
 });
 
@@ -263,18 +263,23 @@ test("unrelated scenery shares the far cut and switches back on zoom, material c
     expect(model.geometry).toBe(original);
     return shown;
   }
-  const far = draw(1000);
-  expect(far.index.count).toBe(96 * 3);
+  const tiny = draw(1000);
+  expect(tiny.index.count).toBe(4 * 3);
+  const far = draw(2800);
+  expect(far.index.count).toBe(40 * 3);
   expect(far.attributes.position).toBe(original.attributes.position);
-  expect(draw(1200)).toBe(far);
-  const medium = draw(1300);
-  expect(medium.index.count).toBe(1800);
-  expect(draw(1200)).toBe(medium);
-  expect(draw(2000)).toBe(original);
-  expect(draw(1000)).toBe(far);
+  expect(draw(3400)).toBe(far);
+  expect(draw(3600).index.count).toBe(1800);
+  expect(draw(5600)).toBe(original);
+  camera.position.z = -18;
+  camera.updateMatrixWorld();
+  expect(draw(1000)).toBe(original);
+  camera.position.z = 0;
+  camera.updateMatrixWorld();
+  expect(draw(2800)).toBe(far);
   model.material.map = new THREE.Texture();
-  expect(draw(1000)).toBe(medium);
-  expect(simplifySloppy).toHaveBeenCalledTimes(1);
+  expect(draw(1000).index.count).toBe(1800);
+  expect(simplifySloppy).toHaveBeenCalledTimes(2);
   const disposed = jest.fn();
   far.addEventListener("dispose", disposed);
   scene.remove(model);
@@ -290,7 +295,7 @@ test("a high measured error postpones clustering even for a small projected obje
   const simplifySloppy = jest.fn(indices => [indices.slice(0, 120), .15]);
   loadSimplifier.mockResolvedValueOnce({ simplifyWithAttributes, simplifySloppy });
   await prepare(model);
-  detail.apply(camera, 1000);
+  detail.apply(camera, 1800);
   expect(model.geometry).toBe(original);
   detail.restore();
   detail.apply(camera, 400);

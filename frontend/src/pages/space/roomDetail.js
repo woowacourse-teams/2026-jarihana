@@ -14,7 +14,7 @@ export function withDetailIndex(geometry, index) {
 // A target per surface, never a hard cap. Seams and the error limit can
 // require more triangles. The final choice depends on the drawing buffer.
 export function farIndexCount({ count }) {
-  return 3 * Math.min(96, Math.floor(count / 15));
+  return 3 * Math.min(40, Math.floor(count / 24));
 }
 
 export function fitsFarDetail(sizePixels, errorPixels, active) {
@@ -23,7 +23,7 @@ export function fitsFarDetail(sizePixels, errorPixels, active) {
 
 // Clustering can cross UV and normal seams. Reserve it for plain surfaces
 // and convert the returned relative error back to local units for projection.
-export function clusterGeometry(geometry, simplifier) {
+export function clusterGeometry(geometry, simplifier, targetCount) {
   const { index, attributes: { position } } = geometry;
   const elements = index ?? position;
   if (!simplifier?.simplifySloppy || elements.count < 216 || elements.count % 3 || position.itemSize !== 3 ||
@@ -31,7 +31,7 @@ export function clusterGeometry(geometry, simplifier) {
   // Rounded boxes and other triangle lists have one vertex per corner.
   // Supply temporary indices without mutating the geometry used for picking.
   const source = index?.array ?? Uint32Array.from({ length: position.count }, (_, i) => i);
-  const [indices, error] = simplifier.simplifySloppy(source, position.array, 3, null, farIndexCount(elements), 0.2);
+  const [indices, error] = simplifier.simplifySloppy(source, position.array, 3, null, targetCount ?? farIndexCount(elements), targetCount ? 0.4 : 0.2);
   if (indices.length < 12 || indices.length > elements.count * 0.8) return;
   if (!geometry.boundingSphere) geometry.computeBoundingSphere();
   if (!geometry.boundingBox) geometry.computeBoundingBox();
@@ -47,13 +47,13 @@ export function canCluster({ material, userData }) {
 
 // Both fixed scenery and a close-up exhibit use the measured geometric
 // error, scaled to screen pixels. Keep the original vertex attributes.
-export function simplifyGeometry(geometry, simplifier, far = false) {
+export function simplifyGeometry(geometry, simplifier, far = false, targetCount) {
   if (!geometry.boundingSphere) geometry.computeBoundingSphere();
   const { index, attributes: { position, normal }, boundingSphere } = geometry;
   const weight = boundingSphere.radius * 0.03;
   const [indices, error] = simplifier.simplifyWithAttributes(index.array, position.array, 3,
-    normal.array, 3, [weight, weight, weight], null, far ? farIndexCount(index) : 3 * Math.floor(index.count / 6),
-    boundingSphere.radius * (far ? 0.12 : 0.05), ["LockBorder", "ErrorAbsolute"]);
+    normal.array, 3, [weight, weight, weight], null, targetCount ?? (far ? farIndexCount(index) : 3 * Math.floor(index.count / 12)),
+    boundingSphere.radius * (targetCount ? 0.40 : far ? 0.22 : 0.10), ["LockBorder", "ErrorAbsolute"]);
   if (indices.length < 3 || indices.length > index.count * 0.8) return;
   return { index: new BufferAttribute(indices, 1), error: Math.max(error, boundingSphere.radius * 0.0004) };
 }
@@ -101,18 +101,25 @@ export function createRoomDetail() {
   let loading, simplifier, timer;
 
   function prepareLevel(level) {
-    const { original, farPass } = level;
+    const { original, farPass, tinyPass } = level;
+    const elements = original.index ?? original.attributes.position;
+    const target = tinyPass ? 3 * Math.max(4, Math.floor(farIndexCount(elements) / 30)) : undefined;
     const clustered = farPass && level.plain;
-    const result = clustered ? clusterGeometry(original, simplifier) : simplifyGeometry(original, simplifier, farPass);
-    const previous = level.detail?.reduced ?? original;
+    const result = clustered ? clusterGeometry(original, simplifier, target) :
+      simplifyGeometry(original, simplifier, farPass, target);
+    const previous = level.far?.reduced ?? level.detail?.reduced ?? original;
     if (result && result.index.count <= (previous.index ?? previous.attributes.position).count * 0.8) {
       const cut = { reduced: withDetailIndex(original, result.index), error: result.error, clustered };
-      if (farPass) level.far = cut;
+      if (tinyPass) level.tiny = cut;
+      else if (farPass) level.far = cut;
       else level.detail = cut;
     }
     // Finish the first pass for other assets before taking a second cut.
     if (!farPass && (level.detail?.reduced ?? original).index.count >= 480) {
       level.farPass = true;
+      pending.add(level);
+    } else if (farPass && !tinyPass && level.far && level.far.reduced.index.count >= 48) {
+      level.tinyPass = true;
       pending.add(level);
     }
   }
@@ -149,6 +156,7 @@ export function createRoomDetail() {
   }
 
   return {
+    parts,
     add(root) {
       const members = [];
       const fixedPose = root.name === "yard-greeters";
@@ -200,6 +208,7 @@ export function createRoomDetail() {
           levels.delete(level.original);
           level.detail?.reduced.dispose();
           level.far?.reduced.dispose();
+          level.tiny?.reduced.dispose();
         }
       }
       roots.add(remove);
@@ -209,7 +218,7 @@ export function createRoomDetail() {
       projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       const pixels = height * camera.projectionMatrix.elements[5] / 2;
       for (const part of parts) {
-        const { mesh, level: { original, detail, far }, scale, visibility } = part;
+        const { mesh, level: { original, detail, far, tiny }, scale, visibility } = part;
         if ((!detail && !far && !visibility) || !mesh.visible || !mesh.parent || !mesh.layers.test(camera.layers) ||
           mesh.geometry !== original || mesh.material.transparent || mesh.material.displacementMap) continue;
         // Never rely on old bounds after an application starts moving instances.
@@ -224,10 +233,24 @@ export function createRoomDetail() {
             p[3] * center.x + p[7] * center.y + p[11] * center.z + p[15] - sphere.radius * worldScale;
           // Leave a small overlap so walking near the boundary doesn't flicker.
           const unit = depth > 0 ? scale * worldScale * pixels / depth : Infinity;
-          part.tiny = far && fitsFarDetail(original.boundingSphere.radius * 2 * unit, far.error * unit, part.tiny)
-            && (!far.clustered || canCluster(mesh));
-          part.distant = detail && fitsDetail(detail.error * unit, part.distant);
-          if (part.tiny) mesh.geometry = far.reduced;
+          const size = original.boundingSphere.radius * 2 * unit;
+          // Depth uses the nearest edge of the bounds, including for instance batches.
+          const fartherAway = !camera.isOrthographicCamera && depth >= 9;
+          part.tiny = far && (!far.clustered || canCluster(mesh)) &&
+            (fartherAway
+              ? size < (part.tiny ? 176 : 154) && far.error * unit < (part.tiny ? 10 : 8)
+              : fitsFarDetail(size, far.error * unit, part.tiny));
+          part.extreme = tiny && (!tiny.clustered || canCluster(mesh)) &&
+            (fartherAway
+              ? size < (part.extreme ? 132 : 115) && tiny.error * unit < (part.extreme ? 8 : 6.5)
+              : size < (part.extreme ? 46 : 40) && fitsFarDetail(size, tiny.error * unit, part.extreme));
+          const useScreenBudget = !camera.isOrthographicCamera && depth >= 5 &&
+            size < (part.distant ? 276 : 240);
+          part.distant = detail && (useScreenBudget
+            ? detail.error * unit < (part.distant ? 3.4 : 2.8)
+            : fitsDetail(detail.error * unit, part.distant));
+          if (part.extreme) mesh.geometry = tiny.reduced;
+          else if (part.tiny) mesh.geometry = far.reduced;
           else if (part.distant) mesh.geometry = detail.reduced;
         }
         if (mesh.geometry !== original || visibility) active.push(part);
