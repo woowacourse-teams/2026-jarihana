@@ -522,6 +522,44 @@ class RoomRuntimeTest {
     }
 
     @Test
+    void youtubeWatchSharesTheTimelineWithoutLiveKitAndOnlyItsPresenterCanChangeIt() throws Exception {
+        RoomLayout layout = screenLayout();
+        List<JsonNode> own = new ArrayList<>(), observed = new ArrayList<>();
+        Peer presenter = peer("first", own), viewer = peer("second", "2", observed);
+        RoomRuntime room = shareRuntime(layout);
+        room.join(presenter, TestRooms.admission("1"), layout);
+        room.join(viewer, TestRooms.admission("2"), layout);
+
+        room.message(presenter, command(own.getFirst(), "invalid-youtube",
+                Map.of("action", "START_YOUTUBE_WATCH", "assetId", "screen", "videoId", "invalid")));
+        assertThat(lastResult(own).path("code").asString()).isEqualTo("INVALID_MESSAGE");
+        room.message(presenter, command(own.getFirst(), "start-youtube",
+                Map.of("action", "START_YOUTUBE_WATCH", "assetId", "screen", "videoId", "dQw4w9WgXcQ")));
+        JsonNode share = observed.getLast().path("screenShare");
+        String shareId = share.path("shareId").asString();
+        assertThat(share.path("status").asString()).isEqualTo("LIVE");
+        assertThat(share.path("youtube").path("videoId").asString()).isEqualTo("dQw4w9WgXcQ");
+        assertThat(share.path("youtube").path("playing").asBoolean()).isTrue();
+
+        room.message(viewer, command(observed.getFirst(), "busy", Map.of("action", "START_SCREEN_SHARE", "assetId", "screen")));
+        assertThat(lastResult(observed).path("code").asString()).isEqualTo("SCREEN_SHARE_BUSY");
+        var pause = Map.<String, Object>of("action", "UPDATE_YOUTUBE_WATCH", "shareId", shareId, "playing", false, "positionSeconds", 15);
+        room.message(viewer, command(observed.getFirst(), "other-pause", pause));
+        assertThat(lastResult(observed).path("code").asString()).isEqualTo("SCREEN_SHARE_FORBIDDEN");
+        room.message(presenter, command(own.getFirst(), "pause", pause));
+        assertThat(observed.getLast().path("screenShare").path("youtube").path("playing").asBoolean()).isFalse();
+
+        List<JsonNode> late = new ArrayList<>();
+        room.join(peer("late", "3", late), TestRooms.admission("3"), layout);
+        assertThat(late.getFirst().path("screenShare").path("youtube").path("positionSeconds").asDouble()).isEqualTo(15);
+        room.updateRole(presenter, "GUEST");
+        assertThat(observed.getLast().path("screenShares").isEmpty()).isTrue();
+        verify(media, never()).grant(RealtimeEnvironment.DEV, "7", shareId, "1", true);
+        verify(media, never()).grant(RealtimeEnvironment.DEV, "7", shareId, "2", false);
+        verify(media, never()).close(RealtimeEnvironment.DEV, "7", shareId);
+    }
+
+    @Test
     void screenShareUsesPersonalGrantsAndTransfersControlOnlyAfterTheFirstPresentationEnds() throws Exception {
         RoomLayout layout = screenLayout();
         List<JsonNode> own = new ArrayList<>(), observed = new ArrayList<>();

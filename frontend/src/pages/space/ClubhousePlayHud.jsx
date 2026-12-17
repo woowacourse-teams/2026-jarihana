@@ -245,9 +245,9 @@ export default function ClubhousePlayHud({
         </>}
       </Modal>
       <ClubhouseConfirm open={shareDialog && Boolean(screenShare)} icon={MonitorUp} title="화면 공유"
-        description={screenShare?.active ? "함께 보던 화면이 닫혀요." : "이 공간에 있는 사람에게 선택한 화면을 보여줘요. 다음 창에서 공유할 화면을 선택해 주세요."}
+        description={screenShare?.active ? "함께 보던 화면이 닫혀요." : "발표 스크린에서 화면을 공유하거나 유튜브 영상을 함께 볼 수 있어요."}
         onBack={() => setOverlay("menu")} onClose={close} closeAction="space_projector_close"
-        confirmLabel={screenShare?.active ? "공유 종료" : "공유 시작"}
+        confirmLabel={screenShare?.active ? "공유 종료" : "발표 스크린 열기"}
         confirmAction={screenShare?.active ? "space_screen_share_stop" : "space_screen_share_start"}
         onConfirm={() => { close(); screenShare.confirm(); }} />
     </div>

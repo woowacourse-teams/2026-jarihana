@@ -6,16 +6,17 @@ export function ScreenShareList({ shares, participants, onSelect, onClose }) {
     <div className="room-photo-actions">{shares.map(share => {
       const name = participants.find(actor => actor.memberId === share.presenterMemberId)?.displayName ?? "참여자";
       return <Button key={share.shareId} data-ph-capture-attribute-action="space_projector_open" onClick={() => onSelect(share)}>
-        {name} · {share.seatSlot === undefined ? "발표 스크린" : `맥북 (좌석 ${share.seatSlot + 1})`}
+        {name} · {share.youtube ? "유튜브 같이보기" : share.seatSlot === undefined ? "발표 스크린" : `맥북 (좌석 ${share.seatSlot + 1})`}
       </Button>;
     })}</div>
   </Modal>;
 }
 
-export function ProjectorDialog({ assetId, memberId, connected, canPresent, share, media, controller, onClose, onInfo }) {
+export function ProjectorDialog({ assetId, memberId, connected, canPresent, share, media, controller, onClose, onInfo, onYoutube }) {
   const ownScreen = share?.assetId === assetId;
   const laptop = ownScreen && share.seatSlot !== undefined;
   const canCapture = Boolean(navigator.mediaDevices?.getDisplayMedia);
+  const canStart = connected && canPresent && !share && media.phase === "idle";
   const preparing = share?.status === "PREPARING";
   const live = ownScreen && !preparing;
   const phase = share && !ownScreen ? "idle" : media.phase;
@@ -30,9 +31,14 @@ export function ProjectorDialog({ assetId, memberId, connected, canPresent, shar
       : share && !ownScreen ? (share.seatSlot !== undefined ? "내 좌석에서 화면을 공유하고 있어요." : "다른 스크린에서 발표를 진행하고 있어요.")
       : preparing ? "발표자가 화면을 준비하고 있어요." : live ? "발표가 진행 중이에요."
       : !canPresent ? "진행 중인 발표가 없어요."
-      : canCapture ? "아지트에 들어온 사람에게 화면을 공유할 수 있어요." : "이 브라우저에서는 발표 시청만 가능해요.")}</ClubhouseNotice>
+      : "화면을 공유하거나 유튜브 영상을 함께 볼 수 있어요.")}</ClubhouseNotice>
+    {canStart && canCapture && <p>소리를 보내려면 브라우저에서 소리가 나는 탭을 선택하고 탭 오디오 공유를 켜 주세요.</p>}
     {media.error && <ClubhouseNotice as="p" tone="error">{media.error}</ClubhouseNotice>}
     <div className="room-photo-actions clubhouse-confirm-actions">
+      {canStart && canCapture && <Button data-ph-capture-attribute-action="space_screen_share_start"
+        onClick={() => { void controller.start(assetId); onClose(); }}>화면 공유 시작</Button>}
+      {canStart && <Button variant="secondary" data-ph-capture-attribute-action="space_youtube_watch_open"
+        onClick={onYoutube}>유튜브 같이보기</Button>}
       {connected && viewer && phase === "idle" &&
         <Button data-ph-capture-attribute-action="space_screen_share_watch" onClick={() => controller.join(assetId, share.shareId)}>다시 시청</Button>}
       {connected && canPresent && ownReservation && phase === "idle" &&

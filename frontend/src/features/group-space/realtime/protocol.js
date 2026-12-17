@@ -34,7 +34,9 @@ const context = {
 };
 export const ROOM_CHAT_MAX_LENGTH = 200;
 const screenShare = z.object({ assetId: id, shareId: id, presenterMemberId: id, status: z.enum(["PREPARING", "LIVE"]),
-  seatSlot: z.number().int().nonnegative().optional() });
+  seatSlot: z.number().int().nonnegative().optional(),
+  youtube: z.object({ videoId: z.string().regex(/^[A-Za-z0-9_-]{11}$/), playing: z.boolean(),
+    positionSeconds: z.number().nonnegative(), anchorTime: z.number().finite() }).optional() });
 const noShares = Object.freeze([]);
 
 export function screenSharesOf(state) {

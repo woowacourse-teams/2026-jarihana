@@ -431,8 +431,9 @@ test.each(["startrack", "startrack-christmas"])("a member can start and stop sha
   try {
     await act(async () => render(<SpaceStudioPage {...props} initialRoom={room} memberId="1"
       clubhouse={{ ...props.clubhouse, canShareScreen: true }} />));
-    await act(async () => sceneProps.onSelect(assetId));
-    expect(getDisplayMedia).toHaveBeenCalledWith({ video: true, audio: false });
+    act(() => sceneProps.onSelect(assetId));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "화면 공유 시작" })));
+    expect(getDisplayMedia).toHaveBeenCalledWith({ video: true, audio: true });
     expect(mockSharedCommand).toHaveBeenCalledWith({ action: "START_SCREEN_SHARE", assetId });
 
     act(() => store.apply({ ...snapshot, screenShares: [{ assetId, shareId: "stage-share", presenterMemberId: "1", status: "LIVE" }] }));
@@ -442,6 +443,24 @@ test.each(["startrack", "startrack-christmas"])("a member can start and stop sha
     if (devices) Object.defineProperty(navigator, "mediaDevices", devices);
     else delete navigator.mediaDevices;
   }
+});
+
+test("a member can submit a video link from the projector without opening screen capture", async () => {
+  const props = options();
+  const room = createInitialRoom("study");
+  const projector = room.items.find(item => item.kind === "projectScreen");
+  render(<SpaceStudioPage {...props} initialRoom={room} clubhouse={{ ...props.clubhouse, canShareScreen: true }} />);
+  act(() => sceneProps.onSelect(projector.id));
+  fireEvent.click(screen.getByRole("button", { name: "유튜브 같이보기" }));
+  const link = screen.getByRole("textbox", { name: "유튜브 영상 링크" });
+  const start = screen.getByRole("button", { name: "같이보기 시작" });
+  fireEvent.change(link, { target: { value: "https://example.org/dQw4w9WgXcQ" } });
+  fireEvent.click(start);
+  expect(screen.getByRole("alert")).toHaveTextContent("유튜브 영상 링크");
+  expect(mockSharedCommand).not.toHaveBeenCalled();
+  fireEvent.change(link, { target: { value: "https://youtu.be/dQw4w9WgXcQ" } });
+  await act(async () => fireEvent.click(start));
+  expect(mockSharedCommand.mock.calls).toEqual([[{ action: "START_YOUTUBE_WATCH", assetId: projector.id, videoId: "dQw4w9WgXcQ" }]]);
 });
 
 test("a guest can reopen a live built-in stage share from the toolbar", async () => {
@@ -518,7 +537,7 @@ test("the seated share action opens the browser picker next to another share and
     act(() => sceneProps.onSelect(seat.id, { type: "startSeatScreenShare", seatSlot: 1 }));
     expect(getDisplayMedia).not.toHaveBeenCalled();
     act(() => sceneProps.onSelect(seat.id, { type: "startSeatScreenShare", seatSlot: 0 }));
-    expect(getDisplayMedia).toHaveBeenCalledWith({ video: true, audio: false });
+    expect(getDisplayMedia).toHaveBeenCalledWith({ video: true, audio: true });
   } finally {
     if (devices) Object.defineProperty(navigator, "mediaDevices", devices);
     else delete navigator.mediaDevices;
@@ -1103,7 +1122,8 @@ test("the immersive share menu confirms before browser capture and stops only th
     expect(getDisplayMedia).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /메뉴 펼치기/ }));
     click("화면 공유");
-    await act(async () => click("공유 시작"));
+    click("발표 스크린 열기");
+    await act(async () => click("화면 공유 시작"));
     expect(getDisplayMedia).toHaveBeenCalledTimes(1);
     expect(mockSharedCommand).toHaveBeenCalledWith({ action: "START_SCREEN_SHARE", assetId: projector.id });
 
