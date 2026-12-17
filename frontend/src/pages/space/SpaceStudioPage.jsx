@@ -1,3 +1,4 @@
+import { createUuid } from "../../shared/uuid.js";
 import { STARTRACK_CREW_BENCH } from "./startrackCrewExhibit";
 import { canAddFurniture, capabilitiesFor, furnitureType } from "../../features/group-space/furnitureCatalog.js";
 import { useQuery } from "@tanstack/react-query";
@@ -31,6 +32,7 @@ import {
 } from "lucide-react";
 
 import ClubhousePlayHud from "./ClubhousePlayHud.jsx";
+import { useVisitDiscovery } from "./ClubhouseVisitDiscovery.jsx";
 import StudioVisitHud from "./StudioVisitHud.jsx";
 import { SpaceStudioMenuToggle } from "./SpaceStudioMenuToggle.jsx";
 import { hasSeenControlGuide } from "./clubhouseGuideSeen.js";
@@ -341,8 +343,8 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const [sceneReady, setSceneReady] = useState(false);
   const [effectsMuted, setEffectsMuted] = useState(false);
   const [postProcessing, setPostProcessing] = useState(() => {
-    try { return window.localStorage.getItem(POST_PROCESSING_KEY) === "true"; }
-    catch { return false; }
+    try { return window.localStorage.getItem(POST_PROCESSING_KEY) !== "false"; }
+    catch { return true; }
   });
   function togglePostProcessing() {
     setPostProcessing(!postProcessing);
@@ -459,12 +461,13 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
     (media.local?.assetId === openProjector?.id ? media.local : null) ?? { phase: "idle", error: media.error };
   const christmasVisit = Boolean(playMode && christmasConfiguration);
   const christmasActive = Boolean(christmasVisit && memberId && christmasEvent);
-  const playInputBlocked = playMode && Boolean(clubhouse?.inputBlocked || playOverlay || capturedPhoto ||
+  const visitDiscovery = useVisitDiscovery();
+  const playInputBlocked = playMode && Boolean(clubhouse?.inputBlocked || playOverlay || visitDiscovery.lesson || capturedPhoto ||
     openProjector || shareListOpen || media.local?.phase === "selecting");
   const christmasReady = christmasVisit && sceneReady && !clubhouse?.cameraFlight && !playInputBlocked;
   const christmas = useChristmasActivities(christmasEvent, {
     confirmGift: immersive,
-    active: christmasActive, guest: christmasVisit && !christmasActive, giftCount: christmasConfiguration?.gifts.length, guideReady: christmasReady && (immersive || hasSeenControlGuide())
+    active: christmasActive, guest: christmasVisit && !christmasActive, giftCount: christmasConfiguration?.gifts.length, guideReady: christmasReady && hasSeenControlGuide()
   });
   const christmasState = christmasEvent?.state;
   const { localDiscoveryId } = christmas;
@@ -474,6 +477,8 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
     return { configuration: christmasConfiguration, state: christmasState, localDiscoveryId, sharedGiftIds };
   }, [webPreview, christmasVisit, christmasActive, christmasConfiguration, christmasState, localDiscoveryId, sharedGiftIds]);
   const walkInputBlocked = playInputBlocked || Boolean(christmas.dialog);
+  const guideAvailable = immersive && playMode && sceneReady && !clubhouse?.cameraFlight && !walkInputBlocked;
+  const visitHint = guideAvailable ? visitDiscovery.choose({ media: nearby.media.enabled, music: musicWidget }) : null;
   const walkGuideOpen = playOverlay === "guide";
   const onActivityLinksChange = clubhouse?.onActivityLinksChange;
   useEffect(() => {
@@ -636,7 +641,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
       onRecordDisplayed?.(displayRequest.requestId);
       return;
     }
-    const item = { id: crypto.randomUUID(), kind: "memory", ...position, rotation: 0,
+    const item = { id: createUuid(), kind: "memory", ...position, rotation: 0,
       title: "활동 기록", note: "", photo: "", link: displayRequest.link };
     changeRoom({ ...latest, items: [...latest.items, item] });
     setHudHidden(false);
@@ -912,7 +917,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
       setCameraReset(value => value + 1);
       if (!position) {
         setSelectedId(null);
-        setBenchPreview({ id: crypto.randomUUID(), kind, rotation: 0, level: restrictedGround ? 1 : 0,
+        setBenchPreview({ id: createUuid(), kind, rotation: 0, level: restrictedGround ? 1 : 0,
           x: snapPosition(centerX),
           z: snapPosition((frontYard.minZ + frontYard.maxZ) / 2) });
         setNotice({});
@@ -922,7 +927,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
       position ??= findOpenPosition(kind, room.items, room, area);
     }
     if (!position) { announce("빈자리가 부족해요. 가구를 옮기거나 정리해 주세요.", true); return; }
-    const item = { kind, ...position, id: crypto.randomUUID(), rotation: position.rotation || 0 };
+    const item = { kind, ...position, id: createUuid(), rotation: position.rotation || 0 };
     if (kind === "memory") { item.title = "새로운 추억"; item.note = ""; item.photo = ""; item.link = ""; }
     cancelPhotoRequest();
     changeRoom({ ...room, items: [...room.items, item] });
@@ -969,10 +974,10 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
       findOpenPosition(selected.kind, room.items, room, selected.level ? "mezzanine" : "building", selected.rotation,
         { scaleX:selected.scaleX,scaleY:selected.scaleY,scaleZ:selected.scaleZ,elevation:selected.elevation });
     if (!position) { invalidPlacement(); return; }
-    const id = crypto.randomUUID();
+    const id = createUuid();
     const copy = { ...selected, ...position, id };
     const children = transformAttachedItems(room.items, selected.id, position).filter(item => item.parentId === selected.id)
-      .map(item => ({...item,id:crypto.randomUUID(),parentId:id}));
+      .map(item => ({...item,id:createUuid(),parentId:id}));
     const items = [...room.items,copy,...children];
     if (!canPlace(copy, items, room)) { invalidPlacement(); return; }
     changeRoom({ ...room, items });
@@ -1228,13 +1233,16 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const quickEdit = compactEditor && editingFurniture && !category;
   const selectionControls = editingFurniture && <>
     <div className="space-studio__selection-actions">
+      <div className="space-studio__placement-controls" role="group" aria-label="가구 이동 및 회전">
+        <IconButton label="가구 왼쪽으로 이동" action="space_item_move_left" onClick={() => moveItem(selected.id, selected.x - 0.25, selected.z)}><ArrowLeft size={19} /></IconButton>
+        <IconButton label="가구 뒤로 이동" action="space_item_move_back" onClick={() => moveItem(selected.id, selected.x, selected.z - 0.25)}><ArrowUp size={19} /></IconButton>
+        <IconButton label="가구 앞으로 이동" action="space_item_move_forward" onClick={() => moveItem(selected.id, selected.x, selected.z + 0.25)}><ArrowDown size={19} /></IconButton>
+        <IconButton label="가구 오른쪽으로 이동" action="space_item_move_right" onClick={() => moveItem(selected.id, selected.x + 0.25, selected.z)}><ArrowRight size={19} /></IconButton>
+        {rotateButton}
+      </div>
       {selectedPanel && (clubhouse || groupContext) && <IconButton label={`${selectedPanel.shortLabel} 열기`}
         action={selectedPanel.action} onClick={() => { setEditorDialog(null); openItemFeature(selected); }}><ExternalLink size={19} /></IconButton>}
-      <IconButton label="가구 왼쪽으로 이동" action="space_item_move_left" onClick={() => moveItem(selected.id, selected.x - 0.25, selected.z)}><ArrowLeft size={19} /></IconButton>
-      <IconButton label="가구 뒤로 이동" action="space_item_move_back" onClick={() => moveItem(selected.id, selected.x, selected.z - 0.25)}><ArrowUp size={19} /></IconButton>
-      <IconButton label="가구 앞으로 이동" action="space_item_move_forward" onClick={() => moveItem(selected.id, selected.x, selected.z + 0.25)}><ArrowDown size={19} /></IconButton>
-      <IconButton label="가구 오른쪽으로 이동" action="space_item_move_right" onClick={() => moveItem(selected.id, selected.x + 0.25, selected.z)}><ArrowRight size={19} /></IconButton>
-      {!quickEdit && <><span className="space-studio__control-divider" />{rotateButton}{deleteButton}</>}
+      {!quickEdit && <><span className="space-studio__control-divider" />{deleteButton}</>}
     </div>
     <AssetInspector item={selected} items={room.items} onChange={(patch) => changeItem(selected.id, patch)}
       onAttach={attachSelected} onDuplicate={canDuplicate ? duplicateSelected : undefined} />
@@ -1378,7 +1386,6 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
           <EditorCategoryButton entry={addFurniture} onSelect={selectEditorCategory} disabled={editorBusy} />
           {quickEdit ? <>
             <strong title={selectedType?.name}>{selectedType?.name}</strong>
-            {rotateButton}
             <IconButton label="색상 변경" action="space_asset_inspect" aria-haspopup="dialog" onClick={() => setEditorDialog("paint")}><Paintbrush /></IconButton>
             {deleteButton}{clearButton}
           </> : <>
@@ -1487,11 +1494,14 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
         {christmasVisit && <ChristmasActivities event={christmasActive ? christmasEvent : undefined}
           activities={christmas} memberId={memberId} configuration={christmasConfiguration}
           showProgress={christmasReady && !christmas.dialog} />}
-        <RoomCanvas developer={immersive && playMode && !clubhouse?.cameraFlight && developer.enabled ? developer : undefined} dragLook={immersive} playToolsTarget={playToolsTarget} hudLayout={clubhouse?.hudLayout} editable={canEdit && !saving && !hudHidden && !exterior && !editorDialog && !clubhouse?.inputBlocked} focusBuilding={canEdit} room={canvasRoom} catalogData={catalogData} signName={groupContext?.name} outdoorLight={outdoorLight} selectedId={canEdit && !hudHidden && !exterior ? benchPreview?.id ?? selected?.id ?? null : null} onSelect={selectSceneItem} onMove={moveItem}
+        <RoomCanvas developer={immersive && playMode && !clubhouse?.cameraFlight && developer.enabled ? developer : undefined} dragLook={immersive && touch} playToolsTarget={playToolsTarget} hudLayout={clubhouse?.hudLayout} editable={canEdit && !saving && !hudHidden && !exterior && !editorDialog && !clubhouse?.inputBlocked} focusBuilding={canEdit} room={canvasRoom} catalogData={catalogData} signName={groupContext?.name} outdoorLight={outdoorLight} selectedId={canEdit && !hudHidden && !exterior ? benchPreview?.id ?? selected?.id ?? null : null} onSelect={selectSceneItem} onMove={moveItem}
           onInvalid={invalidPlacement} interactive={view !== "grandstand" && !clubhouse?.cameraFlight && !templateSwitching} view={webPreview ? "front" : view} previewExterior={clubhouse?.previewExterior} previewWideAngle={clubhouse?.previewWideAngle} zoom={webPreview ? 1 : zoom} cameraReset={cameraReset} onZoomChange={setZoom} floorView={webPreview || exterior || (playMode && isStandalone) ? "all" : activeFloorView} onThumbnails={canEdit && !templateSwitching && needsThumbnails ? setThumbnails : undefined}
           thumbnailKind={editorDialog === "paint" ? selected?.kind : undefined}
           visitPointerLockRef={clubhouse?.visitPointerLockRef} walkMovementRef={walkMovementRef} walkCommand={walkCommand}
           onExitWalk={playMode ? undefined : () => changeView("perspective")} onWalkPosition={!clubhouse || !playMode ? updateWalkPosition : undefined}
+          onWalkTravel={guideAvailable ? visitDiscovery.onTravel : undefined}
+          onVisitTarget={immersive && playMode && visitDiscovery.active ? visitDiscovery.setScene : undefined}
+          visitHint={visitHint} onOpenVisitHint={guideAvailable ? visitDiscovery.open : undefined}
           playMode={playMode} postProcessing={webPreview || postProcessing} walkInputBlocked={walkInputBlocked} walkGuideOpen={walkGuideOpen} effectsMuted={effectsMuted} preserveWalkPose={Boolean(clubhouse && !webPreview)}
           christmasEvent={christmasScene} onChristmasInteraction={christmasVisit ? christmas.interact : undefined}
           studioWideAngle={canEdit ? studioWideAngle : 0} studioCameraTurn={studioCameraTurn}
@@ -1506,10 +1516,11 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
           generalLighting={generalLighting} onTemplateTransition={setTemplateSwitching} />
 
         {playMode && !clubhouse?.cameraFlight && <PlayHud key={`${groupContext?.id}:${memberId}`} developer={developer} onDeveloperChange={toggleDeveloperOption}
-          touch={touch} playToolsRef={setPlayToolsTarget} view={playView} onViewChange={changeView} onExit={clubhouse?.onExit} name={room.name || clubhouse?.name} roomStore={roomRealtime.store} dragLook={immersive}
+          touch={touch} playToolsRef={setPlayToolsTarget} view={playView} onViewChange={changeView} onExit={clubhouse?.onExit} name={room.name || clubhouse?.name} roomStore={roomRealtime.store} dragLook={immersive && touch}
           onResetView={walkInputBlocked ? null : () => commandWalk("reset")}
           hudLayout={clubhouse?.hudLayout} onHudLayoutChange={clubhouse?.onHudLayoutChange}
           onOpenFeature={clubhouse?.onOpenFeature} nearby={nearby} screenShare={screenShare}
+          visitDiscovery={immersive ? visitDiscovery : undefined} visitHint={visitHint}
           canChat={clubhouse?.canChat} unreadCount={clubhouse?.unreadCount} onRequestFullscreen={clubhouse?.onRequestFullscreen}
           roomMessages={roomChatEnabled ? roomMessages : undefined} sendRoomChat={roomRealtime.connection.sendChat}
           roomConnected={realtimeStatus.status === "connected"} roomPlay={shared && realtimeStatus.roomPlay}

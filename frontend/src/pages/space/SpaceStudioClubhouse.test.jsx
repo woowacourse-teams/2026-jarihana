@@ -34,39 +34,39 @@ function options() {
 
 beforeEach(() => {
   sessionStorage.setItem("clubhouse-control-guide-seen", "true");
+  sessionStorage.removeItem("clubhouse-visit-discovery");
   mockOpenMusic.mockReset();
   mockSharedCommand.mockClear();
   mockRealtimeStatus = { status: "connected" };
   mockRuntime.store = createRoomStore();
 });
 
-test("postprocessing is off by default and follows the browser across visits and editing", () => {
+test("postprocessing is on by default and follows the browser across visits and editing", () => {
   const props = options();
   const key = "jarihana.space.postProcessing";
   localStorage.removeItem(key);
   try {
     const { rerender, unmount } = render(<SpaceStudioPage {...props} />);
-    expect(sceneProps.postProcessing).toBe(false);
+    expect(sceneProps.postProcessing).toBe(true);
     expect(document.getElementById("space-hud-scene")).toBeNull();
-    rerender(<SpaceStudioPage {...props} clubhouse={{ ...props.clubhouse, presentation: "web" }} />);
-    expect(sceneProps.postProcessing).toBe(true);
-    rerender(<SpaceStudioPage {...props} />);
-    expect(sceneProps.postProcessing).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "시점 설정" }));
-    fireEvent.click(screen.getByRole("button", { name: "화면 후처리", pressed: false }));
-    expect(sceneProps.postProcessing).toBe(true);
-    expect(localStorage.getItem(key)).toBe("true");
-    rerender(<SpaceStudioPage {...props} clubhouse={{ ...props.clubhouse, mode: "decorate" }} />);
-    expect(document.getElementById("space-hud-scene")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "시점 도구 펼치기" }));
     fireEvent.click(screen.getByRole("button", { name: "화면 후처리", pressed: true }));
     expect(sceneProps.postProcessing).toBe(false);
+    expect(localStorage.getItem(key)).toBe("false");
+    rerender(<SpaceStudioPage {...props} clubhouse={{ ...props.clubhouse, presentation: "web" }} />);
+    expect(sceneProps.postProcessing).toBe(true);
+    rerender(<SpaceStudioPage {...props} clubhouse={{ ...props.clubhouse, mode: "decorate" }} />);
+    expect(document.getElementById("space-hud-scene")).toBeInTheDocument();
+    expect(sceneProps.postProcessing).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "시점 도구 펼치기" }));
+    fireEvent.click(screen.getByRole("button", { name: "화면 후처리", pressed: false }));
+    expect(sceneProps.postProcessing).toBe(true);
     expect(props.onSave).not.toHaveBeenCalled();
     expect(mockSharedCommand).not.toHaveBeenCalled();
     unmount();
-    localStorage.setItem(key, "true");
+    localStorage.setItem(key, "false");
     render(<SpaceStudioPage {...props} />);
-    expect(sceneProps.postProcessing).toBe(true);
+    expect(sceneProps.postProcessing).toBe(false);
   } finally { localStorage.removeItem(key); }
 });
 
@@ -82,7 +82,7 @@ test("Christmas visits and decorating share the device postprocessing preference
   try {
     const { rerender } = render(<SpaceStudioPage {...props} clubhouse={clubhouse} />);
     act(() => sceneProps.onStatusChange("ready"));
-    fireEvent.click(openSettings(/메뉴 펼치기/));
+    expect(openSettings(/메뉴 펼치기/)).toBeChecked();
     expect(sceneProps.postProcessing).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "닫기" }));
     rerender(<SpaceStudioPage {...props} clubhouse={{ ...clubhouse, mode: "decorate" }} />);
@@ -98,16 +98,18 @@ test("Christmas visits and decorating share the device postprocessing preference
 test("the first visit pauses play for the keyboard guide, remembers completion and supports replay", () => {
   sessionStorage.removeItem("clubhouse-control-guide-seen");
   const props = options();
+  props.clubhouse = { ...props.clubhouse, presentation: "immersive" };
   const { unmount } = render(<SpaceStudioPage {...props} />);
   expect(screen.queryByRole("dialog", { name: "키보드로 이동" })).not.toBeInTheDocument();
   act(() => sceneProps.onStatusChange("ready"));
 
   const firstStep = screen.getByRole("dialog", { name: "키보드로 이동" });
-  expect(firstStep).toHaveTextContent("Space는 점프");
+  expect(firstStep).toHaveTextContent("Space로 점프");
   expect(sceneProps.walkInputBlocked).toBe(true);
   fireEvent.click(within(firstStep).getByRole("button", { name: "다음" }));
-  fireEvent.click(within(screen.getByRole("dialog", { name: "마우스로 둘러보고 행동하기" })).getByRole("button", { name: "다음" }));
-  fireEvent.click(within(screen.getByRole("dialog", { name: "도움말 다시 보기" })).getByRole("button", { name: "시작" }));
+  const look = screen.getByRole("dialog", { name: "마우스로 둘러보고 행동하기" });
+  expect(look).toHaveTextContent("빈 화면을 한 번 클릭");
+  fireEvent.click(within(look).getByRole("button", { name: "시작" }));
 
   expect(sceneProps.walkInputBlocked).toBe(false);
   expect(sessionStorage.getItem("clubhouse-control-guide-seen")).toBe("true");
@@ -115,10 +117,57 @@ test("the first visit pauses play for the keyboard guide, remembers completion a
   render(<SpaceStudioPage {...props} />);
   act(() => sceneProps.onStatusChange("ready"));
   expect(screen.queryByRole("dialog", { name: "키보드로 이동" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /메뉴 펼치기/ }));
   fireEvent.click(screen.getByRole("button", { name: "조작 도움말" }));
-  fireEvent.click(screen.getByRole("button", { name: "화살표 가이드 다시 보기" }));
+  fireEvent.click(screen.getByRole("button", { name: "튜토리얼 다시 보기" }));
   fireEvent.keyDown(within(screen.getByRole("dialog", { name: "키보드로 이동" })).getByRole("button", { name: "다음" }), { key: "Escape" });
   expect(sceneProps.walkInputBlocked).toBe(false);
+});
+
+test("contextual guidance gives the player room to walk, explains one feature and remembers a skip", () => {
+  const props = options();
+  props.clubhouse = { ...props.clubhouse, presentation: "immersive" };
+  const { unmount } = render(<SpaceStudioPage {...props} />);
+  act(() => sceneProps.onStatusChange("ready"));
+  fireEvent.click(screen.getByRole("button", { name: /메뉴 펼치기/ }));
+  fireEvent.click(screen.getByRole("button", { name: "조작 도움말" }));
+  fireEvent.click(screen.getByRole("button", { name: "튜토리얼 다시 보기" }));
+  fireEvent.click(screen.getByRole("button", { name: "다음" }));
+  fireEvent.click(screen.getByRole("button", { name: "시작" }));
+
+  act(() => sceneProps.onVisitTarget("projector"));
+  act(() => sceneProps.onWalkTravel(2));
+  expect(sceneProps.visitHint).toBeNull();
+  expect(sceneProps.walkInputBlocked).toBe(false);
+  act(() => sceneProps.onWalkTravel(1));
+  expect(sceneProps.visitHint).toBe("projector");
+  expect(sceneProps.walkInputBlocked).toBe(false);
+  act(() => sceneProps.onOpenVisitHint("projector"));
+  const projector = screen.getByRole("dialog", { name: "빔프로젝터로 같이 보기" });
+  expect(sceneProps.walkInputBlocked).toBe(true);
+  fireEvent.click(within(projector).getByRole("button", { name: "계속 둘러보기" }));
+  expect(sceneProps.walkInputBlocked).toBe(false);
+  expect(sceneProps.visitHint).toBeNull();
+
+  act(() => sceneProps.onVisitTarget("seat"));
+  expect(sceneProps.visitHint).toBe("seat");
+  expect(sceneProps.onOpenVisitHint("projector")).toBe(false);
+  expect(screen.queryByRole("dialog", { name: "빔프로젝터로 같이 보기" })).not.toBeInTheDocument();
+  act(() => sceneProps.onVisitTarget("seatScreen"));
+  expect(sceneProps.visitHint).toBe("seatScreen");
+  act(() => sceneProps.onVisitTarget("music"));
+  expect(sceneProps.visitHint).toBe("music");
+  act(() => sceneProps.onOpenVisitHint("music"));
+  const music = screen.getByRole("dialog", { name: "아지트에서 음악 듣기" });
+  fireEvent.click(within(music).getByRole("button", { name: "안내 건너뛰기" }));
+  expect(sceneProps.walkInputBlocked).toBe(false);
+  expect(sceneProps.visitHint).toBeNull();
+
+  unmount();
+  render(<SpaceStudioPage {...props} />);
+  act(() => sceneProps.onStatusChange("ready"));
+  expect(screen.queryByRole("button", { name: "안내 건너뛰기" })).not.toBeInTheDocument();
+  expect(sceneProps.onOpenVisitHint("music")).toBe(false);
 });
 
 test("the building sign follows the actual group name independently of the saved room name", () => {
@@ -923,7 +972,13 @@ test.each(["a", "b", "c", "d", "e"])("layout %s integrates the full studio catal
   expect(sceneProps.room.items).toHaveLength(props.initialRoom.items.length + 1);
   expect(sceneProps.selectedId).toBe(sceneProps.room.items.at(-1).id);
   expect(search).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "가구 왼쪽으로 이동" })).toBeVisible();
+  const placement = screen.getByRole("group", { name: "가구 이동 및 회전" });
+  expect(within(placement).getAllByRole("button").map(button => button.getAttribute("aria-label"))).toEqual([
+    "가구 왼쪽으로 이동", "가구 뒤로 이동", "가구 앞으로 이동", "가구 오른쪽으로 이동", "가구 90도 회전",
+  ]);
+  const { rotation } = sceneProps.room.items.at(-1);
+  click("가구 90도 회전");
+  expect(sceneProps.room.items.at(-1).rotation).toBe((rotation + 1) % 4);
   expect(screen.getByText("크기 · 재질 · 소품 배치")).toBeVisible();
   if (hudLayout !== "d") {
     click("색상 변경");
@@ -1055,14 +1110,13 @@ test("an open visitor list refreshes when the headcount stays the same", () => {
 });
 
 test("immersive visits open the shared settings, playback and activity actions", () => {
-  sessionStorage.removeItem("clubhouse-control-guide-seen");
   const props = options();
   props.clubhouse = { ...props.clubhouse, presentation: "immersive", name: "우리 모임",
     onPlayViewChange: jest.fn(), toggleMuted: jest.fn(), muted: false, hudLayout: "d",
     onHudLayoutChange: jest.fn(), onExit: jest.fn() };
   render(<SpaceStudioPage {...props} />);
   act(() => sceneProps.onStatusChange("ready"));
-  expect(sceneProps).toMatchObject({ dragLook: true, walkInputBlocked: false });
+  expect(sceneProps).toMatchObject({ dragLook: false, walkInputBlocked: false });
   expect(screen.queryByRole("button", { name: "아지트 나가기" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "아지트 꾸미기" })).not.toBeInTheDocument();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

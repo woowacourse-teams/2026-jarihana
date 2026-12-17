@@ -22,7 +22,7 @@
 .space-studio button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .space-studio button:disabled { cursor: default; opacity: .4; }
 .space-studio button:focus-visible, .space-studio a:focus-visible,
-.space-studio input:focus-visible, .space-studio textarea:focus-visible,
+.space-studio :is(input, textarea):not(.ui-field__control--underline):focus-visible,
 .space-studio summary:focus-visible { outline: 3px solid var(--studio-accent); outline-offset: 3px; }
 .space-studio__template-progress {
   position: absolute;
@@ -227,6 +227,7 @@
 .space-studio__selection-title > .space-icon-button { margin-left: auto; height: 44px; }
 .space-studio__selection-dot { width: 7px; height: 7px; border-radius: 50%; background: #76bf66; }
 .space-studio__selection-actions { display: flex; align-items: center; gap: 1px; }
+.space-studio__placement-controls { display: flex; align-items: center; gap: inherit; }
 .space-studio__control-divider { width: 1px; height: 23px; background: var(--studio-line); margin: 0 5px; }
 .space-icon-button--danger:not(:disabled):hover { color: #aa3b46; background: #f9e9eb; }
 .space-studio__memory { position: absolute; top: 20px; right: 84px; width: 286px; padding: 14px 18px 18px; border: 1px solid #ffffff9c; border-radius: 20px; box-shadow: var(--studio-shadow); background: #fffcf7f5; max-height: calc(100% - 140px); overflow-y: auto; z-index: 4; }
@@ -234,7 +235,7 @@
 .space-studio__memory-heading h2 { font-size: 14px; margin: 0; }
 .space-studio__memory-heading > .space-icon-button { margin-left: auto; }
 .space-studio__memory label { display: block; margin: 10px 0 7px; font-size: 12px; font-weight: 600; }
-.space-studio input, .space-studio textarea { color: var(--studio-ink); background: var(--studio-panel-inset, white); border: 1px solid var(--studio-line); border-radius: 9px; padding: 10px 11px; min-height: 44px; min-width: 0; }
+.space-studio :is(input, textarea):not(.ui-field__control--underline) { color: var(--studio-ink); background: var(--studio-panel-inset, white); border: 1px solid var(--studio-line); border-radius: 9px; padding: 10px 11px; min-height: 44px; min-width: 0; }
 .space-studio textarea { resize: vertical; }
 .space-studio__memory input, .space-studio__memory textarea { width: 100%; font-size: 13px; }
 .space-studio__memory small { font-size: 11px; color: var(--studio-muted); display: block; line-height: 1.7; margin-top: 9px; }

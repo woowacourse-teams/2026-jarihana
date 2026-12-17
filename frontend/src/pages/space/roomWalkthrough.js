@@ -38,7 +38,7 @@ const LOCAL_PLAYER = "visitor";
 const WALK_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]);
 const MOVEMENT_KEYS = new Set([...WALK_KEYS, "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 
-export function createWalkthrough(scene, container, { dragLook = () => false, getRoom, getObstacles, render, onPosition, getInteractionTargets, getChristmasLetterAt, hasChristmasEvent, onInteractionChange, onInteract, onSeatScreenShare, onPointerLockChange, onCapture, prepareAvatarMaterial = () => {}, placeAvatarVideo = () => {} }) {
+export function createWalkthrough(scene, container, { dragLook = () => false, getRoom, getObstacles, render, onPosition, onTravel, getInteractionTargets, getChristmasLetterAt, hasChristmasEvent, onInteractionChange, onInteract, onInteractionShortcut, onSeatScreenShare, onPointerLockChange, onCapture, prepareAvatarMaterial = () => {}, placeAvatarVideo = () => {} }) {
   const camera = new THREE.PerspectiveCamera(62, 1, 0.08, 120);
   const keys = new Set();
   const sprintKeys = new Set();
@@ -981,6 +981,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
       jumpVelocity = jumpHeight ? jumpVelocity - GRAVITY * elapsed : 0;
     }
     const distance = Math.hypot(position.x - beforeX, position.z - beforeZ);
+    if (distance && (forward || sideways)) onTravel?.(distance);
     walkPhase += distance * 5 / PLAYER.speed;
     stride = distance > 0.001 ? Math.sin(walkPhase) : 0;
     updateFootsteps(distance, wasAirborne);
@@ -1014,12 +1015,21 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
     }
     if (event.code === "KeyE") {
       event.preventDefault();
-      if (!event.repeat) interact();
+      if (!event.repeat) {
+        const target = menu ? null : interactionInView();
+        if (!target || !onInteractionShortcut?.("interact", target)) interact(target);
+      }
       return;
     }
-    if (event.code === "KeyF" && !event.repeat && (seated ? activateSeatScreen() : openScreenShareSettings())) {
-      event.preventDefault();
-      return;
+    if (event.code === "KeyF" && !event.repeat) {
+      const request = seatScreenAction();
+      const handled = seated
+        ? request && (onInteractionShortcut?.(request) || activateSeatScreen(request))
+        : openScreenShareSettings();
+      if (handled) {
+        event.preventDefault();
+        return;
+      }
     }
     if (event.code === "KeyR" && held) {
       event.preventDefault();
@@ -1156,7 +1166,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
     if (!playMode || !acceptsInput() || menu || approaching || event.defaultPrevented ||
       event.altKey || event.ctrlKey || event.metaKey || !isPlayHudTarget(event.target)) return;
     // Keep native button shortcuts and focus traversal available after a panel returns focus to the HUD.
-    if (dragLook() && (["KeyE", "KeyF", "KeyG", "KeyH", "KeyR"].includes(event.code) || /^[1-9]$/.test(event.key))) {
+    if (event.code === "KeyH" || (dragLook() && (["KeyE", "KeyF", "KeyG", "KeyR"].includes(event.code) || /^[1-9]$/.test(event.key)))) {
       onKeyDown(event, true);
       return;
     }

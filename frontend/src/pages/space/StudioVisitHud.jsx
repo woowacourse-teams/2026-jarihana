@@ -159,8 +159,7 @@ export default function StudioVisitHud({
     </div>
 
     </div>
-    {guideOpen && <ClubhouseControlGuide roomConnected={roomConnected} roomPlay={roomPlay} practicePlay={practicePlay}
-      onClose={closeGuide} />}
+    {guideOpen && <ClubhouseControlGuide onClose={closeGuide} />}
 
     <Modal panelClassName="clubhouse-play-help-dialog" open={overlay === "help"} onClose={() => setOverlay(null)} title="조작 도움말" closeAction="space_play_help_close"
       description="1인칭과 3인칭 모두 같은 조작으로 아지트를 둘러볼 수 있어요.">
@@ -188,7 +187,7 @@ export default function StudioVisitHud({
         </dd>
       </dl>
       <button type="button" className="space-button clubhouse-play-help__guide" onClick={() => setOverlay("guide")}
-        data-ph-capture-attribute-action="space_control_guide_reopen">화살표 가이드 다시 보기</button>
+        data-ph-capture-attribute-action="space_control_guide_reopen">튜토리얼 다시 보기</button>
     </Modal>
   </div>;
 }

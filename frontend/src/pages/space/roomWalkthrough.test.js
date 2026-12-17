@@ -1203,9 +1203,10 @@ test("E toggles the nearest reachable seat and number keys change seated poses a
   stage.dataset.hudPrompt = "bubble";
   stage.append(container);
   let interaction;
+  const onInteractionShortcut = jest.fn().mockReturnValueOnce(true);
   const walk = createWalkthrough(scene, container, {
     getRoom: () => room, getObstacles: () => [], render: jest.fn(),
-    getInteractionTargets: () => [target], onInteractionChange: (state) => { interaction = state; }
+    getInteractionTargets: () => [target], onInteractionShortcut, onInteractionChange: (state) => { interaction = state; }
   });
   try {
     const press = (key, code, repeat = false) => container.dispatchEvent(new KeyboardEvent("keydown", { key, code, repeat }));
@@ -1217,9 +1218,15 @@ test("E toggles the nearest reachable seat and number keys change seated poses a
     expect(interaction.target).toMatchObject({ id: target.id, aimedSeat: target.modelSeats[1] });
     const direction = walk.camera.getWorldDirection(new THREE.Vector3());
     press("e", "KeyE");
+    expect(onInteractionShortcut).toHaveBeenCalledWith("interact", interaction.target);
+    for (let time = 50; time <= 500; time += 50) advance(time);
+    expect(interaction.target.id).toBe(target.id);
+    expect(interaction.poseChoices).toBeNull();
+
+    press("e", "KeyE");
     expect(walk.camera.getWorldDirection(new THREE.Vector3()).toArray()).toEqual(direction.toArray());
     expect(interaction.menu).toBeNull();
-    for (let time = 50; time <= 2000; time += 50) advance(time);
+    for (let time = 550; time <= 2500; time += 50) advance(time);
     expect(interaction.target.id).toBe("current-seat");
     expect(interaction.poseChoices.map(({ id }) => id)).toEqual(["cup", "book", "empty"]);
     const avatar = scene.getObjectByName("mascot");
@@ -1936,7 +1943,8 @@ test("F shares the occupied seat and stops only that seat's own screen while E s
   Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getDisplayMedia: jest.fn() } });
   const onSeatScreenShare = jest.fn();
   const onInteractionChange = jest.fn();
-  const { walk, container } = setup([], "lounge", { onSeatScreenShare, onInteractionChange });
+  const onInteractionShortcut = jest.fn().mockReturnValueOnce(true);
+  const { walk, container } = setup([], "lounge", { onSeatScreenShare, onInteractionChange, onInteractionShortcut });
   const sofa = createInitialRoom("lounge").items.find(item => item.kind === "sofa");
   const seat = { assetId: sofa.id, slot: 1 };
   const actor = { memberId: "1", avatarColor: "#536bd6", position: { x: 0, y: 0, z: 8 }, yaw: 0, locomotion: "idle",
@@ -1952,6 +1960,10 @@ test("F shares the occupied seat and stops only that seat's own screen while E s
     walk.applyRealtimeState(state);
     const start = prompt();
     expect(start).toEqual({ type: "startSeatScreenShare", assetId: sofa.id, seatSlot: 1 });
+    press("KeyF");
+    expect(onInteractionShortcut).toHaveBeenCalledWith(start);
+    expect(onSeatScreenShare).not.toHaveBeenCalled();
+
     press("KeyF");
     expect(onSeatScreenShare).toHaveBeenCalledWith(sofa.id, { type: "startSeatScreenShare", seatSlot: 1 });
     const own = { assetId: sofa.id, seatSlot: 1, presenterMemberId: "1", status: "LIVE" };

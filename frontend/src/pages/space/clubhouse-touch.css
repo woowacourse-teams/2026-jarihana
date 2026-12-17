@@ -44,7 +44,6 @@
   touch-action: pan-y;
 }
 .room-chat-sheet .room-chat__log:not(:empty) { margin: 0 0 6px; }
-.room-chat-sheet .room-chat form:focus-within { box-shadow: none; }
 .room-chat-sheet .room-chat form { flex: none; gap: 4px; }
 .room-chat-sheet .room-chat form input { font-size: 16px; }
 .room-chat-sheet .room-chat form button { border-radius: var(--clubhouse-control-radius); }
@@ -111,7 +110,7 @@
     gap: 0;
   }
   .group-clubhouse[data-hud-layout] .clubhouse-play-hud__bar:has([data-folded]) { padding-bottom: 0; }
-  .clubhouse-chat-toggle { order: -1; }
+  .clubhouse-play-hud__dock > .clubhouse-visit-anchor { order: -1; }
   [data-hud-layout] .clubhouse-play-hud__play-target { display: contents; }
   .clubhouse-play-hud__dock .nearby-media__buttons { gap: 0; }
   .group-clubhouse[data-hud-layout] .clubhouse-play-hud__dock .clubhouse-tool {

@@ -149,7 +149,7 @@ body:has(.group-clubhouse--expanded) :is(
 
 /* A filter on the music toggle would anchor the moving thumbnail to the button during a tap. */
 body:has(.group-clubhouse--expanded) :is(.space-studio, .clubhouse-dialog, .christmas-tree-dialog, .group-music--expanded)
-  button:enabled:active:not(.clubhouse-walk-joystick, .room-chat-sheet__backdrop, .clubhouse-music__bar > button) {
+  button:enabled:active:not(.clubhouse-walk-joystick, .room-chat-sheet__backdrop, .clubhouse-music__bar .clubhouse-tool) {
   transition-duration: 0s;
   filter: brightness(.88);
 }
@@ -160,7 +160,7 @@ body:has(.group-clubhouse--expanded) :is(
   .space-studio__placement button, .space-studio__item, .ui-dialog.clubhouse-dialog .ui-button--secondary,
   .space-studio__background-options button, .space-studio__atmosphere-presets button, .space-studio__food-options button, .space-studio__theme,
   .clubhouse-editor-sections button, .space-studio--immersive-editor .ui-button--tertiary, .space-studio--immersive-editor .space-icon-button
-):enabled:active:not([aria-pressed="true"], .clubhouse-editor-submit, .space-icon-button--danger) {
+):enabled:active:not([aria-pressed="true"], .clubhouse-chat-toggle[aria-expanded=false], .clubhouse-editor-submit, .space-icon-button--danger) {
   background-color: var(--clubhouse-pressed);
   color: var(--clubhouse-ink);
 }

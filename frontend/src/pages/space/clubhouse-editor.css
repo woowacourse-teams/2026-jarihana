@@ -565,21 +565,15 @@ body:has(.group-clubhouse--expanded) .clubhouse-editor-dialog-options .ui-button
 }
 
 .space-studio--immersive-editor .space-studio__memory .space-studio__selection-actions {
-  display: grid;
-  grid-template-columns: repeat(6, 44px);
+  flex-wrap: wrap;
   gap: 0;
   padding: 0;
-  justify-content: space-between;
 }
 .space-studio--immersive-editor .space-studio__memory .space-studio__selection-actions .space-icon-button {
   border: 0;
   box-shadow: none;
 }
 .space-studio--immersive-editor .space-studio__memory .space-studio__control-divider { display: none; }
-@media (max-width: 369px) {
-  .space-studio--immersive-editor .space-studio__memory .space-studio__selection-actions { grid-template-columns: repeat(4, 44px); }
-  .space-studio--immersive-editor .space-studio__memory .space-icon-button--danger { grid-column: -2; }
-}
 .space-studio--immersive-editor .space-studio__essential-title { color: var(--clubhouse-ink); }
 .space-studio--immersive-editor .space-studio__template[aria-pressed=true] :is(svg, small) { color: inherit; }
 .space-studio--immersive-editor .space-studio__template[aria-pressed=true] .space-studio__template-icon { color: var(--clubhouse-ink); }

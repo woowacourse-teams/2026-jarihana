@@ -360,6 +360,7 @@ export function createRoomScene(container, callbacks) {
     getObstacles: () => [shell, objectLayer].filter(Boolean),
     prepareAvatarMaterial: updateLighting.applyMaterial,
     onPosition: callbacks.onWalkPosition,
+    onTravel: callbacks.onWalkTravel,
     getInteractionTargets: () => [...interactionTargets, ...remotePlayers.targets()],
     getChristmasLetterAt: (ray) => christmasWorld?.letterAt(ray),
     hasChristmasEvent: () => Boolean(christmasEvent?.configuration),
@@ -375,6 +376,7 @@ export function createRoomScene(container, callbacks) {
       if (hasProximityHighlights()) render();
     },
     onInteract: interactWithTarget,
+    onInteractionShortcut: callbacks.onWalkShortcut,
     onSeatScreenShare: callbacks.onSelect,
     render: (moving) => moving ? renderMoving() : render()
   });

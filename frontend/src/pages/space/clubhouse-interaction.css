@@ -10,6 +10,10 @@
 }
 
 .group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction :is(.space-studio__interaction-prompt, .space-studio__interaction-choices > :where(button)),
+.group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction .clubhouse-visit-anchor[data-hint] > .space-studio__interaction-prompt {
+  border-color: var(--clubhouse-accent);
+}
+
 .group-clubhouse[data-hud-layout] .space-studio .room-canvas__primary-action {
   position: relative;
   justify-content: center;
