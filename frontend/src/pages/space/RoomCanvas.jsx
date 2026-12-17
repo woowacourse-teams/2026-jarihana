@@ -28,7 +28,7 @@ function TouchAction({ action, label, icon: Icon, capture, disabled, pressed, on
 
 export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, onMove, onInvalid, view, zoom, onThumbnails, thumbnailKind, onTemplateTransition, onZoomChange, cameraReset = 0,
   visitPointerLockRef, walkMovementRef, walkCommand, dragLook = false, playToolsTarget, hudLayout, onExitWalk, onWalkPosition, floorView = "all", editable = true, focusBuilding = false, interactive = true, speechMessages, greetingMembers, cameraFlight, activityExhibit, outdoorLight, generalLighting = true, previewExterior = true, previewWideAngle = 0,
-  avatarAppearance, playMode = false, postProcessing, walkInputBlocked = false, walkGuideOpen = false, effectsMuted = false, roomChatEnabled = false, preserveWalkPose = false, studioWideAngle = 0, studioCameraTurn, onStatusChange, realtime, onCapture, onSharedLighting, projection, nearbyVideos, presentingScreen = false, onOpenPresentation, christmasEvent, onChristmasInteraction }) {
+  avatarAppearance, playMode = false, postProcessing, walkInputBlocked = false, walkGuideOpen = false, effectsMuted = false, roomChatEnabled = false, preserveWalkPose = false, studioWideAngle = 0, studioCameraTurn, onStatusChange, realtime, onCapture, onSharedLighting, projection, nearbyVideos, presentingScreen = false, onOpenPresentation, christmasEvent, onChristmasInteraction, developer }) {
   const host = useRef(null);
   const scene = useRef(null);
   const interactionMenu = useRef(null);
@@ -180,6 +180,17 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
   }, [walking, view, status]);
 
   useEffect(() => { onStatusChange?.(status); }, [onStatusChange, status]);
+  useEffect(() => {
+    if (!developer || status !== "ready") return undefined;
+    const runtime = scene.current;
+    if (!runtime?.installDeveloperTools) return undefined;
+    let active = true;
+    let cleanup;
+    import("./roomDeveloperTools").then(({ createRoomDeveloperTools }) => {
+      if (active) cleanup = runtime.installDeveloperTools(context => createRoomDeveloperTools(context, developer));
+    }).catch(() => {});
+    return () => { active = false; cleanup?.(); };
+  }, [developer, status]);
   useEffect(() => { if (status === "ready") scene.current?.setRealtime?.(realtime); }, [realtime, status]);
   useLayoutEffect(() => { if (status === "ready") scene.current?.setEffectsMuted?.(effectsMuted); }, [effectsMuted, status]);
   useEffect(() => { if (status === "ready") scene.current?.setScreenProjection?.(projection); }, [projection, status]);

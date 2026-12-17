@@ -85,6 +85,7 @@ function createBatch(parts) {
   batch.renderOrder = first.renderOrder;
   batch.layers.mask = first.layers.mask;
   batch.visible = false;
+  batch.userData.visitBatchEntries = entries;
   let start = 0;
   for (const entry of entries) {
     entry.start = start;
