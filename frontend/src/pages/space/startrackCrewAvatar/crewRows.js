@@ -57,6 +57,8 @@ function createView(row, plane, budget) {
         vec2 clip = mix(clipDepth.xy, clipDepth.zw, t);
         gl_FragDepth = .5 + .5 * clip.x / clip.y;
         gl_FragColor = texture2D(image, imageUv);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }`
   });
   const view = new Mesh(plane, material);
