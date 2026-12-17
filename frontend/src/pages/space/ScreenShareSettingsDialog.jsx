@@ -35,6 +35,7 @@ export function ScreenShareSettingsDialog({ onClose, onShare }) {
           action="space_screen_share_resolution_change" />
         <SettingChoices label="프레임" name="frameRate" values={[15, 30, 60]} unit=" fps" value={frameRate} onChange={setFrameRate}
           action="space_screen_share_frame_rate_change" />
+        <p className="screen-share-settings__hint">실제 화질과 프레임은 공유 대상과 네트워크 상태에 따라 낮아질 수 있어요.</p>
         <label className="screen-share-settings__audio">
           <span className="screen-share-settings__audio-icon"><Volume2 size={19} aria-hidden="true" /></span>
           <span className="screen-share-settings__audio-copy">

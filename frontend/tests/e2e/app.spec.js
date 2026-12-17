@@ -96,14 +96,15 @@ test("keeps the group type badge and music accessible across detail page viewpor
       pageHasHorizontalOverflow: false
     });
     const header = page.getByRole("banner");
-    const musicToggle = header.getByRole("button", { name: "모임 음악", exact: true });
+    const musicToggle = page.getByRole("region", { name: "모임 아지트 미리보기" }).getByRole("button", { name: "모임 음악", exact: true });
+    await expect(header.getByRole("button", { name: "모임 음악", exact: true })).toHaveCount(0);
     await musicToggle.click();
     const music = header.getByRole("complementary", { name: "우리 모임 음악" });
     await expect(music).toBeVisible();
     const bounds = await music.boundingBox();
     const headerBounds = await header.boundingBox();
     expect(bounds.y).toBeGreaterThanOrEqual(headerBounds.y + headerBounds.height - 1);
-    expect(bounds.y - headerBounds.y - headerBounds.height).toBeLessThan(24);
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(viewport.height);
     expect(bounds.x).toBeGreaterThanOrEqual(0);
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(viewport.width);
     await music.getByRole("button", { name: "음악 패널 접기" }).click();
@@ -115,12 +116,14 @@ test("keeps the group type badge and music accessible across detail page viewpor
   expect(state.unexpectedResponses).toEqual([]);
 });
 
-test("shows the builders while the clubhouse is loading and clears them when it is ready", async ({ page }, testInfo) => {
+test("keeps group detail scrollable while the real 3D preview loads", async ({ page }, testInfo) => {
   test.slow();
   const state = await installApiFixture(page);
   let finishLoading;
+  let roomRequests = 0;
   const pending = new Promise((resolve) => { finishLoading = resolve; });
   await page.route("**/api/groups/10/space", async (route) => {
+    roomRequests++;
     await pending;
     await route.fallback();
   });
@@ -128,34 +131,33 @@ test("shows the builders while the clubhouse is loading and clears them when it 
   await page.setViewportSize({ width: 1280, height: 831 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/groups/10", { waitUntil: "domcontentloaded" });
+  const visit = page.getByRole("button", { name: "놀러가기", exact: true });
   const loader = page.locator(".clubhouse-loading");
   const hammer = loader.locator(".clubhouse-loading__hammer");
   try {
+    await expect(visit).toBeEnabled();
+    await expect(loader).toBeVisible();
+    await expect(page.locator(".group-clubhouse__poster")).toHaveCount(0);
+    await expect(page.locator(".room-canvas[data-canvas-status=ready]")).toHaveCount(0);
+    await page.mouse.move(350, 300);
+    await page.mouse.wheel(0, 160);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+    await expect(page.getByRole("tab", { name: "공지사항" })).toBeEnabled();
+    await page.getByRole("tab", { name: "공지사항" }).click();
+    await expect(page.getByRole("tab", { name: "공지사항" })).toHaveAttribute("aria-selected", "true");
+    expect(roomRequests).toBeGreaterThan(0);
     await expect(loader).toBeVisible();
     await expect(loader).toHaveAttribute("role", "status");
-    await expect(loader).toHaveText("우리 아지트를 만드는 중…");
     await expect(hammer).toHaveCSS("animation-name", "none");
     await page.screenshot({ path: testInfo.outputPath("clubhouse-loading-desktop.png") });
-
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.setViewportSize({ width: 375, height: 812 });
-    await expect(hammer).toHaveCSS("animation-name", "clubhouse-hammer");
-    const art = await loader.locator("svg").boundingBox();
-    expect(art.x).toBeGreaterThanOrEqual(0);
-    expect(art.x + art.width).toBeLessThanOrEqual(375);
-    const caption = await loader.locator("p").boundingBox();
-    const loadingVisit = page.getByRole("button", { name: "공간 불러오는 중…", exact: true });
-    await expect(loadingVisit).toBeDisabled();
-    const visit = await loadingVisit.boundingBox();
-    expect(caption.y + caption.height).toBeLessThanOrEqual(visit.y);
-    await page.screenshot({ path: testInfo.outputPath("clubhouse-loading-mobile.png") });
   } finally {
     finishLoading();
   }
 
   await expect(page.locator("[data-canvas-status]")).toHaveAttribute("data-canvas-status", "ready", { timeout: 45_000 });
   await expect(loader).toBeHidden();
-  await expect(page.getByRole("button", { name: "놀러가기", exact: true })).toBeEnabled();
+  await expect(page.locator(".group-clubhouse--web .room-canvas canvas")).toBeAttached();
+  expect(roomRequests).toBeGreaterThan(0);
   expect(state.unexpectedResponses).toEqual([]);
 });
 

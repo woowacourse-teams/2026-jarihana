@@ -380,7 +380,7 @@ test.each([
     store.apply(state({ type: "ROOM_STATE", controlSeq: 2, participants, playEvents: [
       { id: "jab", kind: "PUNCH", actorId: "2", at: now, position: { x: 3, y: 1, z: -1.5 } },
     ] }));
-    const arm = scene.getObjectByName("remote-player-2").getObjectByName("walking-arm-right");
+    const arm = scene.getObjectByName("remote-player-2").getObjectByName("walking-arm-left");
     now += 120;
     frame(now);
     expect(arm.rotation.x).toBeLessThan(-1.4);
@@ -409,19 +409,19 @@ test("both sides of a punch animate for local and remote players without moving 
     store.apply(state(punch("1", "2", 2)));
     now += 165;
     frame(now);
-    expect(localPose.mock.lastCall[0].rightArm).toBeLessThan(-1.4);
+    expect(localPose.mock.lastCall[0].leftArm).toBeLessThan(-1.4);
     expect(peer.getObjectByName("mascot-motion").rotation.z).toBeGreaterThan(0.3);
     expect(peer.position.x).toBe(1);
     now += 450;
     store.apply(state(punch("2", "1", 3)));
     now += 165;
     frame(now);
-    expect(peer.getObjectByName("walking-arm-right").rotation.x).toBeLessThan(-1.4);
+    expect(peer.getObjectByName("walking-arm-left").rotation.x).toBeLessThan(-1.4);
     expect(localPose.mock.lastCall[0].lean).toBeLessThan(-0.3);
     now += 450;
     frame(now);
     expect(localPose).toHaveBeenLastCalledWith(null);
-    expect(peer.getObjectByName("walking-arm-right").rotation.x).toBeCloseTo(0);
+    expect(peer.getObjectByName("walking-arm-left").rotation.x).toBeCloseTo(0);
     expect(peer.position.x).toBe(1);
   } finally { players.dispose(); }
 });

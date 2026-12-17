@@ -10,10 +10,10 @@ import { YoutubePlayer } from "./YoutubePlayer.jsx";
 import { acceptMusicSnapshot, isScheduledTrack, playbackPosition, projectMusicSchedule, stampMusicSnapshot } from "./timeline.js";
 import "./groupMusic.css";
 
-const MusicContext = createContext({ openMusic: () => {}, musicOpen: false, muted: false, toggleMuted: undefined });
+const MusicContext = createContext({ setHeroSlot: () => {}, openMusic: () => {}, musicOpen: false, muted: false, toggleMuted: undefined });
 export const useGroupMusic = () => useContext(MusicContext);
 export function GroupMusicHeaderSlot() {
-  const { groupId, setHeaderSlot, hudArtwork } = useGroupMusic();
+  const { groupId, setHeaderSlot, hudArtwork, heroSlot } = useGroupMusic();
   const slotRef = useRef(null);
   const attachSlot = useCallback((node) => {
     slotRef.current = node;
@@ -38,6 +38,8 @@ export function GroupMusicHeaderSlot() {
     // Folding moves the thumbnail without changing its size.
     const bar = hudArtwork.closest(".clubhouse-music__bar");
     if (bar) resize.observe(bar);
+    const stack = hudArtwork.closest(".clubhouse-media-stack");
+    if (stack) resize.observe(stack);
     const position = new MutationObserver(alignWithHudMusic);
     position.observe(clubhouse, { attributeFilter: ["style", "data-iphone-top", "data-clubhouse-rotated"] });
     window.addEventListener("resize", alignWithHudMusic);
@@ -50,8 +52,37 @@ export function GroupMusicHeaderSlot() {
       headerSlot.style.removeProperty("--music-thumbnail-scale");
     };
   }, [hudArtwork, groupId]);
+  useLayoutEffect(() => {
+    const header = slotRef.current;
+    if (!header || !heroSlot) return undefined;
+    function align() {
+      const artwork = heroSlot.querySelector(".group-music__hero-art");
+      const bounds = artwork?.getBoundingClientRect();
+      const anchor = heroSlot.getBoundingClientRect();
+      header.style.setProperty("--music-hero-x", `${bounds?.left ?? anchor.left}px`);
+      header.style.setProperty("--music-hero-y", `${bounds?.top ?? anchor.top}px`);
+      header.style.setProperty("--music-hero-right", `${Math.max(12, window.innerWidth - anchor.right)}px`);
+      header.style.setProperty("--music-hero-bottom", `${anchor.bottom}px`);
+    }
+    align();
+    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(align);
+    resize?.observe(heroSlot);
+    window.addEventListener("resize", align);
+    window.addEventListener("scroll", align, true);
+    return () => {
+      resize?.disconnect();
+      window.removeEventListener("resize", align);
+      window.removeEventListener("scroll", align, true);
+      for (const edge of ["x", "y", "right", "bottom"]) header.style.removeProperty(`--music-hero-${edge}`);
+    };
+  }, [heroSlot, groupId]);
   return groupId ? <div className="group-music__header-slot" ref={attachSlot}
-    data-music-hud={hudArtwork ? "" : undefined} /> : null;
+    data-music-hud={hudArtwork ? "" : undefined} data-music-hero={heroSlot ? "" : undefined} /> : null;
+}
+
+export function GroupMusicHeroSlot() {
+  const { setHeroSlot } = useGroupMusic();
+  return <div className="group-music__hero-slot" ref={setHeroSlot} />;
 }
 export function musicGroupId(pathname) {
   const id = /^\/groups\/([1-9]\d*)(?:\/space)?\/?$/.exec(pathname)?.[1];
@@ -68,9 +99,10 @@ function QueueArtwork({ url }) {
   </span>;
 }
 
-function MusicPanel({ groupId, memberId, snapshot, onSnapshot, refresh, connectionError, headerSlot,
+function MusicPanel({ groupId, memberId, snapshot, onSnapshot, refresh, connectionError, headerSlot, heroSlot,
   expanded, setExpanded, audioPreferences, setAudioPreferences, muteControlRef, hudArtwork, hudControls }) {
   const { music } = snapshot;
+  const toggleSlot = heroSlot ?? headerSlot;
   const canEdit = Boolean(memberId && snapshot.canEdit);
   const canAdd = Boolean(memberId && (snapshot.canAdd ?? canEdit));
   const queue = music.queue ?? [];
@@ -163,9 +195,9 @@ function MusicPanel({ groupId, memberId, snapshot, onSnapshot, refresh, connecti
     restoreToggleFocus.current = false;
     panelToggle.current?.focus({ preventScroll: true });
     if (!expanded && document.activeElement !== panelToggle.current) {
-      (hudArtwork?.closest("button") ?? headerSlot.querySelector(".group-music__mini--header .group-music__icon-button"))?.focus({ preventScroll: true });
+      (hudArtwork?.closest("button") ?? toggleSlot.querySelector(".group-music__mini--header .group-music__icon-button"))?.focus({ preventScroll: true });
     }
-  }, [expanded, headerSlot, hudArtwork]);
+  }, [expanded, toggleSlot, hudArtwork]);
   useEffect(() => {
     if (expanded && adding) {
       urlInput.current?.form?.scrollIntoView?.({ block: "nearest" });
@@ -178,14 +210,14 @@ function MusicPanel({ groupId, memberId, snapshot, onSnapshot, refresh, connecti
   useEffect(() => {
     if (!expanded || pending === "add") return undefined;
     function handleEscape(event) {
-      if (event.key !== "Escape" || !headerSlot.contains(event.target)) return;
+      if (event.key !== "Escape" || (!headerSlot.contains(event.target) && !toggleSlot.contains(event.target))) return;
       event.preventDefault();
       event.stopPropagation();
       if (adding) closeDraft();
       else togglePanel();
     }
     function handleOutsidePress(event) {
-      if (!headerSlot.contains(event.target)) setExpanded(false);
+      if (!headerSlot.contains(event.target) && !toggleSlot.contains(event.target)) setExpanded(false);
     }
     document.addEventListener("keydown", handleEscape, true);
     document.addEventListener("pointerdown", handleOutsidePress);
@@ -193,15 +225,15 @@ function MusicPanel({ groupId, memberId, snapshot, onSnapshot, refresh, connecti
       document.removeEventListener("keydown", handleEscape, true);
       document.removeEventListener("pointerdown", handleOutsidePress);
     };
-  }, [adding, closeDraft, expanded, headerSlot, pending, setExpanded, togglePanel]);
+  }, [adding, closeDraft, expanded, headerSlot, pending, setExpanded, togglePanel, toggleSlot]);
 
   return <>
-    {!music.enabled && <div className="group-music__mini--header">
+    {!music.enabled && createPortal(<div className="group-music__mini--header">
       <button type="button" ref={panelToggle} className="group-music__mini-title" aria-expanded={expanded} aria-controls={queueId}
         data-ph-capture-attribute-action={expanded ? "group_music_collapse" : "group_music_open"} onClick={togglePanel}>
         <Music size={17} aria-hidden="true" /><span>모임 음악</span><ChevronDown size={14} aria-hidden="true" />
       </button>
-    </div>}
+    </div>, toggleSlot)}
     <aside className={`group-music group-music--${expanded ? "expanded" : "compact"}`} aria-label="우리 모임 음악" data-ph-private hidden={!music.enabled && !expanded}>
       {expanded && <header className="group-music__header">
         <h2>모임 음악</h2>
@@ -216,7 +248,7 @@ function MusicPanel({ groupId, memberId, snapshot, onSnapshot, refresh, connecti
             ? <YoutubePlayer hudControls={hudControls} muteControlRef={muteControlRef} audioPreferences={audioPreferences} onAudioPreferencesChange={setAudioPreferences}
                 snapshot={snapshot} canEdit={canEdit} commandPending={Boolean(pending)} onCommand={commandPlayback}
                 onSkip={skip} onAdvance={advance} expanded={expanded} queueId={queueId} queueToggle={panelToggle}
-                onToggleQueue={togglePanel} headerSlot={headerSlot} canListenLocally={canAdd} />
+                onToggleQueue={togglePanel} toggleSlot={toggleSlot} hero={Boolean(heroSlot)} canListenLocally={canAdd} />
             : <p className="group-music__empty">재생 중인 곡이 없어요.</p>}
         </section>
         <section id={queueId} className="group-music__queue" aria-label="다음 곡" hidden={!expanded}>
@@ -314,6 +346,7 @@ function MusicSession({ groupId, memberId, authReady, children }) {
   const [snapshot, setSnapshot] = useState(null);
   const scheduledSnapshot = useScheduledPlayback(snapshot);
   const [headerSlot, setHeaderSlot] = useState(null);
+  const [heroSlot, setHeroSlot] = useState(null);
   const [hudArtwork, setHudArtwork] = useState(null);
   const [hudControls, setHudControls] = useState(null);
   const showMusicWidget = Boolean(scheduledSnapshot?.music.enabled && !musicOpen);
@@ -323,9 +356,9 @@ function MusicSession({ groupId, memberId, authReady, children }) {
     else setAudioPreferences((current) => ({ ...current, muted: !current.muted }));
   }, []);
   const { muted } = audioPreferences;
-  const context = useMemo(() => ({ groupId, setHeaderSlot, openMusic, musicOpen, muted, toggleMuted,
+  const context = useMemo(() => ({ groupId, setHeaderSlot, heroSlot, setHeroSlot, openMusic, musicOpen, muted, toggleMuted,
     hudArtwork, musicWidget: showMusicWidget ? { setHudArtwork, setHudControls } : null }),
-    [groupId, openMusic, musicOpen, muted, toggleMuted, showMusicWidget, hudArtwork]);
+    [groupId, heroSlot, openMusic, musicOpen, muted, toggleMuted, showMusicWidget, hudArtwork]);
   const accept = useCallback((incoming) => {
     const stamped = Number.isFinite(incoming.receivedAt) ? incoming : stampMusicSnapshot(incoming);
     setSnapshot((current) => acceptMusicSnapshot(current, stamped));
@@ -342,7 +375,7 @@ function MusicSession({ groupId, memberId, authReady, children }) {
   return <MusicContext.Provider value={context}>
     {children}
     {headerSlot && scheduledSnapshot && createPortal(
-      <MusicPanel groupId={groupId} memberId={memberId} snapshot={scheduledSnapshot} headerSlot={headerSlot}
+      <MusicPanel groupId={groupId} memberId={memberId} snapshot={scheduledSnapshot} headerSlot={headerSlot} heroSlot={heroSlot}
         expanded={musicOpen} setExpanded={setMusicOpen} audioPreferences={audioPreferences} setAudioPreferences={setAudioPreferences}
         muteControlRef={muteControlRef} hudArtwork={hudArtwork} hudControls={hudControls}
         onSnapshot={accept} refresh={query.refetch} connectionError={!connected && query.isError} />,
@@ -350,13 +383,13 @@ function MusicSession({ groupId, memberId, authReady, children }) {
     )}
     {headerSlot && !snapshot && (query.isError || musicOpen) && createPortal(
       <>
-        <div className="group-music__mini--header">
+        {createPortal(<div className="group-music__mini--header">
           <button type="button" className="group-music__mini-title" aria-expanded={musicOpen}
             data-ph-capture-attribute-action={musicOpen ? "group_music_collapse" : "group_music_open"}
             onClick={musicOpen ? () => setMusicOpen(false) : openMusic}>
             <Music size={17} aria-hidden="true" /><span>모임 음악</span>
           </button>
-        </div>
+        </div>, heroSlot ?? headerSlot)}
         {musicOpen && <aside className="group-music group-music--expanded" aria-label="모임 음악 안내">
           <header className="group-music__header">
             <h2>모임 음악</h2>

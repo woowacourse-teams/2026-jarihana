@@ -1,5 +1,4 @@
-import { useRef, useState } from "react";
-import { Hand, Smile, Snowflake, X } from "lucide-react";
+import { Hand, HandFist, Snowflake, X } from "lucide-react";
 
 export function ClubhouseTool({ icon: Icon, label, action, caption, children, className = "", ...props }) {
   return <button type="button" className={`clubhouse-tool ${className}`} aria-label={label} title={label}
@@ -11,44 +10,44 @@ export function ClubhouseTool({ icon: Icon, label, action, caption, children, cl
 }
 
 export function ClubhousePlayTools({ touch, canGreet, canPlay, snow, onCommand, inert }) {
-  const [open, setOpen] = useState(false);
-  const trigger = useRef(null);
-
-  function run(command) {
-    setOpen(false);
-    onCommand(command);
-  }
-
-  function closeOnEscape(event) {
-    if (event.key !== "Escape" || !open) return;
-    event.stopPropagation();
-    setOpen(false);
-    trigger.current?.focus();
+  if (!touch) {
+    const select = (value) => onCommand({ type: "selectPlayAction", value });
+    return <div className="clubhouse-play-tools__choices clubhouse-play-hotbar clubhouse-surface"
+      role="group" aria-label="놀이 도구" inert={inert} data-greet-only={!canPlay || undefined}>
+      <ClubhouseTool icon={Hand} label="인사" caption="인사" action="space_member_greet"
+        className="clubhouse-play-hotbar__slot" aria-keyshortcuts="H" disabled={!canGreet}
+        onClick={() => onCommand("greet")}>
+        <kbd aria-hidden="true">H</kbd>
+      </ClubhouseTool>
+      {canPlay && <>
+        <button type="button" className="clubhouse-tool clubhouse-play-hotbar__slot" aria-pressed={!snow}
+          aria-keyshortcuts="1" data-ph-capture-attribute-action="space_play_select_hand" onClick={() => select("PUNCH")}>
+          <kbd aria-hidden="true">1</kbd>
+          <HandFist aria-hidden="true" /><span>주먹</span>
+        </button>
+        <button type="button" className="clubhouse-tool clubhouse-play-hotbar__slot" aria-pressed={snow}
+          aria-keyshortcuts="2" data-ph-capture-attribute-action="space_play_select_snowball" onClick={() => select("THROW_SNOWBALL")}>
+          <kbd aria-hidden="true">2</kbd>
+          <Snowflake aria-hidden="true" /><span>눈덩이</span>
+        </button>
+      </>}
+    </div>;
   }
 
   const throwing = canPlay && snow;
-  const held = <>
-    <ClubhouseTool icon={Snowflake} label="눈 던지기" caption={touch ? "던지기" : "눈 던지기"} action="space_play_throw_snowball"
-      onClick={() => run("play")} />
-    <ClubhouseTool className="clubhouse-play-tools__secondary" icon={X} label="맨손으로 돌아가기" caption={touch && "맨손"} action="space_play_select_hand"
-      aria-keyshortcuts="1" onClick={() => run("toggleSnowball")} />
-  </>;
-  return <div className="clubhouse-play-tools" data-guide-target="touch-actions" role="group" aria-label="놀이 도구"
-    inert={inert}
-    onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
-    {!touch && <ClubhouseTool ref={trigger} onKeyDown={closeOnEscape} className="clubhouse-play-tools__trigger clubhouse-surface"
-      icon={Smile} label="놀이" caption="놀이" action="space_play_tools_toggle" aria-expanded={open} onClick={() => setOpen(!open)} />}
-    {(open || touch) && <div className="clubhouse-play-tools__choices clubhouse-surface" role="group" aria-label="놀이">
-      {touch && throwing ? held : <>
-        <ClubhouseTool className="clubhouse-play-tools__secondary" onKeyDown={closeOnEscape} icon={Hand} label="인사" caption="인사" action="space_member_greet"
-          aria-keyshortcuts="H" disabled={!canGreet} onClick={() => run("greet")}>{!touch && <kbd>H</kbd>}</ClubhouseTool>
-        {canPlay && <ClubhouseTool onKeyDown={closeOnEscape} icon={Snowflake} label={snow ? "눈 던지기" : "눈덩이"} caption={snow ? "던지기" : "눈덩이"}
-          action={snow ? "space_play_throw_snowball" : "space_play_select_snowball"} aria-pressed={snow}
-          aria-keyshortcuts={snow ? undefined : "2"} onClick={() => run(snow ? "play" : "toggleSnowball")}>
-          {!touch && !snow && <kbd>2</kbd>}
-        </ClubhouseTool>}
+  return <div className="clubhouse-play-tools" data-guide-target="touch-actions" role="group" aria-label="놀이 도구" inert={inert}>
+    <div className="clubhouse-play-tools__choices clubhouse-surface" role="group" aria-label="놀이">
+      {throwing ? <>
+        <ClubhouseTool icon={Snowflake} label="눈 던지기" caption="던지기" action="space_play_throw_snowball"
+          onClick={() => onCommand("play")} />
+        <ClubhouseTool className="clubhouse-play-tools__secondary" icon={X} label="맨손으로 돌아가기" caption="맨손"
+          action="space_play_select_hand" aria-keyshortcuts="1" onClick={() => onCommand("toggleSnowball")} />
+      </> : <>
+        <ClubhouseTool className="clubhouse-play-tools__secondary" icon={Hand} label="인사" caption="인사" action="space_member_greet"
+          aria-keyshortcuts="H" disabled={!canGreet} onClick={() => onCommand("greet")} />
+        {canPlay && <ClubhouseTool icon={Snowflake} label="눈덩이" caption="눈덩이" action="space_play_select_snowball"
+          aria-pressed={false} aria-keyshortcuts="2" onClick={() => onCommand("toggleSnowball")} />}
       </>}
-    </div>}
-    {throwing && !touch && !open && <div className="clubhouse-play-tools__held clubhouse-surface">{held}</div>}
+    </div>
   </div>;
 }

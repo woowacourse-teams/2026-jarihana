@@ -529,3 +529,62 @@
   align-items: center;
   gap: 5px;
 }
+
+
+.group-music__hero-slot:empty { display: none; }
+.group-music__hero-slot {
+  width: max-content;
+  max-width: min(224px, 45vw);
+  pointer-events: auto;
+  color: var(--studio-ink);
+}
+.group-music__hero-slot .group-music__mini--header {
+  border: 1px solid var(--studio-line);
+  border-radius: 13px;
+  background: var(--studio-panel);
+  box-shadow: var(--studio-shadow);
+}
+.group-music__hero-slot .group-music__mini-title { padding-inline: 6px 4px; }
+.group-music__hero-slot .group-music__mini-title > .group-music__hero-art {
+  flex: 0 0 52px;
+  height: 29.25px;
+  border-radius: var(--radius-sm);
+  background: var(--studio-panel-inset);
+}
+.group-music__header-slot[data-music-hero] { flex: 0; min-width: 0; }
+.group-music__header-slot[data-music-hero] > .group-music--expanded {
+  position: fixed;
+  inset: clamp(var(--header-height), calc(var(--music-hero-bottom) + 8px), 36dvh) var(--music-hero-right, 12px) auto auto;
+  max-height: 60dvh;
+}
+
+/* Keep one mounted iframe when moving between the hero and the clubhouse HUD. */
+.group-music__header-slot[data-music-hero] > .group-music--compact {
+  position: fixed;
+  inset: var(--music-hero-y, -100px) auto auto var(--music-hero-x, -100px);
+  width: 52px;
+  height: 29.25px;
+  max-height: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+  pointer-events: none;
+}
+.group-music__header-slot[data-music-hero] .group-music--compact .group-music__body { padding: 0; overflow: visible; }
+.group-music__header-slot[data-music-hero] .group-music--compact .group-music-player__video {
+  width: 368px;
+  height: 207px;
+  transform: scale(.141304348);
+  transform-origin: top left;
+}
+.group-music__header-slot[data-music-hero] .group-music--compact .group-music-player__video iframe { height: 207px; }
+.group-music__header-slot[data-music-hero] .group-music--compact [role="alert"] { display: none; }
+
+@media (max-width: 600px) {
+  .group-music__hero-slot { max-width: min(184px, 60vw); }
+  .group-music__header-slot[data-music-hero] > .group-music--expanded { left: 12px; right: auto; }
+}
+
+.group-music__header-slot[data-music-hero] > .group-music--compact {
+  clip-path: inset(max(0px, calc(var(--header-height) - var(--music-hero-y, -100px))) 0 0);
+}

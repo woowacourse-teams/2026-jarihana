@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, CircleAlert, CircleCheck, Headphones, HeadphoneOff, LoaderCircle, MessageCircleMore, Mic, MicOff, Video, VideoOff, X } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { ChevronUp, CircleAlert, CircleCheck, Headphones, HeadphoneOff, LoaderCircle, MessageCircleMore, Mic, MicOff, Settings2, Video, VideoOff, Volume2, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { Modal } from "../../shared/ui/index.js";
 import { ClubhouseConfirm, MenuSwitch } from "./ClubhouseMenu.jsx";
@@ -11,19 +11,21 @@ const devices = [
 ];
 
 export function ChatToolsToggle({ open, hasChat, media, onClick }) {
-  const indicators = !open && media ? devices : [];
+  const indicators = media ? devices : [];
   const action = open ? "아지트 대화 도구 접기" : "아지트 대화 도구 펼치기";
-  const status = indicators.map(({ id, label }) => `${label} ${deviceStatus(media, id)}`);
+  const status = open ? [] : indicators.map(({ id, label }) => `${label} ${deviceStatus(media, id)}`);
   const title = [action, ...status].join(" · ");
   return <button type="button" className="clubhouse-chat-toggle" aria-expanded={open}
     aria-label={title} title={title} data-ph-capture-attribute-action="space_chat_tools_toggle" onClick={onClick}>
-    {open ? <ChevronDown aria-hidden="true" /> : <>
-      {hasChat && <MessageCircleMore aria-hidden="true" />}
-      {indicators.map(({ id, onIcon: On, offIcon: Off }) => media[id] || media[id + "Pending"]
-        ? <span key={id} aria-hidden="true"><On />{deviceStatus(media, id)}</span>
-        : <Off key={id} className="clubhouse-device-off" aria-hidden="true" />)}
-      <ChevronUp aria-hidden="true" />
-    </>}
+    <span className="clubhouse-dock-reveal" data-open={!open || undefined} aria-hidden="true">
+      <span className="clubhouse-chat-toggle__indicators">
+        {hasChat && <MessageCircleMore />}
+        {indicators.map(({ id, onIcon: On, offIcon: Off }) => media[id] || media[id + "Pending"]
+          ? <span key={id} className="clubhouse-chat-toggle__device"><On />{deviceStatus(media, id)}</span>
+          : <Off key={id} className="clubhouse-device-off" />)}
+      </span>
+    </span>
+    <ChevronUp className="clubhouse-chat-toggle__chevron" aria-hidden="true" />
   </button>;
 }
 
@@ -60,9 +62,30 @@ function DeviceButton({ device, docked, media, disabled, onClick }) {
   </button>;
 }
 
+function CallVolume({ icon: Icon, label, detail, value = 100, disabled, action, onChange }) {
+  const help = useId();
+  return <label className="nearby-media-settings__volume">
+    <span className="nearby-media-settings__volume-title">
+      <Icon size={17} aria-hidden="true" /><strong>{label}</strong><span aria-hidden="true">{value}%</span>
+    </span>
+    <input type="range" min="0" max="100" value={value} disabled={disabled} aria-label={label}
+      aria-valuetext={value + "%"} aria-describedby={help} data-ph-capture-attribute-action={action}
+      onChange={event => onChange(Number(event.target.value))} />
+    <small id={help}>{detail}</small>
+  </label>;
+}
+
 export function NearbyCallSettings({ controller, media, inline = false }) {
   const listening = !media.audioMuted && !media.audioBlocked;
   return <>
+    <div className="nearby-media-settings__volumes">
+      <CallVolume icon={Mic} label="마이크 음량" value={media.microphoneVolume}
+        disabled={!media.microphoneGainAvailable} action="space_microphone_volume_change" onChange={controller.setMicrophoneVolume}
+        detail={media.microphoneGainAvailable ? "다른 사람에게 들리는 내 목소리" : "이 브라우저에서는 마이크 음량을 바꿀 수 없어요."} />
+      <CallVolume icon={Volume2} label="대화 음량" value={media.conversationVolume}
+        action="space_conversation_volume_change" onChange={controller.setConversationVolume}
+        detail="나에게만 적용되는 주변 사람 목소리" />
+    </div>
     <MenuSwitch className="nearby-media-settings__switch" data-nearby-listen icon={listening ? Headphones : HeadphoneOff}
       label={inline ? "주변 소리 듣기" : "주변 소리"} value={listening} action="space_nearby_audio_toggle" onClick={controller.toggleAudio} />
     <MenuSwitch className="nearby-media-settings__switch" icon={Mic} label="에코 제거" value={media.echoCancellation}
@@ -154,9 +177,17 @@ export function NearbyMediaControls({ controller, media, firstPerson, docked, co
   </>;
 
   return <div className="nearby-media" role="group" aria-label="주변 사람과 대화">
-    <div className="nearby-media__buttons" hidden={collapsed}>
-      {devices.map(device => <DeviceButton key={device.id} docked={docked} device={device} media={media}
-        disabled={disabled || paused} onClick={() => request(device)} />)}
+    <div className={docked ? "clubhouse-dock-reveal" : undefined}
+      data-open={(docked && !collapsed) || undefined} aria-hidden={(docked && collapsed) || undefined} inert={docked && collapsed} hidden={!docked && collapsed}>
+      <div className="nearby-media__buttons">
+        {devices.map(device => <DeviceButton key={device.id} docked={docked} device={device} media={media}
+          disabled={disabled || paused} onClick={() => request(device)} />)}
+        <button type="button" className={docked ? "clubhouse-tool nearby-media__settings-button" : "space-studio__edge-button nearby-media__settings-button"}
+          aria-label="대화 음량 설정" title="대화 음량 설정" aria-haspopup="dialog" disabled={disabled}
+          data-ph-capture-attribute-action="space_nearby_call_settings_open" onClick={() => onDialogChange("callSettings")}>
+          <Settings2 aria-hidden="true" />
+        </button>
+      </div>
     </div>
     {firstPerson && localVideo && <LocalPreview video={localVideo} />}
     {noticeTarget ? createPortal(notices, noticeTarget) : notices}

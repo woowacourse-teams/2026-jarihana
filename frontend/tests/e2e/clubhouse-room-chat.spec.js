@@ -83,9 +83,8 @@ test("아지트 대화를 Enter로 주고받고 새로고침한 참가자만 빈
     const toolsGroup = guest.getByRole("group", { name: "아지트 도구" });
     const dock = await toolsGroup.boundingBox();
     expect(dock.x + dock.width / 2).toBeCloseTo(guest.viewportSize().width / 2, 0);
-    expect(dock.y + dock.height).toBeCloseTo(guest.viewportSize().height, 0);
-    expect(dock.height).toBeLessThanOrEqual(32);
-    expect(dock.width).toBeLessThanOrEqual(72);
+    expect(guest.viewportSize().height - dock.y - dock.height).toBeGreaterThanOrEqual(10);
+    expect(dock.height).toBeGreaterThan(44);
     const line = await chatLog(guest).locator("p").last().boundingBox();
     const point = { x: line.x + line.width / 2, y: line.y + line.height / 2, id: 1 };
     const touch = await guest.context().newCDPSession(guest);
@@ -126,11 +125,11 @@ test("아지트 대화를 Enter로 주고받고 새로고침한 참가자만 빈
     // The home indicator adds space below the folded handle, never inside it.
     await touch.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: 21 } });
     const aboveHome = await toolsGroup.boundingBox();
-    expect(aboveHome.height).toBeLessThanOrEqual(32);
-    expect(aboveHome.y + aboveHome.height).toBeCloseTo(guest.viewportSize().height - 21);
+    expect(aboveHome.height).toBeCloseTo(dock.height);
+    expect(aboveHome.y + aboveHome.height).toBeLessThanOrEqual(guest.viewportSize().height - 21);
     const hit = await tools.boundingBox();
     expect(hit.height).toBeGreaterThanOrEqual(44);
-    // The tap target extends above the visible handle.
+    // The whole floating handle is a touch target.
     await tools.tap({ position: { x: hit.width / 2, y: 4 } });
     await expect(tools).toHaveAttribute("aria-expanded", "true");
     await touch.send("Emulation.setSafeAreaInsetsOverride", { insets: {} });

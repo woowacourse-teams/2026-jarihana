@@ -955,6 +955,32 @@ test("touch use can reach a low object ahead without aiming directly at it", () 
   }
 });
 
+test("a server wave stays on the right side of a narrow first-person camera and expires", () => {
+  const { walk, scene } = setup();
+  const connection = { command: jest.fn(), move: jest.fn() };
+  const actor = { memberId: "1", avatarColor: "#536bd6", position: { x: 0, y: 0, z: 8 }, yaw: 0, locomotion: "idle",
+    seat: null, heldItemId: null, emote: { kind: "wave", startedAt: 1000, expiresAt: 2100 }, pose: "relaxed" };
+  const state = { type: "ROOM_SNAPSHOT", roomEpoch: "wave", layoutRevision: 1, selfId: "1", participants: [actor], items: [], assets: {} };
+  try {
+    walk.update("firstPerson", "#536bd6", true, { playing: true });
+    walk.camera.aspect = 0.62;
+    walk.camera.updateProjectionMatrix();
+    walk.setRealtime({ connection, store: { getState: () => state, serverNow: () => 1000 + performance.now() } });
+    walk.applyRealtimeState(state);
+    const hand = scene.getObjectByName("first-person-grip");
+    const screen = hand.position.clone().project(walk.camera);
+    expect(screen.x).toBeGreaterThan(0);
+    expect(screen.x).toBeLessThan(0.8);
+    expect(Math.abs(screen.y)).toBeLessThan(0.8);
+    const rotation = hand.quaternion.clone();
+    advance(260);
+    expect(hand.quaternion.angleTo(rotation)).toBeGreaterThan(0.05);
+    advance(1101);
+    expect(hand.parent).toBeNull();
+    expect(connection.command).not.toHaveBeenCalled();
+  } finally { walk.dispose(); }
+});
+
 test("a Christmas visitor can wave and throw a local snowball which clears on exit", () => {
   const onInteractionChange = jest.fn();
   const { walk, scene } = setup([], "lounge", { hasChristmasEvent: () => true, onInteractionChange });

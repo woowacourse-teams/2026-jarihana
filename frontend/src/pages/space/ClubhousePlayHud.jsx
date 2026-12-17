@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
-  ChevronRight, CircleHelp, Megaphone, MessageCircle, MonitorUp,
+  CircleHelp, Megaphone, MessageCircle, MonitorUp,
   Code2, Gauge, Music, Paintbrush, ScanLine, Settings2, Telescope, Users
 } from "lucide-react";
 import { Modal } from "../../shared/ui/index.js";
+import { ClubhouseMediaStack, ClubhouseMediaWidget } from "./ClubhouseMediaWidget.jsx";
 import { ClubhouseHint } from "./ClubhouseHint.jsx";
 import { ClubhouseConfirm, ClubhouseMenuButton, ExitMenuRow, MenuBack, MenuRow, MenuSwitch } from "./ClubhouseMenu.jsx";
 import { ChatToolsToggle, NearbyMediaControls } from "./NearbyMediaControls.jsx";
@@ -15,51 +16,12 @@ import { ClubhouseSettings } from "./ClubhouseSettings.jsx";
 import { hasSeenControlGuide, markControlGuideSeen } from "./clubhouseGuideSeen.js";
 import "./clubhouse-play-hud.css";
 
-const MEDIA_DIALOGS = new Set(["camera", "microphone"]);
+const MEDIA_DIALOGS = new Set(["camera", "microphone", "callSettings"]);
 const MENU_TITLES = { menu: "아지트 메뉴", people: "함께 있는 사람", settings: "화면과 소리", help: "조작 도움말", developer: "개발자 모드" };
 
 function MusicButton({ widget, guide, onOpenGuide }) {
-  const [open, setOpen] = useState(false);
-  const controlsId = useId();
-  const toggle = useRef(null);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    function dismiss(event) {
-      if (!toggle.current?.closest(".clubhouse-music")?.contains(event.target)) setOpen(false);
-    }
-    function closeOnEscape(event) {
-      if (event.key !== "Escape") return;
-      event.stopPropagation();
-      setOpen(false);
-      toggle.current?.focus();
-    }
-    document.addEventListener("pointerdown", dismiss, true);
-    document.addEventListener("keydown", closeOnEscape, true);
-    return () => {
-      document.removeEventListener("pointerdown", dismiss, true);
-      document.removeEventListener("keydown", closeOnEscape, true);
-    };
-  }, [open]);
-
-  const { setHudControls, setHudArtwork } = widget;
-  return <div className="clubhouse-music">
-    <div className="clubhouse-music__bar" data-open={open || undefined}>
-      <div id={controlsId} className="clubhouse-music__controls" hidden={!open} ref={setHudControls} />
-      <VisitGuideAnchor kind={!open && guide ? "music" : null} align="below" onOpen={onOpenGuide}>
-        <button type="button" className="clubhouse-tool" ref={toggle} aria-controls={controlsId}
-          aria-label={open ? "음악 위젯 접기" : "음악 위젯 펼치기"} aria-expanded={open}
-          data-ph-capture-attribute-action={open ? "group_music_widget_collapse" : "group_music_widget_expand"}
-          onClick={() => {
-            if (!open && onOpenGuide?.("music")) return;
-            setOpen(!open);
-          }}>
-          <span className="clubhouse-music__art" ref={setHudArtwork} aria-hidden="true" />
-          {open && <ChevronRight aria-hidden="true" />}
-        </button>
-      </VisitGuideAnchor>
-    </div>
-  </div>;
+  return <ClubhouseMediaWidget title="음악" expandAction="group_music_widget_expand" collapseAction="group_music_widget_collapse"
+    artworkRef={widget.setHudArtwork} controlsRef={widget.setHudControls} guide={guide} onOpenGuide={onOpenGuide} />;
 }
 
 function RoomPeople({ store, connected }) {
@@ -76,7 +38,7 @@ function RoomPeople({ store, connected }) {
 export default function ClubhousePlayHud({
   name, onExit, onResetView, roomStore, dragLook, playToolsRef, hudLayout, onHudLayoutChange, touch,
   view, onViewChange, onOpenFeature, screenShare, canChat, unreadCount, onDecorate,
-  musicWidget, musicMuted, onToggleMusicMuted, effectsMuted, onToggleEffectsMuted, postProcessingControl,
+  musicWidget, youtubeWidgetAvailable, youtubeWidgetRef, musicMuted, onToggleMusicMuted, effectsMuted, onToggleEffectsMuted, postProcessingControl,
   generalLighting, onToggleLighting, inputBlocked, onOverlayChange, ready = true,
   roomMessages, sendRoomChat, roomConnected, roomPlay, nearby, practicePlay, onRequestFullscreen, developer, onDeveloperChange,
   visitDiscovery, visitHint
@@ -157,7 +119,8 @@ export default function ClubhousePlayHud({
           <ClubhouseMenuButton ref={menuButton} name={name || "아지트"} count={roomConnected ? count : null} unread={canChat && hasUnread}
             open={Boolean(MENU_TITLES[overlay])} data-guide-target="help" onClick={() => setOverlay("menu")} />
         </div>
-        {musicWidget && <MusicButton widget={musicWidget} guide={visitHint === "musicWidget"} onOpenGuide={visitDiscovery?.open} />}
+        <ClubhouseMediaStack youtubeAvailable={youtubeWidgetAvailable} youtubeRef={youtubeWidgetRef}
+          music={musicWidget && <MusicButton widget={musicWidget} guide={visitHint === "musicWidget"} onOpenGuide={visitDiscovery?.open} />} />
         {visitDiscovery?.active && !visibleOverlay && !inputBlocked && ready &&
           <VisitGuideSkip className="clubhouse-visit-skip clubhouse-visit-skip--hud" onSkip={visitDiscovery.skip} />}
         <ClubhouseHint ready={dragLook && ready} hidden={visibleOverlay || discoveryOpen || inputBlocked} />
@@ -174,8 +137,12 @@ export default function ClubhousePlayHud({
             {media && <NearbyMediaControls {...nearby} noticeTarget={noticeTarget} firstPerson={view === "firstPerson"} docked
               collapsed={!toolsOpen} disabled={!ready}
               dialog={mediaDialog ? overlay : null} onDialogChange={setOverlay} />}
-            {touch && toolsOpen && roomMessages && <ClubhouseTool icon={MessageCircle} label="아지트 대화 열기" caption="대화"
-              action="space_chat_open" aria-keyshortcuts="Enter" onClick={() => setOverlay("roomChat")} />}
+            {touch && roomMessages && <div className="clubhouse-dock-reveal" data-open={toolsOpen || undefined} aria-hidden={!toolsOpen} inert={!toolsOpen}>
+              <div>
+                <ClubhouseTool icon={MessageCircle} label="아지트 대화 열기" caption="대화"
+                  action="space_chat_open" aria-keyshortcuts="Enter" onClick={() => setOverlay("roomChat")} />
+              </div>
+            </div>}
             {touch && <div className="clubhouse-play-hud__play-target" ref={setPlayToolsOutlet} />}
           </div>
         </div>

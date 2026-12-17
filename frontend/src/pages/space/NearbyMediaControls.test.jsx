@@ -4,8 +4,8 @@ import { ChatToolsToggle, NearbyMediaControls } from "./NearbyMediaControls.jsx"
 
 function setup(docked = false) {
   const controller = { toggleCamera: jest.fn(), toggleMicrophone: jest.fn(), toggleAudio: jest.fn(),
-    retryBlockedAudio: jest.fn(), clearError: jest.fn(), toggleEchoCancellation: jest.fn() };
-  const media = { enabled: true, camera: false, microphone: false, echoCancellation: true };
+    retryBlockedAudio: jest.fn(), clearError: jest.fn(), toggleEchoCancellation: jest.fn(), setMicrophoneVolume: jest.fn(), setConversationVolume: jest.fn() };
+  const media = { enabled: true, camera: false, microphone: false, echoCancellation: true, microphoneGainAvailable: true };
   function Harness({ state, view, disabled }) {
     const [dialog, setDialog] = useState(null);
     const currentMedia = { ...media, ...state };
@@ -214,4 +214,16 @@ test("the dock reports actual device activation, cancellation and stopping witho
   expect(screen.getByRole("alert")).toHaveTextContent("장치 설정을 확인하세요");
   update({});
   expect(screen.queryByRole("status")).toBeNull();
+});
+
+
+test("the dock settings adjust separate input and listening levels without starting a device", () => {
+  const { controller } = setup(true);
+  fireEvent.click(screen.getByRole("button", { name: "대화 음량 설정" }));
+  const dialog = within(screen.getByRole("dialog", { name: "통화 설정" }));
+  fireEvent.change(dialog.getByRole("slider", { name: "마이크 음량" }), { target: { value: "35" } });
+  fireEvent.change(dialog.getByRole("slider", { name: "대화 음량" }), { target: { value: "60" } });
+  expect(controller.setMicrophoneVolume).toHaveBeenCalledWith(35);
+  expect(controller.setConversationVolume).toHaveBeenCalledWith(60);
+  expect(controller.toggleMicrophone).not.toHaveBeenCalled();
 });

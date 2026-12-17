@@ -20,7 +20,7 @@ const color = {
   road: "#d8d1bb", teal: "#80aba2", cushion: "#726c75"
 };
 
-export function createFloorModel(winterYard, ceilingHeight, galaxyMeetingRoom) {
+export function* createFloorModelSteps(winterYard, ceilingHeight, galaxyMeetingRoom) {
   const root = new THREE.Group();
   const seats = [];
   function addSeat(x, z, surfaceY, yaw, floor = 0) {
@@ -258,6 +258,7 @@ export function createFloorModel(winterYard, ceilingHeight, galaxyMeetingRoom) {
   addLibrary({ ...parts, lowerElevation: libraryElevation, lowerWalkables });
   addServiceAreas(parts);
   if (galaxyMeetingRoom) addGalaxyMeetingRoom(parts);
+  yield;
   const interiors = createInteriorEnvelope(b, color, material, floorContacts, ceilingHeight, galaxyMeetingRoom);
   addWorkspaces({ ...parts, interiors, partition, place });
   root.add(interiors);
@@ -279,7 +280,9 @@ export function createFloorModel(winterYard, ceilingHeight, galaxyMeetingRoom) {
   }
   for (const x of [-20, -14, 20, 26]) bench(x, b.maxZ + 3.8, 2.5, 0.62, color.wood);
 
+  yield;
   for (const { shape, tint, transforms, colors } of batches.values()) {
+    yield;
     const mesh = new THREE.InstancedMesh(shape, material(colors ? "#ffffff" : tint), transforms.length);
     mesh.name = shape.name;
     if (shape === pebble || shape.userData.roomFurnishing) mesh.userData.roomFurnishing = true;
