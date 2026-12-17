@@ -77,7 +77,6 @@ final class RoomScreenSharing {
         }
         if (action.equals("UPDATE_YOUTUBE_WATCH")) {
             if (share.youtube() == null) throw new RuleViolation("SCREEN_SHARE_NOT_FOUND");
-            if (!share.presenterMemberId().equals(actor.memberId())) throw new RuleViolation("SCREEN_SHARE_FORBIDDEN");
             double position = Values.number(payload, "positionSeconds");
             if (position < 0 || !(payload.get("playing") instanceof Boolean playing)) {
                 throw new RuleViolation("INVALID_MESSAGE");
