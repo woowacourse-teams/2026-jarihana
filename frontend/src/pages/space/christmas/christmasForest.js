@@ -112,6 +112,8 @@ function addPineInstances(group, model, pines, simplifier) {
       group.add(instances);
       return instances;
     });
+    // One representative mesh per batch avoids counting the same tree's parts twice.
+    if (meshes.length) meshes[0].userData.treeLod = meshes[0].geometry === parts[0].geometry ? 0 : 1;
     return { meshes, transforms, slots: [], count: 0, changed: false };
   }
 

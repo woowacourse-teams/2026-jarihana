@@ -457,12 +457,15 @@ export function createRoomScene(container, callbacks) {
         nearbyRoomHighlights?.(position), portableHighlightsEnabled ? remotePlayers.nearbyHighlights(position) : undefined)
       : undefined;
     frameRoomBackdrop(horizonCamera, activeCamera);
+    const diagnostics = options.walking && !options.flying && activeCamera === walkthrough.camera
+      ? scene.userData.developerTools : undefined;
+    const drawCamera = diagnostics?.prepareFrame(activeCamera, horizonCamera, time) ?? activeCamera;
     sky.frame(horizonCamera, presentedFrontage, pixelRatio, reduceMotion?.matches || document.hidden ? undefined : time);
     skyOrb.frame(horizonCamera, sky.mesh.position);
     updateSignScroll(activeCamera, time);
     // Only reuse frames scheduled by ambient animation. All scene changes and
     // controls use render(), including asynchronous asset loads and remote updates.
-    const stillRoots = options.walking && christmasWorld && shell && time - lastChange > STILL_FRAME_DELAY_MS &&
+    const stillRoots = drawCamera === activeCamera && options.walking && christmasWorld && shell && time - lastChange > STILL_FRAME_DELAY_MS &&
       !displays.size && !christmasWorld.effectsActive() && !document.hidden && canvasOnScreen
       ? [shell, objectLayer] : undefined;
     try {
@@ -1678,6 +1681,45 @@ export function createRoomScene(container, callbacks) {
   resize();
 
   return {
+    installDeveloperTools(create) {
+      if (disposed) return undefined;
+      scene.userData.removeDeveloperTools?.();
+      const tools = create({ renderer, scene, container, crewBenches, render, isWalking: walkthrough.active });
+      const beforeRender = scene.onBeforeRender;
+      const draw = rendering.render;
+      let inspection;
+      tools.prepareFrame = (camera, horizonCamera, time) => {
+        const viewCamera = tools.view(camera, horizonCamera) ?? camera;
+        inspection = { camera, viewCamera, time };
+        return viewCamera;
+      };
+      rendering.render = (camera, atmosphere, options) => {
+        const frame = inspection;
+        inspection = undefined;
+        if (frame?.camera !== camera) return draw.call(rendering, camera, atmosphere, options);
+        const finish = tools.beginFrame(frame.viewCamera, frame.time);
+        try {
+          return draw.call(rendering, frame.viewCamera, atmosphere, options);
+        } finally {
+          finish?.();
+        }
+      };
+      scene.onBeforeRender = (activeRenderer, activeScene, drawCamera, target) =>
+        beforeRender(activeRenderer, activeScene, tools.baseCamera(drawCamera) ?? drawCamera, target);
+      scene.userData.developerTools = tools;
+      const remove = () => {
+        if (scene.userData.developerTools !== tools) return;
+        delete scene.userData.developerTools;
+        delete scene.userData.removeDeveloperTools;
+        scene.onBeforeRender = beforeRender;
+        rendering.render = draw;
+        tools.dispose();
+        if (!disposed) render();
+      };
+      scene.userData.removeDeveloperTools = remove;
+      render();
+      return remove;
+    },
     update,
     setStudioWideAngle(value) {
       const next = Number.isFinite(value) ? THREE.MathUtils.clamp(value, 0, 100) : 0;
@@ -1774,6 +1816,7 @@ export function createRoomScene(container, callbacks) {
       signObserver?.disconnect();
       reduceMotion?.removeEventListener?.("change", onSignMotionChange);
       unsubscribeRealtime?.(); remotePlayers.dispose();
+      scene.userData.removeDeveloperTools?.();
       walkthrough.dispose();
       clearWater();
       cameraControls.reset();

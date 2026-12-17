@@ -277,6 +277,7 @@ export function StandaloneSpaceStudioPage() {
 }
 
 export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initialBlueprint, sharedRoom, layoutRevision = 0, memberId, onLayoutChange, catalogData, onCatalogChange, layoutError, onSave, onLoadBlueprint, canEdit: editPermission = true, groupContext, savedAt, clubhouse, christmasConfiguration, christmasEvent, sharedGiftIds }) {
+  const [developer, setDeveloper] = useState({ enabled: false, scope: true, lod: true, performance: true });
   const [studioMode, setStudioMode] = useState("decorate");
   const isStandalone = !clubhouse && !groupContext;
   const webPreview = clubhouse?.presentation === "web";
@@ -1271,6 +1272,9 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
     </button>
   </>;
   const PlayHud = immersive ? ClubhousePlayHud : StudioVisitHud;
+  function toggleDeveloperOption(key) {
+    setDeveloper(current => ({ ...current, [key]: !current[key] }));
+  }
   const showEditorTools = !webPreview && !playMode;
   const menu = <nav className="space-studio__rail" id="space-hud-menu" aria-label="꾸미기 도구"
     aria-hidden={!menuOpen || undefined} inert={!menuOpen}>
@@ -1475,7 +1479,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
         {christmasVisit && <ChristmasActivities event={christmasActive ? christmasEvent : undefined}
           activities={christmas} memberId={memberId} configuration={christmasConfiguration}
           showProgress={christmasReady && !christmas.dialog} />}
-        <RoomCanvas dragLook={immersive} playToolsTarget={playToolsTarget} hudLayout={clubhouse?.hudLayout} editable={canEdit && !saving && !hudHidden && !exterior && !editorDialog && !clubhouse?.inputBlocked} focusBuilding={canEdit} room={canvasRoom} catalogData={catalogData} signName={groupContext?.name} outdoorLight={outdoorLight} selectedId={canEdit && !hudHidden && !exterior ? benchPreview?.id ?? selected?.id ?? null : null} onSelect={selectSceneItem} onMove={moveItem}
+        <RoomCanvas developer={immersive && playMode && !clubhouse?.cameraFlight && developer.enabled ? developer : undefined} dragLook={immersive} playToolsTarget={playToolsTarget} hudLayout={clubhouse?.hudLayout} editable={canEdit && !saving && !hudHidden && !exterior && !editorDialog && !clubhouse?.inputBlocked} focusBuilding={canEdit} room={canvasRoom} catalogData={catalogData} signName={groupContext?.name} outdoorLight={outdoorLight} selectedId={canEdit && !hudHidden && !exterior ? benchPreview?.id ?? selected?.id ?? null : null} onSelect={selectSceneItem} onMove={moveItem}
           onInvalid={invalidPlacement} interactive={view !== "grandstand" && !clubhouse?.cameraFlight && !templateSwitching} view={webPreview ? "front" : view} previewExterior={clubhouse?.previewExterior} previewWideAngle={clubhouse?.previewWideAngle} zoom={webPreview ? 1 : zoom} cameraReset={cameraReset} onZoomChange={setZoom} floorView={webPreview || exterior || (playMode && isStandalone) ? "all" : activeFloorView} onThumbnails={canEdit && !templateSwitching && needsThumbnails ? setThumbnails : undefined}
           thumbnailKind={editorDialog === "paint" ? selected?.kind : undefined}
           visitPointerLockRef={clubhouse?.visitPointerLockRef} walkMovementRef={walkMovementRef} walkCommand={walkCommand}
@@ -1493,7 +1497,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
           avatarAppearance={clubhouse?.avatarAppearance} activityExhibit={clubhouse?.activityExhibit} speechMessages={speechMessages} roomChatEnabled={roomChatEnabled} greetingMembers={clubhouse?.greetingMembers} cameraFlight={clubhouse?.cameraFlight}
           generalLighting={generalLighting} onTemplateTransition={setTemplateSwitching} />
 
-        {playMode && !clubhouse?.cameraFlight && <PlayHud key={`${groupContext?.id}:${memberId}`}
+        {playMode && !clubhouse?.cameraFlight && <PlayHud key={`${groupContext?.id}:${memberId}`} developer={developer} onDeveloperChange={toggleDeveloperOption}
           touch={touch} playToolsRef={setPlayToolsTarget} view={playView} onViewChange={changeView} onExit={clubhouse?.onExit} name={room.name || clubhouse?.name} roomStore={roomRealtime.store} dragLook={immersive}
           onResetView={walkInputBlocked ? null : () => commandWalk("reset")}
           hudLayout={clubhouse?.hudLayout} onHudLayoutChange={clubhouse?.onHudLayoutChange}

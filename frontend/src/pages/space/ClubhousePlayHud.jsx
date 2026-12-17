@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   ChevronRight, CircleHelp, Megaphone, MessageCircle, MonitorUp,
-  Music, Paintbrush, Settings2, Users
+  Code2, Gauge, Music, Paintbrush, ScanLine, Settings2, Telescope, Users
 } from "lucide-react";
 import { Modal } from "../../shared/ui/index.js";
 import { ClubhouseHint } from "./ClubhouseHint.jsx";
 import { clubhouseLayout } from "./clubhouseLayouts.js";
-import { ClubhouseConfirm, ClubhouseMenuButton, ExitMenuRow, MenuBack, MenuRow } from "./ClubhouseMenu.jsx";
+import { ClubhouseConfirm, ClubhouseMenuButton, ExitMenuRow, MenuBack, MenuRow, MenuSwitch } from "./ClubhouseMenu.jsx";
 import { ChatToolsToggle, NearbyMediaControls } from "./NearbyMediaControls.jsx";
 import { ClubhouseTool } from "./ClubhousePlayTools.jsx";
 import { RoomChat } from "./RoomChat.jsx";
@@ -16,7 +16,7 @@ import { hasSeenControlGuide, markControlGuideSeen } from "./clubhouseGuideSeen.
 import "./clubhouse-play-hud.css";
 
 const MEDIA_DIALOGS = new Set(["camera", "microphone"]);
-const MENU_TITLES = { menu: "아지트 메뉴", people: "함께 있는 사람", settings: "화면과 소리", help: "조작 도움말" };
+const MENU_TITLES = { menu: "아지트 메뉴", people: "함께 있는 사람", settings: "화면과 소리", help: "조작 도움말", developer: "개발자 모드" };
 
 function MusicButton({ widget }) {
   const [open, setOpen] = useState(false);
@@ -73,7 +73,7 @@ export default function ClubhousePlayHud({
   view, onViewChange, onOpenFeature, screenShare, canChat, unreadCount, onDecorate,
   musicWidget, musicMuted, onToggleMusicMuted, effectsMuted, onToggleEffectsMuted, postProcessingControl,
   generalLighting, onToggleLighting, inputBlocked, onOverlayChange, ready = true,
-  roomMessages, sendRoomChat, roomConnected, roomPlay, nearby, practicePlay, onRequestFullscreen
+  roomMessages, sendRoomChat, roomConnected, roomPlay, nearby, practicePlay, onRequestFullscreen, developer, onDeveloperChange
 }) {
   const count = useSyncExternalStore(roomStore.subscribe, () => roomStore.getState().participants.length);
   const { tools } = clubhouseLayout(hudLayout);
@@ -194,8 +194,22 @@ export default function ClubhousePlayHud({
           {onOpenFeature && canChat && <MenuRow icon={MessageCircle} title="모임 채팅" detail={hasUnread ? `읽지 않은 메시지 ${unreadCount > 99 ? "99+" : unreadCount}개` : null}
             aria-label={hasUnread ? `모임 채팅, 읽지 않은 메시지 ${unreadCount}개` : "모임 채팅"}
             data-unread={hasUnread || undefined} action="group_chat_open" onClick={() => openFeature("chat")} />}
+          {onDeveloperChange && <MenuRow icon={Code2} title="개발자 모드" detail={developer.enabled ? "켜짐" : "꺼짐"}
+            action="space_developer_menu_open" onClick={() => setOverlay("developer")} />}
           {onExit && <ExitMenuRow onClick={() => setOverlay("leave")} />}
         </nav>}
+        {overlay === "developer" && <>
+          <MenuSwitch icon={Code2} label="개발자 모드" value={developer.enabled}
+            action="space_developer_toggle" onClick={() => onDeveloperChange("enabled")} />
+          {developer.enabled && <>
+            <MenuSwitch icon={Telescope} label="망원경 (최대 50배)" value={developer.scope}
+              action="space_developer_scope_toggle" onClick={() => onDeveloperChange("scope")} />
+            <MenuSwitch icon={ScanLine} label="LOD 단계 표시" value={developer.lod}
+              action="space_developer_lod_toggle" onClick={() => onDeveloperChange("lod")} />
+            <MenuSwitch icon={Gauge} label="FPS와 삼각형 수 표시" value={developer.performance}
+              action="space_developer_performance_toggle" onClick={() => onDeveloperChange("performance")} />
+          </>}
+        </>}
         {overlay === "settings" && <ClubhouseSettings view={view} onViewChange={onViewChange}
           onResetView={() => { resetPending.current = true; close(); }}
           lighting={{ value: generalLighting, change: onToggleLighting }} postProcessingControl={postProcessingControl}
