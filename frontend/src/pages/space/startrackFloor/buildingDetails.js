@@ -4,8 +4,9 @@ import {
   atrium, eastLiftCoreOutside, enclosedCeilingAreas, entranceCeilingHeight, entranceFrameHead, entrancePortals, entranceSouth,
   galaxyDoor, libraryLounge, libraryWindowBayEnd, mechanicalDoor, northFacade, openCeilingHeight, originalWestX,
   planPoint as point, publicPartitions, restroomCorridorCenter, restroomEntrances, restroomNorth, restroomSouth,
-  restroomWalls, restroomY, windowFrameDepth
+  restroomWallBounds, restroomY, serviceWallHalfWidth, windowFrameDepth
 } from "./floorPlan";
+import { addOpenGalaxyDoor } from "./galaxyMeetingRoom";
 import { tileMap } from "./surfaceMaps";
 
 const palette = {
@@ -255,7 +256,7 @@ export function addLibrary({
   root.add(mural);
 }
 
-export function createInteriorEnvelope(bounds, color, wallMaterial, floorContacts = [], ceilingHeight = openCeilingHeight) {
+export function createInteriorEnvelope(bounds, color, wallMaterial, floorContacts = [], ceilingHeight = openCeilingHeight, galaxyMeetingRoom = false) {
   const group = new THREE.Group();
   group.name = "interior-walls-and-ceiling";
   const cube = new THREE.BoxGeometry(1, 1, 1);
@@ -451,7 +452,7 @@ export function createInteriorEnvelope(bounds, color, wallMaterial, floorContact
     }
   }
   block("#e1dfd6", 1677, restroomNorth, 1973, restroomSouth, 0.17, 2.73);
-  const halfWall = 0.10;
+  const halfWall = serviceWallHalfWidth;
   const restroomCorridorCeiling = 2.75;
   const soffitThickness = 0.17;
   // Keep the soffit and the wall above it flush with the gallery face of the lift partition.
@@ -490,17 +491,8 @@ export function createInteriorEnvelope(bounds, color, wallMaterial, floorContact
     box(tint, x, z, width, depth, ceilingHeight, 0);
     floorContacts.push({ x, z, width, depth, yaw: 0 });
   }
-  for (const [x1, y1, x2, y2, , tint = color.plaster] of restroomWalls) {
-    const a = point(x1, y1), b = point(x2, y2);
-    if (x1 === x2) {
-      const startZ = a.z - (y1 === restroomNorth ? 0 : halfWall);
-      const endZ = b.z + (y2 === restroomSouth ? -halfWall : halfWall);
-      restroomWall(tint, a.x, (startZ + endZ) / 2, wallWidth, endZ - startZ);
-    } else {
-      // The end wall turns the outside corner. The interior returns meet the back of the jambs.
-      const startX = a.x + (y1 === restroomSouth ? -halfWall : halfWall);
-      restroomWall(tint, (startX + b.x) / 2, a.z, b.x - startX, wallWidth);
-    }
+  for (const { minX, maxX, minZ, maxZ, tint = color.plaster } of restroomWallBounds) {
+    restroomWall(tint, (minX + maxX) / 2, (minZ + maxZ) / 2, maxX - minX, maxZ - minZ);
   }
   const restroomDoorHead = 2.16;
   for (const [start, end] of restroomEntrances) {
@@ -543,7 +535,7 @@ export function createInteriorEnvelope(bounds, color, wallMaterial, floorContact
   // The diagram supplies the doors of the rooms without interior photos.
   for (const { fixed, start, end, acrossX, tint } of [
     { fixed: 365, start: 1491, end: 1540, acrossX: true, tint: "#d3cfc5" },
-    galaxyDoor,
+    ...(galaxyMeetingRoom ? [] : [galaxyDoor]),
     { fixed: 1784, start: 1176, end: 1221, acrossX: false, tint: "#cbc7be" }
   ]) {
     function part(color, begin, finish, thickness, height, bottom) {
@@ -558,6 +550,8 @@ export function createInteriorEnvelope(bounds, color, wallMaterial, floorContact
     part(tint, start + 2, end - 2, 2, 2.22, 0.025);
     part(palette.steel, end - 9, end - 6, 5, 0.07, 1.02);
   }
+
+  if (galaxyMeetingRoom) addOpenGalaxyDoor(box, { frame: palette.steel, plaster: color.plaster, ceilingHeight });
 
   for (const [tint, matrices] of batches) {
     const surface = material.get(tint) ??

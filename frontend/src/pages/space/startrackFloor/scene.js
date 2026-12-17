@@ -16,9 +16,9 @@ const asArea = ({ min, max }) => ({ minX: min.x, maxX: max.x, minZ: min.z, maxZ:
 const vector = () => new THREE.Vector3();
 const yardDoorRightX = planPoint(1219, 1253).x;
 
-export function createStartrackFloor(includeBlueprint = false, winterYard = false, compactStage = false) {
+export function createStartrackFloor(includeBlueprint = false, winterYard = false, compactStage = false, galaxyMeetingRoom = false) {
   const ceilingHeight = compactStage ? 6.65 : openCeilingHeight;
-  const { root, interiors, seats, lowerWalkables, floorSurfaces, floorContacts } = createFloorModel(winterYard, ceilingHeight);
+  const { root, interiors, seats, lowerWalkables, floorSurfaces, floorContacts } = createFloorModel(winterYard, ceilingHeight, galaxyMeetingRoom);
   interiors.userData.walkthroughOnly = true;
   const base = createStartrackModel(compactStage);
   const original = centerOf(stagePlan.building);

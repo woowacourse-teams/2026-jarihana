@@ -998,7 +998,7 @@ export function createRoomScene(container, callbacks) {
     const layout = getRoomLayout(nextRoom);
     const floorPlan = hasStartrackStageScreen(nextRoom);
     const winterYard = floorPlan && Boolean(layout.christmasScenery);
-    shell = floorPlan ? createStartrackFloor(false, winterYard, layout.compactStage === true).root : createRoomShell({ floorColor: colors.floor, wallColor: colors.wall,
+    shell = floorPlan ? createStartrackFloor(false, winterYard, layout.compactStage === true, layout.galaxyMeetingRoom === true).root : createRoomShell({ floorColor: colors.floor, wallColor: colors.wall,
       [ROOM_BLUEPRINT]: nextRoom[ROOM_BLUEPRINT], template: nextRoom.template, version: nextRoom.version, atmosphere: nextRoom.atmosphere, onSurfaceReady: render, accentColor: nextRoom.accentColor, matColor: nextRoom.matColor });
     applyBakedWallOcclusion(shell, nextRoom.template, geometryVersion(nextRoom));
     signs = ["exterior-tenant-lettering", "entry-led-sign"].map((name) => shell.getObjectByName(name)).filter(Boolean);
@@ -1313,15 +1313,18 @@ export function createRoomScene(container, callbacks) {
       previewNavigating = false;
     }
     const roomChanged = room !== nextRoom;
-    const planChanged = room?.template !== nextRoom.template || geometryVersion(room) !== geometryVersion(nextRoom);
+    const plan = getRoomLayout(nextRoom);
+    const galaxyMeetingRoom = plan.galaxyMeetingRoom === true;
+    const planChanged = room?.template !== nextRoom.template || geometryVersion(room) !== geometryVersion(nextRoom) ||
+      galaxyMeetingRoom !== (getRoomLayout(room).galaxyMeetingRoom === true);
     const greetingLayoutChanged = planChanged || room?.items !== nextRoom.items;
     const christmasPreviewChanged = nextView === "front" && nextRoom.template === CHRISTMAS_TEMPLATE && greetingLayoutChanged;
     if (greetingLayoutChanged || room?.version !== nextRoom.version) itemElevations.clear();
     room = nextRoom;
-    if (roomChanged) sky.setChristmas(Boolean(getRoomLayout(room).christmasScenery));
+    if (roomChanged) sky.setChristmas(Boolean(plan.christmasScenery));
     selectedId = isFixedMapItem(room, nextSelectedId) ? null : nextSelectedId;
     const atmosphere = room.atmosphere || DEFAULT_ATMOSPHERE;
-    const themeKey = [room.template, geometryVersion(room), room.accentColor, room.matColor, atmosphere.wallMaterial, atmosphere.floorMaterial, atmosphere.wallPatternScale, atmosphere.floorPatternScale].join(":");
+    const themeKey = [room.template, geometryVersion(room), galaxyMeetingRoom, room.accentColor, room.matColor, atmosphere.wallMaterial, atmosphere.floorMaterial, atmosphere.wallPatternScale, atmosphere.floorPatternScale].join(":");
     const shellChanged = lastTheme !== themeKey;
     if (shellChanged) { rebuildShell(room); lastTheme = themeKey; }
     updateSigns();
@@ -1349,7 +1352,6 @@ export function createRoomScene(container, callbacks) {
         objectLayer.remove(object); disposeObject(object); objects.delete(id); furnishingsChanged = true;
       }
     });
-    const plan = getRoomLayout(room);
     crewBenches.length = 0;
     displayRoom.items.forEach((item) => {
       if (item.kind === "startrackFloorSeat") return;
