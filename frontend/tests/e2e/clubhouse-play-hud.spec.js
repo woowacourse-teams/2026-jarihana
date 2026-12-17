@@ -111,6 +111,12 @@ test("the actual clubhouse shares five layouts and preserves settings, drafts an
   await expect(menu).toBeFocused();
   await expect(clubhouse).toHaveAttribute("data-hud-layout", "e");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  const quality = await openPlaySettings(page);
+  const postProcessing = quality.getByRole("switch", { name: "화면 후처리" });
+  await expect(postProcessing).toBeChecked();
+  await postProcessing.click();
+  await expect(postProcessing).not.toBeChecked();
+  await quality.getByRole("button", { name: "닫기" }).click();
   const resumeLook = page.getByRole("button", { name: "클릭해서 둘러보기" });
   await expect(resumeLook).toBeVisible();
   await expect(page.locator(".room-canvas__reticle")).toBeHidden();
@@ -161,7 +167,7 @@ test("the actual clubhouse shares five layouts and preserves settings, drafts an
   await skip.click();
   await expect(skip).toBeHidden();
   const initialSettings = await openPlaySettings(page);
-  await expect(initialSettings.getByRole("switch", { name: "화면 후처리" })).toBeChecked();
+  await expect(initialSettings.getByRole("switch", { name: "화면 후처리" })).not.toBeChecked();
   await expect(initialSettings.getByRole("combobox", { name: "조작 화면 디자인" })).toHaveValue("e");
   await expect(initialSettings.getByRole("button", { name: "3인칭" })).toHaveAttribute("aria-pressed", "true");
   await initialSettings.getByRole("button", { name: "1인칭" }).click();
