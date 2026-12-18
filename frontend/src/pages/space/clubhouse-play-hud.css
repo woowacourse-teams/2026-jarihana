@@ -219,7 +219,8 @@
 }
 .clubhouse-media-transport button:enabled:active { background-color: var(--clubhouse-pressed); }
 .clubhouse-media-transport button:disabled { opacity: .45; }
-.clubhouse-media-step, .clubhouse-media-scrubber, .clubhouse-media-volume { position: relative; }
+.clubhouse-media-step, .clubhouse-media-scrubber, .clubhouse-media-volume,
+.clubhouse-media-tip-trigger { position: relative; }
 .clubhouse-media-step__number {
   position: absolute;
   inset: 0;
@@ -304,10 +305,19 @@
   white-space: nowrap;
   pointer-events: none;
 }
-.clubhouse-media-scrubber:hover .clubhouse-media-tip,
+.clubhouse-music:has(.clubhouse-music__bar:not([data-open])) > .clubhouse-music__tip {
+  inset: 50% calc(100% + 6px) auto auto;
+  translate: 0 -50%;
+}
 .clubhouse-media-scrubber:focus-within .clubhouse-media-tip,
-.clubhouse-media-step:not(:disabled):is(:hover, :focus-visible) .clubhouse-media-tip,
-.clubhouse-media-volume:is(:hover, :focus-within) .clubhouse-media-tip { display: block; }
+.clubhouse-media-volume:focus-within .clubhouse-media-tip,
+:is(.clubhouse-media-step, .clubhouse-media-tip-trigger):focus-visible > .clubhouse-media-tip,
+.clubhouse-music:has(.clubhouse-music__toggle:focus-visible) > .clubhouse-music__tip { display: block; }
+@media (hover: hover) {
+  :is(.clubhouse-media-scrubber, .clubhouse-media-volume):hover > .clubhouse-media-tip,
+  :is(.clubhouse-media-step, .clubhouse-media-tip-trigger):not(:disabled):hover > .clubhouse-media-tip,
+  .clubhouse-music:has(.clubhouse-music__toggle:hover) > .clubhouse-music__tip { display: block; }
+}
 .clubhouse-media-volume {
   --media-play-height: var(--media-volume-height, var(--media-button));
   display: flex;

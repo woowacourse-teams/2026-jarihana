@@ -22,6 +22,7 @@ test.each(["음악", "영상"])("%s uses the same thumbnail toggle and escape be
     <button type="button">Controls</button>
   </ClubhouseMediaWidget>);
   const expand = screen.getByRole("button", { name: `${title} 위젯 펼치기` });
+  expect(expand).toHaveAccessibleDescription(title === "음악" ? "아지트 음악 열기" : "유튜브 같이보기 열기");
   expect(expand.querySelector("img")).toHaveAttribute("src", "cover.png");
   expect(screen.queryByRole("button", { name: "Controls" })).toBeNull();
   fireEvent.click(expand);
