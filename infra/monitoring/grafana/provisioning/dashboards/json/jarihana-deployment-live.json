@@ -3649,7 +3649,7 @@
               },
               "options": {
                 "inlineEditing": false,
-                "panZoom": true,
+                "panZoom": false,
                 "root": {
                   "background": {
                     "color": {
@@ -8830,7 +8830,8 @@
                   "disableForOneClick": false,
                   "mode": "single"
                 },
-                "zoomToContent": true
+                "zoomToContent": true,
+                "infinitePan": false
               }
             },
             "version": "13.2.3"
@@ -12602,7 +12603,7 @@
               },
               "options": {
                 "inlineEditing": false,
-                "panZoom": true,
+                "panZoom": false,
                 "root": {
                   "background": {
                     "color": {
@@ -15709,7 +15710,8 @@
                   "disableForOneClick": false,
                   "mode": "single"
                 },
-                "zoomToContent": true
+                "zoomToContent": true,
+                "infinitePan": false
               }
             },
             "version": "13.2.3"
