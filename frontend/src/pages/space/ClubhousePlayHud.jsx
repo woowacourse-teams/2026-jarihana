@@ -123,7 +123,7 @@ export default function ClubhousePlayHud({
           music={musicWidget && <MusicButton widget={musicWidget} guide={visitHint === "musicWidget"} onOpenGuide={visitDiscovery?.open} />} />
         {visitDiscovery?.active && !visibleOverlay && !inputBlocked && ready &&
           <VisitGuideSkip className="clubhouse-visit-skip clubhouse-visit-skip--hud" onSkip={visitDiscovery.skip} />}
-        <ClubhouseHint ready={dragLook && ready} hidden={visibleOverlay || discoveryOpen || inputBlocked} />
+        <ClubhouseHint ready={touch && dragLook && ready} hidden={visibleOverlay || discoveryOpen || inputBlocked} />
 
         <div className="clubhouse-play-hud__bar" inert={inputBlocked || roomChatOpen}>
           <div className="clubhouse-play-hud__dock clubhouse-surface" role="group" aria-label="아지트 도구"
@@ -215,9 +215,9 @@ export default function ClubhousePlayHud({
         {overlay === "help" && <>
         <dl className="clubhouse-play-help">
           <dt>이동</dt>
-          <dd><span className="clubhouse-play-hud__keyboard-copy">WASD로 걷고 Shift를 누르면 달려요. Space로 점프해요.</span>
+          <dd><span className="clubhouse-play-hud__keyboard-copy">WASD{dragLook && "나 방향키"}로 걷고 Shift를 누르면 달려요. Space로 점프해요.</span>
             <span className="clubhouse-play-hud__touch-copy">왼쪽 조이스틱을 밀어 걸어요. 끝까지 밀면 달려요.</span></dd>
-          <dt>둘러보기</dt><dd>{touch
+          <dt>둘러보기</dt><dd>{dragLook
             ? "빈 곳을 끌어 시선을 돌려요."
             : "빈 곳을 한 번 클릭한 뒤 마우스를 움직여 둘러봐요. Q를 누르면 커서가 나타나요."}</dd>
           <dt>상호작용</dt><dd>물건에 다가가 표시된 행동을 누르세요. <span className="clubhouse-play-hud__keyboard-copy">E로도 할 수 있어요.</span></dd>

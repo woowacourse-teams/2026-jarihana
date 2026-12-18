@@ -2589,3 +2589,76 @@ test.each(["gift", "tree", "snowman"])("Christmas %s interaction releases mouse 
     delete document.exitPointerLock;
   }
 });
+
+describe("winter demo visit controls", () => {
+  test("matches the two demo lenses and third-person framing while visiting", () => {
+    const { walk } = setup([], "climbing", { dragLook: () => true });
+    try {
+      walk.resize(1280, 720);
+      walk.update("thirdPerson", "#536bd6", true, { playing: true });
+      expect(walk.camera.fov).toBe(50);
+      const third = walk.camera.position.clone();
+      walk.resize(390, 844);
+      expect(walk.camera.fov).toBe(60);
+      walk.update("firstPerson", "#536bd6", true, { playing: true });
+      expect(walk.camera.fov).toBe(62);
+      expect(third.clone().sub(walk.camera.position).toArray()).toEqual([
+        expect.closeTo(0, 4), expect.closeTo(1.85, 4), expect.closeTo(7.3, 4)
+      ]);
+    } finally { walk.dispose(); }
+  });
+
+  test("left-drag uses the demo gain and slop without capturing the mouse cursor", () => {
+    const { walk, container } = setup([], "climbing", { dragLook: () => true });
+    const canvas = container.appendChild(document.createElement("canvas"));
+    canvas.setPointerCapture = jest.fn();
+    canvas.hasPointerCapture = () => false;
+    container.requestPointerLock = jest.fn();
+    const pointer = { currentTarget: canvas, button: 0, pointerType: "mouse", pointerId: 1, clientX: 100, clientY: 100 };
+    try {
+      walk.update("firstPerson", "#536bd6", true, { playing: true });
+      const direction = () => walk.camera.getWorldDirection(new THREE.Vector3());
+      const start = direction();
+      walk.onMove({ ...pointer, clientX: 160 });
+      expect(direction().distanceTo(start)).toBeCloseTo(0);
+      walk.onDown(pointer);
+      walk.onMove({ ...pointer, clientX: 104 });
+      expect(direction().distanceTo(start)).toBeCloseTo(0);
+      walk.onMove({ ...pointer, clientX: 200, clientY: 120 });
+      expect(Math.atan2(direction().x, -direction().z)).toBeCloseTo(0.6);
+      expect(Math.asin(direction().y)).toBeCloseTo(-0.1);
+      walk.onUp({ ...pointer, clientX: 200, clientY: 120, type: "pointerup" });
+      expect(container.requestPointerLock).not.toHaveBeenCalled();
+    } finally { walk.dispose(); }
+  });
+
+  test("backpedaling turns the avatar toward travel without turning the camera", () => {
+    const { scene, walk, container } = setup([], "climbing", { dragLook: () => true });
+    try {
+      walk.setPlayerAppearance(AVATAR_BASIC_APPEARANCE);
+      walk.update("thirdPerson", "#536bd6", true, { playing: true });
+      const avatar = scene.getObjectByName("player-avatar");
+      expect(avatar.rotation.y).toBeCloseTo(Math.PI);
+      const orientation = walk.camera.quaternion.clone();
+      container.dispatchEvent(new KeyboardEvent("keydown", { key: "s", code: "KeyS" }));
+      advance(40);
+      expect(avatar.rotation.y).toBeCloseTo(0);
+      expect(walk.camera.quaternion.angleTo(orientation)).toBeCloseTo(0);
+      container.dispatchEvent(new KeyboardEvent("keyup", { key: "s", code: "KeyS" }));
+      expect(avatar.rotation.y).toBeCloseTo(0);
+    } finally { walk.dispose(); }
+  });
+
+  test("arrow keys strafe just like WASD in visit mode", () => {
+    const { walk, container } = setup([], "climbing", { dragLook: () => true });
+    try {
+      walk.update("firstPerson", "#536bd6", true, { playing: true });
+      const start = walk.camera.position.clone(), direction = walk.camera.quaternion.clone();
+      container.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", code: "ArrowRight" }));
+      advance(40);
+      expect(walk.camera.position.x - start.x).toBeCloseTo(3.25 * 0.04);
+      expect(walk.camera.position.z).toBeCloseTo(start.z);
+      expect(walk.camera.quaternion.angleTo(direction)).toBeCloseTo(0);
+    } finally { walk.dispose(); }
+  });
+});

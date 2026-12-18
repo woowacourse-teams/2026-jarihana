@@ -21,6 +21,11 @@ import { createRoomPlayEffects } from "./roomPlayEffects.js";
 import { attackGesture, samplePlayPose } from "./snowAvatarPose.js";
 import { createRoomFootstepAudio, isSnowFootstepAt } from "./roomFootstepAudio.js";
 
+// Match the winter village demo's walk, drag and vertical camera angles.
+const WINTER_VISIT = Object.freeze({
+  walkSpeed: 3.25, sprintSpeed: 5.4, yawPerPixel: 0.006, pitchPerPixel: 0.005,
+  pitchMin: -0.49, pitchMax: 0.299, shoulderDistance: 7.3, shoulderHeight: 3.3
+});
 const WALK_VIEWS = new Set(["firstPerson", "thirdPerson"]);
 const SPRINT_KEYS = new Set(["ShiftLeft", "ShiftRight"]);
 // Chromium rejects pointer lock for 1250 ms after its native Escape unlock.
@@ -50,6 +55,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
   let hoverViewport = null;
   let position = { ...roomSpawn(getRoom()) };
   let yaw = 0;
+  let travelFacing;
   let pitch = 0;
   let fireworkLook;
   let maxLookUpPitch = 1.1;
@@ -147,6 +153,12 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
   const coarsePointer = window.matchMedia?.("(pointer: coarse)");
 
   const active = () => WALK_VIEWS.has(view);
+  const winterVisit = () => playMode && dragLook();
+  const minimumPitch = () => winterVisit() ? WINTER_VISIT.pitchMin : -0.7;
+  function updateWalkProjection() {
+    camera.fov = winterVisit() && view === "thirdPerson" ? (camera.aspect < 0.85 ? 60 : 50) : 62;
+    camera.updateProjectionMatrix();
+  }
   const acceptsInput = () => active() && controlsEnabled && !inputBlocked;
   const running = () => sprintKeys.size > 0 || stick?.running;
   const hasMotion = () => jumpVelocity !== 0 || jumpHeight > 0 || keys.size > 0 || stepUntil > 0 || Boolean(stick || walkStep || approaching) ||
@@ -317,6 +329,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
     position = arrival || (!legal(start) && alternative()) || { ...start };
     distanceSinceFootstep = 0;
     yaw = 0;
+    travelFacing = undefined;
     pitch = arrival ? 0.21 : 0;
   }
 
@@ -719,7 +732,8 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
   }
 
   function currentLocomotion() {
-    const translating = [...keys].some((key) => WALK_KEYS.has(key) || key === "ArrowUp" || key === "ArrowDown") || Boolean(stick || approaching || walkStep) || stepUntil > 0;
+    const translating = [...keys].some((key) => WALK_KEYS.has(key) || key === "ArrowUp" || key === "ArrowDown" ||
+      (winterVisit() && (key === "ArrowLeft" || key === "ArrowRight"))) || Boolean(stick || approaching || walkStep) || stepUntil > 0;
     return jumpHeight ? "jumping" : translating ? running() ? "running" : "walking" : "idle";
   }
 
@@ -783,16 +797,22 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
     }
     avatar.position.set(location.x, (location.y || 0) + jumpHeight, location.z);
     avatar.scale.setScalar(fit?.scale ?? 1);
-    avatar.rotation.y = Math.PI - (fit?.yaw ?? yaw);
+    avatar.rotation.y = fit || !winterVisit() || practiceGesture || snowPose
+      ? Math.PI - (fit?.yaw ?? yaw)
+      : travelFacing ?? Math.PI - yaw;
     avatar.visible = view === "thirdPerson";
     const eye = new THREE.Vector3(location.x, (location.y || 0) + jumpHeight + (fit ? 1.16 * fit.scale : PLAYER.eyeHeight), location.z);
     if (view === "firstPerson") {
       camera.position.copy(eye);
       aimFirstPerson();
     } else {
-      const desired = eye.clone().addScaledVector(forward, (seated ? 3.1 : -4.3) * Math.cos(pitch));
+      const demoChase = winterVisit() && !seated;
+      const desired = demoChase
+        ? new THREE.Vector3(location.x, floorHeight + jumpHeight + WINTER_VISIT.shoulderHeight - pitch * 6, location.z)
+          .addScaledVector(forward, -WINTER_VISIT.shoulderDistance)
+        : eye.clone().addScaledVector(forward, (seated ? 3.1 : -4.3) * Math.cos(pitch));
       if (seated) desired.addScaledVector(new THREE.Vector3(Math.cos(yaw), 0, Math.sin(yaw)), 1.75);
-      desired.y += (seated ? 0.8 : 1.5) - Math.sin(pitch) * 3;
+      if (!demoChase) desired.y += (seated ? 0.8 : 1.5) - Math.sin(pitch) * 3;
       desired.y = Math.max(floorHeight + 0.65, desired.y);
       const direction = desired.clone().sub(eye).normalize();
       let distance = eye.distanceTo(desired);
@@ -814,6 +834,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
       }
       camera.position.copy(eye).addScaledVector(direction, distance);
       if (seated) camera.lookAt(eye.x, eye.y - 0.35, eye.z);
+      else if (demoChase) camera.lookAt(new THREE.Vector3(location.x, floorHeight + jumpHeight + 1.62, location.z).add(forward));
       else camera.lookAt(eye.clone().addScaledVector(forward, 0.5));
       avatar.visible = distance > 0.8;
     }
@@ -921,10 +942,14 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
     const length = Math.hypot(forward, sideways) || 1;
     const floor = position.y ?? 0;
     const feet = floor + jumpHeight;
+    const from = position;
     position = moveWalker(position, {
       x: (Math.sin(yaw) * forward + Math.cos(yaw) * sideways) * distance / length,
       z: (-Math.cos(yaw) * forward + Math.sin(yaw) * sideways) * distance / length
     }, getRoom(), trace, jumpHeight > 0 ? feet : undefined);
+    if (winterVisit() && Math.hypot(position.x - from.x, position.z - from.z) > 0.001) {
+      travelFacing = Math.atan2(position.x - from.x, position.z - from.z);
+    }
     if (jumpHeight > 0 || Math.abs(position.y - floor) > WALK_STEP_HEIGHT) jumpHeight = Math.max(0, feet - position.y);
   }
 
@@ -973,12 +998,14 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
         position = next;
       }
     }
-    yaw += (has("ArrowRight") - has("ArrowLeft")) * elapsed * 1.7;
-    const forward = has("KeyW") + has("ArrowUp") - has("KeyS") - has("ArrowDown") + (stick?.forward ?? 0);
-    const sideways = has("KeyD") - has("KeyA") + (stick?.sideways ?? 0);
+    const demo = winterVisit();
+    if (!demo) yaw += (has("ArrowRight") - has("ArrowLeft")) * elapsed * 1.7;
+    const forward = (has("KeyW") || has("ArrowUp")) - (has("KeyS") || has("ArrowDown")) + (stick?.forward ?? 0);
+    const sideways = (has("KeyD") || (demo && has("ArrowRight"))) - (has("KeyA") || (demo && has("ArrowLeft"))) + (stick?.sideways ?? 0);
     if (forward || sideways) {
       walkStep = undefined;
-      const speed = PLAYER.speed * Math.min(1, Math.hypot(forward, sideways)) * (running() ? 1.7 : 1);
+      const pace = demo ? (running() ? WINTER_VISIT.sprintSpeed : WINTER_VISIT.walkSpeed) : PLAYER.speed * (running() ? 1.7 : 1);
+      const speed = pace * Math.min(1, Math.hypot(forward, sideways));
       move(forward, sideways, speed * elapsed);
     } else if (walkStep) {
       const distance = Math.min(walkStep.remaining, PLAYER.speed * elapsed);
@@ -1018,7 +1045,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
       }
       return;
     }
-    if (event.key === "Enter") {
+    if (event.key === "Enter" && !dragLook()) {
       event.preventDefault();
       if (!event.repeat) lockPointer();
       return;
@@ -1073,7 +1100,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
 
   function startMoving(event) {
     event.preventDefault();
-    if (waitingForSeat && event.code !== "ArrowLeft" && event.code !== "ArrowRight") return;
+    if (waitingForSeat && (winterVisit() || (event.code !== "ArrowLeft" && event.code !== "ArrowRight"))) return;
     fireworkLook = undefined;
     if (event.repeat && !keys.has(event.code)) return;
     keys.add(event.code);
@@ -1182,7 +1209,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
     }
     if (handlePlayKey(event)) return;
     if (SPRINT_KEYS.has(event.code)) sprintKeys.add(event.code);
-    if (WALK_KEYS.has(event.code)) startMoving(event);
+    if ((winterVisit() ? MOVEMENT_KEYS : WALK_KEYS).has(event.code)) startMoving(event);
   }
 
   function onFocusIn(event) {
@@ -1203,8 +1230,8 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
     if (!dx && !dy) return;
     if (approaching) return;
     fireworkLook = undefined;
-    yaw += dx * 0.005;
-    pitch = Math.max(-0.7, Math.min(maxLookUpPitch, pitch - dy * 0.004));
+    yaw += dx * (winterVisit() ? WINTER_VISIT.yawPerPixel : 0.005);
+    pitch = THREE.MathUtils.clamp(pitch - dy * (winterVisit() ? WINTER_VISIT.pitchPerPixel : 0.004), minimumPitch(), maxLookUpPitch);
     syncCamera(true);
   }
   function onMouseLook(event) {
@@ -1294,7 +1321,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
         const deltaYaw = Math.atan2(dx, -dz) - yaw;
         const targetPitch = Math.atan2(target.y - camera.position.y, Math.hypot(dx, dz));
         yaw += Math.atan2(Math.sin(deltaYaw), Math.cos(deltaYaw)) * blend;
-        pitch += (Math.max(-.7, Math.min(maxLookUpPitch, targetPitch)) - pitch) * blend;
+        pitch += (THREE.MathUtils.clamp(targetPitch, minimumPitch(), maxLookUpPitch) - pitch) * blend;
       } else if (fireworkLook.lastFrame === undefined) {
         if (time >= fireworkLook.expiresAt) fireworkLook = undefined;
         return;
@@ -1454,18 +1481,17 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
       if (playing && WALK_VIEWS.has(nextView) && (!wasActive || !playMode) && !wantsPointerLock && !hoverLook) {
         selectingWithMouse = true;
       }
+      const resetPitch = winterVisit() && playing && wasActive && WALK_VIEWS.has(nextView) && nextView !== view;
       playMode = playing;
       view = nextView;
+      if (resetPitch) pitch = 0;
       const room = getRoom();
       const template = `${room.template}:${geometryVersion(room)}`;
       const hasChristmasScenery = Boolean(getRoomLayout(room).christmasScenery);
-      maxLookUpPitch = hasChristmasScenery && view === "firstPerson" ? 1.48 : 1.1;
-      pitch = Math.min(pitch, maxLookUpPitch);
-      const far = hasChristmasScenery ? 480 : 120;
-      if (camera.far !== far) {
-        camera.far = far;
-        camera.updateProjectionMatrix();
-      }
+      maxLookUpPitch = winterVisit() ? WINTER_VISIT.pitchMax : hasChristmasScenery && view === "firstPerson" ? 1.48 : 1.1;
+      pitch = THREE.MathUtils.clamp(pitch, minimumPitch(), maxLookUpPitch);
+      camera.far = hasChristmasScenery ? 480 : 120;
+      updateWalkProjection();
       if (!active() || !interactive || room.items !== furniture || enteringFromWeb) {
         const hadInteraction = menu || nearby || feedback || held;
         if (enteringFromWeb || (!keepPose && (!active() || room.items !== furniture))) { stand(); setHeld(null); }
@@ -1501,7 +1527,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
       syncCamera();
       if (!wasActive || enteringFromWeb) publishInteraction();
     },
-    resize(width, height) { camera.aspect = width / height; camera.updateProjectionMatrix(); if (active()) syncCamera(); },
+    resize(width, height) { camera.aspect = width / height; updateWalkProjection(); if (active()) syncCamera(); },
     setStick(forward, sideways, running = false) {
       if (forward || sideways) {
         if (waitingForSeat || waitForStickRelease) { waitForStickRelease = true; return; }
@@ -1570,7 +1596,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
       if (action === "turnLeft") yaw -= Math.PI / 9;
       if (action === "turnRight") yaw += Math.PI / 9;
       if (action === "lookUp") pitch = Math.min(maxLookUpPitch, pitch + 0.18);
-      if (action === "lookDown") pitch = Math.max(-0.7, pitch - 0.18);
+      if (action === "lookDown") pitch = Math.max(minimumPitch(), pitch - 0.18);
       if (action === "reset") { stop(); stand(); spawn(); }
       syncCamera(action !== "reset");
     },
@@ -1583,6 +1609,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
         }
         return true;
       }
+      if (!touch && dragLook() && event.button !== 0) return true;
       const target = event.button === 0 && !pointerLocked && !menu ? interactionAtPointer(event) : null;
       if (!target?.aimedSeat && !dragLook() && target?.christmasKind !== "letter" && !selectingWithMouse && activatePrimary(event)) return true;
       if (target?.aimedSeat) event.currentTarget.setAttribute?.("data-ph-capture-attribute-action", "space_seat_sit");

@@ -31,7 +31,7 @@ export function ClubhouseControlGuide({ onClose, onSkip = onClose, dragLook }) {
   const copy = touch
     ? first ? "화면 왼쪽에 손을 대면 조이스틱이 나타나요. 가고 싶은 쪽으로 밀어 보세요."
       : "오른쪽 빈 화면을 드래그하면 시선이 돌아가요. 물건 가까이에서는 화면에 뜨는 행동 버튼을 눌러요."
-    : first ? "W · A · S · D로 걷고 Shift를 함께 누르면 달려요. Space로 점프해요."
+    : first ? `WASD${dragLook ? "나 방향키" : ""}로 걷고 Shift를 함께 누르면 달려요. Space로 점프해요.`
       : dragLook ? "빈 화면을 드래그해서 시선을 돌려요. 물건 가까이에서는 화면의 버튼이나 E 키로 행동해요."
         : "빈 화면을 한 번 클릭하고 마우스를 움직여 둘러봐요. E로 행동하고 Q를 누르면 커서가 나타나요.";
 
