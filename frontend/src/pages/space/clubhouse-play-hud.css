@@ -90,9 +90,10 @@
   --media-control-trim: 1px;
   --media-art-slot: 38px;
   --media-track-gap: 6px;
+  --media-track-min: calc(var(--media-button) + 18px);
   --media-row-gap: 2px;
   --media-fixed-width: calc(2 * var(--media-pad) + var(--media-art-slot) + var(--media-track-gap) + 4 * var(--media-button));
-  --media-track: clamp(28px, calc(var(--clubhouse-view-width, 100vw) - 2 * var(--clubhouse-edge) - var(--media-fixed-width)), 144px);
+  --media-track: clamp(var(--media-track-min), calc(var(--clubhouse-view-width, 100vw) - 2 * var(--clubhouse-edge) - var(--media-fixed-width)), 144px);
   position: relative;
   display: flex;
   align-items: center;
@@ -108,9 +109,6 @@
 .clubhouse-music__bar[data-open] {
   width: calc(var(--media-fixed-width) + var(--media-track));
   height: calc(var(--media-play-height) + var(--media-volume-height) + var(--media-row-gap) + 2 * var(--media-block-pad));
-}
-.clubhouse-music__bar[data-open]:not(:has(.clubhouse-media-transport__play)) {
-  height: var(--clubhouse-action-size);
 }
 @media (pointer: coarse) {
   .clubhouse-music__bar {
@@ -154,9 +152,11 @@
 .clubhouse-music__controls {
   position: absolute;
   inset: 0 calc(var(--media-button) + var(--media-pad)) 0 0;
-  display: flex;
-  align-items: center;
-  padding-left: calc(var(--media-pad) + var(--media-art-slot));
+  display: grid;
+  grid-template-rows: var(--media-play-height) var(--media-volume-height);
+  align-content: center;
+  row-gap: var(--media-row-gap);
+  padding-inline: calc(var(--media-pad) + var(--media-art-slot)) var(--media-track-gap);
   opacity: 0;
   pointer-events: none;
   transition: opacity 90ms ease-out;
@@ -175,7 +175,7 @@
   font-size: 12px;
   line-height: 1.2;
 }
-:is(.clubhouse-music__bar, .youtube-watch__controls):has(.clubhouse-media-transport__play) .clubhouse-music__track {
+.youtube-watch__controls:has(.clubhouse-media-transport__play) .clubhouse-music__track {
   grid-template-rows: var(--media-play-height, var(--media-button)) var(--media-volume-height, var(--media-button));
   align-items: center;
   row-gap: var(--media-row-gap, 2px);
@@ -192,6 +192,40 @@
 .clubhouse-media-transport__play {
   display: flex;
   justify-content: center;
+}
+
+/* Both widget rows use the same split so seek and volume line up. */
+.clubhouse-music__controls > :is(.clubhouse-music__track, .clubhouse-media-transport) {
+  display: grid;
+  grid-template-columns: calc(3 * var(--media-button)) minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--media-track-gap);
+  width: auto;
+  min-width: 0;
+  margin: 0;
+}
+.clubhouse-music__controls > .clubhouse-music__track { grid-row: 1; }
+.clubhouse-music__controls > .clubhouse-media-transport { grid-row: 2; }
+.clubhouse-music__controls .clubhouse-media-volume {
+  grid-column: 2;
+  min-width: 0;
+}
+.space-studio .clubhouse-music__controls .clubhouse-media-volume input[type="range"] {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+}
+.clubhouse-music__controls .clubhouse-media-transport__play { justify-content: flex-start; }
+.clubhouse-music__controls .clubhouse-media-transport__play .group-music__icon-button {
+  height: var(--media-volume-height);
+}
+.clubhouse-music__controls .youtube-watch__hud-track { overflow: visible; }
+.clubhouse-music__controls .youtube-watch__hud-track strong { display: block; }
+.clubhouse-music__controls .clubhouse-media-scrubber { grid-column: 2; }
+.clubhouse-music__controls .youtube-watch__hud-feedback {
+  position: absolute;
+  inset: calc(100% + 6px) 0 auto auto;
+  z-index: 4;
 }
 
 .clubhouse-media-transport .group-music__icon-button {
@@ -253,7 +287,7 @@
   cursor: ew-resize;
 }
 :is(.space-studio, .youtube-watch)
-  :is(.clubhouse-music__bar, .youtube-watch__controls):has(.clubhouse-media-transport__play)
+  .youtube-watch__controls:has(.clubhouse-media-transport__play)
   .clubhouse-media-scrubber input[type="range"] {
   height: var(--media-volume-height, var(--media-button));
   min-height: var(--media-volume-height, var(--media-button));
@@ -344,7 +378,7 @@
 @media (max-width: 410px) { .clubhouse-media-time { display: none; } }
 /* Leave room for the centered event board when the stage is constrained. */
 .space-studio__stage:has(> .christmas-progress) .clubhouse-music__bar {
-  --media-track: clamp(28px, calc(var(--clubhouse-view-width) / 2 - var(--clubhouse-edge) - var(--media-fixed-width) - 140px), 144px);
+  --media-track: clamp(var(--media-track-min), calc(var(--clubhouse-view-width) / 2 - var(--clubhouse-edge) - var(--media-fixed-width) - 140px), 144px);
 }
 
 .clubhouse-play-hud__view-tools .nearby-media {

@@ -50,6 +50,21 @@
   color: inherit;
   cursor: pointer;
 }
+/* Keep the action readable when the immersive HUD inherits light text. */
+.room-canvas__shared-tools .room-canvas__shared-action {
+  border-color: var(--christmas-hud-line, #d8d3e0);
+  background: var(--christmas-hud-raised, #fff);
+  color: var(--christmas-hud-text, #363341);
+}
+@media (hover: hover) {
+  .room-canvas__shared-tools .room-canvas__shared-action:hover {
+    background: var(--christmas-hud-surface, #f4f1f6);
+  }
+}
+.room-canvas__shared-tools .room-canvas__shared-action:focus-visible {
+  outline: 2px solid var(--christmas-hud-gold-hover, #574664);
+  outline-offset: 2px;
+}
 .room-canvas__shared-tools:has(.room-canvas__play-slots) { width: max-content; }
 .room-canvas__shared-tools button {
   display: inline-flex;
