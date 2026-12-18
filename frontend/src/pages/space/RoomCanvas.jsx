@@ -394,7 +394,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
         role={interactive ? "application" : "img"} tabIndex={interactive ? 0 : cameraFlight && view === "firstPerson" ? -1 : undefined}
         aria-roledescription={!interactive ? "3D 공간 미리보기" : walking || !editable ? "3D 공간 둘러보기" : "3D 공간 편집기"}
         title={preview && interactive ? PREVIEW_CONTROLS : undefined}
-        aria-label={!interactive ? "모임 아지트 미리보기." : preview ? `모임 아지트 미리보기. ${PREVIEW_CONTROLS}` : walking ? `모임 공간 둘러보기. WASD${dragLook && playMode ? "나 방향키" : ""}로 이동, Shift와 함께 누르면 달리기, Space로 점프하세요. E로 앉기, 일어서기 또는 가까운 물건 사용, 숫자키로 자세나 행동 선택, R로 소품 내려놓기. 손에 든 음식이나 음료는 마우스 왼쪽 클릭으로 먹거나 마시고, 카메라는 사진을 찍어요. ${dragLook ? "빈 곳을 드래그해서 둘러보세요." : "Q를 누르면 커서가 나타나요. 빈 곳을 클릭하면 다시 둘러볼 수 있어요."} ${roomChatEnabled ? "Enter로 아지트 대화를 열어요." : dragLook ? "" : "Enter로도 시선 조작을 시작할 수 있어요."} 터치 화면에서는 드래그하고 행동 버튼을 누르세요.` :
+        aria-label={!interactive ? "모임 아지트 미리보기." : preview ? `모임 아지트 미리보기. ${PREVIEW_CONTROLS}` : walking ? `모임 공간 둘러보기. WASD${dragLook && playMode ? "나 방향키" : ""}로 이동, Shift와 함께 누르면 달리기, Space로 점프하세요. E로 앉기, 일어서기 또는 가까운 물건 사용, 숫자키로 자세나 행동 선택, R로 소품 내려놓기. 손에 든 음식이나 음료는 마우스 왼쪽 클릭으로 먹거나 마시고, 카메라는 사진을 찍어요. ${dragLook ? touch ? "빈 곳을 드래그해서 둘러보세요." : "빈 곳을 드래그하거나 마우스로 둘러보기 버튼을 누르세요. Q로 커서를 표시해요." : "Q를 누르면 커서가 나타나요. 빈 곳을 클릭하면 다시 둘러볼 수 있어요."} ${roomChatEnabled ? "Enter로 아지트 대화를 열어요." : dragLook ? "" : "Enter로도 시선 조작을 시작할 수 있어요."} 터치 화면에서는 드래그하고 행동 버튼을 누르세요.` :
           editable ? "모임 공간. 빈 공간 드래그로 회전, 우클릭 또는 Shift와 드래그로 화면 이동, 휠로 확대·축소하세요. 가구는 드래그하거나 목록에서 선택한 뒤 방향키로 이동하세요. Escape는 선택 해제입니다." : "모임 공간 둘러보기. 드래그로 회전, 우클릭 또는 Shift와 드래그로 화면 이동, 휠로 확대·축소하세요. 추억 액자를 눌러 읽거나 1인칭과 3인칭으로 걸어 보세요."}
         data-ph-capture-attribute-action={interactive ? walking ? "space_walk_look" : "space_object_select" : undefined}
         onKeyDown={interactive && !preview ? (event) => {
@@ -425,7 +425,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
       {walkingReady && playMode && interaction?.feedback && interaction.feedbackKind === "snowball-return" && (
         <div className="room-canvas__snowball-return" aria-hidden="true" />
       )}
-      {walkingReady && !menu && !dragLook && (
+      {walkingReady && !menu && (!dragLook || (playMode && !touch)) && (
         <div className="space-studio__look-mode">
           {hasMouseLook ? (
             <span role="status"><Mouse size={17} aria-hidden="true" /><span><kbd>Q</kbd>를 누르면 커서가 나타나요</span></span>
@@ -434,7 +434,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
           ) : (
             <button type="button" data-ph-capture-attribute-action="space_walk_lock_pointer"
               onClick={() => scene.current?.command("lockPointer")}>
-              <MousePointerClick size={17} aria-hidden="true" />{playMode ? "클릭해서 둘러보기" : "시선 조작 시작"}
+              <MousePointerClick size={17} aria-hidden="true" />{playMode ? dragLook ? "마우스로 둘러보기" : "클릭해서 둘러보기" : "시선 조작 시작"}
             </button>
           )}
         </div>

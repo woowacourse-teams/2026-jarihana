@@ -218,7 +218,7 @@ export default function ClubhousePlayHud({
           <dd><span className="clubhouse-play-hud__keyboard-copy">WASD{dragLook && "나 방향키"}로 걷고 Shift를 누르면 달려요. Space로 점프해요.</span>
             <span className="clubhouse-play-hud__touch-copy">왼쪽 조이스틱을 밀어 걸어요. 끝까지 밀면 달려요.</span></dd>
           <dt>둘러보기</dt><dd>{dragLook
-            ? "빈 곳을 끌어 시선을 돌려요."
+            ? touch ? "빈 곳을 끌어 시선을 돌려요." : "빈 곳을 드래그하거나 마우스로 둘러보기를 눌러요. Q로 커서를 표시해요."
             : "빈 곳을 한 번 클릭한 뒤 마우스를 움직여 둘러봐요. Q를 누르면 커서가 나타나요."}</dd>
           <dt>상호작용</dt><dd>물건에 다가가 표시된 행동을 누르세요. <span className="clubhouse-play-hud__keyboard-copy">E로도 할 수 있어요.</span></dd>
           <dt>놀이</dt><dd>{roomPlay || practicePlay ? <>눈덩이를 들고 빈 곳을 누르면 던져요. <span className="clubhouse-play-hud__keyboard-copy">H 인사 · 1 맨손 · 2 눈덩이</span></> :

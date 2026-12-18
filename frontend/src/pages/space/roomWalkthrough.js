@@ -234,7 +234,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
   function resumeWalkLook() {
     if (!resumeLookOnFocus || !acceptsInput() || document.hidden || !document.hasFocus() ||
       document.pointerLockElement === container || menu) return;
-    lockPointer({ allowRetry: false });
+    lockPointer({ allowRetry: false, explicit: true });
   }
 
   function onCanvasBlur(event) {
@@ -291,8 +291,8 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
     onPointerLockChange?.("hover");
   }
 
-  function lockPointer({ forVisit = false, allowRetry = true } = {}) {
-    if (dragLook() || inputBlocked || wantsPointerLock || pointerRelockTimer !== undefined || menu || approaching) return;
+  function lockPointer({ forVisit = false, allowRetry = true, explicit = false } = {}) {
+    if ((dragLook() && !explicit) || inputBlocked || wantsPointerLock || pointerRelockTimer !== undefined || menu || approaching) return;
     window.clearTimeout(pointerUnlockTimer);
     resumeLookOnFocus = false;
     container.focus({ preventScroll: true });
@@ -1572,7 +1572,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
       if (action === "greet") { greet(); return; }
       if (action === "cancelInteraction") { closeInteraction(); return; }
       if (menu || approaching) return;
-      if (action === "lockPointer") { lockPointer(); return; }
+      if (action === "lockPointer") { lockPointer({ explicit: true }); return; }
       if (action === "jump") { jump(); return; }
       fireworkLook = undefined;
       const steps = { forward: [1, 0], backward: [-1, 0], left: [0, -1], right: [0, 1] };

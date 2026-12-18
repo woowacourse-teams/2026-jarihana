@@ -2591,6 +2591,49 @@ test.each(["gift", "tree", "snowman"])("Christmas %s interaction releases mouse 
 });
 
 describe("winter demo visit controls", () => {
+  test("third person can enter mouse look without dragging and return to drag mode with Q", () => {
+    const onPointerLockChange = jest.fn();
+    const { walk, container } = setup([], "climbing", { dragLook: () => true, onPointerLockChange });
+    let owner = null;
+    const setOwner = element => {
+      owner = element;
+      document.dispatchEvent(new Event("pointerlockchange"));
+    };
+    Object.defineProperty(document, "pointerLockElement", { configurable: true, get: () => owner });
+    document.exitPointerLock = () => setOwner(null);
+    container.requestPointerLock = jest.fn(() => setOwner(container));
+    const direction = () => walk.camera.getWorldDirection(new THREE.Vector3());
+    const moveMouse = () => {
+      const event = new MouseEvent("mousemove", { bubbles: true });
+      Object.defineProperty(event, "movementX", { value: 30 });
+      container.dispatchEvent(event);
+    };
+    try {
+      walk.update("thirdPerson", "#536bd6", true, { playing: true });
+      const initial = direction();
+      moveMouse();
+      expect(direction()).toEqual(initial);
+      expect(container.requestPointerLock).not.toHaveBeenCalled();
+      walk.command("lockPointer");
+      expect(owner).toBe(container);
+      expect(onPointerLockChange).toHaveBeenLastCalledWith("locked");
+      moveMouse();
+      expect(direction()).not.toEqual(initial);
+      container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyQ" }));
+      expect(owner).toBeNull();
+      expect(onPointerLockChange).toHaveBeenLastCalledWith("free");
+      const afterQ = direction();
+      moveMouse();
+      expect(direction()).toEqual(afterQ);
+      walk.command("lockPointer");
+      expect(owner).toBe(container);
+    } finally {
+      walk.dispose();
+      delete document.pointerLockElement;
+      delete document.exitPointerLock;
+    }
+  });
+
   test("matches the two demo lenses and third-person framing while visiting", () => {
     const { walk } = setup([], "climbing", { dragLook: () => true });
     try {
