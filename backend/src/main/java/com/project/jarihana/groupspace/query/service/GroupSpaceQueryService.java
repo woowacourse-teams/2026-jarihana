@@ -66,7 +66,7 @@ public class GroupSpaceQueryService {
         var ref = room == null ? BlueprintRef.UNSAVED_ROOM
                 : new BlueprintRef(space.blueprintTemplateKey(), space.blueprintVersion());
         var blueprint = blueprints.get(ref);
-        return new GroupSpaceResult(room,
+        return new GroupSpaceResult(blueprint.withFixedSeats(room),
                 space.revision() == null ? 0 : space.revision(),
                 space.role() == GroupMemberRole.LEADER && space.status() == GroupStatus.ACTIVE, space.updatedAt(),
                 blueprint.ref(), blueprint.geometry(), blueprint.spawn(), room == null ? blueprint.defaultRoom() : null,

@@ -216,7 +216,7 @@ textarea {
     border-color: var(--color-brand);
 }
 
-.ui-field__control--underline:focus,
+.ui-field__control--underline:focus-within,
 .ui-field__control--underline:focus-visible {
     border-bottom-color: var(--color-brand);
     box-shadow: none;

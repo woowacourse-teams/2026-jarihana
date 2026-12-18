@@ -77,6 +77,8 @@ for (const width of [360, 768, 1440]) {
     await expect(dialog.locator('[aria-label="하늘 프로필"]')).toHaveText("하");
     await expect(dialog.locator('[aria-label="바다 프로필"]')).toHaveText("바");
     const search = dialog.getByRole("textbox", { name: "회원 이름 검색" });
+    await expect(search).toHaveCSS("border-style", "none none solid");
+    await expect(search).toHaveCSS("border-radius", "0px");
     await search.fill("하늘");
     await expect(dialog.getByRole("checkbox", { name: /노을/ })).toHaveCount(0);
     await selectCandidate(page, dialog, "하늘");

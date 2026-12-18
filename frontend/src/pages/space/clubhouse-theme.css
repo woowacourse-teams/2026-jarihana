@@ -1,0 +1,166 @@
+/* Modal portals are siblings of the app, so they inherit the same HUD palette from body. */
+body:has(.group-clubhouse--expanded) {
+  --clubhouse-ink: #452e2b;
+  --clubhouse-muted: #79605a;
+  --clubhouse-accent: #973c26;
+  --clubhouse-mark: #e6724f;
+  --clubhouse-highlight: #ffce68;
+  --clubhouse-seat-ring: #ff7348;
+  --clubhouse-pressed: #f8d69c;
+  --clubhouse-hover: var(--clubhouse-subtle);
+  --clubhouse-on-highlight: #492810;
+  --clubhouse-surface: #fff9eb;
+  --clubhouse-panel: #fff9eb;
+  --clubhouse-subtle: #f4ead6;
+  --clubhouse-line: #5c351b21;
+  --clubhouse-stroke: 2px;
+  --clubhouse-outline: var(--clubhouse-stroke) solid #744b37;
+  --clubhouse-shadow: 0 4px #895e46, 0 9px 20px #56342238;
+  --clubhouse-radius: 32px;
+  --clubhouse-control-radius: 22px;
+  --clubhouse-dialog-radius: 34px;
+  --clubhouse-danger: #612f34;
+  --clubhouse-danger-line: #ffb7a7;
+  --clubhouse-danger-soft: #f9e4df;
+  --clubhouse-scrim: #111b354d;
+  --clubhouse-close: var(--clubhouse-subtle);
+  --clubhouse-weight: 800;
+}
+
+body:has(.group-clubhouse--expanded[data-hud-layout="a"]) {
+  --clubhouse-ink: #152f37;
+  --clubhouse-muted: #526771;
+  --clubhouse-accent: #107269;
+  --clubhouse-mark: #177e73;
+  --clubhouse-highlight: #b1f7df;
+  --clubhouse-seat-ring: #25eace;
+  --clubhouse-pressed: var(--clubhouse-highlight);
+  --clubhouse-on-highlight: #103e38;
+  --clubhouse-surface: #fffffffa;
+  --clubhouse-panel: #fff;
+  --clubhouse-subtle: #eff4f5;
+  --clubhouse-line: #152e391a;
+  --clubhouse-stroke: 1px;
+  --clubhouse-outline: var(--clubhouse-stroke) solid #ffffffab;
+  --clubhouse-shadow: 0 3px 4px #18284a12, 0 9px 32px #1b2b5024;
+  --clubhouse-radius: 24px;
+  --clubhouse-control-radius: 16px;
+  --clubhouse-dialog-radius: 30px;
+  --clubhouse-close: transparent;
+  --clubhouse-weight: 750;
+}
+
+body:has(.group-clubhouse--expanded[data-hud-layout="b"]) {
+  --clubhouse-ink: #f8faff;
+  --clubhouse-danger-ink: #ffd2d9;
+  --clubhouse-danger-soft: #512c40;
+  --clubhouse-muted: #c2c9df;
+  --clubhouse-accent: #e2ff90;
+  --clubhouse-mark: #d5f883;
+  --clubhouse-highlight: #d5f883;
+  --clubhouse-seat-ring: #c4fc54;
+  --clubhouse-pressed: #455570;
+  --clubhouse-on-highlight: #203116;
+  --clubhouse-surface: #17213bf5;
+  --clubhouse-panel: #19223a;
+  --clubhouse-subtle: #2b3650;
+  --clubhouse-line: #ffffff26;
+  --clubhouse-stroke: 1px;
+  --clubhouse-outline: var(--clubhouse-stroke) solid #e9f1ff40;
+  --clubhouse-shadow: 0 5px 25px #0c113343;
+  --clubhouse-dialog-shadow: 0 10px 50px #080c2955;
+  --clubhouse-radius: 16px;
+  --clubhouse-control-radius: 11px;
+  --clubhouse-dialog-radius: 22px;
+  --clubhouse-close: transparent;
+  --clubhouse-weight: 750;
+  --clubhouse-title: var(--clubhouse-highlight);
+  --clubhouse-scheme: dark;
+}
+
+/* D shares C's cream palette, with a stronger amber hover. */
+body:has(.group-clubhouse--expanded[data-hud-layout="d"]) {
+  --clubhouse-hover: #ffe2a5;
+  --clubhouse-seat-ring: #ffab16;
+  --clubhouse-pressed: #ffca6a;
+}
+
+body:has(.group-clubhouse--expanded[data-hud-layout="e"]) {
+  --clubhouse-ink: var(--christmas-hud-text);
+  --clubhouse-muted: #dfd2b8;
+  --clubhouse-accent: var(--christmas-hud-gold);
+  --clubhouse-title: var(--clubhouse-accent);
+  --clubhouse-mark: #ffaca3;
+  --clubhouse-highlight: var(--christmas-hud-gold);
+  --clubhouse-seat-ring: #28f2ca;
+  --clubhouse-on-highlight: #192b26;
+  --clubhouse-panel: #102125;
+  --clubhouse-surface: var(--christmas-hud-surface);
+  --clubhouse-subtle: var(--christmas-hud-raised);
+  --clubhouse-pressed: #3e6559;
+  --clubhouse-line: var(--christmas-hud-line);
+  --clubhouse-stroke: 1px;
+  --clubhouse-outline: var(--clubhouse-stroke) solid var(--clubhouse-line);
+  --clubhouse-shadow: var(--christmas-hud-shadow), inset 0 1px #fff3cb1a;
+  --clubhouse-radius: 16px;
+  --clubhouse-control-radius: 12px;
+  --clubhouse-dialog-radius: 18px;
+  --clubhouse-danger: #843a35;
+  --clubhouse-danger-soft: #502f30;
+  --clubhouse-danger-ink: #ffcdc0;
+  --clubhouse-weight: 750;
+  --clubhouse-scheme: dark;
+}
+
+/* Concentric corners. The inset includes the group's outline and padding. */
+:where(.clubhouse-editor-save, .clubhouse-editor-dock, .clubhouse-editor-zoom,
+  .clubhouse-play-hud__dock, .clubhouse-play-tools__choices,
+  .clubhouse-menu-segments, .group-clubhouse--expanded .christmas-progress,
+  .space-studio--immersive-editor .space-studio__dock, .room-chat--open) {
+  --clubhouse-control-radius: max(0px, var(--clubhouse-radius) - var(--clubhouse-inset));
+}
+
+/* Map both button systems at their common boundary, including dialogs outside the scene. */
+body:has(.group-clubhouse--expanded) :is(
+  .group-clubhouse[data-hud-layout] .space-studio, .ui-dialog.clubhouse-dialog,
+  .christmas-tree-dialog, .tree-crew-note, .tree-decoration-confirm, .group-music--expanded
+) {
+  --studio-panel: var(--clubhouse-panel);
+  --studio-panel-inset: var(--clubhouse-subtle);
+  --studio-line: var(--clubhouse-line);
+  --studio-accent: var(--clubhouse-accent);
+  --studio-accent-hover: var(--clubhouse-accent);
+  --studio-accent-soft: var(--clubhouse-hover);
+  --studio-ink: var(--clubhouse-ink);
+  --studio-muted: var(--clubhouse-muted);
+  --studio-shadow: var(--clubhouse-shadow);
+  --color-brand: var(--clubhouse-highlight);
+  --color-brand-ink: var(--clubhouse-accent);
+  --color-brand-soft: var(--clubhouse-hover);
+  --color-brand-strong: var(--clubhouse-highlight);
+  --color-ink: var(--clubhouse-ink);
+  --color-text-muted: var(--clubhouse-muted);
+  --color-muted-ink: var(--clubhouse-muted);
+  --color-surface: var(--clubhouse-panel);
+  --color-surface-sunken: var(--clubhouse-subtle);
+  color-scheme: var(--clubhouse-scheme, light);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* A filter on the music toggle would anchor the moving thumbnail to the button during a tap. */
+body:has(.group-clubhouse--expanded) :is(.space-studio, .clubhouse-dialog, .christmas-tree-dialog, .group-music--expanded)
+  button:enabled:active:not(.clubhouse-walk-joystick, .room-chat-sheet__backdrop, .clubhouse-music__bar .clubhouse-tool) {
+  transition-duration: 0s;
+  filter: brightness(.88);
+}
+
+body:has(.group-clubhouse--expanded) :is(
+  .clubhouse-menu-back, .clubhouse-menu-row:not([data-exit]), .clubhouse-menu-segments button,
+  .clubhouse-chat-toggle, .clubhouse-tool, .space-studio__asset-collections button, .clubhouse-catalog-back,
+  .space-studio__placement button, .space-studio__item, .ui-dialog.clubhouse-dialog .ui-button--secondary,
+  .space-studio__background-options button, .space-studio__atmosphere-presets button, .space-studio__food-options button, .space-studio__theme,
+  .clubhouse-editor-sections button, .space-studio--immersive-editor .ui-button--tertiary, .space-studio--immersive-editor .space-icon-button
+):enabled:active:not([aria-pressed="true"], .clubhouse-chat-toggle[aria-expanded=false], .clubhouse-editor-submit, .space-icon-button--danger) {
+  background-color: var(--clubhouse-pressed);
+  color: var(--clubhouse-ink);
+}

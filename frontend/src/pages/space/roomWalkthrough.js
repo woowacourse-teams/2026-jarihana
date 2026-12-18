@@ -11,8 +11,8 @@ import { placeSpeechAboveHead } from "./roomSpeech.js";
 import { createCupLift, cupLiftAmount, isCup } from "./cupLift.js";
 import { fitSeatedAvatar } from "./seatedAvatar.js";
 import { consumptionFrame, detectHeldConsumption } from "./heldConsumption.js";
-import { createWalkSeatMarker } from "./walkSeatMarker";
-import { aimedInteraction, nearbyInteraction, nearbySeatInteraction, nearestSeat, SEATED_CHOICES, wallBlocks } from "./walkInteractions";
+import { createWalkSeatMarker, pointedSeat } from "./walkSeatMarker";
+import { aimedInteraction, nearbyInteraction, nearbySeats, nearestSeat, SEATED_CHOICES, wallBlocks } from "./walkInteractions";
 import { portableDefinition } from "../../features/group-space/furnitureCatalog.js";
 import { hasSeatScreenShare, screenSharesOf } from "../../features/group-space/realtime/protocol.js";
 import { availableSeat, sharedInteractionTarget } from "./roomCapabilities.js";
@@ -21,6 +21,11 @@ import { createRoomPlayEffects } from "./roomPlayEffects.js";
 import { attackGesture, samplePlayPose } from "./snowAvatarPose.js";
 import { createRoomFootstepAudio, isSnowFootstepAt } from "./roomFootstepAudio.js";
 
+// Match the winter village demo's walk, drag and vertical camera angles.
+const WINTER_VISIT = Object.freeze({
+  walkSpeed: 3.25, sprintSpeed: 5.4, yawPerPixel: 0.006, pitchPerPixel: 0.005,
+  pitchMin: -0.49, pitchMax: 0.299, shoulderDistance: 7.3, shoulderHeight: 3.3
+});
 const WALK_VIEWS = new Set(["firstPerson", "thirdPerson"]);
 const SPRINT_KEYS = new Set(["ShiftLeft", "ShiftRight"]);
 // Chromium rejects pointer lock for 1250 ms after its native Escape unlock.
@@ -38,17 +43,24 @@ const LOCAL_PLAYER = "visitor";
 const WALK_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]);
 const MOVEMENT_KEYS = new Set([...WALK_KEYS, "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 
-export function createWalkthrough(scene, container, { getRoom, getObstacles, render, onPosition, getInteractionTargets, getChristmasLetterAt, hasChristmasEvent, onInteractionChange, onInteract, onSeatScreenShare, onPointerLockChange, onCapture, prepareAvatarMaterial = () => {}, placeAvatarVideo = () => {} }) {
+export function createWalkthrough(scene, container, { dragLook = () => false, getRoom, getObstacles, render, onPosition, onTravel, getInteractionTargets, getChristmasLetterAt, hasChristmasEvent, onInteractionChange, onInteract, onInteractionShortcut, onSeatScreenShare, onPointerLockChange, onCapture, prepareAvatarMaterial = () => {}, placeAvatarVideo = () => {} }) {
   const camera = new THREE.PerspectiveCamera(62, 1, 0.08, 120);
   const keys = new Set();
   const sprintKeys = new Set();
   const cameraRay = new THREE.Raycaster();
+  const sceneryRay = new THREE.Raycaster();
   const sight = new THREE.Ray();
   const pointerNdc = new THREE.Vector2();
   const hoverNdc = new THREE.Vector2();
-  let hoveringSeat = false;
+  const promptAnchor = new THREE.Vector3();
+  let hoverViewport = null;
   let position = { ...roomSpawn(getRoom()) };
   let yaw = 0;
+  let travelFacing;
+  let visibleFacing;
+  let facingSampleAt;
+  let turningToTravel = false;
+  let visualTraveling = false;
   let pitch = 0;
   let fireworkLook;
   let maxLookUpPitch = 1.1;
@@ -77,7 +89,6 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   let consumption = null;
   let previousState;
   let consuming = false;
-  let targetOutline;
   let seatMarker;
   let approaching = null;
   let seated = null;
@@ -123,6 +134,8 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   const movementPath = [];
   let applyingServer = false;
   let actionPending = false;
+  let waitingForSeat = false;
+  let waitForStickRelease = false;
   let playAction = "PUNCH";
   let playReadyAt = 0;
   let playRecoveryTimer;
@@ -145,13 +158,19 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   const coarsePointer = window.matchMedia?.("(pointer: coarse)");
 
   const active = () => WALK_VIEWS.has(view);
+  const winterVisit = () => playMode && dragLook();
+  const minimumPitch = () => winterVisit() ? WINTER_VISIT.pitchMin : -0.7;
+  function updateWalkProjection() {
+    camera.fov = winterVisit() && view === "thirdPerson" ? (camera.aspect < 0.85 ? 60 : 50) : 62;
+    camera.updateProjectionMatrix();
+  }
   const acceptsInput = () => active() && controlsEnabled && !inputBlocked;
   const running = () => sprintKeys.size > 0 || stick?.running;
   const hasMotion = () => jumpVelocity !== 0 || jumpHeight > 0 || keys.size > 0 || stepUntil > 0 || Boolean(stick || walkStep || approaching) ||
-    cupLiftMoving || consuming || practiceEffectActive || localWaveUntil > 0 ||
+    cupLiftMoving || consuming || practiceEffectActive || localWaveUntil > 0 || Boolean(waveHand) ||
     Boolean(serverEmote && realtime && serverEmote.expiresAt > realtime.store.serverNow());
-  const needsAnimation = () => hasMotion() || locomotionBlend.active ||
-    Boolean(realtime && !seated && lastLocomotion !== "idle" && realtime.connection.ready());
+  const needsAnimation = () => hasMotion() || locomotionBlend.active || turningToTravel ||
+    Boolean(realtime && !seated && !waitingForSeat && lastLocomotion !== "idle" && realtime.connection.ready());
   function releaseDrag() {
     const capture = container.querySelector("canvas");
     const ids = [...waitingTouches.keys()];
@@ -174,7 +193,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     stepUntil = 0;
     walkStep = undefined;
     releaseDrag();
-    hoveringSeat = false;
+    hoverViewport = null;
     jumpHeight = 0;
     jumpVelocity = 0;
     sprintKeys.clear();
@@ -182,6 +201,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     approaching = null;
     const wasStriding = Boolean(stride);
     stride = 0;
+    visualTraveling = false;
     distanceSinceFootstep = 0;
     footsteps.stop();
     sampleLocomotion(locomotionBlend, "idle", performance.now(), true);
@@ -220,7 +240,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   function resumeWalkLook() {
     if (!resumeLookOnFocus || !acceptsInput() || document.hidden || !document.hasFocus() ||
       document.pointerLockElement === container || menu) return;
-    lockPointer({ allowRetry: false });
+    lockPointer({ allowRetry: false, explicit: true });
   }
 
   function onCanvasBlur(event) {
@@ -277,8 +297,8 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     onPointerLockChange?.("hover");
   }
 
-  function lockPointer({ forVisit = false, allowRetry = true } = {}) {
-    if (inputBlocked || wantsPointerLock || pointerRelockTimer !== undefined || menu || approaching) return;
+  function lockPointer({ forVisit = false, allowRetry = true, explicit = false } = {}) {
+    if ((dragLook() && !explicit) || inputBlocked || wantsPointerLock || pointerRelockTimer !== undefined || menu || approaching) return;
     window.clearTimeout(pointerUnlockTimer);
     resumeLookOnFocus = false;
     container.focus({ preventScroll: true });
@@ -315,6 +335,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     position = arrival || (!legal(start) && alternative()) || { ...start };
     distanceSinceFootstep = 0;
     yaw = 0;
+    resetTravelPose();
     pitch = arrival ? 0.21 : 0;
   }
 
@@ -349,7 +370,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     const definition = realtime ? portableDefinition(held) : undefined;
     onInteractionChange?.({ target: nearby, menu, poseChoices: seated ? sharedPoseChoices() : null, held: realtime && !definition ? null : held,
       seatScreen: seatScreenAction(), throwable: Boolean(definition?.throwable), consumable: Boolean(definition?.consumable),
-      camera: Boolean(definition?.camera), shared: Boolean(realtime), pending: actionPending || consuming, feedback, feedbackKind,
+      camera: Boolean(definition?.camera), shared: Boolean(realtime), pending: actionPending || waitingForSeat || consuming, feedback, feedbackKind,
       playAction: canPlay() ? playAction : null, canPracticeSnowball: canPracticePlay(),
       snowballSelected: playAction === "THROW_SNOWBALL",
       playRecovering: performance.now() < playReadyAt });
@@ -434,12 +455,22 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   }
 
   function sharedCommand(command) {
-    if (!realtime || actionPending) return;
+    if (!realtime || actionPending || waitingForSeat) return;
     actionPending = true;
+    if (command.action === "SIT") {
+      // The command result can arrive before the room state that applies the seat.
+      waitingForSeat = true;
+      waitForStickRelease = Boolean(stick);
+      stop();
+    }
     publishInteraction();
     const authority = realtime;
     authority.connection.command(command).catch((error) => {
-      if (disposed || realtime !== authority) return;
+      if (disposed || realtime?.store !== authority.store) return;
+      if (command.action === "SIT") {
+        waitingForSeat = false;
+        scheduleMovementFrame();
+      }
       if (PLAY_ACTION_DURATION_MS[command.action]) {
         clearPlayRecovery();
         if (error.code === "COOLDOWN") return;
@@ -507,46 +538,61 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     sharedPose = "relaxed";
   }
 
-  function interactionForRay(ray, inView = false) {
-    const room = getRoom();
-    const letter = getChristmasLetterAt?.(ray);
-    if (letter && !wallBlocks(room, ray, letter.distance ** 2)) return letter.target;
+  function interactionCandidates() {
+    if (!acceptsInput() || !getInteractionTargets || jumpHeight || approaching || seated) return { interactive: [], seats: [] };
     const targets = getInteractionTargets();
     const state = realtime?.store.getState();
     const interactive = state ? targets.map(target => sharedInteractionTarget(target, state)).filter(Boolean)
       : targets.filter(target => !target.sharedOnly);
-    return aimedInteraction(interactive, position, ray, room) ??
-      (inView && playMode && coarsePointer?.matches ? nearbyInteraction(interactive, position, ray.direction, room) : null) ??
-      (inView ? nearbySeatInteraction(interactive, position, room) : null);
+    const seats = menu ? [] : nearbySeats(interactive, position, getRoom(), Boolean(state));
+    return { interactive, seats };
   }
 
-  function interactionInView() {
+  function interactionForRay(ray, interactive) {
+    const room = getRoom();
+    const letter = getChristmasLetterAt?.(ray);
+    if (letter && !wallBlocks(room, ray, letter.distance ** 2)) return letter.target;
+    return aimedInteraction(interactive, position, ray, room);
+  }
+
+  function interactionInView({ interactive, seats } = interactionCandidates()) {
     if (!acceptsInput() || jumpHeight || approaching) return null;
     if (seated) return seatedTarget;
     if (!getInteractionTargets) return null;
-    if (hoveringSeat && !pointerLocked && !hoverLook) {
+    if (hoverViewport && !pointerLocked && !hoverLook) {
       cameraRay.setFromCamera(hoverNdc, camera);
-      const target = interactionForRay(cameraRay.ray);
-      if (target?.aimedSeat && nearestSeat(target, position, getRoom())) return target;
+      const hovered = pointedSeat(seats, camera, cameraRay.ray, hoverNdc, hoverViewport);
+      if (hovered) return hovered;
     }
     sight.origin.copy(camera.position);
     camera.getWorldDirection(sight.direction);
-    return interactionForRay(sight, true);
+    const target = interactionForRay(sight, interactive) ??
+      (playMode && (dragLook() || coarsePointer?.matches) ? nearbyInteraction(interactive, position, sight.direction, getRoom()) : null) ??
+      seats.find(choice => choice.seatAnchors) ?? null;
+    if (!target?.seatCount) return target;
+    return seats.find(choice => choice.id === target.id && (!target.aimedSeat || choice.aimedSeat === target.aimedSeat)) ?? null;
   }
 
-  function readPointer(event, ndc) {
-    const { width, height, toLocal } = clubhouseViewport(event.currentTarget);
-    if (!width || !height) return false;
+  function readPointer(event, ndc, surface = event.currentTarget) {
+    const viewport = clubhouseViewport(surface);
+    const { width, height, toLocal } = viewport;
+    if (!width || !height) return null;
     const { x, y } = toLocal(event.clientX, event.clientY);
     ndc.set(x / width * 2 - 1, 1 - y / height * 2);
-    return true;
+    return viewport;
   }
 
-  function interactionAtPointer(event) {
-    if (!acceptsInput() || !getInteractionTargets || jumpHeight || approaching || seated || !readPointer(event, pointerNdc)) return null;
+  function interactionAtPointer(event, seatOnly = false) {
+    if (!acceptsInput() || !getInteractionTargets || jumpHeight || approaching || seated) return null;
+    const viewport = readPointer(event, pointerNdc, seatOnly ? container : event.currentTarget);
+    if (!viewport) return null;
     cameraRay.setFromCamera(pointerNdc, camera);
-    const target = interactionForRay(cameraRay.ray);
-    return playMode || target?.aimedSeat ? target : null;
+    const { interactive, seats } = interactionCandidates();
+    const choice = pointedSeat(seats, camera, cameraRay.ray, pointerNdc, viewport);
+    if (choice || seatOnly) return choice;
+    const target = interactionForRay(cameraRay.ray, interactive);
+    // A ray hitting the furniture can suggest a different free seat for E. A tap must be exact.
+    return playMode && !target?.seatCount ? target : null;
   }
 
   function interact(target = interactionInView()) {
@@ -645,35 +691,16 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   }
 
   function jump() {
-    if (jumpHeight || jumpVelocity) return;
+    if (waitingForSeat || jumpHeight || jumpVelocity) return;
     if (realtime && seated) { sharedCommand({ action: "STAND" }); return; }
     stand();
     jumpVelocity = JUMP_SPEED;
     if (!frame) frame = requestAnimationFrame(tick);
   }
 
-  function highlightInteraction(target) {
-    const seat = !menu && target?.aimedSeat;
-    if (seat && !seatMarker) seatMarker = createWalkSeatMarker(scene, container);
-    seatMarker?.update(seat, camera, position, view);
-    if (seat || !playMode || view !== "thirdPerson" || menu || target?.customHighlight || !Number.isFinite(target?.minY)) {
-      if (targetOutline) targetOutline.visible = false;
-      return;
-    }
-    if (!targetOutline) {
-      const box = new THREE.BoxGeometry(1, 1, 1);
-      targetOutline = new THREE.LineSegments(new THREE.EdgesGeometry(box), new THREE.LineBasicMaterial({
-        color: "#fff4cf", opacity: 0.65, transparent: true, depthWrite: false, toneMapped: false
-      }));
-      targetOutline.name = "walk-interaction-highlight";
-      box.dispose();
-      scene.add(targetOutline);
-    }
-    if (targetOutline.visible && targetOutline.userData.target === target) return;
-    targetOutline.userData.target = target;
-    targetOutline.position.set(target.x, (target.minY + target.maxY) / 2, target.z);
-    targetOutline.scale.set(target.width + 0.08, target.maxY - target.minY + 0.08, target.depth + 0.08);
-    targetOutline.visible = true;
+  function updateSeatMarkers(seats = [], target) {
+    if (seats.length && !seatMarker) seatMarker = createWalkSeatMarker(scene, container, hud);
+    seatMarker?.update(seats, menu ? null : target?.aimedSeat, camera, position, view, Boolean(target?.seatAnchors));
   }
 
   function disposeAvatar() {
@@ -711,11 +738,13 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   }
 
   function currentLocomotion() {
-    const translating = [...keys].some((key) => WALK_KEYS.has(key) || key === "ArrowUp" || key === "ArrowDown") || Boolean(stick || approaching || walkStep) || stepUntil > 0;
+    const translating = [...keys].some((key) => WALK_KEYS.has(key) || key === "ArrowUp" || key === "ArrowDown" ||
+      (winterVisit() && (key === "ArrowLeft" || key === "ArrowRight"))) || Boolean(stick || approaching || walkStep) || stepUntil > 0;
     return jumpHeight ? "jumping" : translating ? running() ? "running" : "walking" : "idle";
   }
 
   function sendMovement(locomotion, force = false) {
+    if (waitingForSeat) return false;
     const ground = { x: position.x, y: position.y || 0, z: position.z };
     realtime.onLocalMove?.(ground);
     // A batch can include the landing frame as well as the airborne crossing.
@@ -737,7 +766,50 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     camera.lookAt(x + Math.sin(yaw) * horizontal, y + Math.sin(pitch), z - Math.cos(yaw) * horizontal);
   }
 
-  function syncCamera(moving = false) {
+  function cameraObstacles() {
+    const meshes = [];
+    for (const root of getObstacles()) root.traverseVisible((object) => {
+      if (object.isMesh && !object.userData.walkCameraPassThrough) meshes.push(object);
+    });
+    return meshes;
+  }
+
+  function cameraCutaway() {
+    if (!active() || view !== "thirdPerson" || !winterVisit() || seated) return [];
+    const anchor = new THREE.Vector3(position.x, (position.y || 0) + PLAYER.eyeHeight, position.z);
+    const direction = camera.position.clone().sub(anchor);
+    sceneryRay.far = direction.length();
+    sceneryRay.layers.mask = camera.layers.mask;
+    sceneryRay.set(anchor, direction.normalize());
+    return [...new Set(sceneryRay.intersectObjects(cameraObstacles(), false).map(({ object }) => object))];
+  }
+
+  function resetTravelPose() {
+    travelFacing = undefined;
+    visibleFacing = undefined;
+    facingSampleAt = undefined;
+    turningToTravel = false;
+    visualTraveling = false;
+  }
+
+  function avatarFacing(fit, now) {
+    const turnTowardTravel = winterVisit() && view === "thirdPerson" && !fit && !approaching && !practiceGesture && !snowPose;
+    const facing = turnTowardTravel && travelFacing !== undefined ? travelFacing : Math.PI - (fit?.yaw ?? yaw);
+    const elapsed = facingSampleAt === undefined ? 0 : Math.max(0, Math.min(50, now - facingSampleAt)) / 1000;
+    facingSampleAt = now;
+    if (!turnTowardTravel || travelFacing === undefined || reduceMotion?.matches || visibleFacing === undefined) {
+      turningToTravel = false;
+      return (visibleFacing = facing);
+    }
+    const offset = facing - visibleFacing;
+    // Rotate only the rendered avatar along the shortest arc; camera and movement stay immediate.
+    const remaining = Math.atan2(Math.sin(offset), Math.cos(offset));
+    turningToTravel = Math.abs(remaining) > 0.01;
+    visibleFacing = turningToTravel ? visibleFacing + remaining * -Math.expm1(-17 * elapsed) : facing;
+    return visibleFacing;
+  }
+
+  function syncCamera(moving = false, frameDistance) {
     if (!active() || disposed) return;
     const forward = new THREE.Vector3(Math.sin(yaw), 0, -Math.cos(yaw));
     const floorHeight = position.y || 0;
@@ -746,7 +818,12 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     const location = fit?.position ?? position;
     const now = performance.now();
     const time = realtime?.store.serverNow() ?? now;
-    const motion = sampleLocomotion(locomotionBlend, seated ? "idle" : locomotion, now, Boolean(seated) || reduceMotion?.matches);
+    const distanceGait = winterVisit();
+    if (frameDistance !== undefined) visualTraveling = frameDistance > 0.0001;
+    const visualMode = seated || (distanceGait && locomotion !== "jumping" && !visualTraveling) ? "idle" : locomotion;
+    const motion = sampleLocomotion(locomotionBlend, visualMode, now, Boolean(seated) || reduceMotion?.matches,
+      distanceGait ? frameDistance ?? 0 : undefined);
+    if (distanceGait) motion.stride *= 0.84 + motion.running * 0.16;
     const eating = consumptionFrame(consumption, time, reduceMotion?.matches);
     const wasConsuming = consuming;
     consuming = eating.active;
@@ -774,12 +851,17 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     }
     avatar.position.set(location.x, (location.y || 0) + jumpHeight, location.z);
     avatar.scale.setScalar(fit?.scale ?? 1);
-    avatar.rotation.y = Math.PI - (fit?.yaw ?? yaw);
+    avatar.rotation.y = avatarFacing(fit, now);
     avatar.visible = view === "thirdPerson";
     const eye = new THREE.Vector3(location.x, (location.y || 0) + jumpHeight + (fit ? 1.16 * fit.scale : PLAYER.eyeHeight), location.z);
     if (view === "firstPerson") {
       camera.position.copy(eye);
       aimFirstPerson();
+    } else if (winterVisit() && !seated) {
+      // The demo follows the grounded player, not the jumping avatar.
+      camera.position.set(location.x, floorHeight + WINTER_VISIT.shoulderHeight - pitch * 6, location.z)
+        .addScaledVector(forward, -WINTER_VISIT.shoulderDistance);
+      camera.lookAt(new THREE.Vector3(location.x, floorHeight + 1.62, location.z).add(forward));
     } else {
       const desired = eye.clone().addScaledVector(forward, (seated ? 3.1 : -4.3) * Math.cos(pitch));
       if (seated) desired.addScaledVector(new THREE.Vector3(Math.cos(yaw), 0, Math.sin(yaw)), 1.75);
@@ -787,11 +869,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       desired.y = Math.max(floorHeight + 0.65, desired.y);
       const direction = desired.clone().sub(eye).normalize();
       let distance = eye.distanceTo(desired);
-      // Labels and other sprites are UI, not physical camera obstacles.
-      const meshes = [];
-      for (const root of getObstacles()) root.traverseVisible((object) => {
-        if (object.isMesh && !object.userData.walkCameraPassThrough) meshes.push(object);
-      });
+      const meshes = cameraObstacles();
       // A small camera volume keeps the near plane away from door jambs and corners.
       for (const [x, y, z] of [[0, 0, 0], [0.22, 0, 0], [-0.22, 0, 0], [0, 0.18, 0], [0, 0, 0.22], [0, 0, -0.22]]) {
         cameraRay.set(eye.clone().add(new THREE.Vector3(x, y, z)), direction);
@@ -809,15 +887,25 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       avatar.visible = distance > 0.8;
     }
     camera.updateMatrixWorld();
-    if (localGreeting && view === "firstPerson") {
+    if (greeting && view === "firstPerson" && !inputBlocked) {
       if (!waveHand) {
         waveHand = createWalkGrip(avatarColor);
-        updateWalkPropAppearance(waveHand, appearance, avatarColor);
+        const palm = waveHand.getObjectByName("first-person-hand");
+        const sleeve = waveHand.getObjectByName("first-person-sleeve");
+        palm.position.set(0, 0.055, 0);
+        palm.scale.set(0.058, 0.098, 0.031);
+        sleeve.position.set(0.016, -0.076, 0.028);
+        sleeve.scale.set(0.049, 0.092, 0.049);
+        sleeve.rotation.set(0, 0, 0.10);
         scene.add(waveHand);
       }
-      waveHand.position.set(0.45, -0.24, -0.76).applyQuaternion(camera.quaternion).add(camera.position);
+      updateWalkPropAppearance(waveHand, appearance, avatarColor);
+      const depth = 0.74;
+      const halfHeight = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * depth;
+      waveHand.position.set(halfHeight * Math.min(camera.aspect, 1.6) * 0.64, -halfHeight * 0.36, -depth)
+        .applyQuaternion(camera.quaternion).add(camera.position);
       waveHand.quaternion.copy(camera.quaternion);
-      waveHand.rotateZ(Math.sin((localWaveUntil - now) * 0.018) * (reduceMotion?.matches ? 0 : 0.34));
+      waveHand.rotateZ(-0.20 + Math.sin((localGreeting ? now : time) / 140) * (reduceMotion?.matches ? 0 : 0.34));
     } else if (waveHand) {
       disposeObject(waveHand);
       waveHand = null;
@@ -855,9 +943,32 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     render(moving);
   }
 
+  function positionPrompt(target, point = target) {
+    const height = target.modelSeats ? target.maxY : point.maxY ?? point.y;
+    if (seated && view === "thirdPerson") {
+      promptAnchor.copy(avatar.position);
+      promptAnchor.y += 2.08 * avatar.scale.y;
+      promptAnchor.project(camera);
+    } else if (Number.isFinite(height)) {
+      promptAnchor.set(point.x, height + 0.16, point.z).project(camera);
+    } else {
+      // The center ray selects a letter without a separate world-space anchor.
+      promptAnchor.set(0, 0, 0);
+    }
+    if (Math.abs(promptAnchor.z) > 1) promptAnchor.set(0, 0, 0);
+    const x = THREE.MathUtils.clamp(50 + promptAnchor.x * 50, 14, 86);
+    const y = THREE.MathUtils.clamp(50 - promptAnchor.y * 50, 28, 74);
+    const stage = container.parentElement;
+    stage.style.setProperty("--interaction-x", x.toFixed(2) + "%");
+    stage.style.setProperty("--interaction-y", y.toFixed(2) + "%");
+  }
+
   function updateInteractionTarget() {
-    const next = interactionInView();
-    highlightInteraction(next);
+    const candidates = interactionCandidates();
+    const next = interactionInView(candidates);
+    const seat = next?.aimedSeat;
+    if (next && playMode && hud?.dataset.hudPrompt && hud.dataset.hudPrompt !== "dock") positionPrompt(next, seat);
+    updateSeatMarkers(candidates.seats, next);
     if (next === nearby || (next?.aimedSeat && next.aimedSeat === nearby?.aimedSeat)) return false;
     nearby = next;
     publishInteraction();
@@ -879,10 +990,14 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     const length = Math.hypot(forward, sideways) || 1;
     const floor = position.y ?? 0;
     const feet = floor + jumpHeight;
+    const from = position;
     position = moveWalker(position, {
       x: (Math.sin(yaw) * forward + Math.cos(yaw) * sideways) * distance / length,
       z: (-Math.cos(yaw) * forward + Math.sin(yaw) * sideways) * distance / length
     }, getRoom(), trace, jumpHeight > 0 ? feet : undefined);
+    if (winterVisit() && Math.hypot(position.x - from.x, position.z - from.z) > 0.001) {
+      travelFacing = Math.atan2(position.x - from.x, position.z - from.z);
+    }
     if (jumpHeight > 0 || Math.abs(position.y - floor) > WALK_STEP_HEIGHT) jumpHeight = Math.max(0, feet - position.y);
   }
 
@@ -931,12 +1046,14 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
         position = next;
       }
     }
-    yaw += (has("ArrowRight") - has("ArrowLeft")) * elapsed * 1.7;
-    const forward = has("KeyW") + has("ArrowUp") - has("KeyS") - has("ArrowDown") + (stick?.forward ?? 0);
-    const sideways = has("KeyD") - has("KeyA") + (stick?.sideways ?? 0);
+    const demo = winterVisit();
+    if (!demo) yaw += (has("ArrowRight") - has("ArrowLeft")) * elapsed * 1.7;
+    const forward = (has("KeyW") || has("ArrowUp")) - (has("KeyS") || has("ArrowDown")) + (stick?.forward ?? 0);
+    const sideways = (has("KeyD") || (demo && has("ArrowRight"))) - (has("KeyA") || (demo && has("ArrowLeft"))) + (stick?.sideways ?? 0);
     if (forward || sideways) {
       walkStep = undefined;
-      const speed = PLAYER.speed * Math.min(1, Math.hypot(forward, sideways)) * (running() ? 1.7 : 1);
+      const pace = demo ? (running() ? WINTER_VISIT.sprintSpeed : WINTER_VISIT.walkSpeed) : PLAYER.speed * (running() ? 1.7 : 1);
+      const speed = pace * Math.min(1, Math.hypot(forward, sideways));
       move(forward, sideways, speed * elapsed);
     } else if (walkStep) {
       const distance = Math.min(walkStep.remaining, PLAYER.speed * elapsed);
@@ -949,17 +1066,18 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       jumpVelocity = jumpHeight ? jumpVelocity - GRAVITY * elapsed : 0;
     }
     const distance = Math.hypot(position.x - beforeX, position.z - beforeZ);
+    if (distance && (forward || sideways)) onTravel?.(distance);
     walkPhase += distance * 5 / PLAYER.speed;
     stride = distance > 0.001 ? Math.sin(walkPhase) : 0;
     updateFootsteps(distance, wasAirborne);
-    syncCamera(keys.size > 0 || Boolean(stick || approaching || walkStep) || jumpHeight > 0);
+    syncCamera(keys.size > 0 || Boolean(stick || approaching || walkStep) || jumpHeight > 0, distance);
     if (needsAnimation()) frame = requestAnimationFrame(tick);
     else lastTime = null;
   }
 
-  function onKeyDown(event) {
+  function onKeyDown(event, fromHud = false) {
     if (!acceptsInput() || event.altKey || event.ctrlKey || event.metaKey) return;
-    if (event.target !== container && event.target !== container.querySelector("canvas")) return;
+    if (!fromHud && event.target !== container && event.target !== container.querySelector("canvas")) return;
     if (event.key === "Escape") {
       selectingWithMouse = playMode;
       if (menu) closeInteraction();
@@ -975,19 +1093,28 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       }
       return;
     }
-    if (event.key === "Enter") {
+    if (event.key === "Enter" && !dragLook()) {
       event.preventDefault();
       if (!event.repeat) lockPointer();
       return;
     }
     if (event.code === "KeyE") {
       event.preventDefault();
-      if (!event.repeat) interact();
+      if (!event.repeat) {
+        const target = menu ? null : interactionInView();
+        if (!target || !onInteractionShortcut?.("interact", target)) interact(target);
+      }
       return;
     }
-    if (event.code === "KeyF" && !event.repeat && (seated ? activateSeatScreen() : openScreenShareSettings())) {
-      event.preventDefault();
-      return;
+    if (event.code === "KeyF" && !event.repeat) {
+      const request = seatScreenAction();
+      const handled = seated
+        ? request && (onInteractionShortcut?.(request) || activateSeatScreen(request))
+        : openScreenShareSettings();
+      if (handled) {
+        event.preventDefault();
+        return;
+      }
     }
     if (event.code === "KeyR" && held) {
       event.preventDefault();
@@ -997,8 +1124,8 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     if (realtime && event.code === "KeyG" && held) {
       event.preventDefault(); if (!event.repeat) heldAction("THROW"); return;
     }
-    if (realtime && event.code === "KeyH") {
-      event.preventDefault(); if (!event.repeat) sharedCommand({ action: "EMOTE", kind: "wave" }); return;
+    if ((realtime || (dragLook() && playMode)) && event.code === "KeyH") {
+      event.preventDefault(); if (!event.repeat) greet(); return;
     }
     if (/^[1-9]$/.test(event.key)) {
       const index = Number(event.key) - 1;
@@ -1021,6 +1148,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
 
   function startMoving(event) {
     event.preventDefault();
+    if (waitingForSeat && (winterVisit() || (event.code !== "ArrowLeft" && event.code !== "ArrowRight"))) return;
     fireworkLook = undefined;
     if (event.repeat && !keys.has(event.code)) return;
     keys.add(event.code);
@@ -1031,7 +1159,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   }
 
   function handlePlayKey(event) {
-    if ((event.key !== "1" && event.key !== "2") || !canPlay()) return false;
+    if ((event.key !== "1" && event.key !== "2") || (!canPlay() && !(dragLook() && canPracticePlay()))) return false;
     event.preventDefault();
     if (!event.repeat) selectPlayAction(event.key === "1" ? "PUNCH" : "THROW_SNOWBALL");
     return true;
@@ -1064,16 +1192,21 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     handledButton = undefined;
     if (event.pointerType !== "touch" || !playMode || !acceptsInput() || menu || approaching) return;
     const button = event.target.closest("button");
-    if (!button || button.matches(".clubhouse-walk-joystick") || button.closest("[role=dialog], [role=menu]")) return;
-    buttonTouches.set(event.pointerId, { button, x: event.clientX, y: event.clientY });
+    if (!button || button.closest("[role=dialog], [role=menu]")) return;
+    // The floating joystick covers the left part of the scene. A tap can still choose a seat.
+    const joystick = button.matches(".clubhouse-walk-joystick");
+    const seat = joystick && interactionAtPointer(event, true);
+    if (joystick && !seat) return;
+    buttonTouches.set(event.pointerId, { button, seat, x: event.clientX, y: event.clientY });
   }
 
   function onHudMove(event) {
     const start = buttonTouches.get(event.pointerId);
     if (!start) return;
     const dx = event.clientX - start.x, dy = event.clientY - start.y;
-    if (Math.hypot(dx, dy) < BUTTON_DRAG_SLOP) return;
+    if (Math.hypot(dx, dy) < (start.seat ? TAP_SLOP : BUTTON_DRAG_SLOP)) return;
     buttonTouches.delete(event.pointerId);
+    if (start.seat) return;
     const canvas = container.querySelector("canvas");
     if (!canvas || !acceptsInput() || !playMode || pointerLocked || menu || approaching) return;
 
@@ -1094,8 +1227,14 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     if (!start) return;
     buttonTouches.delete(event.pointerId);
     if (event.type !== "pointerup" || !acceptsInput() || !playMode || menu || approaching) return;
+    if (start.seat) {
+      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) >= TAP_SLOP) return;
+      const choice = interactionAtPointer(event, true);
+      if (choice?.id === start.seat.id && choice.aimedSeat.slot === start.seat.aimedSeat.slot) interact(choice);
+      return;
+    }
     // A second finger can finish a tap without the browser generating a click.
-    if (event.isPrimary === false && start.button.matches(".room-canvas__touch-action, .clubhouse-walk-jump, .space-studio__interaction-prompt")) {
+    if (event.isPrimary === false && start.button.matches(".room-canvas__touch-action, .clubhouse-play-tools button, .clubhouse-walk-jump, .space-studio__interaction-prompt")) {
       handledButton = start.button;
       start.button.click();
     }
@@ -1112,9 +1251,13 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     if (!playMode || !acceptsInput() || menu || approaching || event.defaultPrevented ||
       event.altKey || event.ctrlKey || event.metaKey || !isPlayHudTarget(event.target)) return;
     // Keep native button shortcuts and focus traversal available after a panel returns focus to the HUD.
+    if (event.code === "KeyH" || (dragLook() && (["KeyE", "KeyF", "KeyG", "KeyR"].includes(event.code) || /^[1-9]$/.test(event.key)))) {
+      onKeyDown(event, true);
+      return;
+    }
     if (handlePlayKey(event)) return;
     if (SPRINT_KEYS.has(event.code)) sprintKeys.add(event.code);
-    if (WALK_KEYS.has(event.code)) startMoving(event);
+    if ((winterVisit() ? MOVEMENT_KEYS : WALK_KEYS).has(event.code)) startMoving(event);
   }
 
   function onFocusIn(event) {
@@ -1135,8 +1278,8 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     if (!dx && !dy) return;
     if (approaching) return;
     fireworkLook = undefined;
-    yaw += dx * 0.005;
-    pitch = Math.max(-0.7, Math.min(maxLookUpPitch, pitch - dy * 0.004));
+    yaw += dx * (winterVisit() ? WINTER_VISIT.yawPerPixel : 0.005);
+    pitch = THREE.MathUtils.clamp(pitch - dy * (winterVisit() ? WINTER_VISIT.pitchPerPixel : 0.004), minimumPitch(), maxLookUpPitch);
     syncCamera(true);
   }
   function onMouseLook(event) {
@@ -1201,9 +1344,10 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
   onPointerLockChange?.(container.requestPointerLock ? "free" : "drag");
 
   return {
-    camera, active,
+    camera, active, cameraCutaway,
     setEffectsMuted: footsteps.setMuted,
     interactionPosition: () => playMode && acceptsInput() && !seated ? position : undefined,
+    screenWidgetPosition: () => playMode && active() ? position : undefined,
     followFirework(getTarget) {
       if (view === "firstPerson" && acceptsInput() && !reduceMotion?.matches) {
         fireworkLook = { getTarget, originalYaw: yaw, originalPitch: pitch, expiresAt: performance.now() + 5500 };
@@ -1225,7 +1369,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
         const deltaYaw = Math.atan2(dx, -dz) - yaw;
         const targetPitch = Math.atan2(target.y - camera.position.y, Math.hypot(dx, dz));
         yaw += Math.atan2(Math.sin(deltaYaw), Math.cos(deltaYaw)) * blend;
-        pitch += (Math.max(-.7, Math.min(maxLookUpPitch, targetPitch)) - pitch) * blend;
+        pitch += (THREE.MathUtils.clamp(targetPitch, minimumPitch(), maxLookUpPitch) - pitch) * blend;
       } else if (fireworkLook.lastFrame === undefined) {
         if (time >= fireworkLook.expiresAt) fireworkLook = undefined;
         return;
@@ -1256,6 +1400,8 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     },
     setRealtime(value) {
       if (realtime?.store !== value?.store) {
+        waitingForSeat = false;
+        waitForStickRelease = false;
         clearPracticeActions();
         playAction = "PUNCH";
         clearPlayRecovery();
@@ -1286,6 +1432,8 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       if (nextConsumption) consumption = nextConsumption;
       if (consumption && actor.heldItemId !== consumption.item.id && !(consumption.lastBite && !actor.heldItemId)) consumption = null;
       consuming = consumptionFrame(consumption, realtime.store.serverNow(), reduceMotion?.matches).active;
+      if (actor.seat || (state.type === "ROOM_SNAPSHOT" && state !== previousState &&
+        (!actionPending || state.connectionGeneration !== previousState?.connectionGeneration))) waitingForSeat = false;
       previousState = state;
       const seatChanged = actor.seat?.assetId !== seated?.assetId || actor.seat?.slot !== seated?.slot;
       const reset = state.type === "ROOM_SNAPSHOT" || appliedEpoch !== state.roomEpoch || appliedRevision !== state.layoutRevision || seatChanged;
@@ -1306,6 +1454,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
         const room = getRoom();
         seated = actor.seat;
         position = { ...actor.position };
+        resetTravelPose();
         const fit = seated ? fitSeatedAvatar(room, seated) : null;
         yaw = fit?.viewYaw ?? actor.yaw;
         if (seatChanged && fit?.pitch !== undefined) pitch = fit.pitch;
@@ -1364,7 +1513,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
     },
     update(nextView, color, interactive = true, { preservePose = false, playing = false, allowFlightLook = false } = {}) {
       const wasActive = active();
-      const enteringFromWeb = view === "front" && nextView === "firstPerson";
+      const enteringFromWeb = view === "front" && WALK_VIEWS.has(nextView);
       const keepPose = preservePose && nextView !== "front" && hasWalkPose;
       if (nextView !== view || !interactive) {
         // The visit click authorizes the lock before the camera flight disables controls.
@@ -1381,18 +1530,17 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       if (playing && WALK_VIEWS.has(nextView) && (!wasActive || !playMode) && !wantsPointerLock && !hoverLook) {
         selectingWithMouse = true;
       }
+      const resetPitch = winterVisit() && playing && wasActive && WALK_VIEWS.has(nextView) && nextView !== view;
       playMode = playing;
       view = nextView;
+      if (resetPitch) pitch = 0;
       const room = getRoom();
       const template = `${room.template}:${geometryVersion(room)}`;
       const hasChristmasScenery = Boolean(getRoomLayout(room).christmasScenery);
-      maxLookUpPitch = hasChristmasScenery && view === "firstPerson" ? 1.48 : 1.1;
-      pitch = Math.min(pitch, maxLookUpPitch);
-      const far = hasChristmasScenery ? 480 : 120;
-      if (camera.far !== far) {
-        camera.far = far;
-        camera.updateProjectionMatrix();
-      }
+      maxLookUpPitch = winterVisit() ? WINTER_VISIT.pitchMax : hasChristmasScenery && view === "firstPerson" ? 1.48 : 1.1;
+      pitch = THREE.MathUtils.clamp(pitch, minimumPitch(), maxLookUpPitch);
+      camera.far = hasChristmasScenery ? 480 : 120;
+      updateWalkProjection();
       if (!active() || !interactive || room.items !== furniture || enteringFromWeb) {
         const hadInteraction = menu || nearby || feedback || held;
         if (enteringFromWeb || (!keepPose && (!active() || room.items !== furniture))) { stand(); setHeld(null); }
@@ -1419,7 +1567,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
         if (avatar) avatar.visible = false;
         placeAvatarVideo(null);
         if (prop) prop.visible = false;
-        highlightInteraction(null);
+        updateSeatMarkers();
         return;
       }
       if (!isWalkablePosition(position, room)) { stand(); spawn(); }
@@ -1428,13 +1576,15 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       syncCamera();
       if (!wasActive || enteringFromWeb) publishInteraction();
     },
-    resize(width, height) { camera.aspect = width / height; camera.updateProjectionMatrix(); if (active()) syncCamera(); },
+    resize(width, height) { camera.aspect = width / height; updateWalkProjection(); if (active()) syncCamera(); },
     setStick(forward, sideways, running = false) {
       if (forward || sideways) {
+        if (waitingForSeat || waitForStickRelease) { waitForStickRelease = true; return; }
         if (!acceptsInput() || menu || approaching) return;
         fireworkLook = undefined;
         stick = { forward, sideways, running };
       } else {
+        waitForStickRelease = false;
         if (!stick) return;
         stick = null;
         syncCamera();
@@ -1471,11 +1621,12 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       if (action === "greet") { greet(); return; }
       if (action === "cancelInteraction") { closeInteraction(); return; }
       if (menu || approaching) return;
-      if (action === "lockPointer") { lockPointer(); return; }
+      if (action === "lockPointer") { lockPointer({ explicit: true }); return; }
       if (action === "jump") { jump(); return; }
       fireworkLook = undefined;
       const steps = { forward: [1, 0], backward: [-1, 0], left: [0, -1], right: [0, 1] };
       if (steps[action]) {
+        if (waitingForSeat) return;
         if (realtime && !seated) {
           walkStep = { direction: steps[action], remaining: 0.8 };
           if (!frame) frame = requestAnimationFrame(tick);
@@ -1494,7 +1645,7 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       if (action === "turnLeft") yaw -= Math.PI / 9;
       if (action === "turnRight") yaw += Math.PI / 9;
       if (action === "lookUp") pitch = Math.min(maxLookUpPitch, pitch + 0.18);
-      if (action === "lookDown") pitch = Math.max(-0.7, pitch - 0.18);
+      if (action === "lookDown") pitch = Math.max(minimumPitch(), pitch - 0.18);
       if (action === "reset") { stop(); stand(); spawn(); }
       syncCamera(action !== "reset");
     },
@@ -1507,16 +1658,20 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
         }
         return true;
       }
+      if (!touch && dragLook() && event.button !== 0) return true;
       const target = event.button === 0 && !pointerLocked && !menu ? interactionAtPointer(event) : null;
-      if (target?.christmasKind !== "letter" && !selectingWithMouse && activatePrimary(event)) return true;
+      if (!target?.aimedSeat && !dragLook() && target?.christmasKind !== "letter" && !selectingWithMouse && activatePrimary(event)) return true;
+      if (target?.aimedSeat) event.currentTarget.setAttribute?.("data-ph-capture-attribute-action", "space_seat_sit");
       if (!acceptsInput() || menu || approaching || pointerLocked) return true;
       container.focus({ preventScroll: true });
       const mouse = event.pointerType === "mouse";
-      const resumeLook = playMode && mouse && !target && !hoverLook;
-      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, targetId: target?.id, slot: target?.aimedSeat?.slot, resumeLook, touch,
+      const dragClick = dragLook() && mouse && event.button === 0;
+      const resumeLook = playMode && mouse && !target && !hoverLook &&
+        (!dragLook() || (view === "thirdPerson" && dragClick));
+      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, targetId: target?.id, slot: target?.aimedSeat?.slot, resumeLook, touch, dragClick,
         touchAt: touch && event.button === 0 ? performance.now() : undefined };
       event.currentTarget.setPointerCapture(event.pointerId);
-      if (mouse && !target) {
+      if (mouse && !target && !dragLook()) {
         // The click that restores mouse look must not become a second mousedown on the lock owner.
         event.preventDefault?.();
         if (!resumeLook) lockPointer();
@@ -1534,22 +1689,23 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       }
       if (acceptsInput() && !pointerLocked && pointer?.id === event.pointerId) {
         const dx = event.clientX - pointer.x, dy = event.clientY - pointer.y;
-        const slop = pointer.touchAt !== undefined ? TAP_SLOP : (pointer.targetId || pointer.resumeLook) ? 5 : 0;
+        const slop = pointer.touchAt !== undefined ? TAP_SLOP : (pointer.targetId || pointer.resumeLook || pointer.dragClick) ? 5 : 0;
         if (slop && Math.hypot(dx, dy) < slop) return true;
         pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, touch: pointer.touch };
-        hoveringSeat = false;
+        hoverViewport = null;
         const { x, y } = clubhouseDrag(container, dx, dy);
-        if (!playMode || event.pointerType !== "mouse" || hoverLook) look(x, y);
+        if (dragLook() || !playMode || event.pointerType !== "mouse" || hoverLook) look(x, y);
         else if (updateInteractionTarget()) render();
       } else if (acceptsInput() && !pointer && !pointerLocked && !hoverLook && event.pointerType === "mouse") {
-        hoveringSeat = readPointer(event, hoverNdc);
+        hoverViewport = readPointer(event, hoverNdc);
         if (updateInteractionTarget()) render();
       }
       return true;
     },
-    onLeave() {
-      if (!hoveringSeat) return;
-      hoveringSeat = false;
+    onLeave(event) {
+      // Moving onto the action for a hovered seat must not retarget the nearest seat.
+      if (!hoverViewport || event?.relatedTarget?.closest?.(".space-studio__interaction-prompt")) return;
+      hoverViewport = null;
       if (active() && updateInteractionTarget()) render();
     },
     onUp(event) {
@@ -1570,10 +1726,13 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
         if (hit && hit !== event.currentTarget) return true;
       }
       if (pressed.resumeLook) {
-        lockPointer();
+        if (pressed.dragClick && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) >= 5) return true;
+        lockPointer({ explicit: true });
       } else if (pressed.targetId) {
         const target = interactionAtPointer(event);
         if (target?.id === pressed.targetId && target.aimedSeat?.slot === pressed.slot) interact(target);
+      } else if (pressed.dragClick && playMode) {
+        if (!activatePrimary(event)) play();
       } else if (pressed.touchAt !== undefined && playMode && !hoverLook && performance.now() - pressed.touchAt <= TAP_DURATION_MS) {
         play();
       }
@@ -1612,7 +1771,6 @@ export function createWalkthrough(scene, container, { getRoom, getObstacles, ren
       footsteps.dispose();
       disposeObject(speechAnchor);
       disposeAvatar();
-      if (targetOutline) disposeObject(targetOutline);
       seatMarker?.dispose();
     }
   };

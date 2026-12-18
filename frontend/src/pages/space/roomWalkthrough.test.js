@@ -438,6 +438,20 @@ test("functional sprites never participate in third-person wall collision", () =
   } finally { walk.dispose(); wall.geometry.dispose(); wall.material.dispose(); sprite.material.dispose(); }
 });
 
+test("a third-person visitor starts at the same entrance as a first-person visitor", () => {
+  const { walk } = setup([], "boardgame");
+  try {
+    const options = { playing: true, preservePose: true };
+    walk.update("front", "#536bd6");
+    walk.update("thirdPerson", "#536bd6", true, options);
+    walk.update("firstPerson", "#536bd6", true, options);
+    const arrival = walk.camera.position.clone();
+    walk.update("front", "#536bd6");
+    walk.update("firstPerson", "#536bd6", true, options);
+    expect(arrival.toArray()).toEqual(walk.camera.position.toArray());
+  } finally { walk.dispose(); }
+});
+
 test("visiting from the web hero starts in the yard facing the entrance and pauses input during the flight", () => {
   const { walk, container } = setup([], "boardgame");
   walk.update("front", "#536bd6");
@@ -907,6 +921,10 @@ test("the cursor highlights the neighboring Startrack seat and E sits in the hig
       currentTarget: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 400 }) } };
     walk.onMove(pointer);
     expect(onInteractionChange.mock.lastCall[0].target.id).toBe(neighbor.id);
+    const prompt = document.createElement("button");
+    prompt.className = "space-studio__interaction-prompt";
+    walk.onLeave({ relatedTarget: prompt });
+    expect(onInteractionChange.mock.lastCall[0].target.id).toBe(neighbor.id);
     walk.onLeave();
     expect(onInteractionChange.mock.lastCall[0].target.id).toBe(closest.id);
     walk.onMove(pointer);
@@ -935,6 +953,32 @@ test("touch use can reach a low object ahead without aiming directly at it", () 
     walk.dispose();
     Object.defineProperty(window, "matchMedia", matchMedia);
   }
+});
+
+test("a server wave stays on the right side of a narrow first-person camera and expires", () => {
+  const { walk, scene } = setup();
+  const connection = { command: jest.fn(), move: jest.fn() };
+  const actor = { memberId: "1", avatarColor: "#536bd6", position: { x: 0, y: 0, z: 8 }, yaw: 0, locomotion: "idle",
+    seat: null, heldItemId: null, emote: { kind: "wave", startedAt: 1000, expiresAt: 2100 }, pose: "relaxed" };
+  const state = { type: "ROOM_SNAPSHOT", roomEpoch: "wave", layoutRevision: 1, selfId: "1", participants: [actor], items: [], assets: {} };
+  try {
+    walk.update("firstPerson", "#536bd6", true, { playing: true });
+    walk.camera.aspect = 0.62;
+    walk.camera.updateProjectionMatrix();
+    walk.setRealtime({ connection, store: { getState: () => state, serverNow: () => 1000 + performance.now() } });
+    walk.applyRealtimeState(state);
+    const hand = scene.getObjectByName("first-person-grip");
+    const screen = hand.position.clone().project(walk.camera);
+    expect(screen.x).toBeGreaterThan(0);
+    expect(screen.x).toBeLessThan(0.8);
+    expect(Math.abs(screen.y)).toBeLessThan(0.8);
+    const rotation = hand.quaternion.clone();
+    advance(260);
+    expect(hand.quaternion.angleTo(rotation)).toBeGreaterThan(0.05);
+    advance(1101);
+    expect(hand.parent).toBeNull();
+    expect(connection.command).not.toHaveBeenCalled();
+  } finally { walk.dispose(); }
 });
 
 test("a Christmas visitor can wave and throw a local snowball which clears on exit", () => {
@@ -1180,10 +1224,15 @@ test("E toggles the nearest reachable seat and number keys change seated poses a
   expect(itemInteraction(bench, 0, true, room)).toBeNull();
   const scene = new THREE.Scene();
   const container = document.createElement("div");
+  const stage = document.createElement("div");
+  stage.className = "group-clubhouse";
+  stage.dataset.hudPrompt = "bubble";
+  stage.append(container);
   let interaction;
+  const onInteractionShortcut = jest.fn().mockReturnValueOnce(true);
   const walk = createWalkthrough(scene, container, {
     getRoom: () => room, getObstacles: () => [], render: jest.fn(),
-    getInteractionTargets: () => [target], onInteractionChange: (state) => { interaction = state; }
+    getInteractionTargets: () => [target], onInteractionShortcut, onInteractionChange: (state) => { interaction = state; }
   });
   try {
     const press = (key, code, repeat = false) => container.dispatchEvent(new KeyboardEvent("keydown", { key, code, repeat }));
@@ -1192,12 +1241,18 @@ test("E toggles the nearest reachable seat and number keys change seated poses a
     for (let step = 0; step < 5; step += 1) walk.command("turnLeft");
     walk.command("lookDown");
     walk.command("lookDown");
-    expect(interaction.target).toBe(target);
+    expect(interaction.target).toMatchObject({ id: target.id, aimedSeat: target.modelSeats[1] });
     const direction = walk.camera.getWorldDirection(new THREE.Vector3());
+    press("e", "KeyE");
+    expect(onInteractionShortcut).toHaveBeenCalledWith("interact", interaction.target);
+    for (let time = 50; time <= 500; time += 50) advance(time);
+    expect(interaction.target.id).toBe(target.id);
+    expect(interaction.poseChoices).toBeNull();
+
     press("e", "KeyE");
     expect(walk.camera.getWorldDirection(new THREE.Vector3()).toArray()).toEqual(direction.toArray());
     expect(interaction.menu).toBeNull();
-    for (let time = 50; time <= 2000; time += 50) advance(time);
+    for (let time = 550; time <= 2500; time += 50) advance(time);
     expect(interaction.target.id).toBe("current-seat");
     expect(interaction.poseChoices.map(({ id }) => id)).toEqual(["cup", "book", "empty"]);
     const avatar = scene.getObjectByName("mascot");
@@ -1208,7 +1263,8 @@ test("E toggles the nearest reachable seat and number keys change seated poses a
     expect(interaction.held).toBe("cup");
     press("2", "Numpad2");
     expect(interaction.held).toBe("book");
-    walk.update("thirdPerson", room.avatarColor);
+    walk.update("thirdPerson", room.avatarColor, true, { playing: true });
+    expect(parseFloat(stage.style.getPropertyValue("--interaction-y"))).toBeLessThan(50);
     expect(scene.getObjectByName("mascot").visible).toBe(true);
     expect(scene.getObjectByName("walk-prop").visible).toBe(true);
     press("3", "Digit3");
@@ -1377,6 +1433,140 @@ test.each([
   }
 });
 
+test.each(["touch", "mouse", "joystick"])("%s picks the indicated bench slot, never a replacement if it becomes occupied", source => {
+  const pointerType = source === "joystick" ? "touch" : source;
+  const room = createInitialRoom("lounge");
+  const bench = { id: "near-bench", kind: "bench", rotation: 0, x: PLAYER.spawn.x - 0.39, z: PLAYER.spawn.z - 1.2 };
+  room.items = [bench];
+  const target = itemInteraction(bench, 0, false, room);
+  const scene = new THREE.Scene();
+  const hud = document.createElement("div");
+  hud.className = "group-clubhouse";
+  const container = hud.appendChild(document.createElement("div"));
+  const stick = hud.appendChild(document.createElement("button"));
+  stick.className = "clubhouse-walk-joystick";
+  const surface = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 844, height: 390 }),
+    setPointerCapture: jest.fn(), hasPointerCapture: () => true, releasePointerCapture: jest.fn() };
+  const state = { participants: [], items: [], assets: {} };
+  const command = jest.fn().mockResolvedValue({});
+  const walk = createWalkthrough(scene, container, { getRoom: () => room, getObstacles: () => [], dragLook: () => true,
+    getInteractionTargets: () => [target], render: jest.fn() });
+  try {
+    walk.update("thirdPerson", room.avatarColor, true, { playing: true });
+    walk.resize(844, 390);
+    walk.setRealtime({ connection: { command, move: jest.fn() }, store: { getState: () => state, serverNow: () => 0 } });
+    walk.refreshInteractions();
+    const markers = () => scene.getObjectsByProperty("name", "walk-seat-marker").filter(ring => ring.visible);
+    expect(markers()).toHaveLength(2);
+    expect(markers()[1].material).toBe(markers()[0].material);
+    const seat = target.modelSeats[0];
+    const ndc = new THREE.Vector3(seat.x, seat.y + 0.025, seat.z).project(walk.camera);
+    const down = { button: 0, pointerId: 8, pointerType, currentTarget: surface,
+      clientX: (ndc.x + 1) * 422, clientY: (1 - ndc.y) * 195 };
+    const up = { ...down, type: "pointerup" };
+    if (source === "joystick") {
+      container.getBoundingClientRect = surface.getBoundingClientRect;
+      const send = (type, dx = 0) => stick.dispatchEvent(Object.assign(new MouseEvent(type, {
+        bubbles: true, clientX: down.clientX + dx, clientY: down.clientY
+      }), { pointerType, pointerId: 8 }));
+      send("pointerdown");
+      send("pointermove", 6);
+      send("pointerup");
+      send("pointerdown");
+      send("pointerup", 6);
+      expect(command).not.toHaveBeenCalled();
+      send("pointerdown");
+      send("pointerup");
+      expect(command).toHaveBeenCalledWith({ action: "SIT", assetId: bench.id, slot: 0 });
+      return;
+    }
+    walk.onDown(down);
+    state.participants.push({ memberId: "2", seat: { assetId: bench.id, slot: 0 } });
+    walk.refreshInteractions();
+    expect(markers()).toHaveLength(1);
+    walk.onUp(up);
+    expect(command).not.toHaveBeenCalled();
+    // A new tap on the now occupied seat must not fall back to its empty neighbour.
+    walk.onDown(down);
+    walk.onUp(up);
+    expect(command).not.toHaveBeenCalledWith(expect.objectContaining({ action: "SIT" }));
+    state.participants.pop();
+    walk.refreshInteractions();
+    walk.onDown(down);
+    walk.onUp({ ...up, type: "pointercancel" });
+    expect(command).not.toHaveBeenCalled();
+    walk.onDown(down);
+    walk.onUp(up);
+    expect(command).toHaveBeenCalledWith({ action: "SIT", assetId: bench.id, slot: 0 });
+  } finally { walk.dispose(); }
+  expect(scene.getObjectByName("walk-seat-marker")).toBeUndefined();
+});
+
+test("the ring marks the same unoccupied bench slot that E takes and follows the HUD palette", () => {
+  const room = createInitialRoom("lounge");
+  const bench = { id: "near-bench", kind: "bench", rotation: 0, x: PLAYER.spawn.x, z: PLAYER.spawn.z - 1.2 };
+  room.items = [bench];
+  const target = itemInteraction(bench, 0, false, room);
+  const scene = new THREE.Scene();
+  const container = document.createElement("div");
+  const hud = document.createElement("div");
+  hud.className = "group-clubhouse";
+  hud.dataset.hudLayout = "e";
+  hud.style.setProperty("--clubhouse-seat-ring", "#28f2ca");
+  hud.append(container);
+  document.body.append(hud);
+  const command = jest.fn().mockResolvedValue({});
+  const state = { participants: [{ memberId: "2", seat: { assetId: bench.id, slot: 0 } }], items: [], assets: {} };
+  const walk = createWalkthrough(scene, container, { getRoom: () => room, getObstacles: () => [],
+    getInteractionTargets: () => [target], render: jest.fn() });
+  try {
+    walk.update("thirdPerson", room.avatarColor, true, { playing: true });
+    walk.setRealtime({ connection: { command, move: jest.fn() }, store: { getState: () => state, serverNow: () => 0 } });
+    walk.refreshInteractions();
+    const ring = scene.getObjectByName("walk-seat-marker");
+    const seat = target.modelSeats[1];
+    expect(ring.position.toArray()).toEqual([seat.x, seat.y + 0.025, seat.z]);
+    expect(ring.isMesh).toBe(true);
+    expect(ring.children).toHaveLength(0);
+    expect(ring.material).toMatchObject({ transparent: true, depthWrite: false });
+    expect(ring.material.uniforms.tint.value.getHexString()).toBe("28f2ca");
+    hud.dataset.hudLayout = "a";
+    hud.style.setProperty("--clubhouse-seat-ring", "#25eace");
+    walk.refreshInteractions();
+    expect(ring.visible).toBe(true);
+    expect(container.querySelector(".room-canvas__seat-pin").hidden).toBe(true);
+    expect(ring.material.uniforms.tint.value.getHexString()).toBe("25eace");
+    walk.command("interact");
+    expect(command).toHaveBeenCalledWith({ action: "SIT", assetId: bench.id, slot: 1 });
+    state.participants.push({ memberId: "3", seat: { assetId: bench.id, slot: 1 } });
+    walk.refreshInteractions();
+    expect(ring.visible).toBe(false);
+  } finally {
+    walk.dispose();
+    hud.remove();
+  }
+});
+
+test("the third-person notice prompt opens the board without a wireframe box", () => {
+  const board = itemInteraction({
+    id: "notice", kind: "clubDashboard", rotation: 0, x: PLAYER.spawn.x, z: PLAYER.spawn.z - 1.2
+  }, 0, false, createInitialRoom("lounge"));
+  const onInteract = jest.fn();
+  const onInteractionChange = jest.fn();
+  const { scene, walk, container } = setup([], "lounge", {
+    getInteractionTargets: () => [board], onInteractionChange, onInteract
+  });
+  try {
+    walk.update("thirdPerson", "#336699", true, { playing: true });
+    expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ target: board }));
+    expect(scene.getObjectByName("walk-interaction-highlight")).toBeUndefined();
+    container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyE" }));
+    expect(onInteract).toHaveBeenCalledWith(board);
+  } finally {
+    walk.dispose();
+  }
+});
+
 test("E toggles asset menus, numbers choose drinks or garden actions and R clears held items", () => {
   const room = createInitialRoom("lounge");
   const item = { id: "qa-counter", kind: "cafeCounter", rotation: 0, x: PLAYER.spawn.x, z: PLAYER.spawn.z - 1.2 };
@@ -1395,14 +1585,12 @@ test("E toggles asset menus, numbers choose drinks or garden actions and R clear
     const press = (key, code) => container.dispatchEvent(new KeyboardEvent("keydown", { key, code }));
     walk.update("thirdPerson", room.avatarColor, true, { playing: true });
     expect(interaction.target.label).toBe("커피 내리기");
-    const highlight = scene.getObjectByName("walk-interaction-highlight");
-    expect(highlight.visible).toBe(true);
+    expect(scene.getObjectByName("walk-interaction-highlight")).toBeUndefined();
     press("e", "KeyE");
     expect(interaction.menu.target).toBe(counter);
-    expect(highlight.visible).toBe(false);
     press("e", "KeyE");
     expect(interaction.menu).toBeNull();
-    expect(highlight.visible).toBe(true);
+    expect(interaction.target).toBe(counter);
     press("2", "Digit2");
     expect(interaction.held).toBeNull();
     press("e", "KeyE");
@@ -1412,7 +1600,6 @@ test("E toggles asset menus, numbers choose drinks or garden actions and R clear
     expect(scene.getObjectByName("walk-prop").visible).toBe(true);
     for (let step = 0; step < 3; step += 1) walk.command("backward");
     expect(interaction.target).toBeNull();
-    expect(highlight.visible).toBe(false);
     press("r", "KeyR");
     expect(interaction.held).toBeNull();
     expect(scene.getObjectByName("walk-prop")).toBeUndefined();
@@ -1502,7 +1689,7 @@ test.each([false, true])("an unlocked visitor can click either numbered place on
   const position = { x: 0.2, y: 0, z: target.seatAnchors[4].z - 1.2 };
   const actor = { memberId: "1", position, yaw: Math.PI, avatarColor: room.avatarColor, locomotion: "idle", pose: "relaxed" };
   const state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", participants: [actor], items: [], assets: {} };
-  const command = jest.fn().mockResolvedValue({});
+  const command = jest.fn().mockRejectedValueOnce(new Error("이미 사용 중인 자리예요.")).mockResolvedValue({});
   const walk = createWalkthrough(new THREE.Scene(), document.createElement("div"), {
     getRoom: () => room, getObstacles: () => [], getInteractionTargets: () => [target], render: jest.fn()
   });
@@ -1543,7 +1730,7 @@ test.each([
   expect(isWalkablePosition(position, room)).toBe(true);
   const actor = { memberId: "1", position, yaw: 0, avatarColor: room.avatarColor, locomotion: "idle", pose: "relaxed" };
   const state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", layoutRevision: 1, selfId: "1", participants: [actor], items: [], assets: {} };
-  const command = jest.fn().mockResolvedValue({});
+  const command = jest.fn().mockRejectedValueOnce(new Error("이미 사용 중인 자리예요.")).mockResolvedValue({});
   const onInteractionChange = jest.fn();
   const container = document.createElement("div");
   const scene = new THREE.Scene();
@@ -1572,7 +1759,77 @@ test.each([
     walk.refreshInteractions();
     expect(onInteractionChange).toHaveBeenLastCalledWith(expect.objectContaining({ target: expect.objectContaining({ id: light.id }) }));
     expect(pin.hidden).toBe(true);
-    expect(ring.visible).toBe(false);
+    // The light owns E, while nearby seats remain available for direct clicks.
+    expect(ring.visible).toBe(true);
+    expect(ring.scale.x).toBeLessThan(0.72);
+  } finally { walk.dispose(); }
+});
+
+test.each(["seated", "rejected", "reconnected"])("SIT ignores movement until the server responds (%s)", async outcome => {
+  const room = createInitialRoom("startrack", { blueprint: blueprint("startrack", 16) });
+  const target = itemInteraction(room.items.find(item => item.id === "bench-front"), 0, false, room);
+  const anchor = target.seatAnchors[4];
+  const actor = { memberId: "1", position: { x: anchor.x, y: target.floor, z: anchor.z - 0.12 },
+    yaw: 0, avatarColor: room.avatarColor, locomotion: "idle", pose: "relaxed", seat: null };
+  let state = { type: "ROOM_SNAPSHOT", roomEpoch: "e", connectionGeneration: "g", layoutRevision: 1,
+    selfId: "1", participants: [actor], items: [], assets: {} };
+  const command = jest.fn().mockResolvedValue({});
+  if (outcome === "rejected") command.mockRejectedValueOnce(new Error("이미 사용 중인 자리예요."));
+  const move = jest.fn(() => true);
+  const container = document.createElement("div");
+  const press = (code, repeat = false) => container.dispatchEvent(new KeyboardEvent("keydown", { code, repeat }));
+  const walk = createWalkthrough(new THREE.Scene(), container, { getRoom: () => room, getObstacles: () => [],
+    getInteractionTargets: () => [target], render: jest.fn() });
+  try {
+    walk.update("firstPerson", room.avatarColor, true, { playing: true });
+    walk.setRealtime({ connection: { command, move, ready: () => true }, store: { getState: () => state, serverNow: () => 0 } });
+    walk.applyRealtimeState(state);
+    const before = walk.camera.position.clone();
+    press("KeyW");
+    walk.setStick(1, 0);
+    press("KeyE");
+    expect(command).toHaveBeenCalledWith({ action: "SIT", assetId: target.id, slot: 4 });
+    press("KeyD");
+    walk.command("jump");
+    walk.command("forward");
+    advance(50);
+    expect(walk.camera.position).toEqual(before);
+    expect(move).not.toHaveBeenCalled();
+    await Promise.resolve();
+    await Promise.resolve();
+    if (outcome !== "rejected") {
+      const direction = walk.camera.getWorldDirection(new THREE.Vector3());
+      walk.command("turnRight");
+      expect(walk.camera.getWorldDirection(new THREE.Vector3())).not.toEqual(direction);
+      walk.resize(800, 400);
+      window.dispatchEvent(new Event("blur"));
+      press("KeyQ");
+      press("KeyW");
+      walk.setStick(1, 0);
+      advance(100);
+      expect(move).not.toHaveBeenCalled();
+      state = outcome === "seated"
+        ? { ...state, type: "ROOM_STATE", participants: [{ ...actor, seat: { assetId: target.id, slot: 4 } }] }
+        : { ...state, connectionGeneration: "next" };
+      walk.applyRealtimeState(state);
+    }
+    if (outcome === "seated") {
+      press("KeyW", true);
+      walk.setStick(0.9, 0);
+      advance(150);
+      expect(command).toHaveBeenCalledTimes(1);
+      expect(move).not.toHaveBeenCalled();
+      walk.setStick(0, 0);
+      walk.setStick(1, 0);
+      advance(200);
+      expect(command).toHaveBeenLastCalledWith({ action: "STAND" });
+    } else {
+      press("KeyW");
+      // Stepping off the bench makes the first few frames airborne.
+      for (let t = 150; t <= 400; t += 50) advance(t);
+      expect(walk.camera.position.z).toBeLessThan(before.z);
+      expect(move).toHaveBeenLastCalledWith(expect.objectContaining({ locomotion: "walking" }), false);
+    }
   } finally { walk.dispose(); }
 });
 
@@ -1712,7 +1969,8 @@ test("F shares the occupied seat and stops only that seat's own screen while E s
   Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getDisplayMedia: jest.fn() } });
   const onSeatScreenShare = jest.fn();
   const onInteractionChange = jest.fn();
-  const { walk, container } = setup([], "lounge", { onSeatScreenShare, onInteractionChange });
+  const onInteractionShortcut = jest.fn().mockReturnValueOnce(true);
+  const { walk, container } = setup([], "lounge", { onSeatScreenShare, onInteractionChange, onInteractionShortcut });
   const sofa = createInitialRoom("lounge").items.find(item => item.kind === "sofa");
   const seat = { assetId: sofa.id, slot: 1 };
   const actor = { memberId: "1", avatarColor: "#536bd6", position: { x: 0, y: 0, z: 8 }, yaw: 0, locomotion: "idle",
@@ -1728,6 +1986,10 @@ test("F shares the occupied seat and stops only that seat's own screen while E s
     walk.applyRealtimeState(state);
     const start = prompt();
     expect(start).toEqual({ type: "startSeatScreenShare", assetId: sofa.id, seatSlot: 1 });
+    press("KeyF");
+    expect(onInteractionShortcut).toHaveBeenCalledWith(start);
+    expect(onSeatScreenShare).not.toHaveBeenCalled();
+
     press("KeyF");
     expect(onSeatScreenShare).toHaveBeenCalledWith(sofa.id, { type: "startSeatScreenShare", seatSlot: 1 });
     const own = { assetId: sofa.id, seatSlot: 1, presenterMemberId: "1", status: "LIVE" };
@@ -2326,4 +2588,260 @@ test.each(["gift", "tree", "snowman"])("Christmas %s interaction releases mouse 
     delete document.pointerLockElement;
     delete document.exitPointerLock;
   }
+});
+
+describe("winter demo visit controls", () => {
+  test("a blank third-person scene click starts mouse look without dragging when pointer lock is unavailable", () => {
+    const onPointerLockChange = jest.fn();
+    const { walk, container } = setup([], "climbing", { dragLook: () => true, onPointerLockChange });
+    const canvas = container.appendChild(document.createElement("canvas"));
+    canvas.setPointerCapture = jest.fn();
+    canvas.hasPointerCapture = () => false;
+    const click = { currentTarget: canvas, button: 0, pointerType: "mouse", pointerId: 1, clientX: 100, clientY: 100 };
+    const moveMouse = () => {
+      const event = new MouseEvent("mousemove", { bubbles: true });
+      Object.defineProperty(event, "movementX", { value: 30 });
+      canvas.dispatchEvent(event);
+    };
+    const direction = () => walk.camera.getWorldDirection(new THREE.Vector3());
+    try {
+      walk.update("thirdPerson", "#536bd6", true, { playing: true });
+      const start = direction();
+      walk.onDown(click);
+      walk.onUp({ ...click, type: "pointerup" });
+      expect(onPointerLockChange).toHaveBeenLastCalledWith("hover");
+      moveMouse();
+      expect(direction()).not.toEqual(start);
+      container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyQ" }));
+      expect(onPointerLockChange).toHaveBeenLastCalledWith("free");
+      const afterQ = direction();
+      moveMouse();
+      expect(direction()).toEqual(afterQ);
+
+      walk.onDown(click);
+      walk.onMove({ ...click, clientX: 160 });
+      walk.onUp({ ...click, clientX: 160, type: "pointerup" });
+      expect(direction()).not.toEqual(afterQ);
+      expect(onPointerLockChange).toHaveBeenLastCalledWith("free");
+
+      walk.onDown(click);
+      walk.onUp({ ...click, type: "pointerup" });
+      expect(onPointerLockChange).toHaveBeenLastCalledWith("hover");
+    } finally { walk.dispose(); }
+  });
+
+  test("third person can enter mouse look without dragging and return to drag mode with Q", () => {
+    const onPointerLockChange = jest.fn();
+    const { walk, container } = setup([], "climbing", { dragLook: () => true, onPointerLockChange });
+    let owner = null;
+    const setOwner = element => {
+      owner = element;
+      document.dispatchEvent(new Event("pointerlockchange"));
+    };
+    Object.defineProperty(document, "pointerLockElement", { configurable: true, get: () => owner });
+    document.exitPointerLock = () => setOwner(null);
+    container.requestPointerLock = jest.fn(() => setOwner(container));
+    const direction = () => walk.camera.getWorldDirection(new THREE.Vector3());
+    const moveMouse = () => {
+      const event = new MouseEvent("mousemove", { bubbles: true });
+      Object.defineProperty(event, "movementX", { value: 30 });
+      container.dispatchEvent(event);
+    };
+    try {
+      walk.update("thirdPerson", "#536bd6", true, { playing: true });
+      const initial = direction();
+      moveMouse();
+      expect(direction()).toEqual(initial);
+      expect(container.requestPointerLock).not.toHaveBeenCalled();
+      walk.command("lockPointer");
+      expect(owner).toBe(container);
+      expect(onPointerLockChange).toHaveBeenLastCalledWith("locked");
+      moveMouse();
+      expect(direction()).not.toEqual(initial);
+      container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyQ" }));
+      expect(owner).toBeNull();
+      expect(onPointerLockChange).toHaveBeenLastCalledWith("free");
+      const afterQ = direction();
+      moveMouse();
+      expect(direction()).toEqual(afterQ);
+      walk.command("lockPointer");
+      expect(owner).toBe(container);
+    } finally {
+      walk.dispose();
+      delete document.pointerLockElement;
+      delete document.exitPointerLock;
+    }
+  });
+
+  test("matches the two demo lenses and third-person framing while visiting", () => {
+    const { walk } = setup([], "climbing", { dragLook: () => true });
+    try {
+      walk.resize(1280, 720);
+      walk.update("thirdPerson", "#536bd6", true, { playing: true });
+      expect(walk.camera.fov).toBe(50);
+      const third = walk.camera.position.clone();
+      walk.resize(390, 844);
+      expect(walk.camera.fov).toBe(60);
+      walk.update("firstPerson", "#536bd6", true, { playing: true });
+      expect(walk.camera.fov).toBe(62);
+      expect(third.clone().sub(walk.camera.position).toArray()).toEqual([
+        expect.closeTo(0, 4), expect.closeTo(1.85, 4), expect.closeTo(7.3, 4)
+      ]);
+    } finally { walk.dispose(); }
+  });
+
+  test("the demo chase camera follows ground movement immediately without following jumps", () => {
+    const { scene, walk, container } = setup([], "climbing", { dragLook: () => true });
+    try {
+      walk.setPlayerAppearance(AVATAR_BASIC_APPEARANCE);
+      walk.update("thirdPerson", "#536bd6", true, { playing: true });
+      const avatar = scene.getObjectByName("player-avatar");
+      const offset = () => walk.camera.position.clone().sub(avatar.position).toArray();
+      const direction = walk.camera.getWorldDirection(new THREE.Vector3());
+      const expected = [expect.closeTo(0, 4), expect.closeTo(3.3, 4), expect.closeTo(7.3, 4)];
+      expect(offset()).toEqual(expected);
+      container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyS" }));
+      advance(40);
+      expect(offset()).toEqual(expected);
+      container.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyS" }));
+      const beforeJump = walk.camera.position.clone();
+      const ground = avatar.position.y;
+      container.dispatchEvent(new KeyboardEvent("keydown", { code: "Space" }));
+      advance(80);
+      expect(avatar.position.y).toBeGreaterThan(ground);
+      expect(walk.camera.position.toArray()).toEqual(beforeJump.toArray());
+      expect(walk.camera.getWorldDirection(new THREE.Vector3()).distanceTo(direction)).toBeCloseTo(0);
+    } finally { walk.dispose(); }
+  });
+
+  test("the demo chase rotates its offset and aims one unit ahead of the player", () => {
+    const { walk, container } = setup([], "climbing", { dragLook: () => true });
+    const canvas = container.appendChild(document.createElement("canvas"));
+    canvas.setPointerCapture = jest.fn();
+    canvas.hasPointerCapture = () => false;
+    const pointer = { currentTarget: canvas, button: 0, pointerType: "mouse", pointerId: 1, clientX: 100, clientY: 100 };
+    try {
+      walk.update("thirdPerson", "#536bd6", true, { playing: true });
+      walk.onDown(pointer);
+      walk.onMove({ ...pointer, clientX: 200, clientY: 120 });
+      const yaw = 100 * 0.006;
+      const pitch = 20 * 0.005;
+      const forward = new THREE.Vector3(Math.sin(yaw), 0, -Math.cos(yaw));
+      const expected = new THREE.Vector3(PLAYER.spawn.x, 3.3 + 6 * pitch, PLAYER.spawn.z).addScaledVector(forward, -7.3);
+      const aim = new THREE.Vector3(PLAYER.spawn.x, 1.62, PLAYER.spawn.z).add(forward);
+      expect(walk.camera.position.distanceTo(expected)).toBeCloseTo(0);
+      expect(walk.camera.getWorldDirection(new THREE.Vector3()).distanceTo(aim.sub(expected).normalize())).toBeCloseTo(0);
+    } finally { walk.dispose(); }
+  });
+
+  test("the demo chase camera keeps its distance and hides only intervening scenery for the draw", () => {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(4, 4, 0.4), new THREE.MeshBasicMaterial());
+    const hidden = wall.clone();
+    hidden.visible = false;
+    wall.position.set(PLAYER.spawn.x, 2, PLAYER.spawn.z + 2);
+    hidden.position.copy(wall.position);
+    const { walk, scene } = setup([wall, hidden], "climbing", { dragLook: () => true });
+    try {
+      scene.add(wall, hidden);
+      scene.updateMatrixWorld(true);
+      walk.update("thirdPerson", "#536bd6", true, { playing: true });
+      expect(walk.camera.position.z).toBeCloseTo(PLAYER.spawn.z + 7.3);
+      const cutaway = walk.cameraCutaway();
+      expect(cutaway).toEqual([wall]);
+      expect(wall.visible).toBe(true);
+      walk.update("firstPerson", "#536bd6", true, { playing: true });
+      expect(walk.cameraCutaway()).toEqual([]);
+      expect(hidden.visible).toBe(false);
+    } finally { walk.dispose(); }
+  });
+
+  test("left-drag uses the demo gain and slop without capturing the mouse cursor", () => {
+    const { walk, container } = setup([], "climbing", { dragLook: () => true });
+    const canvas = container.appendChild(document.createElement("canvas"));
+    canvas.setPointerCapture = jest.fn();
+    canvas.hasPointerCapture = () => false;
+    container.requestPointerLock = jest.fn();
+    const pointer = { currentTarget: canvas, button: 0, pointerType: "mouse", pointerId: 1, clientX: 100, clientY: 100 };
+    try {
+      walk.update("firstPerson", "#536bd6", true, { playing: true });
+      const direction = () => walk.camera.getWorldDirection(new THREE.Vector3());
+      const start = direction();
+      walk.onMove({ ...pointer, clientX: 160 });
+      expect(direction().distanceTo(start)).toBeCloseTo(0);
+      walk.onDown(pointer);
+      walk.onMove({ ...pointer, clientX: 104 });
+      expect(direction().distanceTo(start)).toBeCloseTo(0);
+      walk.onMove({ ...pointer, clientX: 200, clientY: 120 });
+      expect(Math.atan2(direction().x, -direction().z)).toBeCloseTo(0.6);
+      expect(Math.asin(direction().y)).toBeCloseTo(-0.1);
+      walk.onUp({ ...pointer, clientX: 200, clientY: 120, type: "pointerup" });
+      expect(container.requestPointerLock).not.toHaveBeenCalled();
+    } finally { walk.dispose(); }
+  });
+
+  test("backpedaling moves immediately and turns the avatar gradually without turning the camera", () => {
+    const { scene, walk, container } = setup([], "climbing", { dragLook: () => true });
+    try {
+      walk.setPlayerAppearance(AVATAR_BASIC_APPEARANCE);
+      walk.update("thirdPerson", "#536bd6", true, { playing: true });
+      const avatar = scene.getObjectByName("player-avatar");
+      expect(avatar.rotation.y).toBeCloseTo(Math.PI);
+      const orientation = walk.camera.quaternion.clone();
+      container.dispatchEvent(new KeyboardEvent("keydown", { key: "s", code: "KeyS" }));
+      const startZ = avatar.position.z;
+      advance(40);
+      expect(avatar.position.z - startZ).toBeCloseTo(3.25 * 0.04);
+      const firstTurn = Math.abs(Math.atan2(Math.sin(avatar.rotation.y), Math.cos(avatar.rotation.y)));
+      expect(firstTurn).toBeGreaterThan(0.3);
+      expect(firstTurn).toBeLessThan(Math.PI);
+      expect(walk.camera.quaternion.angleTo(orientation)).toBeCloseTo(0);
+      container.dispatchEvent(new KeyboardEvent("keyup", { key: "s", code: "KeyS" }));
+      const stopZ = avatar.position.z;
+      for (let time = 56; time <= 440; time += 16) advance(time);
+      expect(avatar.position.z).toBeCloseTo(stopZ);
+      expect(Math.sin(avatar.rotation.y)).toBeCloseTo(0);
+      expect(Math.cos(avatar.rotation.y)).toBeCloseTo(1);
+    } finally { walk.dispose(); }
+  });
+
+  test("a shallow travel turn across the angle seam never spins the avatar around", () => {
+    const { scene, walk, container } = setup([], "climbing", { dragLook: () => true });
+    const canvas = container.appendChild(document.createElement("canvas"));
+    canvas.setPointerCapture = jest.fn();
+    canvas.hasPointerCapture = () => false;
+    const pointer = { currentTarget: canvas, button: 0, pointerType: "mouse", pointerId: 1, clientX: 100, clientY: 100 };
+    const drag = (pixels) => {
+      walk.onDown(pointer);
+      walk.onMove({ ...pointer, clientX: 100 + pixels });
+      walk.onUp({ ...pointer, clientX: 100 + pixels, type: "pointerup" });
+    };
+    try {
+      walk.setPlayerAppearance(AVATAR_BASIC_APPEARANCE);
+      walk.update("thirdPerson", "#536bd6", true, { playing: true });
+      const avatar = scene.getObjectByName("player-avatar");
+      drag(20);
+      container.dispatchEvent(new KeyboardEvent("keydown", { key: "w", code: "KeyW" }));
+      for (let time = 16; time <= 256; time += 16) advance(time);
+      expect(Math.sin(avatar.rotation.y)).toBeGreaterThan(0.05);
+      drag(-40);
+      for (let time = 272; time <= 512; time += 16) {
+        advance(time);
+        expect(Math.cos(avatar.rotation.y)).toBeLessThan(-0.98);
+      }
+      expect(Math.sin(avatar.rotation.y)).toBeLessThan(-0.05);
+    } finally { walk.dispose(); }
+  });
+
+  test("arrow keys strafe just like WASD in visit mode", () => {
+    const { walk, container } = setup([], "climbing", { dragLook: () => true });
+    try {
+      walk.update("firstPerson", "#536bd6", true, { playing: true });
+      const start = walk.camera.position.clone(), direction = walk.camera.quaternion.clone();
+      container.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", code: "ArrowRight" }));
+      advance(40);
+      expect(walk.camera.position.x - start.x).toBeCloseTo(3.25 * 0.04);
+      expect(walk.camera.position.z).toBeCloseTo(start.z);
+      expect(walk.camera.quaternion.angleTo(direction)).toBeCloseTo(0);
+    } finally { walk.dispose(); }
+  });
 });

@@ -374,7 +374,7 @@ function InviteMembersDialogSession({ groupId, open, onClose }) {
           {invitePanel ? (
             <section aria-labelledby="invitation-tab-invite" className="invitation-dialog__panel" id="invitation-panel" role="tabpanel" tabIndex={0}>
               <form className="invitation-search" data-ph-capture-attribute-action="invitation_search_submit" onSubmit={handleSearch} role="search">
-                <TextField autoComplete="off" aria-label="회원 이름 검색" aria-describedby={searchHint ? "invitation-search-hint" : undefined} data-ph-capture-attribute-action="invitation_search"
+                <TextField autoComplete="off" className="ui-field__control--underline" aria-label="회원 이름 검색" aria-describedby={searchHint ? "invitation-search-hint" : undefined} data-ph-capture-attribute-action="invitation_search"
                   disabled={sending} id="invitation-member-search" maxLength={50}
                   onChange={(event) => setKeyword(event.target.value)} placeholder="크루 이름을 입력해 주세요" value={keyword} />
               </form>

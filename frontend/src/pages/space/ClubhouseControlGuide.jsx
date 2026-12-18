@@ -1,172 +1,84 @@
-import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Crosshair, Gamepad2, Keyboard, Move } from "lucide-react";
-import { clubhouseViewport } from "./clubhouseViewport.js";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import { Mouse } from "lucide-react";
+import { useClubhouseTouch } from "./clubhouseViewport.js";
+import hand from "./tutorial-touch-hand.webp";
 
-const TOUCH = "(pointer: coarse)";
-const COMMON_STEP = {
-  title: "도움말 다시 보기", text: "오른쪽 위 물음표를 누르면 이 안내를 다시 볼 수 있어요.",
-  targets: "[data-guide-target=help]", point: [.86, .25]
-};
+function Demo({ touch, first, dragLook }) {
+  if (touch) return <div className="clubhouse-guide-demo" data-demo={first ? "stick" : "drag"} aria-hidden="true">
+    {first ? <span className="clubhouse-guide-demo__stick"><span /></span>
+      : <span className="clubhouse-guide-demo__track" />}
+    <img className="clubhouse-guide-demo__hand" src={hand} alt="" />
+  </div>;
 
-function subscribeTouch(change) {
-  const query = window.matchMedia?.(TOUCH);
-  query?.addEventListener?.("change", change);
-  return () => query?.removeEventListener?.("change", change);
+  return <div className="clubhouse-guide-demo" aria-hidden="true">
+    {first ? <div className="clubhouse-guide-demo__wasd">
+      {["W", "A", "S", "D"].map(key => <kbd key={key}>{key}</kbd>)}
+    </div> : <div className="clubhouse-guide-demo__mouse">
+      <Mouse size={34} /><span>{dragLook ? "← 드래그 →" : "클릭 후 이동"}</span>
+    </div>}
+  </div>;
 }
 
-function touchControls() {
-  return Boolean(window.matchMedia?.(TOUCH)?.matches);
-}
-
-function getSteps(touch, snowball, greet) {
-  if (touch) return [
-    { title: "왼쪽을 눌러 이동", text: "왼쪽에서 손을 댄 곳에 조이스틱이 생겨요. 살짝 밀면 걷고, 끝까지 밀면 달려요.",
-      point: [.23, .62], Icon: Gamepad2, panel: "right" },
-    { title: "오른쪽을 밀어 둘러보기", text: "오른쪽 빈 공간을 밀면 시선이 돌아요. 가까운 대상을 바라보고 화면에 뜨는 행동을 누르세요.",
-      point: [.75, .53], Icon: Move },
-    { title: "점프와 인사", text: `오른쪽 아래 위쪽 화살표는 점프, 손 아이콘은 인사예요.${snowball ? " 눈송이를 누르고 빈 곳을 탭하면 눈덩이를 던져요." : ""}`,
-      targets: "[data-guide-target=touch-actions], [data-guide-target=jump]", point: [.85, .78] },
-    COMMON_STEP
-  ];
-  return [
-    { title: "키보드로 이동", text: "W · A · S · D로 걷고 Shift를 함께 누르면 달려요. Space는 점프예요.",
-      point: [.24, .53], Icon: Keyboard, panel: "right" },
-    { title: "마우스로 둘러보고 행동하기", text: "빈 곳을 클릭한 뒤 마우스로 둘러보세요. 대상 가까이에서 바라보고 E를 누르면 행동할 수 있어요. Q로 마우스 커서를 꺼낼 수 있어요.",
-      detail: [greet && "H로 인사", snowball && "1은 맨손, 2는 눈덩이, 좌클릭으로 사용"].filter(Boolean).join(" · "),
-      point: [.68, .49], Icon: Crosshair },
-    COMMON_STEP
-  ];
-}
-
-function localBox(node, viewport) {
-  const { left, right, top, bottom, width, height } = node.getBoundingClientRect();
-  if (!width || !height) return null;
-  const start = viewport.toLocal(left, top);
-  const end = viewport.toLocal(right, bottom);
-  return {
-    left: Math.min(start.x, end.x), top: Math.min(start.y, end.y),
-    right: Math.max(start.x, end.x), bottom: Math.max(start.y, end.y)
-  };
-}
-
-function center(box) {
-  return { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 };
-}
-
-function edgeToward(box, point) {
-  const mid = center(box);
-  const dx = point.x - mid.x, dy = point.y - mid.y;
-  const scale = Math.max(1, 2 * Math.abs(dx) / (box.right - box.left), 2 * Math.abs(dy) / (box.bottom - box.top));
-  return { x: mid.x + dx / scale, y: mid.y + dy / scale };
-}
-
-export function ClubhouseControlGuide({ onClose, roomConnected, roomPlay, practicePlay }) {
-  const touch = useSyncExternalStore(subscribeTouch, touchControls, () => false);
-  const steps = getSteps(touch, touch ? roomPlay || practicePlay : roomPlay, roomConnected);
-  const [index, setIndex] = useState(0);
-  const stepIndex = Math.min(index, steps.length - 1);
-  const { title, text, detail, targets, point, Icon, panel } = steps[stepIndex];
-  const [pointX, pointY] = point;
-  const last = stepIndex === steps.length - 1;
+export function ClubhouseControlGuide({ onClose, onSkip = onClose, dragLook }) {
+  const touch = useClubhouseTouch();
+  const [first, setFirst] = useState(true);
   const dialog = useRef(null);
-  const card = useRef(null);
-  const skipButton = useRef(null);
-  const nextButton = useRef(null);
-  const focus = useRef(null);
-  const arrow = useRef(null);
+  const next = useRef(null);
   const titleId = useId();
   const textId = useId();
-  const markerId = useId();
+  const title = touch ? (first ? "왼쪽을 눌러 이동" : "오른쪽을 밀어 둘러보기")
+    : (first ? "키보드로 이동" : "마우스로 둘러보고 행동하기");
+  const copy = touch
+    ? first ? "화면 왼쪽에 손을 대면 조이스틱이 나타나요. 가고 싶은 쪽으로 밀어 보세요."
+      : "오른쪽 빈 화면을 드래그하면 시선이 돌아가요. 물건 가까이에서는 화면에 뜨는 행동 버튼을 눌러요."
+    : first ? `WASD${dragLook ? "나 방향키" : ""}로 걷고 Shift를 함께 누르면 달려요. Space로 점프해요.`
+      : dragLook ? "빈 화면을 드래그해서 시선을 돌려요. 물건 가까이에서는 화면의 버튼이나 E 키로 행동해요."
+        : "빈 화면을 한 번 클릭하고 마우스를 움직여 둘러봐요. E로 행동하고 Q를 누르면 커서가 나타나요.";
 
   useLayoutEffect(() => {
     const root = dialog.current;
-    function keepFocusInGuide() {
-      if (!root.contains(document.activeElement)) nextButton.current?.focus({ preventScroll: true });
+    function keepFocus() {
+      if (!root.contains(document.activeElement)) next.current?.focus({ preventScroll: true });
     }
-    nextButton.current?.focus({ preventScroll: true });
-    const frame = window.requestAnimationFrame(keepFocusInGuide);
-    document.addEventListener("focusin", keepFocusInGuide);
+    next.current?.focus({ preventScroll: true });
+    const frame = window.requestAnimationFrame(keepFocus);
+    document.addEventListener("focusin", keepFocus);
     return () => {
       window.cancelAnimationFrame(frame);
-      document.removeEventListener("focusin", keepFocusInGuide);
+      document.removeEventListener("focusin", keepFocus);
     };
-  }, [stepIndex]);
+  }, [first]);
 
   useLayoutEffect(() => {
     const root = dialog.current;
-    const panelNode = card.current;
-    const stage = root.closest(".space-studio");
-    const nodes = targets && stage ? [...stage.querySelectorAll(targets)] : [];
-
-    function position() {
-      const viewport = clubhouseViewport(root);
-      const boxes = nodes.map(node => localBox(node, viewport)).filter(Boolean);
-      const cardBox = localBox(panelNode, viewport);
-      if (!cardBox) return;
-      const x = viewport.width * pointX, y = viewport.height * pointY;
-      const box = boxes.length ? {
-        left: Math.min(...boxes.map(bounds => bounds.left)) - 4,
-        top: Math.min(...boxes.map(bounds => bounds.top)) - 4,
-        right: Math.max(...boxes.map(bounds => bounds.right)) + 4,
-        bottom: Math.max(...boxes.map(bounds => bounds.bottom)) + 4
-      } : { left: x - 29, top: y - 29, right: x + 29, bottom: y + 29 };
-      Object.assign(focus.current.style, {
-        left: `${box.left}px`, top: `${box.top}px`,
-        width: `${box.right - box.left}px`, height: `${box.bottom - box.top}px`
-      });
-      const from = edgeToward(cardBox, center(box));
-      const to = edgeToward(box, center(cardBox));
-      arrow.current.setAttribute("d", `M ${from.x} ${from.y} L ${to.x} ${to.y}`);
-    }
-
-    position();
-    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(position) : null;
-    for (const node of [root, panelNode, ...nodes]) observer?.observe(node);
-    window.addEventListener("resize", position);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", position);
-    };
-  }, [targets, pointX, pointY]);
-
-  useLayoutEffect(() => {
-    function onKeyDown(event) {
+    function handleKeyDown(event) {
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        onClose();
+        onSkip();
       } else if (event.key === "Tab") {
         event.preventDefault();
-        event.stopPropagation();
-        (document.activeElement === skipButton.current ? nextButton : skipButton).current?.focus();
+        const buttons = [...root.querySelectorAll("button")];
+        const current = buttons.indexOf(document.activeElement);
+        buttons[(current + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length].focus();
       }
     }
-
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [onClose]);
+    root.addEventListener("keydown", handleKeyDown);
+    return () => root.removeEventListener("keydown", handleKeyDown);
+  }, [onSkip]);
 
   return <div className="clubhouse-control-guide" role="dialog" aria-modal="true" aria-labelledby={titleId}
     aria-describedby={textId} ref={dialog}>
-    <div ref={focus} className="clubhouse-control-guide__focus" data-example={Boolean(Icon)} aria-hidden="true">
-      {Icon && <Icon size={30} />}
-    </div>
-    <svg className="clubhouse-control-guide__arrow" aria-hidden="true">
-      <defs>
-        <marker id={markerId} viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M 0 0 L 9 5 L 0 10 Z" fill="currentColor" />
-        </marker>
-      </defs>
-      <path ref={arrow} stroke="currentColor" strokeWidth="2" fill="none" markerEnd={`url(#${markerId})`} />
-    </svg>
-    <div ref={card} className="clubhouse-control-guide__card" data-side={panel || "left"}>
-      <span className="clubhouse-control-guide__step">조작 가이드 · {stepIndex + 1}/{steps.length}</span>
+    <div className="clubhouse-control-guide__card">
+      <div className="clubhouse-control-guide__header"><span>기본 조작</span><span>{first ? "1" : "2"} / 2</span></div>
+      <Demo key={String(first)} first={first} touch={touch} dragLook={dragLook} />
       <h2 id={titleId}>{title}</h2>
-      <p id={textId}>{text}{detail && <><br />{detail}</>}</p>
+      <p id={textId}>{copy}</p>
       <div className="clubhouse-control-guide__buttons">
-        <button ref={skipButton} type="button" data-ph-capture-attribute-action="space_control_guide_skip" onClick={onClose}>건너뛰기</button>
-        <button ref={nextButton} type="button" data-ph-capture-attribute-action={last ? "space_control_guide_finish" : "space_control_guide_next"}
-          onClick={() => last ? onClose() : setIndex(stepIndex + 1)}>{last ? "시작" : "다음"}</button>
+        <button type="button" data-ph-capture-attribute-action="space_control_guide_skip" onClick={onSkip}>건너뛰기</button>
+        {!first && <button type="button" data-ph-capture-attribute-action="space_control_guide_previous" onClick={() => setFirst(true)}>이전</button>}
+        <button ref={next} type="button" data-ph-capture-attribute-action={first ? "space_control_guide_next" : "space_control_guide_finish"}
+          onClick={() => first ? setFirst(false) : onClose()}>{first ? "다음" : "시작"}</button>
       </div>
     </div>
   </div>;

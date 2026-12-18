@@ -249,11 +249,20 @@ test("movement, undo, redo and cancel restore the expected layout", () => {
   expect(screen.queryByRole("button", { name: "실행 취소", exact: true })?.disabled ?? true).toBe(true);
 });
 
-test("adds, deletes and restores furniture with undo", () => {
+test.each([true, false])("adds, deletes and restores furniture when native randomUUID is available: %s", (nativeUuid) => {
   render(<SpaceStudioPage />);
   const count = sceneProps.room.items.length;
-  openFurniture(); click("초록 친구 추가");
+  openFurniture();
+  const original = Object.getOwnPropertyDescriptor(crypto, "randomUUID");
+  if (!nativeUuid) Object.defineProperty(crypto, "randomUUID", { configurable: true, value: undefined });
+  try {
+    click("초록 친구 추가");
+  } finally {
+    if (original) Object.defineProperty(crypto, "randomUUID", original);
+    else delete crypto.randomUUID;
+  }
   expect(sceneProps.room.items).toHaveLength(count + 1);
+  expect(sceneProps.room.items.at(-1).id).toMatch(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i);
   click("가구 삭제");
   expect(sceneProps.room.items).toHaveLength(count);
   click("실행 취소");

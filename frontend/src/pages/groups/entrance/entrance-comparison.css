@@ -1,0 +1,104 @@
+.entrance-comparison__links {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  width: min(100% - 24px, 650px);
+  margin: 0 auto 10px;
+}
+.entrance-comparison__links a {
+  display: inline-grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--studio-line);
+  border-radius: 12px;
+  background: var(--studio-panel);
+  color: var(--studio-ink);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.entrance-comparison__links a[aria-current] { background: var(--studio-accent-soft); border-color: var(--studio-accent); }
+.entrance-comparison__links a:focus-visible,
+.entrance-portal__gate:focus-visible { outline: 3px solid var(--studio-accent); outline-offset: 3px; }
+[data-entrance-comparison] .group-clubhouse__hero:has(.entrance-comparison__art) { isolation: isolate; }
+.entrance-comparison__art { position: absolute; inset: 0; z-index: -1; }
+[data-entrance-comparison][data-entrance-pending]:not(.group-clubhouse--expanded) .group-clubhouse__hero .entrance-comparison__art {
+  /* The entry overlay stays visually above the warm-up canvas until the flight starts. */
+  background: var(--studio-panel);
+}
+[data-entrance-comparison][data-entrance-pending] .group-clubhouse__scene > .clubhouse-loading { display: none; }
+.entrance-comparison__status {
+  position: absolute;
+  z-index: 4;
+  bottom: 18px;
+  left: 50%;
+  translate: -50%;
+  width: max-content;
+  max-width: 85%;
+  margin: 0;
+  padding: 7px 11px;
+  border: 1px solid rgb(255 255 255 / 25%);
+  border-radius: var(--radius-pill);
+  color: white;
+  background: rgb(10 34 30 / 90%);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.entrance-portal { position: absolute; inset: 0; overflow: hidden; background: #193733; }
+.entrance-portal__cover { width: 100%; height: 100%; object-fit: cover; opacity: .75; }
+.entrance-portal::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(145deg, rgb(8 25 22 / 63%), transparent 65%);
+  pointer-events: none;
+}
+.entrance-portal__gate {
+  position: absolute;
+  z-index: 1;
+  inset: 18% 10% 10% 48%;
+  display: grid;
+  align-items: end;
+  justify-items: center;
+  overflow: hidden;
+  border: 2px solid rgb(255 247 205 / 84%);
+  border-radius: 44% 44% 10px 10px / 36% 36% 10px 10px;
+  padding: 0;
+  background: #243c35;
+  color: white;
+  box-shadow: 0 0 48px rgb(250 220 125 / 38%), 0 20px 36px rgb(0 0 0 / 40%);
+  cursor: pointer;
+  transition: inset 620ms cubic-bezier(.23,.8,.3,1), border-radius 620ms, box-shadow 320ms;
+}
+.entrance-portal__gate img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 620ms; }
+.entrance-portal__caption {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  justify-content: center;
+  position: relative;
+  min-height: 44px;
+  width: 100%;
+  padding-inline: 8px;
+  background: rgb(11 33 29 / 85%);
+  font-size: clamp(12px, 1.4vw, 16px);
+  font-weight: 750;
+}
+.entrance-portal__gate:hover img, .entrance-portal__gate:focus-visible img { transform: scale(1.06); }
+.entrance-portal[data-entering] { isolation: isolate; }
+.entrance-portal[data-entering] .entrance-portal__gate { inset: -4%; border-radius: 0; }
+.entrance-portal[data-entering] .entrance-portal__gate img { transform: scale(1.11) translateY(2%); }
+.entrance-portal[data-entering] .entrance-portal__caption { opacity: 0; }
+@media (max-width: 767px) {
+  .entrance-portal__gate { inset: 26% 8% 9% 34%; }
+  .entrance-comparison__links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 420px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .entrance-portal__gate, .entrance-portal__gate img { transition: none; }
+  .entrance-portal__gate:hover img, .entrance-portal__gate:focus-visible img, .entrance-portal[data-entering] .entrance-portal__gate img { transform: none; }
+}

@@ -18,6 +18,7 @@ export function createScreenShare(runtime, loadSdk = () => import("livekit-clien
   const viewers = new Map();
   let local = null;
   let localError = null;
+  let timedOutStart = null;
   let state = { local: null, sessions: {}, error: null, audioBlocked: false };
 
   function notify() {
@@ -84,7 +85,19 @@ export function createScreenShare(runtime, loadSdk = () => import("livekit-clien
     notify();
   }
 
+  function releaseTimedOutStart() {
+    if (!timedOutStart || !runtime.connection.ready()) return;
+    const { assetId, seatSlot, connectionGeneration, previousId } = timedOutStart;
+    timedOutStart = null;
+    const room = runtime.store.getState();
+    if (room.connectionGeneration !== connectionGeneration) return;
+    const reservation = screenSharesOf(room).find(share => share.presenterMemberId === room.selfId &&
+      share.assetId === assetId && share.seatSlot === seatSlot && share.status === "PREPARING" && share.shareId !== previousId);
+    if (reservation) release(reservation.shareId, true);
+  }
+
   async function connect(session, command) {
+    const before = runtime.store.getState();
     const connectionError = "화면 공유 서버에 연결하지 못했어요. 다시 시도해 주세요.";
     try {
       const { data, controlSeq } = await runtime.connection.command(command);
@@ -98,6 +111,7 @@ export function createScreenShare(runtime, loadSdk = () => import("livekit-clien
         return;
       }
       session.grantControlSeq = controlSeq;
+      session.canPublishAudio = data.audioEnabled === true;
       if (session.presenting) notify();
       let sdk;
       try {
@@ -146,6 +160,12 @@ export function createScreenShare(runtime, loadSdk = () => import("livekit-clien
       if (!active(session)) { await room.disconnect(); return; }
       return true;
     } catch (error) {
+      // A late successful grant no longer settles the command. Reconcile only this start after RESYNC.
+      if (session.presenting && error?.code === "TIMEOUT" && !session.shareId && (!local || local === session)) {
+        timedOutStart = { assetId: session.assetId, seatSlot: session.seatSlot, connectionGeneration: before.connectionGeneration,
+          previousId: screenSharesOf(before).find(share => share.presenterMemberId === before.selfId)?.shareId };
+        releaseTimedOutStart();
+      }
       close(session, { error: error instanceof RoomConnectionError ? error.message : connectionError });
     }
   }
@@ -162,7 +182,7 @@ export function createScreenShare(runtime, loadSdk = () => import("livekit-clien
     }
   }
 
-  async function start(assetId, { seatSlot, height, frameRate, audio: shareAudio = false } = {}) {
+  async function start(assetId, { seatSlot, height, frameRate, audio: shareAudio = true } = {}) {
     if (local || !runtime) return;
     if (!runtime.connection.ready()) {
       localError = "아지트에 연결한 뒤 다시 시도해 주세요.";
@@ -194,18 +214,28 @@ export function createScreenShare(runtime, loadSdk = () => import("livekit-clien
       const command = { action: "START_SCREEN_SHARE", assetId };
       if (seatSlot !== undefined) command.seatSlot = seatSlot;
       if (!await connect(session, command) || !active(session)) return;
-      const audio = shareAudio ? stream.getAudioTracks()[0] : null;
-      if (audio) {
-        await session.room.localParticipant.publishTrack(audio, { source: session.audioSource });
+      const audio = shareAudio ? stream.getAudioTracks?.()[0] : null;
+      let audioShared = false;
+      if (audio && session.canPublishAudio) {
+        try {
+          await session.room.localParticipant.publishTrack(audio, { source: session.audioSource });
+          audioShared = true;
+        } catch {
+          audio.stop();
+        }
         if (!active(session)) return;
+      } else {
+        audio?.stop();
       }
       const encoding = height && frameRate ? { screenShareEncoding: { maxFramerate: frameRate,
         maxBitrate: (height === 1080 ? 3_000_000 : 1_500_000) * (frameRate === 60 ? 2 : 1) } } : {};
       await session.room.localParticipant.publishTrack(track, { source: session.source, ...encoding });
       if (!active(session)) return;
       showTrack(session, track);
-      if (shareAudio && !audio) {
-        localError = "선택한 화면에서 소리를 가져오지 못해 영상만 공유 중이에요.";
+      if (shareAudio && !audioShared) {
+        localError = !session.canPublishAudio || audio
+          ? "화면 소리를 송출하지 못해 영상만 공유 중이에요."
+          : "영상만 공유 중이에요. 소리를 공유하려면 브라우저에서 소리가 나는 탭을 선택하고 탭 오디오 공유를 켜 주세요.";
         notify();
       }
     } catch (error) {
@@ -228,6 +258,7 @@ export function createScreenShare(runtime, loadSdk = () => import("livekit-clien
   }
 
   function closeAll() {
+    timedOutStart = null;
     close(local);
     for (const session of viewers.values()) close(session, { forget: true });
   }
@@ -244,7 +275,7 @@ export function createScreenShare(runtime, loadSdk = () => import("livekit-clien
       if (status !== "connected") { closeAll(); return; }
       const room = store.getState();
       const shares = screenSharesOf(room);
-      const liveIds = new Set(shares.filter(share => share.status === "LIVE" && share.presenterMemberId !== room.selfId).map(share => share.shareId));
+      const liveIds = new Set(shares.filter(share => !share.youtube && share.status === "LIVE" && share.presenterMemberId !== room.selfId).map(share => share.shareId));
       if (local) {
         const reserved = local.shareId && shares.some(share => share.shareId === local.shareId && share.presenterMemberId === room.selfId);
         if (reserved) local.seenReservation = true;
@@ -258,6 +289,7 @@ export function createScreenShare(runtime, loadSdk = () => import("livekit-clien
         if (!liveIds.has(session.shareId)) close(session, { forget: true });
       }
       if (!room.selfId || !runtime.connection.ready()) return;
+      releaseTimedOutStart();
       for (const share of shares) {
         // Bound simultaneous grants and connections so a late joiner leaves room for other commands.
         if (joining >= 4) break;

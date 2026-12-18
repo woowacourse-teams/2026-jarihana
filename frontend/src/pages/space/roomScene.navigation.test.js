@@ -1025,3 +1025,57 @@ test.each(["firstPerson", "thirdPerson"])("keeps ambient animation on display fr
   draw(2364);
   expect(frames).toHaveLength(0);
 });
+
+test("touch selects furniture before it can move, and a second finger restores an unfinished move", () => {
+  const { room, camera, send, callbacks } = setup(true);
+  pickRoomItem.mockReturnValue("sofa");
+  const touch = { pointerType: "touch" };
+  send("pointerdown", touch);
+  send("pointermove", { ...touch, clientX: 180 });
+  send("pointerup", { ...touch, clientX: 180 });
+  expect(callbacks.onMove).not.toHaveBeenCalled();
+  expect(callbacks.onSelect).not.toHaveBeenCalled();
+  send("pointerdown", touch);
+  send("pointerup", touch);
+  expect(callbacks.onSelect).toHaveBeenCalledWith("sofa");
+  runtime.update(room, "sofa", "perspective", 0.7);
+  send("pointerdown", touch);
+  send("pointermove", { ...touch, clientX: 120 });
+  const position = camera().position.clone();
+  send("pointerdown", { ...touch, pointerId: 2, isPrimary: false, clientX: 300 });
+  send("pointermove", { ...touch, pointerId: 2, isPrimary: false, clientX: 380 });
+  expect(callbacks.onZoomChange).toHaveBeenCalled();
+  expect(camera().position.distanceTo(position)).toBeGreaterThan(0.01);
+  send("pointerup", { ...touch, pointerId: 2, isPrimary: false, clientX: 380 });
+  send("pointermove", { ...touch, clientX: 200 });
+  send("pointerup", touch);
+  expect(callbacks.onMove).not.toHaveBeenCalled();
+  expect(callbacks.onInvalid).not.toHaveBeenCalled();
+  const sofa = room.items.find(item => item.id === "sofa");
+  const renderer = THREE.WebGLRenderer.mock.results.at(-1).value;
+  const scene = renderer.render.mock.calls.at(-1)[0];
+  let object;
+  scene.traverse(node => { if (node.userData.itemId === "sofa") object = node; });
+  expect(object).toBeDefined();
+  expect(object.position.x).toBeCloseTo(sofa.x);
+  expect(object.position.z).toBeCloseTo(sofa.z);
+  const finalPosition = camera().position.clone();
+  send("pointermove", { ...touch, clientX: 280 });
+  expect(camera().position.distanceTo(finalPosition)).toBeLessThan(1e-7);
+});
+
+test.each(["perspective", "top"])("editor %s accepts pinch on the second non-primary pointer", view => {
+  const { room, send, callbacks, camera } = setup(true);
+  runtime.update(room, null, view, 0.7);
+  pickRoomItem.mockReturnValue(null);
+  const touch = { pointerType: "touch" };
+  const before = camera().quaternion.clone();
+  send("pointerdown", { ...touch, clientX: 200 });
+  send("pointerdown", { ...touch, pointerId: 2, isPrimary: false, clientX: 400 });
+  send("pointermove", { ...touch, pointerId: 2, isPrimary: false, clientX: 500 });
+  expect(callbacks.onZoomChange.mock.calls.at(-1)[0]).toBeCloseTo(1.05);
+  expect(camera().quaternion.angleTo(before)).toBeLessThan(1e-7);
+  send("pointercancel", { ...touch, pointerId: 2, isPrimary: false });
+  send("pointerup", touch);
+  expect(callbacks.onSelect).not.toHaveBeenCalled();
+});

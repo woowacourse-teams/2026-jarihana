@@ -43,13 +43,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
 
+@TestPropertySource(properties = "jarihana.group-space.store-fixed-seats=false")
 class GroupSpaceControllerTest extends IntegrationTestSupport {
     static final String ROOM = """
             {"version":8,"name":"우리 아지트","template":"boardgame","theme":"wood",
@@ -495,6 +498,59 @@ class GroupSpaceControllerTest extends IntegrationTestSupport {
         save(leader, room.toString(), 1).then().statusCode(200)
                 .body("data.blueprintRef.version", equalTo(20))
                 .body("data.geometry.fixedItems.find { it.kind == 'startrackFloorSeat' }.kind", equalTo("startrackFloorSeat"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"startrack, 19", "startrack, 20", "startrack-christmas, 30"})
+    @DisplayName("저장한 스타트랙의 예전 좌석 대신 참조 도면 좌석을 조회하고 저장한다")
+    void readsFixedStartrackSeatsFromPinnedBlueprint(String templateKey, int blueprintVersion) {
+        // Given
+        var pinned = jdbc.queryForMap("""
+                SELECT default_room::text, geometry::text
+                FROM space_blueprint_geometry JOIN space_blueprint_runtime USING (template_key, blueprint_version)
+                WHERE template_key = ? AND blueprint_version = ?
+                """, templateKey, blueprintVersion);
+        ObjectNode room = (ObjectNode) mapper.readTree((String) pinned.get("default_room"));
+        var fixedItems = mapper.readTree((String) pinned.get("geometry")).path("fixedItems");
+        var canonical = fixedItems.valueStream()
+                .filter(item -> item.path("id").asString().equals("floor-seat-182")).findFirst().orElseThrow();
+        ArrayNode legacyItems = room.putArray("items");
+        legacyItems.add(((ObjectNode) canonical).deepCopy().put("x", 1).put("z", 2));
+        legacyItems.addObject().put("id", "my-planter").put("kind", "startrackPlanterBench")
+                .put("x", 7.25).put("z", -9).put("rotation", 0);
+        jdbc.update("""
+                INSERT INTO group_space (group_id, room_json, blueprint_template_key, blueprint_version,
+                    revision, created_at, updated_at)
+                VALUES (?, ?, ?, ?, 1, now(), now())
+                """, group.getId(), room.toString(), templateKey, blueprintVersion);
+
+        // When
+        var response = request(member).get(path()).then().statusCode(200).extract().asString();
+        var restored = mapper.readTree(response).path("data");
+        ObjectNode edit = mapper.createObjectNode().put("expectedRevision", 1);
+        edit.set("blueprintRef", restored.path("blueprintRef"));
+        edit.set("room", restored.path("room"));
+
+        // Then
+        assertThat(restored.path("room").path("items").valueStream()
+                .filter(item -> item.path("id").asString().equals("floor-seat-182")).toList()).containsExactly(canonical);
+        assertThat(restored.path("room").path("items").valueStream()
+                .anyMatch(item -> item.path("id").asString().equals("my-planter"))).isTrue();
+        assertThat(jdbc.queryForObject("SELECT room_json FROM group_space WHERE group_id = ?", String.class, group.getId()))
+                .isEqualTo(room.toString());
+        request(leader).body(edit.toString()).put(path()).then().statusCode(200)
+                .body("data.blueprintRef.version", equalTo(blueprintVersion))
+                .body("data.room.items.findAll { it.kind == 'startrackFloorSeat' }.size()",
+                        equalTo(fixedItems.size()))
+                .body("data.room.items.find { it.id == 'my-planter' }.x", equalTo(7.25f));
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM group_space
+                CROSS JOIN LATERAL jsonb_array_elements(room_json::jsonb->'items') AS items(item)
+                WHERE group_id = ? AND item->>'kind' = 'startrackFloorSeat'
+                """, Integer.class, group.getId())).isZero();
+        request(member).get(path()).then().statusCode(200)
+                .body("data.room.items.findAll { it.kind == 'startrackFloorSeat' }.size()",
+                        equalTo(fixedItems.size()));
     }
 
     @Test

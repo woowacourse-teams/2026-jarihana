@@ -61,6 +61,8 @@ jarihana:
   points:
     starts-at: ${POINTS_STARTS_AT:}
   group-space:
+    # Keep seat copies until every realtime/backend reader supports blueprint-owned seats.
+    store-fixed-seats: ${GROUP_SPACE_STORE_FIXED_SEATS:true}
     weather:
       enabled: ${GROUP_SPACE_WEATHER_ENABLED:false}
       api-key: ${OPEN_METEO_API_KEY:}

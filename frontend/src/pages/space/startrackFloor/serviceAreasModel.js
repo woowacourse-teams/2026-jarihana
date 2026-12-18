@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { createClearWindowMaterial } from "../roomGlazing";
 import {
-  entranceCeilingHeight, entranceFrameHeight, entranceFrameHead, entrancePortals, restroomEntrances, restroomY
+  entranceCeilingHeight, entranceFrameHeight, entranceFrameHead, entrancePortals, restroomCorridorCenter, restroomEntrances, restroomVestibule, restroomY
 } from "./floorPlan";
 
 // Dimensions of the enclosing rooms follow the 13F plan. Door and fixture
@@ -31,10 +31,11 @@ export function addServiceAreas({ color, p, box, block, wall, round, root }) {
 
   function tactile(x, z, alongZ = true) {
     const w = alongZ ? 0.48 : 0.88, d = alongZ ? 0.88 : 0.48;
-    box("#ddab45", x, z, w, d, 0.018, 0);
+    const base = 0.003, top = base + 0.018;
+    box("#ddab45", x, z, w, d, 0.018, base);
     for (let u = -0.155; u < 0.2; u += 0.103)
       for (let v = -0.34; v < 0.39; v += 0.113)
-        round("#e5b651", x + (alongZ ? u : v), z + (alongZ ? v : u), 0.046, 0.046, 0.008, 0.018);
+        round("#e5b651", x + (alongZ ? u : v), z + (alongZ ? v : u), 0.046, 0.046, 0.008, top - 0.001);
   }
 
   function hallPortal({ y, widthScale, center, hallLeft, hallRight, frameLeft, frameRight }) {
@@ -136,26 +137,24 @@ export function addServiceAreas({ color, p, box, block, wall, round, root }) {
   liftBank(1191, -1);
   entrancePortals.forEach(hallPortal);
 
-  for (const y of [465, 657, 777].map(restroomY)) {
-    const pos = p(1630, y);
-    tactile(pos.x, pos.z, false);
-  }
   function vestibule(y1, y2) {
-    const start = p(1677, y1), end = p(1677, y2);
-    const span = end.z - start.z;
+    const { x, start, end, outerLeaf, innerLeaf } = restroomVestibule(y1, y2);
+    const span = end - start;
+    tactile(p(restroomCorridorCenter, 0).x, (start + end) / 2, false);
     // The mint outer leaf swings in against the reveal. The middle stays open.
-    box("#a7c8bc", start.x + 0.67, start.z + 0.13, 1.21, 0.080, 1.99, 0.04);
-    box("#ced3ca", start.x + 0.67, start.z + 0.087, 1.17, 0.008, 0.16, 0.045);
-    box(steel, start.x + 1.14, start.z + 0.21, 0.047, 0.065, 0.54, 0.78);
+    box("#a7c8bc", outerLeaf.x, outerLeaf.z, outerLeaf.width, outerLeaf.depth, 1.99, 0.04);
+    box("#ced3ca", x + 0.67, start + 0.087, 1.17, 0.008, 0.16, 0.045);
+    box(steel, x + 1.14, start + 0.21, 0.047, 0.065, 0.54, 0.78);
     for (const h of [0.80, 1.28])
-      box(steel, start.x + 1.14, start.z + 0.175, 0.058, 0.080, 0.025, h);
-    box(steel, start.x + 0.80, start.z + 0.19, 0.27, 0.065, 0.055, 1.97);
-    for (const z of [start.z, end.z])
-      box(steel, start.x + 3.15, z, 0.11, 0.082, 2.09);
-    box(steel, start.x + 3.15, (start.z + end.z) / 2, 0.10, span, 0.07, 2.09);
+      box(steel, x + 1.14, start + 0.175, 0.058, 0.080, 0.025, h);
+    box(steel, x + 0.80, start + 0.19, 0.27, 0.065, 0.055, 1.97);
+    for (const z of [start, end])
+      box(steel, x + 3.15, z, 0.11, 0.082, 2.09);
+    box(steel, x + 3.15, (start + end) / 2, 0.10, span, 0.07, 2.09);
     // A second, clear leaf lies open against the return inside the tiled room.
-    glazing("open-restroom-inner-glass", glassMaterial, start.x + 3.69, end.z - 0.09, 1.05, 0.035, 2.00, 0.05);
-    box(steel, start.x + 4.06, end.z - 0.15, 0.043, 0.043, 0.66, 0.76);
+    glazing("open-restroom-inner-glass", glassMaterial, innerLeaf.x, innerLeaf.z,
+      innerLeaf.width, innerLeaf.depth, 2.00, 0.05);
+    box(steel, x + 4.06, end - 0.15, 0.043, 0.043, 0.66, 0.76);
     const plaque = p(1676, y2 + 4);
     box(charcoal, plaque.x - 0.11, plaque.z, 0.15, 0.25, 0.27, 1.58);
     box(porcelain, plaque.x - 0.20, plaque.z, 0.020, 0.080, 0.15, 1.64);

@@ -23,6 +23,11 @@ public final class LayoutCatalog {
         for (JsonNode item : room.path("items")) {
             if (instances.putIfAbsent(item.path("id").asString(), item) != null) throw new RuleViolation("INVALID_LAYOUT");
         }
+        for (JsonNode item : geometry.path("fixedItems")) {
+            if ("startrackFloorSeat".equals(item.path("kind").asString())) {
+                instances.put(item.path("id").asString(), item);
+            }
+        }
         Map<String, RoomAsset> assets = new LinkedHashMap<>();
         for (JsonNode item : instances.values()) {
             RoomAsset asset = asset(item, geometry, instances, furniture);

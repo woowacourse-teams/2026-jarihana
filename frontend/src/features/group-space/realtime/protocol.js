@@ -4,6 +4,7 @@ import { readAvatarAppearance } from "../../../../public/sparring-arena/src/avat
 const id = z.string().min(1).max(160);
 const point = z.object({ x: z.number().finite(), y: z.number().finite(), z: z.number().finite() });
 const movement = z.object({ memberId: id, position: point, yaw: z.number().finite(),
+  movedAt: z.number().finite().optional(), moveSeq: z.number().int().nonnegative().optional(),
   locomotion: z.enum(["idle", "walking", "running", "jumping"]) });
 const participant = movement.extend({
   displayName: z.string().max(200), avatarColor: z.string().regex(/^#[\da-f]{6}$/i),
@@ -33,7 +34,9 @@ const context = {
 };
 export const ROOM_CHAT_MAX_LENGTH = 200;
 const screenShare = z.object({ assetId: id, shareId: id, presenterMemberId: id, status: z.enum(["PREPARING", "LIVE"]),
-  seatSlot: z.number().int().nonnegative().optional() });
+  seatSlot: z.number().int().nonnegative().optional(),
+  youtube: z.object({ videoId: z.string().regex(/^[A-Za-z0-9_-]{11}$/), playing: z.boolean(),
+    positionSeconds: z.number().nonnegative(), anchorTime: z.number().finite() }).optional() });
 const noShares = Object.freeze([]);
 
 export function screenSharesOf(state) {
@@ -52,7 +55,7 @@ export function projectorReservation(state) {
 const state = z.object({ ...context, type: z.enum(["ROOM_SNAPSHOT", "ROOM_STATE"]), selfId: id,
   screenShare: screenShare.nullish(), screenShares: z.array(screenShare).max(200).optional(),
   catalogGeneration: z.number().int().nonnegative().optional(), roomChat: z.boolean().optional(), speedOnlyMovement: z.boolean().optional(),
-  nearbyMedia: z.boolean().optional(),
+  nearbyMedia: z.boolean().optional(), movementAck: z.boolean().optional(),
   roomPlay: z.boolean().optional(), playEvents: z.array(roomPlayEvent).max(200).optional(), snowballReturn: z.boolean().optional(),
   christmasDiscovery: z.string().regex(/^(gift|snowman)-[a-z0-9-]{1,40}$/).optional(),
   participants: z.array(participant).max(200), items: z.array(item).max(2000),

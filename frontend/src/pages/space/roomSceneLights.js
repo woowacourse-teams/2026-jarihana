@@ -1,9 +1,11 @@
 import * as THREE from "three";
+import { createRoomLightGrid } from "./roomLightGrid";
 
 const LIGHT_PROPERTIES = ["distance", "decay", "angle", "penumbra", "width", "height", "map"];
 
 // Hidden floors keep zero-intensity lights in the renderer so their shader light counts stay stable.
 export function createRoomSceneLights(scene) {
+  const lightGrid = createRoomLightGrid();
   const layer = new THREE.Group();
   layer.name = "room-scene-light-proxies";
   scene.add(layer);
@@ -51,6 +53,7 @@ export function createRoomSceneLights(scene) {
         proxy.target.updateMatrixWorld(true);
       }
     }
+    lightGrid.refresh(layer.children);
   }
 
   function sync() {
@@ -93,11 +96,13 @@ export function createRoomSceneLights(scene) {
   }
 
   return {
+    lightGrid,
     sync,
     refresh,
     dispose() {
       if (disposed) return;
       disposed = true;
+      lightGrid.dispose();
       for (const [source, entry] of entries) release(source, entry);
       layer.removeFromParent();
     }

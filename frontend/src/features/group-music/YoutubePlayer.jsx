@@ -1,17 +1,19 @@
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, Music, Pause, Play, SkipForward, Volume2, VolumeX } from "lucide-react";
+import { ChevronDown, Pause, Play, SkipForward, Volume2, VolumeX } from "lucide-react";
+import { MediaScrubber, MediaStepButton, MediaTransport, MediaVolume } from "../../shared/ui/MediaWidgetControls.jsx";
 import { loadYoutubeApi } from "./youtubeApi.js";
 import { parseYoutubeUrl } from "./youtubeUrl.js";
 import { createTimelineFollower, playbackPosition } from "./timeline.js";
 
 export function YoutubePlayer(props) {
   const [attempt, setAttempt] = useState(0);
-  return <PlayerInstance key={`${props.snapshot.music.currentQueueId ?? props.snapshot.music.url}:${attempt}`} {...props} onRetry={() => setAttempt((value) => value + 1)} />;
+  const playbackWasVisible = useRef(false);
+  return <PlayerInstance playbackWasVisible={playbackWasVisible} key={`${props.snapshot.music.currentQueueId ?? props.snapshot.music.url}:${attempt}`} {...props} onRetry={() => setAttempt((value) => value + 1)} />;
 }
 
 function PlayerInstance({ audioPreferences, onAudioPreferencesChange, snapshot, canEdit, commandPending, onCommand, onSkip, onAdvance, onRetry,
-  expanded, queueId, queueToggle, onToggleQueue, headerSlot, canListenLocally, muteControlRef }) {
+  expanded, queueId, queueToggle, onToggleQueue, toggleSlot, hero, canListenLocally, muteControlRef, hudControls, playbackWasVisible }) {
   const mount = useRef(null);
   const latestAudio = useRef(audioPreferences);
   const player = useRef(null);
@@ -20,6 +22,8 @@ function PlayerInstance({ audioPreferences, onAudioPreferencesChange, snapshot, 
   const listening = useRef(!canListenLocally || audioPreferences.listening);
   const autoplayBlocked = useRef(false);
   const videoVisible = useRef(typeof IntersectionObserver === "undefined");
+  const heroPlacement = useRef(hero);
+  useEffect(() => { heroPlacement.current = hero; synchronize.current?.(); }, [hero]);
   const [ready, setReady] = useState(false);
   const [state, setState] = useState(-1);
   const [blocked, setBlocked] = useState(false);
@@ -43,6 +47,7 @@ function PlayerInstance({ audioPreferences, onAudioPreferencesChange, snapshot, 
     let instance;
     let readyTimeout;
     let correctionTimer;
+    let started = false;
     const source = parseYoutubeUrl(url);
     if (!source) return undefined;
     const syncPlaylist = (target) => {
@@ -52,14 +57,21 @@ function PlayerInstance({ audioPreferences, onAudioPreferencesChange, snapshot, 
       setDuration(Math.floor(target.getDuration() || 0));
       setElapsed(Math.floor(target.getCurrentTime() || 0));
     };
+    // The detail hero may scroll away after playback begins. The visible tab is still
+    // listening, including when a queued track replaces the mounted player.
+    const playbackSurfaceActive = () => videoVisible.current || (heroPlacement.current && playbackWasVisible.current);
     const follow = createTimelineFollower({ source, getSnapshot: () => latest.current.snapshot,
-      getPlayer: () => player.current, isListening: () => listening.current && videoVisible.current && !document.hidden,
+      getPlayer: () => player.current, isListening: () => listening.current && playbackSurfaceActive() && !document.hidden,
       isBlocked: () => autoplayBlocked.current, onAdvance: (command) => latest.current.onAdvance(command) });
     synchronize.current = follow;
-    const checkVisibility = () => follow({ force: videoVisible.current && !document.hidden && !autoplayBlocked.current });
+    const canForce = () => !document.hidden && !autoplayBlocked.current;
+    const checkVisibility = () => follow({ force: playbackSurfaceActive() && canForce() });
     const observer = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(([entry]) => {
+      const wasActive = playbackSurfaceActive();
       videoVisible.current = entry.intersectionRatio >= 0.51;
-      checkVisibility();
+      if (videoVisible.current) playbackWasVisible.current = true;
+      const active = playbackSurfaceActive();
+      if (active !== wasActive) follow({ force: active && canForce() });
     }, { threshold: 0.51 });
     if (observer && mount.current) observer.observe(mount.current);
     document.addEventListener("visibilitychange", checkVisibility);
@@ -97,7 +109,12 @@ function PlayerInstance({ audioPreferences, onAudioPreferencesChange, snapshot, 
           onStateChange: (event) => {
             if (cancelled) return;
             setState(event.data); syncPlaylist(event.target);
-            if (event.data === 1) { autoplayBlocked.current = false; setBlocked(false); setError(""); }
+            if (event.data === 1) { started = true; autoplayBlocked.current = false; setBlocked(false); setError(""); }
+            if (event.data === 2 && started && listening.current && !latestAudio.current.muted &&
+              playbackSurfaceActive() && !document.hidden && latest.current.snapshot.playback.state === "PLAYING") {
+              autoplayBlocked.current = true;
+              setBlocked(true);
+            }
             if (event.data === 0 || event.data === 1) follow({ ended: event.data === 0 });
           },
           onAutoplayBlocked: () => {
@@ -126,7 +143,7 @@ function PlayerInstance({ audioPreferences, onAudioPreferencesChange, snapshot, 
       cancelled = true; clearTimeout(readyTimeout); clearInterval(correctionTimer);
       instance?.pauseVideo?.(); instance?.destroy?.(); player.current = null; synchronize.current = null;
     };
-  }, [url]);
+  }, [url, playbackWasVisible]);
 
   function listen() {
     const nextListening = !listening.current || blocked;
@@ -152,44 +169,64 @@ function PlayerInstance({ audioPreferences, onAudioPreferencesChange, snapshot, 
     if (nextMuted) player.current?.mute();
     else player.current?.unMute();
     onAudioPreferencesChange((current) => ({ ...current, muted: nextMuted }));
-    if (blocked && !canListenLocally) {
-      autoplayBlocked.current = false;
-      setBlocked(false);
-      synchronize.current?.({ force: true });
-    }
+    resumeBlockedMusic();
+  }
+  function resumeBlockedMusic() {
+    if (!autoplayBlocked.current || !listening.current) return;
+    autoplayBlocked.current = false;
+    setBlocked(false);
+    synchronize.current?.({ force: true });
   }
   useImperativeHandle(muteControlRef, () => toggleMute);
+  function changeHudVolume(value) {
+    const nextMuted = value === 0;
+    if (nextMuted) player.current?.mute();
+    else player.current?.unMute();
+    player.current?.setVolume(value);
+    if (value > 0) { setVolume(value); resumeBlockedMusic(); }
+    onAudioPreferencesChange(current => ({ ...current, muted: nextMuted, volume: value || current.volume }));
+  }
+  function seekHud(seconds) {
+    void onCommand({ state: shared.state, playlistIndex: shared.playlistIndex,
+      positionSeconds: Math.max(0, Math.min(duration || Infinity, seconds)) });
+  }
   const localListening = !canListenLocally || audioPreferences.listening;
   const listeningLabel = blocked ? "눌러서 함께 듣기" : localListening ? "나만 잠시 멈춤" : "함께 듣기";
   const effectivelyMuted = muted || (!canListenLocally && blocked);
   const muteLabel = effectivelyMuted ? "소리 켜기" : "음소거";
   const sharedLabel = shared.state === "PLAYING" ? "모두 일시 정지" : "모두 재생";
-  const currentTitle = trackTitle || snapshot.music.title;
+  const title = trackTitle || snapshot.music.title;
+  const currentTitle = /^\s*(?:youtube\s+)?playlist\s*$/i.test(title) ? "" : title;
   const muteButton = <button type="button" className="group-music__icon-button" disabled={!ready}
     aria-pressed={effectivelyMuted} aria-label={muteLabel} title={muteLabel}
     data-ph-capture-attribute-action="group_music_mute" onClick={toggleMute}>
     {effectivelyMuted ? <VolumeX size={18} aria-hidden="true" /> : <Volume2 size={18} aria-hidden="true" />}
   </button>;
+  const renderListenButton = (hud = false) => <button type="button" className={hud ? "group-music__icon-button clubhouse-media-tip-trigger" : "group-music__icon-button"}
+    disabled={!ready} aria-label={listeningLabel} title={hud ? undefined : listeningLabel}
+    data-ph-capture-attribute-action="group_music_local_listen" onClick={listen}>
+    {localListening && !blocked ? <Pause size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
+    {hud && <span className="clubhouse-media-tip" aria-hidden="true">{listeningLabel}</span>}
+  </button>;
   const mini = <div className="group-music__mini--header" data-ph-private>
-    <button type="button" ref={queueToggle} className="group-music__mini-title" title={currentTitle}
-      aria-controls={queueId} aria-expanded={expanded} aria-label={`${currentTitle} · 대기열 ${expanded ? "접기" : "열기"}`}
+    <button type="button" ref={queueToggle} className="group-music__mini-title" title={currentTitle || "모임 음악"}
+      aria-controls={queueId} aria-expanded={expanded} aria-label={`${currentTitle || "모임 음악"} · 대기열 ${expanded ? "접기" : "열기"}`}
       data-ph-capture-attribute-action={expanded ? "group_music_collapse" : "group_music_open"} onClick={onToggleQueue}>
-      <Music size={17} aria-hidden="true" /><span>{currentTitle}</span><ChevronDown size={14} aria-hidden="true" />
+      {hero && !expanded && <span className="group-music__hero-art" aria-hidden="true" />}{currentTitle && <span>{currentTitle}</span>}<ChevronDown size={14} aria-hidden="true" />
     </button>
-    {canListenLocally ? <button type="button" className="group-music__icon-button" disabled={!ready} aria-label={listeningLabel} title={listeningLabel}
-      data-ph-capture-attribute-action="group_music_local_listen" onClick={listen}>
-      {localListening && !blocked ? <Pause size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
-    </button> : muteButton}
+    {canListenLocally ? renderListenButton() : muteButton}
   </div>;
   return <div className="group-music-player">
     {expanded && <div className="group-music-player__now">
-      <strong>{currentTitle}</strong>
+      <strong>{currentTitle || "모임 음악"}</strong>
       <small aria-live="polite">
         {shared.state === "PAUSED" ? "모임 일시 정지" : !localListening ? "나만 일시 정지" : state === 1 ? "함께 재생 중" : state === 3 ? "불러오는 중" : "재생 준비"}
         {playlistSize > 1 && ` · ${shared.playlistIndex + 1} / ${playlistSize}`}
       </small>
+      {blocked && canListenLocally && <button type="button" className="group-music__primary" disabled={!ready}
+        data-ph-capture-attribute-action="group_music_local_listen" onClick={listen}>{listeningLabel}</button>}
     </div>}
-    <div className="group-music-player__video" ref={mount} aria-label="유튜브 영상 플레이어" />
+    <div className="group-music-player__preview"><div className="group-music-player__video" ref={mount} inert aria-hidden="true" /></div>
     {expanded && duration > 0 && <div className="group-music-player__progress">
       <span aria-hidden="true">{formatTime(elapsed)}</span>
       <progress aria-label="현재 곡 재생 위치" value={Math.min(elapsed, duration)} max={duration} />
@@ -211,7 +248,26 @@ function PlayerInstance({ audioPreferences, onAudioPreferencesChange, snapshot, 
       {canListenLocally && muteButton}
       {canListenLocally && <label>음량 <input type="range" min="0" max="100" value={volume} disabled={!ready} data-ph-capture-attribute-action="group_music_volume" onChange={(event) => { const value = Number(event.target.value); onAudioPreferencesChange({ ...audioPreferences, volume: value }); setVolume(value); player.current?.setVolume(value); }} /></label>}
     </div>}
-    {createPortal(mini, headerSlot)}
+    {createPortal(mini, toggleSlot)}
+    {hudControls && createPortal(<>
+      <div className="clubhouse-music__track" data-ph-private>
+        <strong>{currentTitle || "모임 음악"}</strong>
+        {duration > 0 ? <MediaScrubber label={canEdit ? "모두의 음악 재생 위치" : "현재 음악 재생 위치"}
+          duration={duration} position={elapsed} pending={commandPending}
+          onSeek={canEdit ? seekHud : undefined} capture="group_music_widget_seek" title={canEdit ? "모두의 재생 위치" : "현재 재생 위치"} />
+          : <small>모임 음악</small>}
+      </div>
+      <MediaTransport volume={<MediaVolume label="내 음악 음량" value={volume} muted={effectivelyMuted} disabled={!ready}
+        onChange={changeHudVolume} onMute={toggleMute} capture="group_music_volume" />}>
+        {(canEdit || canListenLocally) && <>
+          {canEdit && <MediaStepButton seconds={-10} onClick={() => seekHud(playbackPosition(snapshot) - 10)}
+            disabled={!duration || commandPending} capture="group_music_widget_rewind" />}
+          {canListenLocally && renderListenButton(true)}
+          {canEdit && <MediaStepButton seconds={10} onClick={() => seekHud(playbackPosition(snapshot) + 10)}
+            disabled={!duration || commandPending} capture="group_music_widget_forward" />}
+        </>}
+      </MediaTransport>
+    </>, hudControls)}
   </div>;
 }
 

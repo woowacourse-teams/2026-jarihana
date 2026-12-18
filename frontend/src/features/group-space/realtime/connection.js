@@ -2,7 +2,7 @@ import { requestRoomAdmission } from "./api.js";
 import { parseRoomMessage, ROOM_CHAT_MAX_LENGTH, RoomConnectionError } from "./protocol.js";
 
 const TERMINAL_CLOSES = new Set([4001, 4002, 4003, 4400, 4401, 4403, 4409]);
-const RECOVERABLE = new Set(["INVALID_MOVEMENT", "LAYOUT_MISMATCH"]);
+const RECOVERABLE = new Set(["INVALID_MOVEMENT", "LAYOUT_MISMATCH", "SEATED"]);
 const RETRYABLE = new Set(["ACCESS_EXPIRED", "STALE_CONNECTION", "OVERLOADED", "ROOM_CLOSED", "ROOM_FAILURE", "SERVER_RESTART", "REALTIME_UNAVAILABLE", "RATE_LIMITED"]);
 const RATE_LIMIT_RETRY_MS = 1000;
 
@@ -12,6 +12,7 @@ export function createRoomConnection({ groupId, store, admission = requestRoomAd
   let stopped = true;
   let generation = 0;
   let attempts = 0;
+  let refreshedTicket = false;
   let retryTimer;
   let authTimer;
   let heartbeat;
@@ -57,6 +58,15 @@ export function createRoomConnection({ groupId, store, admission = requestRoomAd
     const delay = Math.min(15000, 500 * 2 ** Math.min(attempts++, 5)) * (0.8 + random() * 0.4);
     retryTimer = setTimeout(connect, Math.max(minDelay, delay));
   }
+  function reconnect(activeSocket, delay = 0) {
+    if (stopped || socket !== activeSocket) return;
+    // WebSocket.close() can take longer than the recovery deadline. Retire this generation first.
+    generation += 1;
+    socket = null;
+    clearConnection();
+    schedule(delay);
+    if (activeSocket.readyState < 2) activeSocket.close();
+  }
   function finish(error) {
     stopped = true;
     generation += 1;
@@ -70,7 +80,7 @@ export function createRoomConnection({ groupId, store, admission = requestRoomAd
     store.setStatus("syncing");
     send({ type: "RESYNC", ...context() });
     const activeSocket = socket;
-    resyncTimer = setTimeout(() => activeSocket.close(), 2500);
+    resyncTimer = setTimeout(() => reconnect(activeSocket), 2500);
   }
   async function connect() {
     const current = ++generation;
@@ -82,17 +92,27 @@ export function createRoomConnection({ groupId, store, admission = requestRoomAd
       moveSeq = 0; lastMove = 0; resyncPending = false;
       socket = new Socket(ticket.websocketUrl);
       const activeSocket = socket;
-      let rateLimited = false;
-      authTimer = setTimeout(() => activeSocket.close(), 10000);
+      let joined = false;
+      let movementAck = false;
+      let receivedFrames = 0;
+      function refreshTicket() {
+        if (joined || refreshedTicket) return false;
+        refreshedTicket = true;
+        reconnect(activeSocket);
+        return true;
+      }
+      authTimer = setTimeout(() => reconnect(activeSocket), 10000);
       const active = () => !stopped && current === generation && socket === activeSocket;
       activeSocket.onopen = () => {
         if (!active()) { activeSocket.close(); return; }
-        send({ type: "AUTH_JOIN", protocolVersion: 1, token: ticket.token, seatRefs: true, roomChat: true, nearbyMediaRoster: true });
+        // Only preempt once. A client clock ahead of the server must not trap us in a retry loop.
+        if (ticket.expiresAt <= now() && refreshTicket()) return;
+        send({ type: "AUTH_JOIN", protocolVersion: 1, token: ticket.token, seatRefs: true, roomChat: true, nearbyMediaRoster: true, movementAck: true });
         clearTimeout(authTimer);
-        authTimer = setTimeout(() => activeSocket.close(), 10000);
+        authTimer = setTimeout(() => reconnect(activeSocket), 10000);
         lastReceived = now();
         heartbeat = setInterval(() => {
-          if (now() - lastReceived > 35000) { activeSocket.close(); return; }
+          if (now() - lastReceived > 35000) { reconnect(activeSocket); return; }
           send({ type: "PING", ...context() });
         }, 10000);
       };
@@ -103,9 +123,18 @@ export function createRoomConnection({ groupId, store, admission = requestRoomAd
         try { message = parseRoomMessage(data); } catch (error) { finish(error); return; }
         if (["ROOM_SNAPSHOT", "ROOM_STATE", "MOVEMENT_FRAME"].includes(message.type)) {
           if (message.roomId !== String(groupId)) { finish(new RoomConnectionError("ROOM_MISMATCH", "공간 연결을 다시 확인해 주세요.")); return; }
+          // Acknowledge receipt even during resync so the snapshot behind a waiting frame can arrive.
+          if (movementAck && message.type === "MOVEMENT_FRAME" &&
+              message.connectionGeneration === store.getState().connectionGeneration &&
+              message.roomEpoch === store.getState().roomEpoch) {
+            receivedFrames += 1;
+            if (receivedFrames % 2 === 0) send({ type: "MOVEMENT_ACK", ...context(), frameSeq: message.frameSeq });
+          }
           if (resyncPending && message.type !== "ROOM_SNAPSHOT") return;
           if (message.type === "ROOM_SNAPSHOT") {
             clearTimeout(authTimer); clearTimeout(resyncTimer); attempts = 0; resyncPending = false;
+            movementAck = message.movementAck === true;
+            joined = true; refreshedTicket = false;
           }
           const result = store.apply(message);
           if (result === "resync") resync();
@@ -116,11 +145,11 @@ export function createRoomConnection({ groupId, store, admission = requestRoomAd
         } else if (message.type === "COMMAND_RESULT") {
           settle(message);
         } else if (message.type === "ERROR") {
+          if (message.code === "INVALID_TOKEN" && refreshTicket()) return;
           if (RECOVERABLE.has(message.code)) { resync(); return; }
           const error = new RoomConnectionError(message.code, message.message);
           if (message.retryable || RETRYABLE.has(message.code)) {
-            rateLimited = message.code === "RATE_LIMITED";
-            store.setStatus("reconnecting", error); activeSocket.close();
+            reconnect(activeSocket, message.code === "RATE_LIMITED" ? RATE_LIMIT_RETRY_MS : 0);
           }
           else finish(error);
         } else if (message.type === "ROOM_CLOSED") {
@@ -129,15 +158,20 @@ export function createRoomConnection({ groupId, store, admission = requestRoomAd
       };
       activeSocket.onclose = ({ code, reason }) => {
         if (!active()) return;
-        generation += 1;
-        clearConnection();
-        if (!rateLimited && TERMINAL_CLOSES.has(code) && !RECOVERABLE.has(reason) && !RETRYABLE.has(reason)) {
+        if (reason === "INVALID_TOKEN" && refreshTicket()) return;
+        if (TERMINAL_CLOSES.has(code) && !RECOVERABLE.has(reason) && !RETRYABLE.has(reason)) {
           const failure = /^[A-Z_]{1,80}$/.test(reason ?? "") ? reason : code === 4002 ? "CONNECTION_REPLACED" : "ACCESS_DENIED";
           finish(new RoomConnectionError(failure, "연결이 종료됐어요. 입장 상태를 확인해 주세요."));
         }
-        else schedule(rateLimited || reason === "RATE_LIMITED" ? RATE_LIMIT_RETRY_MS : 0);
+        else reconnect(activeSocket, reason === "RATE_LIMITED" ? RATE_LIMIT_RETRY_MS : 0);
       };
-      activeSocket.onerror = () => { if (active()) activeSocket.close(); };
+      activeSocket.onerror = () => {
+        if (!active()) return;
+        // Allow the close event to carry a terminal reason before falling back to a retry.
+        clearTimeout(authTimer);
+        authTimer = setTimeout(() => reconnect(activeSocket), 1000);
+        activeSocket.close();
+      };
     } catch (error) {
       if (stopped || current !== generation || error?.name === "AbortError") return;
       if ([400, 401, 403, 404, 409].includes(error?.status) || error?.code === "REALTIME_DISABLED") finish(error);
@@ -159,7 +193,7 @@ export function createRoomConnection({ groupId, store, admission = requestRoomAd
     });
   }
   return {
-    start() { if (!stopped) return; stopped = false; attempts = 0; void connect(); },
+    start() { if (!stopped) return; stopped = false; attempts = 0; refreshedTicket = false; void connect(); },
     stop() { stopped = true; generation += 1; abort?.abort(); clearTimeout(retryTimer); clearConnection(); socket?.close(1000, "LEAVE"); store.clear(); },
     ready,
     layoutMatches: () => layoutRevision === store.getState().layoutRevision,

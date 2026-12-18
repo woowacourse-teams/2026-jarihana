@@ -24,7 +24,7 @@
 AUTH_JOIN 이후 클라이언트 메시지는 `{type,roomEpoch,connectionGeneration,layoutRevision,...}`를 갖는다. 서버는 인증된 소켓의 사용자·방을 기준으로 처리하고 수신자가 신원을 바꿀 수 없다.
 
 ```json
-{"type":"AUTH_JOIN","protocolVersion":1,"token":"<short-lived token>","seatRefs":true}
+{"type":"AUTH_JOIN","protocolVersion":1,"token":"<short-lived token>","seatRefs":true,"movementAck":true}
 ```
 
 `seatRefs`는 선택 항목이다. `true`로 입장한 연결은 좌석을 가구 ID와 슬롯 번호로 받는다. 생략한 연결의 좌석 호환 필드는 아래 서버 상태를 따른다.
@@ -99,7 +99,7 @@ type, protocolVersion:1, roomId, roomEpoch, connectionGeneration,
 layoutRevision, controlSeq, frameSeq, serverTime, selfId,
 participants: [{
   memberId, displayName, avatarColor, avatarAppearance?:object|null,
-  position:{x,y,z}, yaw, locomotion,
+  position:{x,y,z}, yaw, locomotion, movedAt, moveSeq,
   seat:{assetId,slot}|null,
   heldItemId:string|null, pose,
   emote:{kind,startedAt,expiresAt}|null
@@ -111,7 +111,7 @@ items: [{
   velocity:{x,y,z}|null, startedAt:number|null
 }],
 assets:{ [assetId]:{open,on,wateredAt,production} },
-screenShares:[{assetId,shareId,presenterMemberId,status:PREPARING|LIVE,seatSlot?:integer}],
+screenShares:[{assetId,shareId,presenterMemberId,status:PREPARING|LIVE,seatSlot?:integer,youtube?:{videoId,playing,positionSeconds,anchorTime}}],
 screenShare:null|{assetId,shareId,presenterMemberId,status:PREPARING|LIVE}
 ```
 
@@ -123,11 +123,27 @@ screenShare:null|{assetId,shareId,presenterMemberId,status:PREPARING|LIVE}
 
 실시간 방에서는 얼굴 브러시가 256점을 넘으면 각 획의 양 끝을 포함해 점을 골라 보낸다. 상세 꾸미기 메시지가 6,000바이트를 넘으면 오래된 획부터 줄인다. 저장한 외형에는 원래 브러시 데이터가 유지된다.
 
-서버는 이동 변경이 있는 방에서 25ms 주기로 `MOVEMENT_FRAME`을 발행한다. 눈덩이와 방 유지 작업은 50ms 주기로 처리한다. 이동 프레임은 같은 context와 `participants:[{memberId,position,yaw,locomotion}]`을 포함한다. controlSeq는 해당 프레임의 전제 상태 순번이다. 제어 상태를 먼저 적용하고 이후 프레임을 적용한다. frameSeq 공백은 허용하며, 이전 frame/epoch/generation은 버린다. ROOM_STATE는 전체 상태이므로 더 최신의 전체 상태로 건너뛰어도 복구할 수 있다.
+서버는 25ms마다 새로 수락한 `MOVE`가 있는 참가자만 모아 방 전체에 `MOVEMENT_FRAME`을 보낸다. 같은 주기에 여러 번 움직인 참가자는 마지막 상태만 보낸다. 눈덩이와 방 유지 작업은 50ms 주기로 처리한다.
+
+- 이동 프레임은 공통 context와 `participants:[{memberId,position,yaw,locomotion,movedAt,moveSeq}]`를 포함한다. 목록에서 빠진 참가자의 위치는 그대로 유지한다. 입장·복구 시 `ROOM_SNAPSHOT`과 제어 변경 시 `ROOM_STATE`는 전체 명단을 보낸다.
+- `serverTime`은 메시지 발행 시각이다. 각 참가자의 `movedAt`은 서버가 마지막 이동을 처리한 시각(ms), `moveSeq`는 해당 연결에서 마지막으로 수락한 이동 순번이다. 입장·재접속 시 순번은 0부터 시작한다. 전체 상태에서 같은 이동이 반복돼도 보간 시각을 갱신하지 않는다. 착석·일어서기와 강제 복귀는 순번이 그대로여도 전체 상태를 적용한다.
+- 소켓별 송신 큐에서는 연속한 이동 프레임을 참가자 ID별 최신 값으로 합친다. 제어 메시지나 방·연결·배치·제어 순번의 경계를 넘지 않는다. 합친 프레임은 최신 context와 각 참가자 고유의 이동 시각·순번을 유지한다.
+- `controlSeq`는 해당 프레임의 전제 상태 순번이다. 제어 상태를 먼저 적용하고 이후 프레임을 적용한다. `frameSeq` 공백은 허용하며 이전 프레임과 다른 방 세대·연결의 메시지는 버린다.
+
+### 이동 수신 확인
+
+`AUTH_JOIN.movementAck=true`를 요청하고 `ROOM_SNAPSHOT.movementAck=true`를 받은 연결에서만 사용한다. 어느 한쪽이 미지원이면 수신 확인 없이 기존 v1 방식으로 동작한다.
+
+- 브라우저는 같은 방·연결에서 이동 프레임 두 개를 받을 때마다 마지막 프레임의 순번을 보낸다. 예시는 `{"type":"MOVEMENT_ACK","roomEpoch":"...","connectionGeneration":"...","layoutRevision":1,"frameSeq":42}`이다. 본인이 움직이는지와 관계없이 보낸다. 프레임 순번에는 공백이 있으므로 받은 개수를 센다.
+- 수신 확인은 메시지를 읽었다는 뜻이다. 화면 표시 여부와 별개다. 같은 연결의 재동기화 중에도 수신 확인을 계속 보내 뒤에서 기다리는 스냅샷이 도착할 수 있게 한다.
+- 서버는 이 연결로 실제 전송을 시작한 순번 가운데 아직 확인받지 못한 순번만 인정한다. 해당 순번까지 누적 확인한다. 확인을 기다리는 이동 프레임이 4개이면 다음 이동을 큐에 남겨 합친다. 확인이 오면 새 이동이 없어도 송신을 재개한다.
+- 제어 메시지는 이 한도에 포함하지 않으며 기존 전송 순서를 지킨다. 앞에 대기 중인 이동이 있다면 제어 메시지도 기다린다. 송신이나 큐 맨 앞의 대기가 5초를 넘으면 기존 `SLOW_CONSUMER` 처리를 적용한다.
 
 `COMMAND_RESULT`는 `{type,commandId,success,code,message,...context}`를 요청한 연결에 보낸다. 성공 code는 `OK`다. 화면 공유를 시작하거나 시청하는 데 성공하면 아래의 `data`도 보낸다. 개별 결과가 방 controlSeq를 증가시키지 않는다.
 
 `ERROR`: `{type,code,message,retryable,...context}`. 권한 없음·교체·프로토콜 불일치는 자동 재접속하지 않는다. 일시 연결 실패에는 backoff+jitter를 사용한다. 서버의 CLOSE 상세 코드는 realtime README에서 실행 구현과 함께 기록한다.
+
+착석 후 도착한 `MOVE`에 서버가 `SEATED` 오류를 보내면 브라우저는 같은 소켓에서 `RESYNC`로 좌석과 위치를 다시 확인한다. 명령에 대한 `COMMAND_RESULT` 실패는 해당 동작에만 적용한다.
 
 이동 거절의 `reason`은 `SPEED_LIMIT`, `INVALID_POSE`로 원인을 구분한다. `INVALID_MOVEMENT`와 `LAYOUT_MISMATCH`는 연결을
 종료하지 않고 스냅샷으로 보정한다. 클라이언트는 보정 중 이동을 멈추고 RESYNC를 요청하며,
@@ -148,9 +164,11 @@ screenShare:null|{assetId,shareId,presenterMemberId,status:PREPARING|LIVE}
 
 스타트렉 13층과 스타트렉 크리스마스의 대형 스크린은 `assetId: "startrack-stage-screen"`을 사용한다. 서버는 모임에 연결된 도면에서 스크린 위치를 읽고 공용 프로젝터와 같은 시작 조건을 검사한다.
 
-시작·시청 성공 응답의 `data`는 `{"shareId":"…","livekitUrl":"…","token":"…"}`이다. realtime은 환경·모임·공유 ID로 구분한 LiveKit 방에만 입장할 수 있는 60초짜리 토큰을 발급한다. 같은 방의 다른 연결과 늦게 입장한 연결에는 `ROOM_STATE` 또는 `ROOM_SNAPSHOT`의 공개 상태를 보낸다. `screenShares`는 준비 중이거나 송출 중인 모든 공유를 포함한다. 이전 클라이언트용 `screenShare`에는 공용 프로젝터 공유 또는 `null`을 담는다. 좌석 공유에는 0부터 시작하는 `seatSlot`이 포함된다. `RESYNC`도 공개 상태만 복구한다.
+공용 스크린에서 `START_YOUTUBE_WATCH`(`assetId`, `videoId`)로 외부 재생이 가능한 단일 영상을 공유할 수 있다. 일반 화면 공유와 같은 공용 스크린 사용 권한과 거리 제한을 적용한다. 같은 방의 모임원·모임장은 거리와 관계없이 `UPDATE_YOUTUBE_WATCH`(`shareId`, `playing`, `positionSeconds`)로 재생 상태와 위치를 갱신할 수 있다. 방의 처리 순서대로 적용하며 마지막 갱신이 현재 상태다. 게스트는 이를 갱신할 수 없고 `STOP_SCREEN_SHARE`는 시작한 발표자만 호출할 수 있다. 시청자는 스냅샷의 재생 위치와 서버 기준 밀리초 `anchorTime`으로 자신의 YouTube 플레이어를 맞춘다.
 
-시청자는 자신의 송출 여부와 무관하게 `ROOM_STATE`나 `ROOM_SNAPSHOT`에 있는 다른 사람의 `LIVE` 공유를 `shareId`별로 요청할 수 있다. 좌석 공유의 발표자가 일어나거나 배치 변경으로 자리를 잃으면 서버는 해당 공유를 종료한다.
+화면 캡처의 시작·시청 성공 응답의 `data`는 `{"shareId":"…","livekitUrl":"…","token":"…","audioEnabled":true}`이다. 화면 소리 게시 권한이 있는 발표자에게만 `audioEnabled`가 `true`다. realtime은 환경·모임·공유 ID로 구분한 LiveKit 방에만 입장할 수 있는 60초짜리 토큰을 발급한다. 같은 방의 다른 연결과 늦게 입장한 연결에는 `ROOM_STATE` 또는 `ROOM_SNAPSHOT`의 공개 상태를 보낸다. `screenShares`는 준비 중이거나 송출 중인 모든 공유를 포함한다. 이전 클라이언트용 `screenShare`에는 공용 프로젝터 공유 또는 `null`을 담는다. 좌석 공유에는 0부터 시작하는 `seatSlot`이 포함된다. `RESYNC`도 공개 상태만 복구한다.
+
+시청자는 자신의 송출 여부와 무관하게 `ROOM_STATE`나 `ROOM_SNAPSHOT`에 있는 다른 사람의 `LIVE` 화면 캡처를 `shareId`별로 요청할 수 있다. 좌석 공유의 발표자가 일어나거나 배치 변경으로 자리를 잃으면 서버는 해당 공유를 종료한다.
 
 같은 연결이 시작·시청 명령의 `commandId`를 다시 보내면, 서버는 기존 `shareId`와 요청자의 발표 또는 시청 권한이 현재도 유효한지 확인한다. 유효하면 기존 응답을 돌려주며 토큰 만료 시각도 그대로다. 조건이 달라졌으면 `SCREEN_SHARE_NOT_FOUND`를 반환하고 토큰은 보내지 않는다.
 
@@ -166,6 +184,7 @@ realtime은 LiveKit이 `POST /internal/livekit/webhooks`에 보낸 서명과 본
 - instance rotation은 기존 저장 계약의 사분회전(0..3), scaleX/Y/Z, elevation, level, parentId/surfaceIndex를 적용한다.
 - 프론트에서 좌석 번호에 맞는 높이와 상대 좌표를 현재 가구 위치·회전·배율·층에 적용한다. `avatarOffsetY`는 캐릭터 원점, `seatFit`은 좌판 앞쪽과 팔걸이 간격에 맞춘 보정이다. 1인칭 카메라, 로컬 3인칭 아바타, 원격 참가자가 같은 계산을 사용한다.
 - 환경 DB의 `space_furniture_catalog.definition`에서 치수·장착 방식·부착면 높이를 읽고, 모임에 연결된 도면 버전에서 지형과 시작 위치를 읽는다.
+- 스타트랙 고정 좌석 `startrackFloorSeat`의 위치는 연결된 도면의 `geometry.fixedItems`, 높이와 방향은 `geometry.seatAnchors`에서 읽는다. 저장 문서에 이전 좌석 좌표가 남아 있어도 도면 값을 적용하며, 좌석이 빠진 저장 문서에서도 도면의 좌석을 구성한다.
 - 서버는 좌석 범위·가구와의 거리·접근 위치의 높이·중복 점유를 검사하고, 앉아 있는 동안 이동을 거절한다. 좌판과 보행면이 같은 스타트랙 관람석은 최대 0.85 낮은 보행면에서도 앉을 수 있다. 일어나거나 좌석이 이동·삭제·종류 변경되면 점유를 해제하고 안전한 접근 위치로 복귀시킨다.
 - realtime은 가구 ID, 상판·수납 구분과 슬롯 번호로 범위와 점유를 검사한다. 같은 가구의 상판 0번과 수납 0번을 각각 점유할 수 있다. 프론트의 가구 기준 좌표는 소품 밑면을 받치는 위치다. 가구를 옮기거나 돌리거나 크기를 바꿔도 슬롯이 남으면 소품은 가구를 따라간다.
 - 선반에 놓인 소품은 같은 층에서 가구에 다가가 집을 수 있다. 높은 선반은 가구 메뉴에서도 소품을 집을 수 있다. 카페 음료는 생산 가구의 상판 슬롯에 놓인다.

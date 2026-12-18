@@ -437,6 +437,20 @@ describe("room persistence and edit history", () => {
     expect(findOpenPosition("table", [], "band", "building").z).toBeLessThan(5);
   });
 
+  test("places furniture on the outdoor entrance path while protecting the door and spawn", () => {
+    const room = createInitialRoom("lounge", { blueprint: blueprint("lounge") });
+    const spawn = roomSpawn(room);
+    const stool = { id: "entrance-test", kind: "stool", x: spawn.x, z: 7.75, rotation: 0 };
+    expect(canPlace({ ...stool, z: 5.25 }, room.items, room)).toBe(false);
+    expect(canPlace({ ...stool, z: spawn.z }, room.items, room)).toBe(false);
+    expect(canPlace({ ...stool, z: 0 }, room.items, room)).toBe(false);
+    expect(canPlace(stool, room.items, room)).toBe(true);
+    const target = { minX: -2.5, maxX: -1.5, minZ: 7.25, maxZ: 8.25 };
+    expect(findOpenPosition("stool", room.items, room, target)).toMatchObject({ x: -2, z: 7.75 });
+    const furnished = { ...room, items: [...room.items, stool] };
+    expect(validateRoom(furnished)?.items).toContainEqual(stool);
+  });
+
   test.each([
     (room) => ({ ...room, version: 99 }),
     (room) => ({ ...room, items: [...room.items, room.items[0]] }),
@@ -912,7 +926,7 @@ describe("expanded island preserves the original entrance", () => {
     const room = { ...original, notice: "마당에서 만나요", atmosphere: { ...original.atmosphere, warmth: 61 }, items: [...original.items, ...outdoor] };
     for (const item of outdoor) expect(canPlace(item, room.items, original)).toBe(true);
     expect(canPlace({ ...outdoor[0], z: island.walkable.maxZ }, room.items, original)).toBe(false);
-    expect(canPlace({ ...outdoor[0], x: roomSpawn(original).x, z: building.maxZ + 1 }, room.items, original)).toBe(false);
+    expect(canPlace({ ...outdoor[0], x: roomSpawn(original).x, z: building.maxZ + 0.5 }, room.items, original)).toBe(false);
     const storage = { setItem: jest.fn(), getItem: jest.fn() };
     saveRoom(storage, room);
     storage.getItem.mockReturnValue(storage.setItem.mock.calls[0][1]);

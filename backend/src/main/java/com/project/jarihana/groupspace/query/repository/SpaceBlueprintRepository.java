@@ -94,8 +94,10 @@ public class SpaceBlueprintRepository {
             throw new BusinessException(ErrorCode.INVALID_PARAMETER, "지원하지 않는 도면 형식입니다.");
         }
         String defaultRoom = row.getString("default_room");
-        return new SpaceBlueprint(new BlueprintRef(row.getString("template_key"), row.getInt("blueprint_version")),
+        var blueprint = new SpaceBlueprint(new BlueprintRef(row.getString("template_key"), row.getInt("blueprint_version")),
                 mapper.readTree(row.getString("geometry")), mapper.readTree(row.getString("spawn")),
                 defaultRoom == null ? null : mapper.readTree(defaultRoom));
+        return new SpaceBlueprint(blueprint.ref(), blueprint.geometry(), blueprint.spawn(),
+                blueprint.withFixedSeats(blueprint.defaultRoom()));
     }
 }

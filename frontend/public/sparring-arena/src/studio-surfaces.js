@@ -114,6 +114,16 @@ function drawShirtDetails(ctx, cloth) {
   ctx.restore();
 }
 
+// WebGL requires literal sampler indices. Take the UV derivatives before the
+// branch so each face keeps its original mip levels, including at a distance.
+function sampleExhibitFaces(faces) {
+  const samples = faces.map((_, i) =>
+    `case ${i}: illustration = textureGrad(studioArt[${i}], artUv, dx, dy); break;`);
+  return `vec2 dx = dFdx(artUv), dy = dFdy(artUv);
+    vec4 illustration = vec4(0.);
+    switch (faceIndex) { ${samples.join(' ')} }`;
+}
+
 export function createStudioSurfaces({ textureScale = 1, fabricTexture, clothing } = {}) {
   const makeSurface = (width, height = width) => {
     const canvas = document.createElement('canvas');
@@ -156,13 +166,19 @@ export function createStudioSurfaces({ textureScale = 1, fabricTexture, clothing
     direction:{value:new THREE.Vector2()}, count:{value:4}, width:{value:.3},
   };
   return {
-    bodyFinish,
-    // Only unpainted, full-length limbs can share one material across static figures.
-    plainLimb(surface, outfit) {
-      if (sleeveArt[surface]) return !cut.sleeve.active.value && !cuff.active.value &&
-        !sleeveArt[surface].value && !outfit?.topGrain;
-      return !cut.leg.active.value && !trouserCuff.active.value && !stripes[surface].value &&
-        !pockets.active.value && !outfit?.bottomGrain;
+    bodyFinish, faceTexture: face.texture,
+    // Fixed figures share a draw only when all non-instance paint is identical.
+    exhibitClothKey(surface, cloth) {
+      if (surface === 'outfit') {
+        if (opening.mode.value || belt.active.value || cloth?.topGrain) return;
+        return 'top:' + outfit.texture.id + ':' + shirtDetails.texture.id;
+      }
+      const sleeve = sleeveArt[surface];
+      if (sleeve ? cuff.active.value || sleeve.value || cloth?.topGrain
+        : trouserCuff.active.value || stripes[surface].value || pockets.active.value || cloth?.bottomGrain) return;
+      const length = sleeve ? cut.sleeve : cut.leg;
+      if (!length.active.value) return 'plain';
+      return 'cut:' + length.position.value + ':' + cut.skinColor.value.toArray().join(',');
     },
     update(appearance) {
       bodyFinish.update(appearance.bodyFinish);
@@ -311,14 +327,20 @@ export function createStudioSurfaces({ textureScale = 1, fabricTexture, clothing
             studioSash:belt.sash,studioBelt:belt.active,studioBeltColor:belt.color,studioBuckleColor:belt.buckle,
             studioShirtDetails:{value:shirtDetails.texture},studioOpening:opening.mode,studioOpeningWidth:opening.width,studioOpeningTrim:opening.trim,studioOpeningLining:opening.lining,
           });
-          shader.uniforms.studioArt = { value: map.texture };
+          const faces = material.userData.exhibitFaces;
+          if (faces) {
+            shader.vertexShader = 'flat varying int faceIndex;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+              '#include <begin_vertex>\nfaceIndex = gl_InstanceID;');
+          }
+          shader.uniforms.studioArt = { value: faces ?? map.texture };
           shader.fragmentShader = shader.fragmentShader.replace('#include <common>',
-            '#include <common>\nvarying vec3 studioPosition;\nuniform sampler2D studioArt;'
+            '#include <common>\nvarying vec3 studioPosition;\n'
+            + (faces ? 'flat varying int faceIndex; uniform sampler2D studioArt[EXHIBIT_FACES];' : 'uniform sampler2D studioArt;')
             + (surface === 'face' ? '\nuniform float studioHeadPaint, studioFlatMark;\nuniform vec3 studioFlagPaint[3];' : '\nuniform float studioBelt, studioSash;\nuniform vec3 studioBeltColor, studioBuckleColor;\nuniform sampler2D studioShirtDetails;\nuniform float studioOpening,studioOpeningWidth;\nuniform vec3 studioOpeningTrim, studioOpeningLining;'))
             .replace('#include <color_fragment>', `#include <color_fragment>
               ${headCoating}
               vec2 artUv = studioPosition.xy * 0.5 + 0.5;
-              vec4 illustration = texture2D(studioArt, artUv);
+              ${faces ? sampleExhibitFaces(faces) : 'vec4 illustration = texture2D(studioArt, artUv);'}
               float front = smoothstep(${surface === 'face' ? '0.025, 0.12' : '-0.06, 0.06'}, studioPosition.z);
               diffuseColor.rgb = mix(diffuseColor.rgb, illustration.rgb, illustration.a * front);
               ${surface === 'outfit' ? `float chestX = abs(studioPosition.x);

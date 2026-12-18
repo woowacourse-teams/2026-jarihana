@@ -14,6 +14,9 @@ M1·M2는 로컬 구현과 검증 기록이 있다. M3 프로젝터 화면 공�
 | [인프라 ADR 0008](../../infra/docs/adr/0008-shared-realtime-deployment.md) | 공용 컨테이너, CloudFront·8080, 기존 Environment 값 재사용, 배포·복구·모니터링 |
 | [인프라 ADR 0009](../../infra/docs/adr/0009-projector-livekit-direction.md) | P2P·TURN 검토 후 LiveKit SFU 선택, 시그널링·영상 경로, 남은 네트워크 결정 |
 | [프론트엔드 ADR 0006](../../frontend/docs/adr/0006-nearby-media-subscriptions.md) | 근거리 통화의 거리 판정, 세션별 수신 권한, 구독 유지와 공개 범위 |
+| [실시간 서버 ADR 0001](adr/0001-clubhouse-movement-flow-control.md) | 참가자별 이동 발행, 연결별 송신과 수신 확인 |
+| [프론트엔드 ADR 0007](../../frontend/docs/adr/0007-clubhouse-movement-interpolation.md) | 이동 시각과 표시 좌표, 보간·예측 범위 |
+| [아지트 이동 부하 실험](clubhouse-movement-load.md) | 수신 중단과 1Mbps 제한 비교, 갱신 공백과 위치 지연 |
 | [거리 판정 부하 비교](nearby-media-load.md) | 서버·브라우저 CPU와 메모리, 명단과 이동 메시지 전송량 |
 | [실시간 v1 계약](clubhouse-realtime-contract-v1.md) | 메시지·상태·오류·카탈로그의 통신 규격 |
 | [프론트 런타임](../../frontend/docs/group-space-realtime.md) | 연결·배치 갱신·원격 캐릭터·상호작용 표시 |

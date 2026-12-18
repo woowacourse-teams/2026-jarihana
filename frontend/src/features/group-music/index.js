@@ -1,1 +1,1 @@
-export { GroupMusicHeaderSlot, GroupMusicProvider, useGroupMusic } from "./GroupMusicProvider.jsx";
+export { GroupMusicHeaderSlot, GroupMusicHeroSlot, GroupMusicProvider, useGroupMusic } from "./GroupMusicProvider.jsx";

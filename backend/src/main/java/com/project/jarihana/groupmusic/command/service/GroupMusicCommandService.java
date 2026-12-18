@@ -9,6 +9,7 @@ import com.project.jarihana.groupmember.command.repository.GroupMemberCommandRep
 import com.project.jarihana.groupmember.domain.GroupMember;
 import com.project.jarihana.groupmember.domain.GroupMemberRole;
 import com.project.jarihana.groupmusic.client.YoutubeMusicClient;
+import com.project.jarihana.groupmusic.client.YoutubeMusicClient.PlayableVideo;
 import com.project.jarihana.groupmusic.client.YoutubeMusicClient.PlaylistTrack;
 import com.project.jarihana.groupmusic.command.repository.GroupMusicCommandRepository;
 import com.project.jarihana.groupmusic.command.service.dto.AddMusicQueueCommand;
@@ -69,18 +70,18 @@ public class GroupMusicCommandService {
     }
 
     public SaveGroupMusicResult addToQueue(long memberId, long groupId, AddMusicQueueCommand command) {
-        String videoId = validator.validateQueueEntry(command.title(), command.url());
+        String videoId = validator.validateQueueEntry(command.url());
         transactions.execute(() -> {
             authorize(findGroup(groupId), memberId, false);
             return true;
         });
-        Duration duration = youtube.findPlayableDuration(videoId).orElseThrow(() ->
+        PlayableVideo video = youtube.findPlayableVideo(videoId).orElseThrow(() ->
                 new BusinessException(ErrorCode.GROUP_MUSIC_VIDEO_UNPLAYABLE, "삭제되었거나 외부 재생이 허용되지 않은 영상입니다."));
-        return transactions.execute(() -> appendVerifiedVideo(memberId, groupId, command, videoId, duration));
+        return transactions.execute(() -> appendVerifiedVideo(memberId, groupId, videoId, video));
     }
 
-    private SaveGroupMusicResult appendVerifiedVideo(long memberId, long groupId, AddMusicQueueCommand command,
-                                                     String videoId, Duration duration) {
+    private SaveGroupMusicResult appendVerifiedVideo(long memberId, long groupId, String videoId,
+                                                     PlayableVideo video) {
         Group group = lockGroup(groupId);
         authorize(group, memberId, false);
         Instant now = clock.instant();
@@ -93,8 +94,8 @@ public class GroupMusicCommandService {
             throw new BusinessException(ErrorCode.INVALID_PARAMETER, "대기열에는 최대 50개까지 추가할 수 있습니다.");
         }
         ObjectNode entry = mapper.createObjectNode().put("id", UUID.randomUUID().toString())
-                .put("title", command.title()).put("url", "https://www.youtube.com/watch?v=" + videoId)
-                .put("durationSeconds", duration.toMillis() / 1000.0)
+                .put("title", video.title()).put("url", "https://www.youtube.com/watch?v=" + videoId)
+                .put("durationSeconds", video.duration().toMillis() / 1000.0)
                 .put("verifiedAt", now.toString());
         boolean start = !document.get("enabled").asBoolean() || document.get("url").asString().isEmpty();
         if (start) MusicQueueTimeline.select(document, entry);

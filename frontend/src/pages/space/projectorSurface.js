@@ -3,6 +3,10 @@ import { createVideoTexture } from "./videoTexture.js";
 
 const WALL_SCREEN_FRAME = { width: 3.5, height: 1.9, y: 1.8, z: 0.12 };
 
+export function projectorFrame(screen) {
+  return screen?.userData.projectionFrame ?? WALL_SCREEN_FRAME;
+}
+
 export function createProjectorSurface(render) {
   let active;
   const worldScale = new THREE.Vector3();
@@ -13,7 +17,7 @@ export function createProjectorSurface(render) {
   }
   function set(object, video) {
     const screen = object?.getObjectByName("presentation-screen");
-    const frame = screen?.userData.projectionFrame ?? WALL_SCREEN_FRAME;
+    const frame = projectorFrame(screen);
     if (screen && video) screen.getWorldScale(worldScale);
     const screenRatio = frame.width * worldScale.x / (frame.height * worldScale.y);
     if (active && screen === active.screen && video === active.video && screenRatio === active.screenRatio) return;

@@ -35,3 +35,24 @@ DEV의 단일 앱 구성선은 실제 Nginx 탐침 결과가 아니다. 짧은 A
 생성 JSON을 직접 편집하지 않는다. 생성과 구조, PromQL, 파일 프로비저닝 명령은
 [관제 검증](../../blue-green-deploy/docs/verification.md#배포-관제-원본)을 따른다.
 로컬 구조와 프로비저닝 시험은 실제 서버의 수집 성공이나 다음 운영 배포의 관측을 대신하지 않는다.
+
+
+## 무중단 배포 라이브 시안
+
+새 화면은 UID `jarihana-deployment-live`로 열며 기존 `jarihana-deployment`와 병행한다.
+계획부터 확정/종료까지 8개 큰 단계를 가로로 배치하고 각각의 세부 동작은 아래로 내려간다.
+큰 단계는 검증된 journal과 pending.operation을 조합한다. 세부 원은 실제 실행 코드, 배포 run ID,
+최근 heartbeat가 일치할 때만 켜진다. 계획의 앞 4개는 GitHub Actions job/step의 `in_progress`
+상태를, 이후 세부 동작은 coordinator와 앱 실행 marker를 사용한다.
+
+계획은 journal 생성 전에 시작할 수 있다. 이때 이전 journal 단계보다 현재 Actions 실행 신호가
+우선하며, 신호가 없으면 계획 원도 켜지지 않는다. 프론트 단독은 후보 준비, 워커 인계와 EC2
+중지를 생략하고 백엔드 단독은 화면 게시를 생략한다. 종료 후에는 마지막 journal 단계가 유지되고
+세부 원은 꺼진다. 승인된 control tag, 중앙 Alloy와 textfile 디렉터리를 적용해야 새 신호가 표시된다.
+지표 이름은 `jarihana_deployment_detail_{operation,stage,scope,issued,deadline,http_started,http_finished}`다.
+수집기 payload와 metric sample은 기존의 90초 유효 기준을 공유한다.
+
+```sh
+node infra/monitoring/grafana/deployment/build-live-dashboard.mjs
+node --test infra/monitoring/grafana/deployment/test-live-dashboard.mjs
+```

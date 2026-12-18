@@ -28,13 +28,13 @@ REALTIME_ENABLED=false java -jar build/libs/jarihana-realtime-0.0.1-SNAPSHOT.jar
 | `REALTIME_LEASE_VALIDITY` | DB 알림 연결 장애 중 기존 접속을 유지하는 한도. 기본 60초 |
 | `LIVEKIT_NEARBY_MEDIA_ENABLED` | 기본 `false`. 기존 LiveKit 설정이 준비되면 `true`로 가까운 게스트·모임원 간 카메라·마이크를 지원한다. |
 
-Spring 설정 `realtime.*`로 제한값을 조절할 수 있다. 기본 제한은 방 128개, 방당 24명, 방당 물건 256개, 연결 1,024개, 방 입력 256개(정리 작업 예약 64개), 연결 송신 256 KiB/256개, 메시지 8 KiB/초당 60개다. 인증 5초, heartbeat 30초, 비정상 연결 종료 후 상태 보존 5초, 송신 지연 5초가 기본값이다. 명시적인 퇴장이나 다른 아지트로 이동할 때는 클라이언트가 `close(1000, "LEAVE")`를 보내며 서버는 좌석 해제·든 물건 내려놓기·제작 취소를 즉시 처리한다. 이전 연결의 늦은 LEAVE는 현재 generation을 바꾸지 않는다.
+Spring 설정 `realtime.*`로 제한값을 조절할 수 있다. 기본 제한은 방 128개, 방당 100명(`application.yaml` 기준), 방당 물건 256개, 연결 1,024개, 방 입력 256개(정리 작업 예약 64개), 연결 송신 256 KiB/256개, 메시지 8 KiB/초당 60개다. 인증 5초, heartbeat 30초, 비정상 연결 종료 후 상태 보존 5초, 송신 지연 5초가 기본값이다. 명시적인 퇴장이나 다른 아지트로 이동할 때는 클라이언트가 `close(1000, "LEAVE")`를 보내며 서버는 좌석 해제·든 물건 내려놓기·제작 취소를 즉시 처리한다. 이전 연결의 늦은 LEAVE는 현재 generation을 바꾸지 않는다.
 
 ## 상태와 순서
 
 공통 메시지 규격은 [실시간 v1 계약](docs/clubhouse-realtime-contract-v1.md)에 있다. 가구 상호작용 규칙은 입장 환경의 `space_furniture_catalog.definition.interaction`에서, 휴대 소품 규칙은 `space_portable_item_catalog.definition`에서 읽는다. 상판 `surface.slots`와 수납 `storage.capacity`는 서로 다른 0부터 시작하는 슬롯 범위와 점유를 갖는다. 상판·수납 소품은 가구 ID와 슬롯으로 관리하고 WebSocket 응답에는 기존 클라이언트 호환을 위한 월드 좌표도 계산해 보낸다.
 
-방마다 bounded mailbox 하나에서 상태를 변경한다. DB 조회와 WebSocket 송신은 별도 bounded executor를 사용한다. 연속 MOVE는 command 경계를 넘지 않고 최신 입력으로 합치며 출력 movement도 control 메시지 경계 뒤에서만 합친다. 초기 snapshot을 먼저 큐에 넣고 이후 full state와 movement frame을 보낸다. `roomEpoch`, 연결 generation, 배치 revision, command ID와 move sequence가 오래된 요청을 거부한다. command 결과는 사용자별 128개/60초 보관하며 중복 적용을 막는다. 같은 사용자 새 연결이 기존 연결을 교체하고, 오래된 인증 응답은 새 연결을 교체하지 못한다.
+방마다 bounded mailbox 하나에서 상태를 변경한다. DB 조회는 별도 고정 스레드 풀에서 실행한다. WebSocket 송신은 연결마다 최대 한 작업만 가상 스레드에서 처리한다. 수신 확인을 지원하는 연결은 미확인 이동 프레임을 4개까지 보내고 확인이 올 때까지 큐에서 참가자별 최신 위치를 합친다. 연속 MOVE는 command 경계를 넘지 않고 최신 입력으로 합치며 출력 movement도 control 메시지 경계 뒤에서만 합친다. 초기 snapshot을 먼저 큐에 넣고 이후 full state와 movement frame을 보낸다. `roomEpoch`, 연결 generation, 배치 revision, command ID와 move sequence가 오래된 요청을 거부한다. command 결과는 사용자별 128개/60초 보관하며 중복 적용을 막는다. 같은 사용자 새 연결이 기존 연결을 교체하고, 오래된 인증 응답은 새 연결을 교체하지 못한다.
 
 좌석 규칙은 DB의 `interaction.seatCount`를 사용한다. 앉아 있는 참여자는 좌석의 가구 ID와 슬롯, 안전한 접근 위치, 자세를 보관한다. 이동 요청은 거부하며 거리와 소품 투척은 접근 위치 기준으로 판정한다. `AUTH_JOIN`에서 `seatRefs: true`로 연결하면 좌석은 `assetId`와 `slot`만 전달한다. 이 기능을 요청하지 않은 v1 연결에는 `legacy-seat-anchors.json`에서 구 브라우저가 쓰는 좌석 표현을 계산한다.
 
@@ -50,7 +50,8 @@ JWT의 HS256 서명, issuer/audience/만료를 검증한 뒤 확인된 환경의
 
 모든 임시 상태는 단일 프로세스 메모리에 있다. 마지막 참여자가 나가면 방을 정리하고 서버가 재시작되면 두 환경의 좌석·물건·가구 상태가 초기화된다. `GET /actuator/health`는 활성화된 서버에서 두 DB의 연결과 조회 권한을 확인한다. Micrometer의 `realtime.rooms`, `realtime.connections`, `realtime.room.queue`, `realtime.outbound.bytes` 계측을 제공한다.
 
-닫기 코드: 4001 인증/권한, 4002 새 연결로 교체, 4003 프로토콜/배치 업그레이드, 4004 과부하/지연/재시도, 4005 인증 시간 초과, 1001 재시작. close reason은 machine-readable 오류 코드이며 종료 직전 ERROR 전달은 네트워크 상태에 따라 생략될 수 있다. 클라이언트는 close reason도 처리해야 한다.
+4001은 인증·권한 오류와 잘못된 메시지(`INVALID_MESSAGE`), 4002는 새 연결로 교체, 4003은 프로토콜·배치 업그레이드, 4005는 인증 시간 초과, 1001은 재시작을 뜻한다.
+과부하·지연이나 통신 오류(`TRANSPORT_ERROR`)로 연결을 닫을 때는 4004를 보내며 클라이언트는 재접속을 시도한다. 종료 직전에는 네트워크 상태에 따라 `ERROR`를 받지 못할 수 있으므로 클라이언트는 close reason의 오류 코드도 처리한다.
 
 `./gradlew test bootJar`는 상태 전이, 권한, geometry, bounded executor/송신 회귀를 검증한다.
 

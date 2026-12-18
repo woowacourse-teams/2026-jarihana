@@ -5,6 +5,8 @@ import { createInitialRoom } from "./roomState";
 
 jest.mock("./roomScene", () => ({ createRoomScene: jest.fn(), createFurnitureThumbnails: jest.fn() }));
 
+jest.mock("./YoutubeWatchDialog.jsx", () => ({ YoutubeStageWatch: () => null }));
+
 function props() { return { room: createInitialRoom(), selectedId: "sofa", view: "perspective", zoom: 1,
   onSelect: jest.fn(), onMove: jest.fn(), onInvalid: jest.fn(), onThumbnails: jest.fn() }; }
 
@@ -60,6 +62,23 @@ test("closing help preserves button focus, but returning from the screen picker 
   await waitFor(() => expect(runtime.command).toHaveBeenCalledWith("resumeMouseLook"));
 });
 
+test("blocking movement while typing keeps the YouTube screen registered until its own block changes", async () => {
+  const runtime = { update: jest.fn(), dispose: jest.fn(), setYoutubeScreen: jest.fn(), setWalkInputBlocked: jest.fn() };
+  createRoomScene.mockReturnValue(runtime);
+  const options = { ...props(), view: "firstPerson", playMode: true, youtube: { share: { assetId: "stage" } } };
+  const { rerender } = render(<RoomCanvas {...options} />);
+  await waitFor(() => expect(runtime.setYoutubeScreen).toHaveBeenCalledWith("stage", expect.any(HTMLElement),
+    expect.any(Function), expect.any(Function)));
+  runtime.setYoutubeScreen.mockClear();
+
+  rerender(<RoomCanvas {...options} walkInputBlocked youtubeProjectionBlocked={false} />);
+  expect(runtime.setWalkInputBlocked).toHaveBeenLastCalledWith(true);
+  expect(runtime.setYoutubeScreen).not.toHaveBeenCalled();
+
+  rerender(<RoomCanvas {...options} walkInputBlocked youtubeProjectionBlocked />);
+  expect(runtime.setYoutubeScreen).toHaveBeenLastCalledWith(null);
+});
+
 test("the Christmas event keeps the mouse guide until a dialog blocks walking", async () => {
   createRoomScene.mockReturnValue({ update: jest.fn(), dispose: jest.fn() });
   const options = { ...props(), view: "firstPerson", playMode: true, christmasEvent: { configuration: {} } };
@@ -105,6 +124,51 @@ test("read-only permission blocks keyboard and drag editing and updates without 
   expect(createRoomScene).toHaveBeenCalledTimes(1);
 });
 
+test.each([
+  ["projector", "빔프로젝터", { projector: true, feature: "screenShare", label: "화면 공유하기" }, null],
+  ["seat", "좌석에 앉기", { aimedSeat: { slot: 0 }, label: "앉기" }, null],
+  ["music", "음악 재생", { feature: "music", label: "재생목록 보기" }, null],
+  ["seatScreen", "좌석 화면 공유", { id: "current-seat", label: "일어서기" }, { type: "startSeatScreenShare" }]
+])("the %s callout follows the real interaction and never activates it on its own", async (kind, label, target, seatScreen) => {
+  const runtime = { update: jest.fn(), command: jest.fn(), dispose: jest.fn() };
+  const onVisitTarget = jest.fn();
+  const onOpenVisitHint = jest.fn().mockReturnValue(true);
+  createRoomScene.mockReturnValue(runtime);
+  render(<RoomCanvas {...props()} view="thirdPerson" playMode dragLook visitHint={kind}
+    realtime={{ canShareScreen: true, connection: { ready: () => true } }}
+    onVisitTarget={onVisitTarget} onOpenVisitHint={onOpenVisitHint} />);
+  await waitFor(() => expect(createRoomScene).toHaveBeenCalledTimes(1));
+  const { onWalkInteraction, onWalkShortcut } = createRoomScene.mock.calls[0][1];
+  expect(screen.queryByRole("button", { name: `${label} 안내` })).not.toBeInTheDocument();
+
+  act(() => onWalkInteraction({ target, seatScreen }));
+  expect(onVisitTarget).toHaveBeenLastCalledWith(kind);
+  const hint = screen.getByRole("button", { name: `${label} 안내` });
+  const action = screen.getByRole("button", { name: seatScreen ? "화면 공유하기" : target.label });
+  expect(hint.parentElement).toBe(action.parentElement);
+  fireEvent.click(hint);
+  expect(onOpenVisitHint).toHaveBeenCalledWith(kind);
+  expect(runtime.command).not.toHaveBeenCalled();
+
+  fireEvent.click(action);
+  expect(onOpenVisitHint).toHaveBeenLastCalledWith(kind);
+  expect(onOpenVisitHint).toHaveBeenCalledTimes(2);
+  expect(runtime.command).not.toHaveBeenCalled();
+
+  const shortcut = seatScreen || "interact";
+  expect(onWalkShortcut(shortcut, target)).toBe(true);
+  expect(onOpenVisitHint).toHaveBeenLastCalledWith(kind);
+
+  onOpenVisitHint.mockReturnValue(false);
+  expect(onWalkShortcut(shortcut, target)).toBe(false);
+  fireEvent.click(action);
+  expect(runtime.command).toHaveBeenCalledTimes(1);
+
+  act(() => onWalkInteraction(null));
+  expect(onVisitTarget).toHaveBeenLastCalledWith(null);
+  expect(hint).not.toBeInTheDocument();
+});
+
 test("the seated F control starts and stops sharing independently of standing", async () => {
   const runtime = { update: jest.fn(), command: jest.fn(), dispose: jest.fn() };
   createRoomScene.mockReturnValue(runtime);
@@ -130,6 +194,53 @@ test("the seated F control starts and stops sharing independently of standing", 
   expect(runtime.command).toHaveBeenLastCalledWith(stop);
   fireEvent.click(standButton);
   expect(runtime.command).toHaveBeenLastCalledWith("interact");
+});
+
+test.each(["a", "b", "c", "e"])("%s keeps the target action separate from sharing, poses and held items", async (layout) => {
+  const scene = { update: jest.fn(), command: jest.fn(), chooseWalkInteraction: jest.fn(), dispose: jest.fn() };
+  createRoomScene.mockReturnValue(scene);
+  render(<RoomCanvas {...props()} view="thirdPerson" playMode hudLayout={layout}
+    realtime={{ canShareScreen: true, connection: { ready: () => true } }} />);
+  await waitFor(() => expect(createRoomScene).toHaveBeenCalledTimes(1));
+  const { onWalkInteraction } = createRoomScene.mock.calls[0][1];
+  const seatScreen = { type: "startSeatScreenShare", assetId: "bench", seatSlot: 1 };
+  act(() => onWalkInteraction({
+    target: { id: "current-seat", label: "일어서기", action: "space_seat_stand" },
+    held: "book", seatScreen, poseChoices: [{ id: "empty", label: "편히 앉기", action: "space_seat_relax" }]
+  }));
+  const stand = screen.getByRole("button", { name: "일어서기" });
+  const prompt = stand.closest("[data-anchored]");
+  expect(prompt).toHaveTextContent("일어서기");
+  expect(prompt.querySelectorAll("button")).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "내려놓기" })).toBeVisible();
+  fireEvent.keyDown(stand, { code: "KeyF", key: "f" });
+  expect(scene.command).toHaveBeenLastCalledWith(seatScreen);
+  fireEvent.click(screen.getByRole("button", { name: "편히 앉기" }));
+  expect(scene.chooseWalkInteraction).toHaveBeenLastCalledWith("empty", undefined);
+  fireEvent.click(stand);
+  expect(scene.command).toHaveBeenLastCalledWith("interact");
+});
+
+test.each([true, false])("the same action button shows the current input hint (touch %s)", async touch => {
+  const previous = Object.getOwnPropertyDescriptor(window, "matchMedia");
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true, value: query => ({ matches: touch && query === "(pointer: coarse)" })
+  });
+  try {
+    const runtime = { update: jest.fn(), command: jest.fn(), dispose: jest.fn() };
+    createRoomScene.mockReturnValue(runtime);
+    render(<RoomCanvas {...props()} view="thirdPerson" playMode hudLayout="e" />);
+    await waitFor(() => expect(createRoomScene).toHaveBeenCalledTimes(1));
+    const { onWalkInteraction } = createRoomScene.mock.calls[0][1];
+    act(() => onWalkInteraction({ target: { id: "bench", label: "앉기", action: "space_seat_sit" } }));
+    const button = screen.getByRole("button", { name: "앉기" });
+    expect(button.querySelector(touch ? ".room-canvas__tap" : "kbd")).toHaveAttribute("aria-hidden", "true");
+    expect(button.querySelector(touch ? "kbd" : ".room-canvas__tap")).toBeNull();
+    fireEvent.click(button);
+    expect(runtime.command).toHaveBeenCalledWith("interact");
+  } finally {
+    Object.defineProperty(window, "matchMedia", previous);
+  }
 });
 
 test("an open fridge shows its numbered buttons with the E close prompt", async () => {

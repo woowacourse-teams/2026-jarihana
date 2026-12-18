@@ -60,12 +60,12 @@ test("shared playback commands and member advance use independent CAS endpoints"
 });
 
 test("queue accepts only one video and removes the external playlist parameter", async () => {
-  expect(() => enqueueGroupMusic(41, { title: "목록", url: "https://youtube.com/playlist?list=PLabcdefghijk" })).toThrow("영상 링크");
+  expect(() => enqueueGroupMusic(41, "https://youtube.com/playlist?list=PLabcdefghijk")).toThrow("영상 링크");
   expect(wire).not.toHaveBeenCalled();
   let body;
   wire.mockImplementation(async (request) => { body = await request.clone().json(); return reply(snapshot); });
-  await enqueueGroupMusic(41, { title: "노래", url: `${music.url}&list=PLabcdefghijk` });
-  expect(body).toEqual({ title: "노래", url: music.url });
+  await enqueueGroupMusic(41, `${music.url}&list=PLabcdefghijk`);
+  expect(body).toEqual({ url: music.url });
 });
 
 test("server verified duration and skip notice survive snapshot validation", async () => {

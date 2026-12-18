@@ -19,19 +19,21 @@ body:has(.group-clubhouse--expanded, .group-clubhouse[data-camera-flight], .spac
 
 :is(.group-clubhouse--expanded[data-mode="use"], .space-studio--clubhouse-play[data-standalone]) {
   touch-action: none;
+}
+:is(.group-clubhouse--expanded, .space-studio--overlay[data-standalone]) {
   -webkit-user-select: none;
   user-select: none;
 }
-:is(.group-clubhouse--expanded[data-mode="use"], .space-studio--clubhouse-play[data-standalone]) :is(.room-canvas, canvas, button) {
+:is(.group-clubhouse--expanded, .space-studio--overlay[data-standalone]) :is(.room-canvas, canvas, button, summary, img) {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
 }
-:is(.group-clubhouse--expanded[data-mode="use"], .space-studio--clubhouse-play[data-standalone]) :is(input, textarea, [contenteditable="true"]) {
+:is(.group-clubhouse--expanded, .space-studio--overlay[data-standalone]) :is(input, textarea, [contenteditable="true"]) {
   -webkit-user-select: text;
   user-select: text;
 }
-:is(.group-clubhouse--expanded[data-mode="use"], .space-studio--clubhouse-play[data-standalone]) :is(img, a) { -webkit-user-drag: none; }
+:is(.group-clubhouse--expanded, .space-studio--overlay[data-standalone]) :is(img, a) { -webkit-user-drag: none; }
 .space-studio--overlay[data-standalone]:has(.clubhouse-control-guide) { z-index: calc(var(--z-header) + 1); }
 @media (pointer: coarse) {
   .app-shell:has(.group-clubhouse--expanded[data-mode="use"], .space-studio--clubhouse-play[data-standalone]) {
@@ -58,7 +60,8 @@ body:has(.group-clubhouse--expanded, .group-clubhouse[data-camera-flight], .spac
 .space-studio.space-studio--overlay,
 .group-clubhouse,
 .ui-dialog:is(.clubhouse-content-dialog, .clubhouse-play-help-dialog, .screen-share-settings),
-body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo)) .group-music {
+body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo))
+  .group-music:where(:not(.group-music__header-slot[data-music-hero] > .group-music)) {
   --studio-ink: #233633;
   --studio-muted: #394b47;
   --studio-accent: #35675f;
@@ -107,7 +110,8 @@ body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo)) 
 .group-clubhouse__collapse,
 .group-clubhouse__lens,
 .ui-dialog:is(.clubhouse-content-dialog, .clubhouse-play-help-dialog),
-body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo)) .group-music {
+body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo))
+  .group-music:where(:not(.group-music__header-slot[data-music-hero] > .group-music)) {
   -webkit-backdrop-filter: var(--studio-glass-filter);
   backdrop-filter: var(--studio-glass-filter);
 }
@@ -116,7 +120,8 @@ body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo)) 
   .space-studio.space-studio--overlay,
   .group-clubhouse,
   .ui-dialog:is(.clubhouse-content-dialog, .clubhouse-play-help-dialog),
-  body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo)) .group-music {
+  body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo))
+  .group-music:where(:not(.group-music__header-slot[data-music-hero] > .group-music)) {
     --studio-panel: #eef1f0;
     --studio-panel-inset: #e4e9e7;
   }
@@ -126,7 +131,8 @@ body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo)) 
   .space-studio.space-studio--overlay,
   .group-clubhouse,
   .ui-dialog:is(.clubhouse-content-dialog, .clubhouse-play-help-dialog),
-  body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo)) .group-music {
+  body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo))
+  .group-music:where(:not(.group-music__header-slot[data-music-hero] > .group-music)) {
     --studio-panel: #eef1f0;
     --studio-panel-inset: #e4e9e7;
     --studio-glass-filter: none;
@@ -140,7 +146,8 @@ body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo)) 
   color: var(--studio-ink);
 }
 
-body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo)) .group-music {
+body:has(.space-studio--overlay, .group-clubhouse:not(.group-clubhouse--photo))
+  .group-music:where(:not(.group-music__header-slot[data-music-hero] > .group-music)) {
   --music-surface: var(--studio-panel);
   --music-raised: var(--studio-panel-inset);
   --music-ink: var(--studio-ink);

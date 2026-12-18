@@ -83,6 +83,74 @@ class StartrackStageMigrationTest {
         }
     }
 
+    @DisplayName("무대 옆 의자의 위치와 착석 높이를 기본 도면과 저장한 공간에 함께 반영한다.")
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void alignsSeatsWithTheResizedStage(boolean expanded) throws Exception {
+        // Given
+        try (var database = WorkerPostgres.createDatabase("startrack_seats_" + expanded)) {
+            var jdbc = new JdbcTemplate(database.dataSource());
+            flyway(database.dataSource(), "76").migrate();
+            if (expanded) {
+                insertSpace(jdbc, 40, "startrack-christmas", 21);
+                jdbc.execute(Files.readString(Path.of("db/operations/christmas-group-40-expansion.sql")));
+            }
+            flyway(database.dataSource(), "79").migrate();
+            insertSpace(jdbc, 41, "startrack", 20);
+            insertSpace(jdbc, 42, "startrack", 19);
+            insertSpace(jdbc, 43, "startrack-christmas", 28);
+            insertSpace(jdbc, 44, "startrack-christmas", 29);
+            insertSpace(jdbc, 45, "startrack-christmas", 30);
+            var unchangedRoom = jdbc.queryForMap("SELECT * FROM group_space WHERE group_id = 42");
+
+            String geometryWithoutSeats = """
+                    SELECT template_key, blueprint_version, geometry - ARRAY['fixedItems', 'seatAnchors'] AS geometry
+                    FROM space_blueprint_geometry WHERE geometry @> '{"compactStage":true}'::jsonb
+                    ORDER BY template_key, blueprint_version
+                    """;
+            var previousGeometry = jdbc.queryForList(geometryWithoutSeats);
+
+            // When
+            var migration = flyway(database.dataSource(), "80");
+            assertThat(migration.migrate().migrationsExecuted).isEqualTo(1);
+
+            // Then
+            assertPin(jdbc, 41, "startrack", 20, 8);
+            assertPin(jdbc, 43, "startrack-christmas", 28, 8);
+            assertPin(jdbc, 44, "startrack-christmas", 29, 8);
+            assertPin(jdbc, 45, "startrack-christmas", 30, 8);
+            if (expanded) {
+                assertPin(jdbc, 40, "startrack-christmas", 27, 11);
+            }
+            assertThat(jdbc.queryForMap("SELECT * FROM group_space WHERE group_id = 42")).isEqualTo(unchangedRoom);
+            assertThat(jdbc.queryForList("""
+                    SELECT blueprint_version FROM space_blueprint_default
+                    WHERE template_key IN ('startrack', 'startrack-christmas') ORDER BY template_key
+                    """, Integer.class)).containsExactly(20, 30);
+            assertThat(jdbc.queryForObject("""
+                    SELECT bool_and(
+                        fixed.item = saved.item AND fixed.item = preset.item
+                        AND abs((fixed.item->>'z')::numeric - 3.1381421356421355) < 0.00001
+                        AND b.geometry#>'{seatAnchors,floor-seat-182,floor}' = '0'::jsonb
+                        AND b.geometry#>'{seatAnchors,floor-seat-182,surfaceY}' = '0.48'::jsonb
+                        AND s.room_json::jsonb->>'name' = '저장한 실내 배치'
+                    )
+                    FROM group_space AS s
+                    JOIN space_blueprint_geometry AS b ON
+                        (b.template_key, b.blueprint_version) = (s.blueprint_template_key, s.blueprint_version)
+                    JOIN space_blueprint_runtime AS r ON
+                        (r.template_key, r.blueprint_version) = (b.template_key, b.blueprint_version)
+                    CROSS JOIN LATERAL jsonb_path_query(b.geometry, '$.fixedItems[*] ? (@.id == "floor-seat-182")') AS fixed(item)
+                    CROSS JOIN LATERAL jsonb_path_query(s.room_json::jsonb, '$.items[*] ? (@.id == "floor-seat-182")') AS saved(item)
+                    CROSS JOIN LATERAL jsonb_path_query(r.default_room, '$.items[*] ? (@.id == "floor-seat-182")') AS preset(item)
+                    WHERE s.group_id IN (41, 43, 44, 45)
+                    HAVING count(*) = 4
+                    """, Boolean.class)).isTrue();
+            assertThat(jdbc.queryForList(geometryWithoutSeats)).isEqualTo(previousGeometry);
+            assertThat(migration.migrate().migrationsExecuted).isZero();
+        }
+    }
+
     private Flyway flyway(DataSource dataSource, String target) {
         return Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").target(target).load();
     }

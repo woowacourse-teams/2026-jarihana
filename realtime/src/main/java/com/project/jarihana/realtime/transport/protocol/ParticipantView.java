@@ -37,6 +37,8 @@ public final class ParticipantView {
         result.put("position", legacy == null ? actor.position() : legacy.position());
         result.put("yaw", legacy == null ? actor.yaw() : legacy.yaw());
         result.put("locomotion", actor.locomotion());
+        result.put("movedAt", actor.lastMovedAt());
+        result.put("moveSeq", actor.lastMoveSeq());
         return result;
     }
 
