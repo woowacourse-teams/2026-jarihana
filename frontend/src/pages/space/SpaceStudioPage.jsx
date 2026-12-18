@@ -288,6 +288,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const mode = clubhouse?.mode ?? studioMode;
   const canEdit = !webPreview && editPermission && mode === "decorate";
   const playMode = !webPreview && !canEdit && Boolean(clubhouse || (isStandalone && mode === "use"));
+  const visitDragLook = immersive || (isStandalone && playMode);
   const immersiveEditor = immersive && canEdit;
   const hud = clubhouseLayout(clubhouse?.hudLayout);
   const touch = useClubhouseTouch();
@@ -1493,7 +1494,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
         {christmasVisit && <ChristmasActivities event={christmasActive ? christmasEvent : undefined}
           activities={christmas} memberId={memberId} configuration={christmasConfiguration}
           showProgress={christmasReady && !christmas.dialog} />}
-        <RoomCanvas developer={immersive && playMode && !clubhouse?.cameraFlight && developer.enabled ? developer : undefined} dragLook={immersive && touch} playToolsTarget={playToolsTarget} hudLayout={clubhouse?.hudLayout} editable={canEdit && !saving && !hudHidden && !exterior && !editorDialog && !clubhouse?.inputBlocked} focusBuilding={canEdit} room={canvasRoom} catalogData={catalogData} signName={groupContext?.name} outdoorLight={outdoorLight} selectedId={canEdit && !hudHidden && !exterior ? benchPreview?.id ?? selected?.id ?? null : null} onSelect={selectSceneItem} onMove={moveItem}
+        <RoomCanvas developer={immersive && playMode && !clubhouse?.cameraFlight && developer.enabled ? developer : undefined} dragLook={visitDragLook} playToolsTarget={playToolsTarget} hudLayout={clubhouse?.hudLayout} editable={canEdit && !saving && !hudHidden && !exterior && !editorDialog && !clubhouse?.inputBlocked} focusBuilding={canEdit} room={canvasRoom} catalogData={catalogData} signName={groupContext?.name} outdoorLight={outdoorLight} selectedId={canEdit && !hudHidden && !exterior ? benchPreview?.id ?? selected?.id ?? null : null} onSelect={selectSceneItem} onMove={moveItem}
           onInvalid={invalidPlacement} interactive={view !== "grandstand" && !clubhouse?.cameraFlight && !templateSwitching} view={webPreview ? "front" : view} previewExterior={clubhouse?.previewExterior} previewWideAngle={clubhouse?.previewWideAngle} zoom={webPreview ? 1 : zoom} cameraReset={cameraReset} onZoomChange={setZoom} floorView={webPreview || exterior || (playMode && isStandalone) ? "all" : activeFloorView} onThumbnails={canEdit && !templateSwitching && needsThumbnails ? setThumbnails : undefined}
           thumbnailKind={editorDialog === "paint" ? selected?.kind : undefined}
           visitPointerLockRef={clubhouse?.visitPointerLockRef} walkMovementRef={walkMovementRef} walkCommand={walkCommand}
@@ -1518,7 +1519,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
           generalLighting={generalLighting} onTemplateTransition={setTemplateSwitching} />
 
         {playMode && !clubhouse?.cameraFlight && <PlayHud key={`${groupContext?.id}:${memberId}`} developer={developer} onDeveloperChange={toggleDeveloperOption}
-          touch={touch} playToolsRef={setPlayToolsTarget} view={playView} onViewChange={changeView} onExit={clubhouse?.onExit} name={room.name || clubhouse?.name} roomStore={roomRealtime.store} dragLook={immersive && touch}
+          touch={touch} playToolsRef={setPlayToolsTarget} view={playView} onViewChange={changeView} onExit={clubhouse?.onExit} name={room.name || clubhouse?.name} roomStore={roomRealtime.store} dragLook={visitDragLook}
           onResetView={walkInputBlocked ? null : () => commandWalk("reset")}
           hudLayout={clubhouse?.hudLayout} onHudLayoutChange={clubhouse?.onHudLayoutChange}
           onOpenFeature={clubhouse?.onOpenFeature} nearby={nearby} screenShare={screenShare}
@@ -1821,7 +1822,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
       {walking && !clubhouse && !hudHidden && <div className="space-studio__walk-zone" aria-live="polite"><House size={16} aria-hidden="true" />{walkZone}</div>}
       {walking ? <footer className="space-studio__walk-dock" hidden={hudHidden || webPreview || (walkInputBlocked && !walkGuideOpen) || Boolean(clubhouse?.cameraFlight)} inert={walkGuideOpen}>
         {!playMode && <div className="space-studio__walk-help"><strong>우리 공간을 걸어 보세요</strong>
-          <p>WASD 이동 · Shift + WASD 달리기 · Space 점프 · Q로 커서 표시 · 빈 곳 클릭으로 다시 둘러보기 · 터치는 드래그</p>
+          <p>{playMode ? "WASD / 방향키 이동 · Shift 달리기 · Space 점프 · 빈 화면 드래그로 시선 이동" : "WASD 이동 · Shift 달리기 · Space 점프 · Q로 커서 표시 · 빈 곳 클릭으로 다시 둘러보기"}</p>
           <small>가구를 바라보고 E · 숫자키로 자세나 행동 선택 · R로 소품 내려놓기</small>
         </div>}
         {playMode ? <div className="clubhouse-walk-controls" role="toolbar" aria-label="걷기 조작">

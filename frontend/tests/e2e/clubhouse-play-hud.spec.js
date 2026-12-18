@@ -104,7 +104,7 @@ test("the actual clubhouse shares five layouts and preserves settings, drafts an
   await page.screenshot({ path: testInfo.outputPath("visit-tutorial-keyboard.png") });
   await next("키보드로 이동").click();
   const lookGuide = page.getByRole("dialog", { name: "마우스로 둘러보고 행동하기" });
-  await expect(lookGuide).toContainText("빈 화면을 한 번 클릭");
+  await expect(lookGuide).toContainText("빈 화면을 드래그");
   await lookGuide.getByRole("button", { name: "이전" }).click();
   await next("키보드로 이동").click();
   await lookGuide.getByRole("button", { name: "시작" }).click();
@@ -117,22 +117,9 @@ test("the actual clubhouse shares five layouts and preserves settings, drafts an
   await postProcessing.click();
   await expect(postProcessing).not.toBeChecked();
   await quality.getByRole("button", { name: "닫기" }).click();
-  const resumeLook = page.getByRole("button", { name: "클릭해서 둘러보기" });
-  await expect(resumeLook).toBeVisible();
-  const topRow = await menu.boundingBox();
-  expect((await resumeLook.boundingBox()).y).toBeCloseTo(topRow.y, 0);
+  await expect(page.getByRole("button", { name: "클릭해서 둘러보기" })).toHaveCount(0);
   await expect(page.locator(".room-canvas__reticle")).toBeHidden();
-  await resumeLook.click();
-  await expect(canvas).toHaveAttribute("data-mouse-look", "active");
-  const qHint = page.getByText("를 누르면 커서가 나타나요");
-  await expect(qHint).toBeVisible();
-  expect((await qHint.locator("..").boundingBox()).y).toBeCloseTo(topRow.y, 0);
-  await page.keyboard.press("q");
-  await expect(resumeLook).toBeVisible();
-  await resumeLook.click();
-  await expect(canvas).toHaveAttribute("data-mouse-look", "active");
-  await page.keyboard.press("q");
-  await expect(resumeLook).toBeVisible();
+  await expect(canvas).not.toHaveAttribute("data-mouse-look", "active");
   const mediaHint = page.getByRole("button", { name: "통화·웹캠 안내" });
   const skip = page.getByRole("button", { name: "안내 건너뛰기" });
   await expect(skip).toBeVisible();
@@ -180,13 +167,24 @@ test("the actual clubhouse shares five layouts and preserves settings, drafts an
   await expect(page.locator(".room-canvas__reticle")).toBeVisible();
 
   const bounds = await canvas.boundingBox();
-  await resumeLook.click();
-  await expect(canvas).toHaveAttribute("data-mouse-look", "active");
-  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-  await page.mouse.move(bounds.x + bounds.width / 2 + 80, bounds.y + bounds.height / 2 + 40, { steps: 4 });
-  await expect(canvas).toHaveAttribute("data-mouse-look", "active");
-  await page.keyboard.press("q");
-  await expect(resumeLook).toBeVisible();
+  const x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2;
+  const beforeDrag = lastWalkPosition?.yaw ?? 0;
+  await page.mouse.move(x, y);
+  await page.mouse.move(x + 20, y);
+  expect(lastWalkPosition?.yaw ?? 0).toBeCloseTo(beforeDrag);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 80, y + 40, { steps: 4 });
+  await page.mouse.up();
+  // A stationary drag may only send its first sample on the throttled movement channel.
+  // Start a short strafe so the next movement packet carries the settled camera yaw.
+  await page.keyboard.down("ArrowRight");
+  try {
+    await expect.poll(() => lastWalkPosition?.yaw).toBeCloseTo(beforeDrag + 0.48, 1);
+  } finally {
+    await page.keyboard.up("ArrowRight");
+  }
+  expect(await page.evaluate(() => document.pointerLockElement)).toBeNull();
 
   const devices = page.getByRole("group", { name: "주변 사람과 대화" });
   const notices = clubhouse.locator(".clubhouse-media-notices");

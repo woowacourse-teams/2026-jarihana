@@ -31,3 +31,17 @@ test("interrupted transitions start at the current pose and seating can reset im
   expect(sampleLocomotion(blend, "jumping", 140).running).toBe(middle.running);
   expect(sampleLocomotion(blend, "idle", 150, true)).toMatchObject({ walking: 0, running: 0, jumping: 0, active: false });
 });
+
+test("distance-driven steps preserve phase through Shift and stop advancing without travel", () => {
+  const blend = createLocomotionBlend();
+  sampleLocomotion(blend, "walking", 0, false, 0);
+  const walk = sampleLocomotion(blend, "walking", 50, false, 0.12);
+  expect(walk.phase).toBeCloseTo(0.12 * 1.8);
+  const sprint = sampleLocomotion(blend, "running", 100, false, 0.18);
+  expect(sprint.running).toBe(0);
+  expect(sprint.phase).toBeCloseTo(walk.phase + 0.18 * 1.8);
+  sampleLocomotion(blend, "idle", 150, false, 0);
+  const rest = sampleLocomotion(blend, "idle", 330, false, 0);
+  expect(rest.phase).toBe(sprint.phase);
+  expect(rest.stride).toBe(0);
+});

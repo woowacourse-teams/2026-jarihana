@@ -308,6 +308,7 @@ export function createRoomScene(container, callbacks) {
   const itemElevations = new Map();
   let shell;
   let christmasYard, wallOcclusion, visitBatches;
+  let drawingCutaway = false;
   function clearVisitBatches() {
     visitBatches?.dispose();
     visitBatches = undefined;
@@ -323,7 +324,7 @@ export function createRoomScene(container, callbacks) {
 
   // The renderer has updated both camera and yard transforms before building the draw list.
   scene.onBeforeRender = (_renderer, _scene, camera, target) => {
-    const walking = camera === walkthrough.camera && Boolean(shell);
+    const walking = camera === walkthrough.camera && Boolean(shell) && !drawingCutaway;
     if (walking) {
       if (!crewViews.occlusion) updateOcclusion(camera);
       // Occluded scenery can still cast visible shadows.
@@ -556,8 +557,9 @@ export function createRoomScene(container, callbacks) {
     crewViews.partial.length = 0;
     // Skip even the offscreen capture of a row fully behind a wall.
     crewViews.occlusion = undefined;
-    if (wallOcclusion && crewBenches.length && options.walking && !options.flying && activeCamera === walkthrough.camera &&
-      shell && !renderer.shadowMap.needsUpdate) {
+    const chaseCamera = options.walking && !options.flying && activeCamera === walkthrough.camera;
+    const cutaway = chaseCamera ? walkthrough.cameraCutaway() : [];
+    if (!cutaway.length && wallOcclusion && crewBenches.length && chaseCamera && shell && !renderer.shadowMap.needsUpdate) {
       activeCamera.updateMatrixWorld();
       crewViews.occlusion = updateOcclusion(activeCamera);
     }
@@ -578,19 +580,21 @@ export function createRoomScene(container, callbacks) {
     const drawCamera = diagnostics?.prepareFrame(activeCamera, horizonCamera, time) ?? activeCamera;
     sky.frame(horizonCamera, presentedFrontage, pixelRatio, reduceMotion?.matches || document.hidden ? undefined : time);
     skyOrb.frame(horizonCamera, sky.mesh.position);
-    updateYoutubeScreen(drawCamera, options);
     updateSignScroll(activeCamera, time);
-    // Only reuse frames scheduled by ambient animation. All scene changes and
-    // controls use render(), including asynchronous asset loads and remote updates.
-    const stillRoots = drawCamera === activeCamera && options.walking && christmasWorld && shell && time - lastChange > STILL_FRAME_DELAY_MS &&
-      !displays.size && !youtubeCutout?.visible && !christmasWorld.effectsActive() && !document.hidden && canvasOnScreen
-      ? [shell, objectLayer] : undefined;
     try {
+      drawingCutaway = drawCamera === activeCamera && cutaway.length > 0;
+      if (drawingCutaway) for (const mesh of cutaway) mesh.visible = false;
+      updateYoutubeScreen(drawCamera, options);
+      // Only reuse frames scheduled by ambient animation. All scene changes and
+      // controls use render(), including asynchronous asset loads and remote updates.
+      const stillRoots = !drawingCutaway && drawCamera === activeCamera && options.walking && christmasWorld && shell &&
+        time - lastChange > STILL_FRAME_DELAY_MS && !displays.size && !youtubeCutout?.visible &&
+        !christmasWorld.effectsActive() && !document.hidden && canvasOnScreen ? [shell, objectLayer] : undefined;
       avatarVideos.beginFrame();
       // Cull a whole row before Three tests each of its component meshes.
-      for (const row of crewViews.outside) row.visible = false;
+      if (!drawingCutaway) for (const row of crewViews.outside) row.visible = false;
       // Row captures must see every instance, including offscreen hands.
-      if (crewViews.partial.length) {
+      if (!drawingCutaway && crewViews.partial.length) {
         crewProjection.multiplyMatrices(activeCamera.projectionMatrix, activeCamera.matrixWorldInverse);
         for (const { mesh, visibility } of crewViews.partial) {
           if (mesh.parent.visible) visibility.apply(crewProjection);
@@ -604,6 +608,8 @@ export function createRoomScene(container, callbacks) {
       for (const row of crewViews.outside) row.visible = true;
       // A failed WebGL draw can skip the scene's onAfterRender hook.
       scene.onAfterRender();
+      if (drawingCutaway) for (const mesh of cutaway) mesh.visible = true;
+      drawingCutaway = false;
     }
   }
 
