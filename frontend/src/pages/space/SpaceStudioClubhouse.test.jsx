@@ -108,7 +108,7 @@ test("the first visit pauses play for the keyboard guide, remembers completion a
   expect(sceneProps.walkInputBlocked).toBe(true);
   fireEvent.click(within(firstStep).getByRole("button", { name: "다음" }));
   const look = screen.getByRole("dialog", { name: "마우스로 둘러보고 행동하기" });
-  expect(look).toHaveTextContent("빈 화면을 한 번 클릭");
+  expect(look).toHaveTextContent("빈 화면을 드래그해서 시선을 돌려요");
   fireEvent.click(within(look).getByRole("button", { name: "시작" }));
 
   expect(sceneProps.walkInputBlocked).toBe(false);
@@ -1141,7 +1141,7 @@ test("immersive visits open the shared settings, playback and activity actions",
     onHudLayoutChange: jest.fn(), onExit: jest.fn() };
   render(<SpaceStudioPage {...props} />);
   act(() => sceneProps.onStatusChange("ready"));
-  expect(sceneProps).toMatchObject({ dragLook: false, walkInputBlocked: false });
+  expect(sceneProps).toMatchObject({ dragLook: true, walkInputBlocked: false });
   expect(screen.queryByRole("button", { name: "아지트 나가기" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "아지트 꾸미기" })).not.toBeInTheDocument();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
