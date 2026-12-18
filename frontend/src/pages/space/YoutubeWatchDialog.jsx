@@ -22,11 +22,13 @@ export function YoutubeStageWatch({ share, runtime, canControl, canStop, visibil
   const latest = useRef(playback);
   const screenVisibility = useRef(visibility);
   const blocked = useRef(false);
+  const started = useRef(false);
+  const audio = useRef({ muted: false, volume: 65 });
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [ready, setReady] = useState(false);
   const [duration, setDuration] = useState(0);
   const [ended, setEnded] = useState(false);
-  const [muted, setMuted] = useState(true);
+  const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(65);
   const [error, setError] = useState("");
   const [thumbnailFailed, setThumbnailFailed] = useState(false);
@@ -68,7 +70,7 @@ export function YoutubeStageWatch({ share, runtime, canControl, canStop, visibil
       if ((force || state !== 3) && Math.abs(target.getCurrentTime() - desired) > (force ? 0.3 : 2)) {
         target.seekTo(desired, true);
       }
-      if (latest.current.playing && state !== 1 && state !== 3 && screenVisibility.current === "mostly") target.playVideo();
+      if (latest.current.playing && state !== 1 && state !== 3 && (screenVisibility.current === "mostly" || started.current)) target.playVideo();
       if (!latest.current.playing && (state === 1 || state === 3)) target.pauseVideo();
     }
     synchronize.current = sync;
@@ -79,20 +81,32 @@ export function YoutubeStageWatch({ share, runtime, canControl, canStop, visibil
       const mount = document.createElement("div");
       host.current.replaceChildren(mount);
       readyTimeout = setTimeout(() => setError("유튜브에 연결하지 못했어요. 같이보기를 다시 시작해 주세요."), 20000);
+      started.current = false;
       instance = new YT.Player(mount, {
-        videoId, width: "100%", height: "100%",
+        videoId, width: 480, height: 270,
         playerVars: { origin: window.location.origin, playsinline: 1, controls: 0, disablekb: 1, rel: 0 },
         events: {
           onReady: ({ target }) => {
             if (disposed) return;
             clearTimeout(readyTimeout);
             player.current = target;
-            target.mute();
-            target.setVolume?.(65);
+            if (audio.current.muted) target.mute();
+            target.setVolume?.(audio.current.volume);
             sync(true);
             setReady(true);
             setError("");
             timer = setInterval(sync, 1000);
+          },
+          onStateChange: ({ data }) => {
+            if (disposed) return;
+            if (data === 1) started.current = true;
+            // A device can interrupt an audible iframe when another stream starts.
+            // Don't make two automatic retry loops fight for audio focus.
+            if (data === 2 && started.current && latest.current.playing &&
+              screenVisibility.current !== "hidden" && !document.hidden && !audio.current.muted) {
+              blocked.current = true;
+              setAutoplayBlocked(true);
+            }
           },
           onAutoplayBlocked: () => {
             if (disposed) return;
@@ -127,9 +141,14 @@ export function YoutubeStageWatch({ share, runtime, canControl, canStop, visibil
   function retryAutoplay() {
     blocked.current = false;
     setAutoplayBlocked(false);
-    player.current?.mute();
-    setMuted(true);
-    onClose();
+    const target = player.current;
+    if (!target) return;
+    if (audio.current.muted) target.mute();
+    else target.unMute();
+    if (latest.current.playing && !document.hidden && screenVisibility.current !== "hidden") {
+      started.current = true;
+      if (![1, 3].includes(target.getPlayerState())) target.playVideo();
+    }
     synchronize.current?.(true);
   }
   function changeVolume(value) {
@@ -137,14 +156,16 @@ export function YoutubeStageWatch({ share, runtime, canControl, canStop, visibil
     if (!target) return;
     target.setVolume(value);
     setVolume(value);
-    if (value === 0) target.mute();
-    else target.unMute();
+    audio.current = { volume: value, muted: value === 0 };
     setMuted(value === 0);
+    if (value === 0) target.mute();
+    else retryAutoplay();
   }
   function toggleSound() {
     if (muted) changeVolume(volume || 65);
     else {
       player.current?.mute();
+      audio.current.muted = true;
       setMuted(true);
     }
   }
@@ -160,7 +181,7 @@ export function YoutubeStageWatch({ share, runtime, canControl, canStop, visibil
   function step(seconds) { seek(positionAt(playback, serverNow()) + seconds); }
   const playingNow = playback.playing && !ended;
   const PlaybackIcon = playingNow ? Pause : Play;
-  const playLabel = ended ? "처음부터 재생" : playingNow ? "모두 일시 정지" : "모두 재생";
+  const playLabel = ended ? "모두 처음부터 재생" : playingNow ? "모두 일시 정지" : "모두 재생";
   const status = !ready ? "불러오는 중" : ended ? "재생 완료" : playingNow ? "재생 중" : "일시 정지";
   const artwork = thumbnailFailed ? <MonitorPlay aria-hidden="true" /> :
     <img src={`https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`} alt="" onError={() => setThumbnailFailed(true)} />;
@@ -175,10 +196,11 @@ export function YoutubeStageWatch({ share, runtime, canControl, canStop, visibil
     {canControl && <>
       <MediaStepButton seconds={-10} onClick={() => step(-10)} disabled={!duration || pending}
         capture="space_youtube_watch_rewind" />
-      <button type="button" className="group-music__icon-button"
-        aria-label={playLabel} title={playLabel} disabled={pending}
+      <button type="button" className="group-music__icon-button clubhouse-media-tip-trigger"
+        aria-label={playLabel} disabled={pending}
         data-ph-capture-attribute-action="space_youtube_watch_toggle" onClick={togglePlayback}>
         <PlaybackIcon size={18} aria-hidden="true" />
+        <span className="clubhouse-media-tip" aria-hidden="true">{playLabel}</span>
       </button>
       <MediaStepButton seconds={10} onClick={() => step(10)} disabled={!duration || pending}
         capture="space_youtube_watch_forward" />
@@ -187,7 +209,7 @@ export function YoutubeStageWatch({ share, runtime, canControl, canStop, visibil
   const feedback = <>
     {(error || commandError) && <p className="youtube-watch__error" role="alert">{error || commandError}</p>}
     {autoplayBlocked && !error && <Button data-ph-capture-attribute-action="space_youtube_watch_join" onClick={retryAutoplay}>
-      <Play aria-hidden="true" />재생 다시 시도
+      <Play aria-hidden="true" />내 영상 재생 다시 시도
     </Button>}
   </>;
 
@@ -195,7 +217,7 @@ export function YoutubeStageWatch({ share, runtime, canControl, canStop, visibil
     {widgetTarget && createPortal(
       <ClubhouseMediaWidget title="영상" expandAction="space_youtube_watch_widget_expand" collapseAction="space_youtube_watch_widget_collapse"
         artwork={artwork}>
-        {open => <>{renderTrack(open, onOpenControls)}{transport()}</>}
+        {open => <>{renderTrack(open, onOpenControls)}{transport()}{autoplayBlocked && !controlsOpen && feedback}</>}
       </ClubhouseMediaWidget>, widgetTarget)}
     <div ref={host} className="youtube-watch__player" aria-label="대형 스크린 유튜브 영상" inert aria-hidden="true" />
     <Modal open={controlsOpen} title="유튜브 같이보기" panelClassName="clubhouse-dialog youtube-watch"
@@ -226,9 +248,10 @@ function YoutubeWatchTrack({ active, playback, duration, serverNow, status, onOp
     return () => clearInterval(timer);
   }, [active, serverNow]);
   return <div className="clubhouse-music__track">
-    {onOpen ? <button type="button" className="youtube-watch__hud-track" aria-label="영상 설정 열기" title="영상 설정"
+    {onOpen ? <button type="button" className="youtube-watch__hud-track clubhouse-media-tip-trigger" aria-label="영상 설정 열기"
       data-ph-capture-attribute-action="space_projector_open" onClick={onOpen}>
       <strong>유튜브 같이보기</strong>
+      <span className="clubhouse-media-tip" aria-hidden="true">영상 설정 열기</span>
     </button> : <strong role="status">{status}</strong>}
     {duration ? <MediaScrubber label={canControl ? "모두의 영상 재생 위치" : "현재 영상 재생 위치"} duration={duration}
       position={positionAt(playback, sampledAt)} pending={pending} onSeek={canControl ? onSeek : undefined}

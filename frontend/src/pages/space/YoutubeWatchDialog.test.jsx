@@ -34,7 +34,7 @@ test("a late viewer follows the room position and pause without presenter permis
     <YoutubeStageWatch share={entry} runtime={runtime} visibility={visibility} controlsOpen={controlsOpen} canControl={false} onClose={close} />;
   const { rerender, unmount } = render(display(share));
   await act(async () => { await Promise.resolve(); events.onReady({ target: player }); });
-  expect(player.mute).toHaveBeenCalledTimes(1);
+  expect(player.mute).not.toHaveBeenCalled();
   expect(screen.queryByRole("button", { name: "현재 위치에서 함께 보기" })).toBeNull();
   const embed = screen.getByLabelText("대형 스크린 유튜브 영상");
   expect(screen.getByRole("dialog")).not.toContainElement(embed);
@@ -46,15 +46,19 @@ test("a late viewer follows the room position and pause without presenter permis
   fireEvent.change(screen.getByRole("slider", { name: "내 영상 음량" }), { target: { value: "37" } });
   expect(player.setVolume).toHaveBeenLastCalledWith(37);
   expect(player.unMute).toHaveBeenCalledTimes(1);
+  fireEvent.change(screen.getByRole("slider", { name: "내 영상 음량" }), { target: { value: "0" } });
+  expect(player.mute).toHaveBeenCalledTimes(1);
   expect(command).not.toHaveBeenCalled();
   expect(embed).toHaveAttribute("inert");
+  rerender(display(share, "nearby", false));
+  expect(player.pauseVideo).not.toHaveBeenCalled();
   rerender(display(share, "partial", false));
   expect(player.pauseVideo).not.toHaveBeenCalled();
   rerender(display(share, "hidden", false));
   expect(screen.getByLabelText("대형 스크린 유튜브 영상")).toBe(embed);
   expect(player.pauseVideo).toHaveBeenCalledTimes(1);
   rerender(display(share, "partial", true));
-  expect(player.playVideo).toHaveBeenCalledTimes(1);
+  expect(player.playVideo).toHaveBeenCalledTimes(2);
   rerender(display(share, "mostly", true));
   expect(player.playVideo).toHaveBeenCalledTimes(2);
 
@@ -124,4 +128,32 @@ test("the dialog mirrors the widget controls while only the owner can stop shari
   expect(close).toHaveBeenCalledTimes(1);
   unmount();
   widgetTarget.remove();
+});
+
+
+test("restarts personally interrupted audio by gesture without muting or changing shared playback", async () => {
+  let events, state = 2;
+  const player = { getCurrentTime: () => 10, getPlayerState: () => state, getDuration: () => 180,
+    seekTo: jest.fn(), playVideo: jest.fn(() => { state = 1; }), pauseVideo: jest.fn(), mute: jest.fn(),
+    unMute: jest.fn(), setVolume: jest.fn(), destroy: jest.fn() };
+  loadYoutubeApi.mockResolvedValue({ Player: function Player(_mount, config) {
+    events = config.events;
+    expect(config).toMatchObject({ width: 480, height: 270 });
+    return player;
+  } });
+  const runtime = { store: { serverNow: () => 1000 }, connection: { command: jest.fn() } };
+  render(<YoutubeStageWatch share={{ shareId: "a", youtube: { videoId: "M7lc1UVf-VE",
+    playing: true, positionSeconds: 10, anchorTime: 1000 } }} runtime={runtime}
+    visibility="mostly" controlsOpen onClose={jest.fn()} />);
+  await act(async () => { await Promise.resolve(); events.onReady({ target: player }); });
+  fireEvent.change(screen.getByRole("slider", { name: "내 영상 음량" }), { target: { value: "31" } });
+  act(() => events.onStateChange({ data: 1 }));
+  state = 2;
+  act(() => events.onStateChange({ data: 2 }));
+  const resume = screen.getByRole("button", { name: "내 영상 재생 다시 시도" });
+  fireEvent.click(resume);
+  expect(player.playVideo).toHaveBeenCalledTimes(2);
+  expect(player.mute).not.toHaveBeenCalled();
+  expect(player.unMute).toHaveBeenCalledTimes(2);
+  expect(runtime.connection.command).not.toHaveBeenCalled();
 });

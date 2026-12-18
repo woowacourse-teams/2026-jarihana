@@ -47,6 +47,7 @@ function PlayerInstance({ audioPreferences, onAudioPreferencesChange, snapshot, 
     let instance;
     let readyTimeout;
     let correctionTimer;
+    let started = false;
     const source = parseYoutubeUrl(url);
     if (!source) return undefined;
     const syncPlaylist = (target) => {
@@ -108,7 +109,12 @@ function PlayerInstance({ audioPreferences, onAudioPreferencesChange, snapshot, 
           onStateChange: (event) => {
             if (cancelled) return;
             setState(event.data); syncPlaylist(event.target);
-            if (event.data === 1) { autoplayBlocked.current = false; setBlocked(false); setError(""); }
+            if (event.data === 1) { started = true; autoplayBlocked.current = false; setBlocked(false); setError(""); }
+            if (event.data === 2 && started && listening.current && !latestAudio.current.muted &&
+              playbackSurfaceActive() && !document.hidden && latest.current.snapshot.playback.state === "PLAYING") {
+              autoplayBlocked.current = true;
+              setBlocked(true);
+            }
             if (event.data === 0 || event.data === 1) follow({ ended: event.data === 0 });
           },
           onAutoplayBlocked: () => {
@@ -163,11 +169,13 @@ function PlayerInstance({ audioPreferences, onAudioPreferencesChange, snapshot, 
     if (nextMuted) player.current?.mute();
     else player.current?.unMute();
     onAudioPreferencesChange((current) => ({ ...current, muted: nextMuted }));
-    if (blocked && listening.current) {
-      autoplayBlocked.current = false;
-      setBlocked(false);
-      synchronize.current?.({ force: true });
-    }
+    resumeBlockedMusic();
+  }
+  function resumeBlockedMusic() {
+    if (!autoplayBlocked.current || !listening.current) return;
+    autoplayBlocked.current = false;
+    setBlocked(false);
+    synchronize.current?.({ force: true });
   }
   useImperativeHandle(muteControlRef, () => toggleMute);
   function changeHudVolume(value) {
@@ -175,7 +183,7 @@ function PlayerInstance({ audioPreferences, onAudioPreferencesChange, snapshot, 
     if (nextMuted) player.current?.mute();
     else player.current?.unMute();
     player.current?.setVolume(value);
-    if (value > 0) setVolume(value);
+    if (value > 0) { setVolume(value); resumeBlockedMusic(); }
     onAudioPreferencesChange(current => ({ ...current, muted: nextMuted, volume: value || current.volume }));
   }
   function seekHud(seconds) {
@@ -194,9 +202,11 @@ function PlayerInstance({ audioPreferences, onAudioPreferencesChange, snapshot, 
     data-ph-capture-attribute-action="group_music_mute" onClick={toggleMute}>
     {effectivelyMuted ? <VolumeX size={18} aria-hidden="true" /> : <Volume2 size={18} aria-hidden="true" />}
   </button>;
-  const listenButton = <button type="button" className="group-music__icon-button" disabled={!ready} aria-label={listeningLabel} title={listeningLabel}
+  const renderListenButton = (hud = false) => <button type="button" className={hud ? "group-music__icon-button clubhouse-media-tip-trigger" : "group-music__icon-button"}
+    disabled={!ready} aria-label={listeningLabel} title={hud ? undefined : listeningLabel}
     data-ph-capture-attribute-action="group_music_local_listen" onClick={listen}>
     {localListening && !blocked ? <Pause size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
+    {hud && <span className="clubhouse-media-tip" aria-hidden="true">{listeningLabel}</span>}
   </button>;
   const mini = <div className="group-music__mini--header" data-ph-private>
     <button type="button" ref={queueToggle} className="group-music__mini-title" title={currentTitle || "모임 음악"}
@@ -204,7 +214,7 @@ function PlayerInstance({ audioPreferences, onAudioPreferencesChange, snapshot, 
       data-ph-capture-attribute-action={expanded ? "group_music_collapse" : "group_music_open"} onClick={onToggleQueue}>
       {hero && !expanded && <span className="group-music__hero-art" aria-hidden="true" />}{currentTitle && <span>{currentTitle}</span>}<ChevronDown size={14} aria-hidden="true" />
     </button>
-    {canListenLocally ? listenButton : muteButton}
+    {canListenLocally ? renderListenButton() : muteButton}
   </div>;
   return <div className="group-music-player">
     {expanded && <div className="group-music-player__now">
@@ -252,7 +262,7 @@ function PlayerInstance({ audioPreferences, onAudioPreferencesChange, snapshot, 
         {(canEdit || canListenLocally) && <>
           {canEdit && <MediaStepButton seconds={-10} onClick={() => seekHud(playbackPosition(snapshot) - 10)}
             disabled={!duration || commandPending} capture="group_music_widget_rewind" />}
-          {canListenLocally && listenButton}
+          {canListenLocally && renderListenButton(true)}
           {canEdit && <MediaStepButton seconds={10} onClick={() => seekHud(playbackPosition(snapshot) + 10)}
             disabled={!duration || commandPending} capture="group_music_widget_forward" />}
         </>}

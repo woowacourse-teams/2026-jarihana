@@ -47,3 +47,22 @@ test("keeps the same player while panning across the viewport edge and gates fre
   screen.position.x = 9;
   expect(projection.project(screen, camera, 1280, 720)).toBeNull();
 });
+
+
+test("clips a crossing near-plane corner without dropping the visible screen", () => {
+  const { projection, screen, camera } = setup();
+  screen.rotation.y = 1.2;
+  camera.position.set(0, 0, .8);
+  camera.updateMatrixWorld();
+  const result = projection.project(screen, camera, 1536, 709);
+  expect(result.clipPath).toMatch(/^polygon\(/);
+  expect(result.matrix.elements[2]).toBe(0);
+  expect(result.matrix.elements[6]).toBe(0);
+  expect(result.matrix.elements[14]).toBe(0);
+});
+
+test("does not turn a small but still visible screen black", () => {
+  const { projection, screen, camera } = setup();
+  camera.position.z = 75;
+  expect(projection.project(screen, camera, 390, 844)).not.toBeNull();
+});

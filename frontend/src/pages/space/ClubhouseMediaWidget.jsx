@@ -5,6 +5,8 @@ import { VisitGuideAnchor } from "./ClubhouseVisitDiscovery.jsx";
 export function ClubhouseMediaWidget({ title, expandAction, collapseAction, artworkRef, controlsRef, artwork, guide, onOpenGuide, children }) {
   const [open, setOpen] = useState(false);
   const controlsId = useId();
+  const tooltipId = useId();
+  const widgetLabel = title === "음악" ? "아지트 음악" : "유튜브 같이보기";
   const toggle = useRef(null);
 
   useEffect(() => {
@@ -32,7 +34,7 @@ export function ClubhouseMediaWidget({ title, expandAction, collapseAction, artw
         {typeof children === "function" ? children(open) : children}
       </div>
       <VisitGuideAnchor kind={!open && guide ? "music" : null} align="below" onOpen={onOpenGuide}>
-        <button type="button" className="clubhouse-tool" ref={toggle} aria-controls={controlsId}
+        <button type="button" className="clubhouse-tool clubhouse-music__toggle" ref={toggle} aria-controls={controlsId} aria-describedby={tooltipId}
           aria-label={`${title} 위젯 ${open ? "접기" : "펼치기"}`} aria-expanded={open}
           data-ph-capture-attribute-action={open ? collapseAction : expandAction}
           onClick={() => {
@@ -44,6 +46,9 @@ export function ClubhouseMediaWidget({ title, expandAction, collapseAction, artw
         </button>
       </VisitGuideAnchor>
     </div>
+    <span id={tooltipId} role="tooltip" className="clubhouse-media-tip clubhouse-music__tip">
+      {widgetLabel} {open ? "접기" : "열기"}
+    </span>
   </div>;
 }
 

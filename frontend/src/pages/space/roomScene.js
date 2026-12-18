@@ -176,20 +176,25 @@ export function createRoomScene(container, callbacks) {
   let youtubeDisplay, youtubeCutout, capturingPhoto;
   const youtubeCenter = new THREE.Vector3();
 
-  function showYoutubeScreen(projection) {
+  function showYoutubeScreen(projection, nearby = false) {
     const display = youtubeDisplay;
     if (!display) return;
-    const visibility = projection ? (projection.mostlyVisible ? "mostly" : "partial") : "hidden";
+    const shown = Boolean(projection);
+    const visibility = projection?.mostlyVisible ? "mostly" : shown ? "partial" : nearby ? "nearby" : "hidden";
     youtubeCutout.visible = Boolean(projection) && !capturingPhoto;
     if (projection) {
       const transform = `matrix3d(${projection.matrix.elements.join(",")})`;
       if (display.node.style.transform !== transform) display.node.style.transform = transform;
+      if (display.node.style.clipPath !== projection.clipPath) display.node.style.clipPath = projection.clipPath;
       youtubeCutout.matrix.copy(projection.surface);
       youtubeCutout.matrixWorldNeedsUpdate = true;
     }
+    if (display.shown !== shown) {
+      display.shown = shown;
+      display.node.toggleAttribute("data-projected", shown);
+    }
     if (display.visibility !== visibility) {
       display.visibility = visibility;
-      display.node.toggleAttribute("data-projected", Boolean(projection));
       display.onVisibility(visibility);
     }
   }
@@ -232,7 +237,7 @@ export function createRoomScene(container, callbacks) {
         Math.hypot(visitor.x - youtubeCenter.x, visitor.z - youtubeCenter.z) <= limit;
     }
     showYoutubeWidget(nearby);
-    showYoutubeScreen(screen && youtubeProjection.project(screen, camera, renderWidth, renderHeight, updateOcclusion(camera)));
+    showYoutubeScreen(screen && youtubeProjection.project(screen, camera, renderWidth, renderHeight, updateOcclusion(camera)), nearby);
   }
   const avatarVideos = createAvatarVideos(render);
 
