@@ -2651,6 +2651,71 @@ describe("winter demo visit controls", () => {
     } finally { walk.dispose(); }
   });
 
+  test("the demo chase camera follows ground movement immediately without following jumps", () => {
+    const { scene, walk, container } = setup([], "climbing", { dragLook: () => true });
+    try {
+      walk.setPlayerAppearance(AVATAR_BASIC_APPEARANCE);
+      walk.update("thirdPerson", "#536bd6", true, { playing: true });
+      const avatar = scene.getObjectByName("player-avatar");
+      const offset = () => walk.camera.position.clone().sub(avatar.position).toArray();
+      const direction = walk.camera.getWorldDirection(new THREE.Vector3());
+      const expected = [expect.closeTo(0, 4), expect.closeTo(3.3, 4), expect.closeTo(7.3, 4)];
+      expect(offset()).toEqual(expected);
+      container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyS" }));
+      advance(40);
+      expect(offset()).toEqual(expected);
+      container.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyS" }));
+      const beforeJump = walk.camera.position.clone();
+      const ground = avatar.position.y;
+      container.dispatchEvent(new KeyboardEvent("keydown", { code: "Space" }));
+      advance(80);
+      expect(avatar.position.y).toBeGreaterThan(ground);
+      expect(walk.camera.position.toArray()).toEqual(beforeJump.toArray());
+      expect(walk.camera.getWorldDirection(new THREE.Vector3()).distanceTo(direction)).toBeCloseTo(0);
+    } finally { walk.dispose(); }
+  });
+
+  test("the demo chase rotates its offset and aims one unit ahead of the player", () => {
+    const { walk, container } = setup([], "climbing", { dragLook: () => true });
+    const canvas = container.appendChild(document.createElement("canvas"));
+    canvas.setPointerCapture = jest.fn();
+    canvas.hasPointerCapture = () => false;
+    const pointer = { currentTarget: canvas, button: 0, pointerType: "mouse", pointerId: 1, clientX: 100, clientY: 100 };
+    try {
+      walk.update("thirdPerson", "#536bd6", true, { playing: true });
+      walk.onDown(pointer);
+      walk.onMove({ ...pointer, clientX: 200, clientY: 120 });
+      const yaw = 100 * 0.006;
+      const pitch = 20 * 0.005;
+      const forward = new THREE.Vector3(Math.sin(yaw), 0, -Math.cos(yaw));
+      const expected = new THREE.Vector3(PLAYER.spawn.x, 3.3 + 6 * pitch, PLAYER.spawn.z).addScaledVector(forward, -7.3);
+      const aim = new THREE.Vector3(PLAYER.spawn.x, 1.62, PLAYER.spawn.z).add(forward);
+      expect(walk.camera.position.distanceTo(expected)).toBeCloseTo(0);
+      expect(walk.camera.getWorldDirection(new THREE.Vector3()).distanceTo(aim.sub(expected).normalize())).toBeCloseTo(0);
+    } finally { walk.dispose(); }
+  });
+
+  test("the demo chase camera keeps its distance and hides only intervening scenery for the draw", () => {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(4, 4, 0.4), new THREE.MeshBasicMaterial());
+    const hidden = wall.clone();
+    hidden.visible = false;
+    wall.position.set(PLAYER.spawn.x, 2, PLAYER.spawn.z + 2);
+    hidden.position.copy(wall.position);
+    const { walk, scene } = setup([wall, hidden], "climbing", { dragLook: () => true });
+    try {
+      scene.add(wall, hidden);
+      scene.updateMatrixWorld(true);
+      walk.update("thirdPerson", "#536bd6", true, { playing: true });
+      expect(walk.camera.position.z).toBeCloseTo(PLAYER.spawn.z + 7.3);
+      const cutaway = walk.cameraCutaway();
+      expect(cutaway).toEqual([wall]);
+      expect(wall.visible).toBe(true);
+      walk.update("firstPerson", "#536bd6", true, { playing: true });
+      expect(walk.cameraCutaway()).toEqual([]);
+      expect(hidden.visible).toBe(false);
+    } finally { walk.dispose(); }
+  });
+
   test("left-drag uses the demo gain and slop without capturing the mouse cursor", () => {
     const { walk, container } = setup([], "climbing", { dragLook: () => true });
     const canvas = container.appendChild(document.createElement("canvas"));

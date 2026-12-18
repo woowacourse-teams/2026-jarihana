@@ -48,6 +48,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
   const keys = new Set();
   const sprintKeys = new Set();
   const cameraRay = new THREE.Raycaster();
+  const sceneryRay = new THREE.Raycaster();
   const sight = new THREE.Ray();
   const pointerNdc = new THREE.Vector2();
   const hoverNdc = new THREE.Vector2();
@@ -760,6 +761,24 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
     camera.lookAt(x + Math.sin(yaw) * horizontal, y + Math.sin(pitch), z - Math.cos(yaw) * horizontal);
   }
 
+  function cameraObstacles() {
+    const meshes = [];
+    for (const root of getObstacles()) root.traverseVisible((object) => {
+      if (object.isMesh && !object.userData.walkCameraPassThrough) meshes.push(object);
+    });
+    return meshes;
+  }
+
+  function cameraCutaway() {
+    if (!active() || view !== "thirdPerson" || !winterVisit() || seated) return [];
+    const anchor = new THREE.Vector3(position.x, (position.y || 0) + PLAYER.eyeHeight, position.z);
+    const direction = camera.position.clone().sub(anchor);
+    sceneryRay.far = direction.length();
+    sceneryRay.layers.mask = camera.layers.mask;
+    sceneryRay.set(anchor, direction.normalize());
+    return [...new Set(sceneryRay.intersectObjects(cameraObstacles(), false).map(({ object }) => object))];
+  }
+
   function syncCamera(moving = false) {
     if (!active() || disposed) return;
     const forward = new THREE.Vector3(Math.sin(yaw), 0, -Math.cos(yaw));
@@ -805,22 +824,19 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
     if (view === "firstPerson") {
       camera.position.copy(eye);
       aimFirstPerson();
+    } else if (winterVisit() && !seated) {
+      // The demo follows the grounded player, not the jumping avatar.
+      camera.position.set(location.x, floorHeight + WINTER_VISIT.shoulderHeight - pitch * 6, location.z)
+        .addScaledVector(forward, -WINTER_VISIT.shoulderDistance);
+      camera.lookAt(new THREE.Vector3(location.x, floorHeight + 1.62, location.z).add(forward));
     } else {
-      const demoChase = winterVisit() && !seated;
-      const desired = demoChase
-        ? new THREE.Vector3(location.x, floorHeight + jumpHeight + WINTER_VISIT.shoulderHeight - pitch * 6, location.z)
-          .addScaledVector(forward, -WINTER_VISIT.shoulderDistance)
-        : eye.clone().addScaledVector(forward, (seated ? 3.1 : -4.3) * Math.cos(pitch));
+      const desired = eye.clone().addScaledVector(forward, (seated ? 3.1 : -4.3) * Math.cos(pitch));
       if (seated) desired.addScaledVector(new THREE.Vector3(Math.cos(yaw), 0, Math.sin(yaw)), 1.75);
-      if (!demoChase) desired.y += (seated ? 0.8 : 1.5) - Math.sin(pitch) * 3;
+      desired.y += (seated ? 0.8 : 1.5) - Math.sin(pitch) * 3;
       desired.y = Math.max(floorHeight + 0.65, desired.y);
       const direction = desired.clone().sub(eye).normalize();
       let distance = eye.distanceTo(desired);
-      // Labels and other sprites are UI, not physical camera obstacles.
-      const meshes = [];
-      for (const root of getObstacles()) root.traverseVisible((object) => {
-        if (object.isMesh && !object.userData.walkCameraPassThrough) meshes.push(object);
-      });
+      const meshes = cameraObstacles();
       // A small camera volume keeps the near plane away from door jambs and corners.
       for (const [x, y, z] of [[0, 0, 0], [0.22, 0, 0], [-0.22, 0, 0], [0, 0.18, 0], [0, 0, 0.22], [0, 0, -0.22]]) {
         cameraRay.set(eye.clone().add(new THREE.Vector3(x, y, z)), direction);
@@ -834,7 +850,6 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
       }
       camera.position.copy(eye).addScaledVector(direction, distance);
       if (seated) camera.lookAt(eye.x, eye.y - 0.35, eye.z);
-      else if (demoChase) camera.lookAt(new THREE.Vector3(location.x, floorHeight + jumpHeight + 1.62, location.z).add(forward));
       else camera.lookAt(eye.clone().addScaledVector(forward, 0.5));
       avatar.visible = distance > 0.8;
     }
@@ -1296,7 +1311,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
   onPointerLockChange?.(container.requestPointerLock ? "free" : "drag");
 
   return {
-    camera, active,
+    camera, active, cameraCutaway,
     setEffectsMuted: footsteps.setMuted,
     interactionPosition: () => playMode && acceptsInput() && !seated ? position : undefined,
     screenWidgetPosition: () => playMode && active() ? position : undefined,
