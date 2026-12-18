@@ -35,6 +35,7 @@ import { getDioramaBounds } from "./islandLayout";
 import { createIslandHorizon } from "./islandHorizon";
 import { createRoomSkyBackdrop, frameRoomBackdrop } from "./roomSkyBackdrop";
 import { createRoomSkyOrb } from "./roomSkyOrb";
+import { frameRoomPreviewTour } from "./roomPreviewTour.js";
 import { frameChristmasEditorCamera, frameGrandstandCamera, frameRoomCamera, frameRoomCameraFlight, frameRoomFrontCamera, setRoomFrontLens } from "./roomCamera";
 import { STARTRACK_CREW_BENCH } from "./startrackCrewExhibit";
 import { createRoomCameraControls } from "./roomCameraControls";
@@ -423,6 +424,8 @@ export function createRoomScene(container, callbacks) {
   const previewKeys = new Set();
   let lastPreviewMove;
   let previewNavigating = false;
+  let previewTourCue;
+  let previewDolly;
   let previewWideAngle = 0;
   let studioWideAngle = 0;
   let previewLens;
@@ -661,7 +664,7 @@ export function createRoomScene(container, callbacks) {
   }
 
   function renderFrame(time) {
-    if (sceneChanged || flight || motionFramePending || walkthrough.isMoving()) lastChange = time;
+    if (sceneChanged || flight || previewDolly || motionFramePending || walkthrough.isMoving()) lastChange = time;
     sceneChanged = false;
     const motionRequested = motionFramePending;
     motionFramePending = false;
@@ -690,13 +693,14 @@ export function createRoomScene(container, callbacks) {
       else flight.job.finish();
     } else {
       if (previewKeys.size) movePreview(time);
-      const continuousMotion = walkthrough.isMoving() || cameraControls.isDragging() || previewKeys.size > 0;
+      const dollying = advancePreviewDolly(time);
+      const continuousMotion = dollying || walkthrough.isMoving() || cameraControls.isDragging() || previewKeys.size > 0;
       renderFrom(walkthrough.active() ? walkthrough.camera : activePreviewCamera(), {
         walking: walkthrough.active(),
         moving: continuousMotion || motionRequested || settleTimer !== undefined,
         preview: view === "front"
       }, time);
-      if (previewKeys.size || (motionRequested && !continuousMotion && settleTimer === undefined)) render();
+      if (dollying || previewKeys.size || (motionRequested && !continuousMotion && settleTimer === undefined)) render();
     }
     if (!christmasWorld || !canvasOnScreen || document.hidden) return;
     // Keep snow, lights and the sky in sync with the display after the entry flight ends.
@@ -781,7 +785,7 @@ export function createRoomScene(container, callbacks) {
     }
     if (view === "grandstand") frameGrandstandCamera(grandstandCamera, layout, aspect, zoom);
     if (view === "front") {
-      if (!previewNavigating) {
+      if (!previewNavigating && !previewDolly) {
         let christmasSubject;
         if (room.template === CHRISTMAS_TEMPLATE) {
           const bench = room.items.find(item => item.kind === STARTRACK_CREW_BENCH);
@@ -789,7 +793,7 @@ export function createRoomScene(container, callbacks) {
           if (bench) christmasSubject = { ...bench, y: placedItemElevation(bench, room) };
           else if (tree) christmasSubject = { ...tree, y: tree.y ?? 0, treeOnly: true };
         }
-        previewLens = frameRoomFrontCamera(previewCamera, { layout, template: roomArchitectureStyle(room), aspect, christmasSubject });
+        previewLens = (!christmasSubject && previewTourCue && frameRoomPreviewTour(previewCamera, layout, previewTourCue.shot.id, aspect)) || frameRoomFrontCamera(previewCamera, { layout, template: roomArchitectureStyle(room), aspect, christmasSubject });
         previewLook.setFromQuaternion(previewCamera.quaternion);
       }
       setRoomFrontLens(previewCamera, previewLens, aspect, previewWideAngle);
@@ -1391,6 +1395,7 @@ export function createRoomScene(container, callbacks) {
     if (disposed) return;
     const flightChanged = flight?.job !== nextFlight;
     if (flightChanged) {
+      stopPreviewDolly();
       const fromWalking = walkthrough.active();
       flight = nextFlight ? {
         job: nextFlight,
@@ -1419,6 +1424,7 @@ export function createRoomScene(container, callbacks) {
       cameraReset !== nextCameraReset || focusBuilding !== nextFocusBuilding;
     focusBuilding = nextFocusBuilding;
     if (resetCamera || !interactive) {
+      if (nextView !== "front") stopPreviewDolly();
       stopPreviewMovement();
       previewNavigating = false;
     }
@@ -1662,6 +1668,7 @@ export function createRoomScene(container, callbacks) {
     if (drag) return;
     if (event.isPrimary === false && !(event.pointerType === "touch" && walkthrough.active())) return;
     if (view === "front") {
+      stopPreviewDolly();
       if (event.button === 0 && !event.shiftKey && event.pointerType === "mouse" && cameraControls.onDown(event)) {
         container.focus({ preventScroll: true });
       }
@@ -1775,6 +1782,30 @@ export function createRoomScene(container, callbacks) {
     previewCamera.updateMatrixWorld();
   }
 
+  function stopPreviewDolly() {
+    if (!previewDolly) return;
+    previewDolly = undefined;
+    previewNavigating = true;
+  }
+
+  function advancePreviewDolly(time) {
+    if (!previewDolly || view !== "front" || !room) return false;
+    if (!canvasOnScreen || document.hidden || reduceMotion?.matches) {
+      stopPreviewDolly();
+      return false;
+    }
+    previewDolly.startedAt ??= time;
+    const progress = Math.min(1, (time - previewDolly.startedAt) / previewDolly.shot.duration);
+    const lens = frameRoomPreviewTour(previewCamera, getRoomLayout(room), previewDolly.shot.id, previewCamera.aspect, progress);
+    if (lens) {
+      previewLens = lens;
+      previewLook.setFromQuaternion(previewCamera.quaternion);
+      setRoomFrontLens(previewCamera, lens, previewCamera.aspect, previewWideAngle);
+    }
+    if (!lens || progress === 1) previewDolly = undefined;
+    return Boolean(previewDolly);
+  }
+
   function stopPreviewMovement() {
     previewKeys.clear();
     lastPreviewMove = undefined;
@@ -1787,7 +1818,9 @@ export function createRoomScene(container, callbacks) {
     if (!reset && !PREVIEW_MOVE_KEYS.has(event.code)) return;
     event.preventDefault();
     if (event.repeat) return;
+    stopPreviewDolly();
     if (reset) {
+      previewTourCue = undefined;
       stopPreviewMovement();
       previewNavigating = false;
       cameraControls.reset();
@@ -1865,6 +1898,22 @@ export function createRoomScene(container, callbacks) {
   resize();
 
   return {
+    setPreviewTourShot(cue) {
+      if (previewTourCue === cue) return;
+      const previous = previewTourCue;
+      previewTourCue = cue;
+      if (disposed || view !== "front") return;
+      if (!previous && !cue) return;
+      if (cue && previous?.shot === cue.shot && !cue.moving) {
+        stopPreviewDolly();
+        return;
+      }
+      previewDolly = undefined;
+      stopPreviewMovement();
+      previewNavigating = false;
+      if (cue?.moving && !flight) previewDolly = { shot: cue.shot };
+      updateCamera();
+    },
     installDeveloperTools(create) {
       if (disposed) return undefined;
       scene.userData.removeDeveloperTools?.();

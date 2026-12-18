@@ -4,7 +4,7 @@ import { useAuth } from "../../features/auth/index.js";
 import { useGroup } from "../../features/group/index.js";
 import { fetchDefaultSpaceBlueprint, fetchGroupSpace, useFurnitureCatalog, useGroupSpace, useSaveGroupSpace } from "../../features/group-space/index.js";
 import { useChristmasEvent } from "../../features/group-space/christmasEvent.js";
-import { christmasPlacement, isStartrackOrganizer } from "../../features/group-space/christmasPlacement.js";
+import { CHRISTMAS_TEMPLATE, christmasPlacement, isStartrackOrganizer } from "../../features/group-space/christmasPlacement.js";
 import { Button, ErrorState, Skeleton } from "../../shared/ui/index.js";
 import { ClubhouseSetupDialog } from "./ClubhouseSetupDialog.jsx";
 import { SpaceStudioPage } from "./SpaceStudioPage.jsx";
@@ -71,8 +71,11 @@ function LoadedGroupSpace({ groupId, memberId, isMember, canChooseCrewBench, gro
   const previewTemplate = layout.sharedRoom.template;
   const onPreviewTemplateChange = clubhouse?.onPreviewTemplateChange;
   useEffect(() => {
-    onPreviewTemplateChange?.(previewTemplate);
-  }, [onPreviewTemplateChange, previewTemplate]);
+    const geometry = blueprint?.geometry;
+    const supportsTour = previewTemplate !== CHRISTMAS_TEMPLATE && geometry?.architectureStyle === "startrack" &&
+      Boolean(geometry.grandstandCamera);
+    onPreviewTemplateChange?.(previewTemplate, supportsTour);
+  }, [blueprint, onPreviewTemplateChange, previewTemplate]);
   const canPlayChristmas = Boolean(isMember && memberId);
   const christmasEvent = useChristmasEvent(groupId, memberId,
     Boolean(canPlayChristmas && christmasConfiguration && clubhouse && clubhouse.presentation !== "web" && clubhouse.mode !== "decorate"));
