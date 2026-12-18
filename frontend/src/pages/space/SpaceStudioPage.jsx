@@ -17,7 +17,7 @@ import { useRoomRealtime } from "../../features/group-space/realtime/useRoomReal
 import { projectorReservation, screenSharesOf } from "../../features/group-space/realtime/protocol.js";
 import { RoomPhotoDialog } from "./RoomPhotoDialog.jsx";
 import { YoutubeWatchDialog } from "./YoutubeWatchDialog.jsx";
-import { ProjectorDialog, ScreenShareList } from "./ProjectorDialog.jsx";
+import { ProjectorDialog } from "./ProjectorDialog.jsx";
 import { useRoomMedia } from "./useRoomMedia.js";
 import { ScreenShareSettingsDialog } from "./ScreenShareSettingsDialog.jsx";
 import { RoomConnectionToast } from "./RoomConnectionToast.jsx";
@@ -459,14 +459,13 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
   const openProjector = mediaRuntime && projector?.controller === controller && projectorAsset && (projector.shareId
     ? share?.assetId === projectorAsset.id
     : capabilitiesFor(projectorAsset.kind).capabilities.includes("screenShare")) ? projectorAsset : null;
-  const shareListOpen = mediaRuntime && projector?.controller === controller && projector.list && shares.length > 0;
   const dialogMedia = (share && media.sessions[share.shareId]) ??
     (media.local?.assetId === openProjector?.id ? media.local : null) ?? { phase: "idle", error: media.error };
   const christmasVisit = Boolean(playMode && christmasConfiguration);
   const christmasActive = Boolean(christmasVisit && memberId && christmasEvent);
   const visitDiscovery = useVisitDiscovery();
   const playSceneBlocked = playMode && Boolean(clubhouse?.inputBlocked || (playOverlay && playOverlay !== "roomChat") || visitDiscovery.lesson || capturedPhoto ||
-    openProjector || shareListOpen || media.local?.phase === "selecting");
+    openProjector || media.local?.phase === "selecting");
   const playInputBlocked = playSceneBlocked || (playMode && playOverlay === "roomChat");
   const christmasReady = christmasVisit && sceneReady && !clubhouse?.cameraFlight && !playInputBlocked;
   const christmas = useChristmasActivities(christmasEvent, {
@@ -1467,8 +1466,6 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
             "다른 곳에서 배치가 저장됐어요. 편집 내용은 유지했어요. 취소하면 새 배치를 불러와요."}
         </ClubhouseNotice>}
         {capturedPhoto && <RoomPhotoDialog file={capturedPhoto} group={groupContext} onClose={() => setCapturedPhoto(null)} />}
-        {shareListOpen && <ScreenShareList shares={shares} participants={mediaRuntime.store.getState().participants}
-          onSelect={openShareDetails} onClose={() => setProjector(null)} />}
         {openProjector && projector.settings && !share && canPresent &&
           <ScreenShareSettingsDialog onClose={() => setProjector(null)} onShare={(settings) => {
             void controller.start(openProjector.id, settings);
@@ -1513,15 +1510,10 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
           youtube={mediaRuntime && youtubeShare ? { share: youtubeShare, runtime: mediaRuntime,
             canControl: canPresent,
             canStop: canPresent && youtubeShare.presenterMemberId === String(memberId),
-            singleShare: shares.length === 1,
             onOpenControls: () => openShareDetails(youtubeShare),
             controlsOpen: Boolean(openProjector?.id === youtubeShare.assetId && share?.shareId === youtubeShare.shareId),
             onClose: () => setProjector(null) } : undefined}
           presentingScreen={media.local?.phase === "presenting"} nearbyVideos={nearby.media.videos}
-          onOpenPresentation={shares.length && mediaRuntime ? () => {
-            if (shares.length === 1) openShareDetails(shares[0]);
-            else setProjector({ list: true, controller });
-          } : undefined}
           avatarAppearance={clubhouse?.avatarAppearance} activityExhibit={clubhouse?.activityExhibit} speechMessages={speechMessages} roomChatEnabled={roomChatEnabled} greetingMembers={clubhouse?.greetingMembers} cameraFlight={clubhouse?.cameraFlight}
           generalLighting={generalLighting} onTemplateTransition={setTemplateSwitching} />
 
@@ -1540,7 +1532,7 @@ export function SpaceStudioPage({ canChooseCrewBench = false, initialRoom, initi
           youtubeWidgetRef={setYoutubeWidgetTarget} musicMuted={clubhouse?.muted} onToggleMusicMuted={clubhouse?.toggleMuted}
           effectsMuted={effectsMuted} onToggleEffectsMuted={() => setEffectsMuted(muted => !muted)} postProcessingControl={postProcessingControl}
           generalLighting={generalLighting} onToggleLighting={canToggleLighting ? toggleGeneralLighting : undefined}
-          inputBlocked={Boolean(clubhouse?.inputBlocked || capturedPhoto || openProjector || shareListOpen || media.local?.phase === "selecting" || christmas.dialog)} onOverlayChange={setPlayOverlay} ready={sceneReady} />}
+          inputBlocked={Boolean(clubhouse?.inputBlocked || capturedPhoto || openProjector || media.local?.phase === "selecting" || christmas.dialog)} onOverlayChange={setPlayOverlay} ready={sceneReady} />}
 
         {showEditorTools && <div className="space-studio__scene-ui" id="space-hud-scene" hidden={hudHidden}>
         <section className="space-studio__view-tools" aria-label="View 도구">

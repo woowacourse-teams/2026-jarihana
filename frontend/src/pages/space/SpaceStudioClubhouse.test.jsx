@@ -531,13 +531,16 @@ test("a guest gets the built-in YouTube screen from the room snapshot, without a
   render(<SpaceStudioPage {...props} initialRoom={room} memberId="2" canEdit={false} />);
   await act(async () => store.apply({ ...snapshot, screenShares: [youtube] }));
   expect(sceneProps.youtube).toMatchObject({ share: youtube, controlsOpen: false, canControl: false });
+  expect(sceneProps).not.toHaveProperty("onOpenPresentation");
   expect(screen.queryByRole("dialog", { name: "유튜브 같이보기" })).not.toBeInTheDocument();
   expect(mockSharedCommand).not.toHaveBeenCalled();
+  act(() => sceneProps.youtube.onOpenControls());
+  expect(sceneProps.youtube.controlsOpen).toBe(true);
   act(() => store.apply({ ...snapshot, screenShares: [] }));
   expect(sceneProps.youtube).toBeUndefined();
 });
 
-test("a guest can reopen a live built-in stage share from the toolbar", async () => {
+test("a guest can reopen a live built-in stage share by interacting with the screen", async () => {
   const props = options();
   const blueprint = require("../../../tests/fixtures/clubhouse-seeds.cjs").blueprint("startrack");
   const room = bindRoomBlueprint({ ...blueprint.defaultRoom, items: [] }, blueprint);
@@ -549,13 +552,13 @@ test("a guest can reopen a live built-in stage share from the toolbar", async ()
   await act(async () => render(<SpaceStudioPage {...props} initialRoom={room} memberId="2" canEdit={false} />));
   expect(mockSharedCommand.mock.calls).toEqual([[{ action: "WATCH_SCREEN_SHARE", shareId: "stage-share" }]]);
   expect(sceneProps.projection).toEqual([{ assetId, shareId: "stage-share", seatSlot: undefined, video: null }]);
-  act(() => sceneProps.onOpenPresentation());
+  act(() => sceneProps.onSelect(assetId));
   const dialog = screen.getByRole("dialog", { name: "발표 스크린" });
   expect(within(dialog).getByRole("button", { name: "다시 시청" })).toBeVisible();
   expect(within(dialog).queryByRole("button", { name: "발표 종료" })).toBeNull();
 });
 
-test("a guest entering during a seat share gets the correct laptop and can reopen its viewing controls", async () => {
+test("a guest entering during a seat share automatically gets the correct laptop projection", async () => {
   const props = options();
   const room = props.initialRoom;
   const seat = room.items.find(item => item.kind === "sofa");
@@ -568,14 +571,13 @@ test("a guest entering during a seat share gets the correct laptop and can reope
   await act(async () => render(<SpaceStudioPage {...props} memberId="2" canEdit={false} />));
   expect(sceneProps.projection).toEqual([{ assetId: seat.id, seatSlot: 0, shareId: "laptop", video: null }]);
   expect(mockSharedCommand.mock.calls).toEqual([[{ action: "WATCH_SCREEN_SHARE", shareId: "laptop" }]]);
-  act(() => sceneProps.onOpenPresentation());
-  expect(screen.getByRole("dialog", { name: "좌석 화면 공유" })).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   act(() => store.apply(snapshot));
   expect(sceneProps.projection).toEqual([]);
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
-test("two people on one sofa can select their own laptop details independently", async () => {
+test("one of two laptop presenters can stop only their own seat share", async () => {
   const props = options();
   const seat = props.initialRoom.items.find(item => item.kind === "sofa");
   const store = createRoomStore();
@@ -587,9 +589,7 @@ test("two people on one sofa can select their own laptop details independently",
   store.apply(snapshot);
   await act(async () => render(<SpaceStudioPage {...props} memberId="2" clubhouse={{ ...props.clubhouse, canShareScreen: true }} />));
   expect(sceneProps.projection.map(({ shareId, seatSlot }) => [shareId, seatSlot])).toEqual([["share-0", 0], ["share-1", 1]]);
-  act(() => sceneProps.onOpenPresentation());
-  fireEvent.click(screen.getByRole("button", { name: "지우 · 맥북 (좌석 2)" }));
-  fireEvent.click(screen.getByRole("button", { name: "발표 종료" }));
+  act(() => sceneProps.onSelect(seat.id, { type: "stopSeatScreenShare", seatSlot: 1 }));
   expect(mockSharedCommand).toHaveBeenCalledWith({ action: "STOP_SCREEN_SHARE", shareId: "share-1" });
   act(() => store.apply({ ...snapshot, screenShares: [shares[0]] }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

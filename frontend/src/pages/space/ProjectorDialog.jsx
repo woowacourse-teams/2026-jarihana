@@ -1,17 +1,6 @@
 import { Button, Modal } from "../../shared/ui/index.js";
 import { ClubhouseNotice } from "./ClubhouseNotice.jsx";
 
-export function ScreenShareList({ shares, participants, onSelect, onClose }) {
-  return <Modal open panelClassName="clubhouse-dialog" title="공유 중인 화면" closeAction="space_projector_close" onClose={onClose}>
-    <div className="room-photo-actions">{shares.map(share => {
-      const name = participants.find(actor => actor.memberId === share.presenterMemberId)?.displayName ?? "참여자";
-      return <Button key={share.shareId} data-ph-capture-attribute-action="space_projector_open" onClick={() => onSelect(share)}>
-        {name} · {share.youtube ? "유튜브 같이보기" : share.seatSlot === undefined ? "발표 스크린" : `맥북 (좌석 ${share.seatSlot + 1})`}
-      </Button>;
-    })}</div>
-  </Modal>;
-}
-
 export function ProjectorDialog({ assetId, memberId, connected, canPresent, share, media, controller, onClose, onInfo, onYoutube, onShareSettings }) {
   const ownScreen = share?.assetId === assetId;
   const laptop = ownScreen && share.seatSlot !== undefined;
