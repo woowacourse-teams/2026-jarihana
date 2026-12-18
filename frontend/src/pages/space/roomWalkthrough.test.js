@@ -2779,7 +2779,7 @@ describe("winter demo visit controls", () => {
     } finally { walk.dispose(); }
   });
 
-  test("backpedaling turns the avatar toward travel without turning the camera", () => {
+  test("backpedaling moves immediately and turns the avatar gradually without turning the camera", () => {
     const { scene, walk, container } = setup([], "climbing", { dragLook: () => true });
     try {
       walk.setPlayerAppearance(AVATAR_BASIC_APPEARANCE);
@@ -2788,11 +2788,47 @@ describe("winter demo visit controls", () => {
       expect(avatar.rotation.y).toBeCloseTo(Math.PI);
       const orientation = walk.camera.quaternion.clone();
       container.dispatchEvent(new KeyboardEvent("keydown", { key: "s", code: "KeyS" }));
+      const startZ = avatar.position.z;
       advance(40);
-      expect(avatar.rotation.y).toBeCloseTo(0);
+      expect(avatar.position.z - startZ).toBeCloseTo(3.25 * 0.04);
+      const firstTurn = Math.abs(Math.atan2(Math.sin(avatar.rotation.y), Math.cos(avatar.rotation.y)));
+      expect(firstTurn).toBeGreaterThan(0.3);
+      expect(firstTurn).toBeLessThan(Math.PI);
       expect(walk.camera.quaternion.angleTo(orientation)).toBeCloseTo(0);
       container.dispatchEvent(new KeyboardEvent("keyup", { key: "s", code: "KeyS" }));
-      expect(avatar.rotation.y).toBeCloseTo(0);
+      const stopZ = avatar.position.z;
+      for (let time = 56; time <= 440; time += 16) advance(time);
+      expect(avatar.position.z).toBeCloseTo(stopZ);
+      expect(Math.sin(avatar.rotation.y)).toBeCloseTo(0);
+      expect(Math.cos(avatar.rotation.y)).toBeCloseTo(1);
+    } finally { walk.dispose(); }
+  });
+
+  test("a shallow travel turn across the angle seam never spins the avatar around", () => {
+    const { scene, walk, container } = setup([], "climbing", { dragLook: () => true });
+    const canvas = container.appendChild(document.createElement("canvas"));
+    canvas.setPointerCapture = jest.fn();
+    canvas.hasPointerCapture = () => false;
+    const pointer = { currentTarget: canvas, button: 0, pointerType: "mouse", pointerId: 1, clientX: 100, clientY: 100 };
+    const drag = (pixels) => {
+      walk.onDown(pointer);
+      walk.onMove({ ...pointer, clientX: 100 + pixels });
+      walk.onUp({ ...pointer, clientX: 100 + pixels, type: "pointerup" });
+    };
+    try {
+      walk.setPlayerAppearance(AVATAR_BASIC_APPEARANCE);
+      walk.update("thirdPerson", "#536bd6", true, { playing: true });
+      const avatar = scene.getObjectByName("player-avatar");
+      drag(20);
+      container.dispatchEvent(new KeyboardEvent("keydown", { key: "w", code: "KeyW" }));
+      for (let time = 16; time <= 256; time += 16) advance(time);
+      expect(Math.sin(avatar.rotation.y)).toBeGreaterThan(0.05);
+      drag(-40);
+      for (let time = 272; time <= 512; time += 16) {
+        advance(time);
+        expect(Math.cos(avatar.rotation.y)).toBeLessThan(-0.98);
+      }
+      expect(Math.sin(avatar.rotation.y)).toBeLessThan(-0.05);
     } finally { walk.dispose(); }
   });
 

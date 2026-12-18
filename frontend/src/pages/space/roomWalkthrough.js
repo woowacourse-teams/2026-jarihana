@@ -57,6 +57,10 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
   let position = { ...roomSpawn(getRoom()) };
   let yaw = 0;
   let travelFacing;
+  let visibleFacing;
+  let facingSampleAt;
+  let turningToTravel = false;
+  let visualTraveling = false;
   let pitch = 0;
   let fireworkLook;
   let maxLookUpPitch = 1.1;
@@ -165,7 +169,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
   const hasMotion = () => jumpVelocity !== 0 || jumpHeight > 0 || keys.size > 0 || stepUntil > 0 || Boolean(stick || walkStep || approaching) ||
     cupLiftMoving || consuming || practiceEffectActive || localWaveUntil > 0 || Boolean(waveHand) ||
     Boolean(serverEmote && realtime && serverEmote.expiresAt > realtime.store.serverNow());
-  const needsAnimation = () => hasMotion() || locomotionBlend.active ||
+  const needsAnimation = () => hasMotion() || locomotionBlend.active || turningToTravel ||
     Boolean(realtime && !seated && !waitingForSeat && lastLocomotion !== "idle" && realtime.connection.ready());
   function releaseDrag() {
     const capture = container.querySelector("canvas");
@@ -197,6 +201,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
     approaching = null;
     const wasStriding = Boolean(stride);
     stride = 0;
+    visualTraveling = false;
     distanceSinceFootstep = 0;
     footsteps.stop();
     sampleLocomotion(locomotionBlend, "idle", performance.now(), true);
@@ -330,7 +335,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
     position = arrival || (!legal(start) && alternative()) || { ...start };
     distanceSinceFootstep = 0;
     yaw = 0;
-    travelFacing = undefined;
+    resetTravelPose();
     pitch = arrival ? 0.21 : 0;
   }
 
@@ -779,7 +784,32 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
     return [...new Set(sceneryRay.intersectObjects(cameraObstacles(), false).map(({ object }) => object))];
   }
 
-  function syncCamera(moving = false) {
+  function resetTravelPose() {
+    travelFacing = undefined;
+    visibleFacing = undefined;
+    facingSampleAt = undefined;
+    turningToTravel = false;
+    visualTraveling = false;
+  }
+
+  function avatarFacing(fit, now) {
+    const turnTowardTravel = winterVisit() && view === "thirdPerson" && !fit && !approaching && !practiceGesture && !snowPose;
+    const facing = turnTowardTravel && travelFacing !== undefined ? travelFacing : Math.PI - (fit?.yaw ?? yaw);
+    const elapsed = facingSampleAt === undefined ? 0 : Math.max(0, Math.min(50, now - facingSampleAt)) / 1000;
+    facingSampleAt = now;
+    if (!turnTowardTravel || travelFacing === undefined || reduceMotion?.matches || visibleFacing === undefined) {
+      turningToTravel = false;
+      return (visibleFacing = facing);
+    }
+    const offset = facing - visibleFacing;
+    // Rotate only the rendered avatar along the shortest arc; camera and movement stay immediate.
+    const remaining = Math.atan2(Math.sin(offset), Math.cos(offset));
+    turningToTravel = Math.abs(remaining) > 0.01;
+    visibleFacing = turningToTravel ? visibleFacing + remaining * -Math.expm1(-17 * elapsed) : facing;
+    return visibleFacing;
+  }
+
+  function syncCamera(moving = false, frameDistance) {
     if (!active() || disposed) return;
     const forward = new THREE.Vector3(Math.sin(yaw), 0, -Math.cos(yaw));
     const floorHeight = position.y || 0;
@@ -788,7 +818,12 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
     const location = fit?.position ?? position;
     const now = performance.now();
     const time = realtime?.store.serverNow() ?? now;
-    const motion = sampleLocomotion(locomotionBlend, seated ? "idle" : locomotion, now, Boolean(seated) || reduceMotion?.matches);
+    const distanceGait = winterVisit();
+    if (frameDistance !== undefined) visualTraveling = frameDistance > 0.0001;
+    const visualMode = seated || (distanceGait && locomotion !== "jumping" && !visualTraveling) ? "idle" : locomotion;
+    const motion = sampleLocomotion(locomotionBlend, visualMode, now, Boolean(seated) || reduceMotion?.matches,
+      distanceGait ? frameDistance ?? 0 : undefined);
+    if (distanceGait) motion.stride *= 0.84 + motion.running * 0.16;
     const eating = consumptionFrame(consumption, time, reduceMotion?.matches);
     const wasConsuming = consuming;
     consuming = eating.active;
@@ -816,9 +851,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
     }
     avatar.position.set(location.x, (location.y || 0) + jumpHeight, location.z);
     avatar.scale.setScalar(fit?.scale ?? 1);
-    avatar.rotation.y = fit || !winterVisit() || practiceGesture || snowPose
-      ? Math.PI - (fit?.yaw ?? yaw)
-      : travelFacing ?? Math.PI - yaw;
+    avatar.rotation.y = avatarFacing(fit, now);
     avatar.visible = view === "thirdPerson";
     const eye = new THREE.Vector3(location.x, (location.y || 0) + jumpHeight + (fit ? 1.16 * fit.scale : PLAYER.eyeHeight), location.z);
     if (view === "firstPerson") {
@@ -1037,7 +1070,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
     walkPhase += distance * 5 / PLAYER.speed;
     stride = distance > 0.001 ? Math.sin(walkPhase) : 0;
     updateFootsteps(distance, wasAirborne);
-    syncCamera(keys.size > 0 || Boolean(stick || approaching || walkStep) || jumpHeight > 0);
+    syncCamera(keys.size > 0 || Boolean(stick || approaching || walkStep) || jumpHeight > 0, distance);
     if (needsAnimation()) frame = requestAnimationFrame(tick);
     else lastTime = null;
   }
@@ -1421,6 +1454,7 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
         const room = getRoom();
         seated = actor.seat;
         position = { ...actor.position };
+        resetTravelPose();
         const fit = seated ? fitSeatedAvatar(room, seated) : null;
         yaw = fit?.viewYaw ?? actor.yaw;
         if (seatChanged && fit?.pitch !== undefined) pitch = fit.pitch;
