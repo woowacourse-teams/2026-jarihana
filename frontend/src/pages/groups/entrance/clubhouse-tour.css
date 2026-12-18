@@ -1,0 +1,38 @@
+.clubhouse-tour {
+  position: absolute;
+  inset: auto calc(var(--clubhouse-side-gap) + 24px) 24px auto;
+  display: flex;
+  align-items: flex-end;
+  max-width: min(230px, 54%);
+  padding-inline: 8px 2px;
+  background: #15221fed;
+  border: 1px solid #d5c6a35c;
+  border-radius: 11px;
+  color: #fbf1d6;
+}
+
+.clubhouse-tour__caption { flex: 1; min-width: 0; display: grid; padding-block-start: 5px; gap: 0; }
+.clubhouse-tour__index { margin-inline-start: 5px; color: #d1c6a9; font-size: 0.66rem; letter-spacing: 0.11em; font-variant-numeric: tabular-nums; }
+
+.clubhouse-tour :is(button, select) {
+  min-height: 44px;
+  min-width: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.clubhouse-tour select { width: 100%; max-width: 146px; padding-inline: 4px; font-size: 0.79rem; text-overflow: ellipsis; color-scheme: dark; }
+.clubhouse-tour select option { background: #15221f; color: #fbf1d6; }
+.clubhouse-tour button { flex: 0 0 44px; display: grid; place-items: center; padding: 0; }
+.clubhouse-tour :is(button, select):hover { background: #f5e6b41d; }
+.clubhouse-tour :is(button, select):focus-visible { outline: 2px solid #f8d787; outline-offset: -2px; }
+
+@media (max-width: 767px) {
+  .clubhouse-tour {
+    inset-inline-end: calc(var(--clubhouse-side-gap) + 12px);
+    max-width: min(176px, calc(100% - 155px));
+  }
+}

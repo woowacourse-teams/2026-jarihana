@@ -35,7 +35,7 @@ function visitGuideForTarget(target) {
 }
 
 export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, onMove, onInvalid, view, zoom, onThumbnails, thumbnailKind, onTemplateTransition, onZoomChange, cameraReset = 0,
-  visitPointerLockRef, walkMovementRef, walkCommand, dragLook = false, playToolsTarget, hudLayout, onExitWalk, onWalkPosition, onWalkTravel, onVisitTarget, visitHint, onOpenVisitHint, floorView = "all", editable = true, focusBuilding = false, interactive = true, speechMessages, greetingMembers, cameraFlight, activityExhibit, outdoorLight, generalLighting = true, previewExterior = true, previewWideAngle = 0,
+  visitPointerLockRef, walkMovementRef, walkCommand, dragLook = false, playToolsTarget, hudLayout, onExitWalk, onWalkPosition, onWalkTravel, onVisitTarget, visitHint, onOpenVisitHint, floorView = "all", editable = true, focusBuilding = false, interactive = true, speechMessages, greetingMembers, cameraFlight, activityExhibit, outdoorLight, generalLighting = true, previewExterior = true, previewWideAngle = 0, previewTourShot,
   avatarAppearance, playMode = false, postProcessing, walkInputBlocked = false, youtubeProjectionBlocked = walkInputBlocked, walkGuideOpen = false, effectsMuted = false, roomChatEnabled = false, preserveWalkPose = false, studioWideAngle = 0, studioCameraTurn, onStatusChange, realtime, onCapture, onSharedLighting, projection, youtube, youtubeWidgetTarget, onYoutubeWidgetAvailable, nearbyVideos, presentingScreen = false, onOpenPresentation, christmasEvent, onChristmasInteraction, developer }) {
   const host = useRef(null);
   const youtubeMount = useRef(null);
@@ -106,6 +106,10 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
     scene.current?.setActivityExhibit?.(activityExhibit);
     scene.current?.update(room, selectedId, view, zoom, floorView, cameraReset, ...(cameraFlight ? [cameraFlight] : []));
   }, [room, selectedId, view, zoom, floorView, cameraReset, focusBuilding, interactive, cameraFlight, activityExhibit, previewExterior, signName, playMode, preserveWalkPose]);
+
+  useLayoutEffect(() => {
+    if (status === "ready") scene.current?.setPreviewTourShot?.(previewTourShot);
+  }, [previewTourShot, status]);
 
   useLayoutEffect(() => {
     scene.current?.refreshCatalog?.();

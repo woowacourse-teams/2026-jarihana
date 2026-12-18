@@ -11,6 +11,7 @@ import previewImage from "../../shared/assets/landing/landing-clubhouse-inside.w
 import { groupImageUrl } from "../../shared/ui/Cards.jsx";
 import { GroupImage, Skeleton, StatusBadge } from "../../shared/ui/index.js";
 import { entrances, EntranceLinks } from "./entrance/EntranceComparison.jsx";
+import { ClubhouseTour, useClubhouseTour } from "./entrance/ClubhouseTour.jsx";
 import { ClubhouseLoading } from "./ClubhouseLoading.jsx";
 import { ClubhouseContentDialog } from "./ClubhouseContentDialog.jsx";
 import { useClubhouseContent } from "./useClubhouseContent.js";
@@ -96,7 +97,8 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
   const memberId = auth.member?.id ?? auth.user?.id;
   const canDecorate = Boolean(isMember && memberId === group.leader?.memberId && group.status !== "ENDED");
   const { portrait, iPhoneTop, preferNativeLandscape, fullscreenSupported, lockLandscape, releaseLandscape } = useClubhouseLandscape();
-  const requestedEntrance = new URLSearchParams(location.search).get("entrance");
+  const params = new URLSearchParams(location.search);
+  const requestedEntrance = params.get("entrance");
   const entrance = Object.hasOwn(entrances, requestedEntrance) ? requestedEntrance : null;
   const Entrance = entrance ? entrances[entrance].Component : null;
   const startsInSpace = /\/space\/?$/.test(location.pathname);
@@ -129,6 +131,11 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
   useEffect(() => () => { entryRequest.current += 1; }, []);
   const [previewSeats, setPreviewSeats] = useState(0);
   const [previewTemplate, setPreviewTemplate] = useState(null);
+  const [previewTourSupported, setPreviewTourSupported] = useState(false);
+  const onPreviewTemplateChange = useCallback((template, supportsTour) => {
+    setPreviewTemplate(template);
+    setPreviewTourSupported(supportsTour);
+  }, []);
   const previewWideAngle = previewTemplate === CHRISTMAS_TEMPLATE ? -10 : 0;
   const [backdrop, setBackdrop] = useState(null);
   const [mode, setMode] = useState("use");
@@ -141,6 +148,9 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
   const frameRef = useRef(null);
   const frontageRef = useRef(null);
   const sceneRef = useRef(null);
+  const tourEnabled = params.get("tour") === "1" && !Entrance && previewTourSupported;
+  const tourReady = !expanded && !cameraFlight && entry === "idle" && sceneStatus === "ready";
+  const tour = useClubhouseTour(tourEnabled, tourReady, sceneRef);
   const webScroll = useRef(0);
   const expandButton = useRef(null);
   const wasExpanded = useRef(expanded);
@@ -155,14 +165,14 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
   const { greetingMembers, speechMessages } =
     useClubhousePresence(group, auth, { listen: expanded, isMember, previewSeats });
 
-  const updateBackdrop = useCallback((color, style, outdoors) => setBackdrop({ color, style, outdoors }), []);
+  const updateBackdrop = useCallback((color, style, outdoors) => setBackdrop({ color, style, outdoors }), [setBackdrop]);
   const ackDisplay = useCallback((requestId) => {
     setDisplayRecord((current) => current?.requestId === requestId ? null : current);
-  }, []);
+  }, [setDisplayRecord]);
   const updateActivityLinks = useCallback((links) => {
     const ids = [...new Set(links.map((link) => activityIdFromItem({ link }, groupId)).filter(Boolean))];
     setPinnedIds((before) => before.length === ids.length && before.every((id, index) => id === ids[index]) ? before : ids);
-  }, [groupId]);
+  }, [groupId, setPinnedIds]);
 
   const backgroundColor = backdrop?.color;
   const outdoors = backdrop?.outdoors;
@@ -355,8 +365,8 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
     onRequestFullscreen: fullscreenSupported ? lockLandscape : undefined,
     onActivityLinksChange: updateActivityLinks, canChat: isMember, canShareScreen: isMember,
     presentation: expanded ? "immersive" : "web", previewExterior: true, previewWideAngle, cameraFlight, onBackdropChange: updateBackdrop,
-    onSceneStatus: setSceneStatus,
-    speechMessages, greetingMembers, onPreviewSeats: setPreviewSeats, onPreviewTemplateChange: setPreviewTemplate, avatarAppearance, displayRecord, onRecordDisplayed: ackDisplay,
+    onSceneStatus: setSceneStatus, previewTourShot: tourEnabled ? tour.cameraCue : null,
+    speechMessages, greetingMembers, onPreviewSeats: setPreviewSeats, onPreviewTemplateChange, avatarAppearance, displayRecord, onRecordDisplayed: ackDisplay,
     announcementText: announcements.records[0]?.title ?? "",
     onOpenAnnouncements: () => openWebTab("announcements")
   };
@@ -394,6 +404,7 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
             onEnter={() => void visitClubhouse()} />
         </div>}
         <GroupHeroIdentity group={group} />
+        {tourEnabled && tourReady && <ClubhouseTour tour={tour} />}
         <div className="group-clubhouse__hero-actions">
           {hasWeatherCredit && <a className="group-clubhouse__weather-credit" href="https://open-meteo.com/" target="_blank" rel="noreferrer"
             data-ph-capture-attribute-action="space_weather_source_open">서울 · {OUTDOOR_PHASES[outdoors.phase]} · {OUTDOOR_WEATHER[outdoors.weather]}
@@ -404,7 +415,7 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
           <button ref={expandButton} type="button" aria-controls="group-clubhouse-scene" aria-expanded={expanded}
             aria-label="놀러가기" aria-busy={entry === "loading" || undefined} disabled={entry === "loading"}
             className="group-clubhouse__expand group-clubhouse__visit" data-ph-capture-attribute-action="group_space_expand"
-            onClick={() => void visitClubhouse()}>
+            onClick={() => { tour.stop(); void visitClubhouse(); }}>
             <span className="group-clubhouse__visit-icon"><DoorOpen size={23} aria-hidden="true" /></span>
             <span className="group-clubhouse__visit-label"><small>3D 아지트</small><strong>놀러가기</strong></span>
             <ArrowUpRight className="group-clubhouse__visit-arrow" size={17} aria-hidden="true" />
