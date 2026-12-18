@@ -2591,6 +2591,45 @@ test.each(["gift", "tree", "snowman"])("Christmas %s interaction releases mouse 
 });
 
 describe("winter demo visit controls", () => {
+  test("a blank third-person scene click starts mouse look without dragging when pointer lock is unavailable", () => {
+    const onPointerLockChange = jest.fn();
+    const { walk, container } = setup([], "climbing", { dragLook: () => true, onPointerLockChange });
+    const canvas = container.appendChild(document.createElement("canvas"));
+    canvas.setPointerCapture = jest.fn();
+    canvas.hasPointerCapture = () => false;
+    const click = { currentTarget: canvas, button: 0, pointerType: "mouse", pointerId: 1, clientX: 100, clientY: 100 };
+    const moveMouse = () => {
+      const event = new MouseEvent("mousemove", { bubbles: true });
+      Object.defineProperty(event, "movementX", { value: 30 });
+      canvas.dispatchEvent(event);
+    };
+    const direction = () => walk.camera.getWorldDirection(new THREE.Vector3());
+    try {
+      walk.update("thirdPerson", "#536bd6", true, { playing: true });
+      const start = direction();
+      walk.onDown(click);
+      walk.onUp({ ...click, type: "pointerup" });
+      expect(onPointerLockChange).toHaveBeenLastCalledWith("hover");
+      moveMouse();
+      expect(direction()).not.toEqual(start);
+      container.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyQ" }));
+      expect(onPointerLockChange).toHaveBeenLastCalledWith("free");
+      const afterQ = direction();
+      moveMouse();
+      expect(direction()).toEqual(afterQ);
+
+      walk.onDown(click);
+      walk.onMove({ ...click, clientX: 160 });
+      walk.onUp({ ...click, clientX: 160, type: "pointerup" });
+      expect(direction()).not.toEqual(afterQ);
+      expect(onPointerLockChange).toHaveBeenLastCalledWith("free");
+
+      walk.onDown(click);
+      walk.onUp({ ...click, type: "pointerup" });
+      expect(onPointerLockChange).toHaveBeenLastCalledWith("hover");
+    } finally { walk.dispose(); }
+  });
+
   test("third person can enter mouse look without dragging and return to drag mode with Q", () => {
     const onPointerLockChange = jest.fn();
     const { walk, container } = setup([], "climbing", { dragLook: () => true, onPointerLockChange });

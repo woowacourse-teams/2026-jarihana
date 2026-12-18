@@ -1632,7 +1632,8 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
       container.focus({ preventScroll: true });
       const mouse = event.pointerType === "mouse";
       const dragClick = dragLook() && mouse && event.button === 0;
-      const resumeLook = !dragLook() && playMode && mouse && !target && !hoverLook;
+      const resumeLook = playMode && mouse && !target && !hoverLook &&
+        (!dragLook() || (view === "thirdPerson" && dragClick));
       pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, targetId: target?.id, slot: target?.aimedSeat?.slot, resumeLook, touch, dragClick,
         touchAt: touch && event.button === 0 ? performance.now() : undefined };
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -1691,7 +1692,8 @@ export function createWalkthrough(scene, container, { dragLook = () => false, ge
         if (hit && hit !== event.currentTarget) return true;
       }
       if (pressed.resumeLook) {
-        lockPointer();
+        if (pressed.dragClick && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) >= 5) return true;
+        lockPointer({ explicit: true });
       } else if (pressed.targetId) {
         const target = interactionAtPointer(event);
         if (target?.id === pressed.targetId && target.aimedSeat?.slot === pressed.slot) interact(target);
