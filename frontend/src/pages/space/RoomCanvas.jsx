@@ -1,4 +1,4 @@
-import { Camera, Coffee, Cookie, Crosshair, Hand, MonitorPlay, Mouse, MousePointerClick, Pointer, Send, Snowflake } from "lucide-react";
+import { Camera, Coffee, Cookie, Crosshair, Hand, Mouse, MousePointerClick, Pointer, Send, Snowflake } from "lucide-react";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useClubhouseTouch } from "./clubhouseViewport.js";
@@ -36,7 +36,7 @@ function visitGuideForTarget(target) {
 
 export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, onMove, onInvalid, view, zoom, onThumbnails, thumbnailKind, onTemplateTransition, onZoomChange, cameraReset = 0,
   visitPointerLockRef, walkMovementRef, walkCommand, dragLook = false, playToolsTarget, hudLayout, onExitWalk, onWalkPosition, onWalkTravel, onVisitTarget, visitHint, onOpenVisitHint, floorView = "all", editable = true, focusBuilding = false, interactive = true, speechMessages, greetingMembers, cameraFlight, activityExhibit, outdoorLight, generalLighting = true, previewExterior = true, previewWideAngle = 0,
-  avatarAppearance, playMode = false, postProcessing, walkInputBlocked = false, youtubeProjectionBlocked = walkInputBlocked, walkGuideOpen = false, effectsMuted = false, roomChatEnabled = false, preserveWalkPose = false, studioWideAngle = 0, studioCameraTurn, onStatusChange, realtime, onCapture, onSharedLighting, projection, youtube, youtubeWidgetTarget, onYoutubeWidgetAvailable, nearbyVideos, presentingScreen = false, onOpenPresentation, christmasEvent, onChristmasInteraction, developer }) {
+  avatarAppearance, playMode = false, postProcessing, walkInputBlocked = false, youtubeProjectionBlocked = walkInputBlocked, walkGuideOpen = false, effectsMuted = false, roomChatEnabled = false, preserveWalkPose = false, studioWideAngle = 0, studioCameraTurn, onStatusChange, realtime, onCapture, onSharedLighting, projection, youtube, youtubeWidgetTarget, onYoutubeWidgetAvailable, nearbyVideos, presentingScreen = false, christmasEvent, onChristmasInteraction, developer }) {
   const host = useRef(null);
   const youtubeMount = useRef(null);
   const [youtubeVisibility, setYoutubeVisibility] = useState("hidden");
@@ -351,9 +351,8 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
     return () => controller.abort();
   }, [onThumbnails, status, thumbnailKind]);
 
-  const showYoutubeWidget = Boolean(youtube && youtubeEnabled && youtubeNearby && walkingReady && !menu && onOpenPresentation);
+  const showYoutubeWidget = Boolean(youtube && youtubeEnabled && youtubeNearby && walkingReady && !menu);
   useEffect(() => { onYoutubeWidgetAvailable?.(showYoutubeWidget); }, [onYoutubeWidgetAvailable, showYoutubeWidget]);
-  const showPresentationButton = onOpenPresentation && !(showYoutubeWidget && youtubeWidgetTarget && youtube.singleShare);
   const target = !menu && interaction?.target;
   const targetGuide = visitGuideForTarget(target);
   const secondaryGuide = target && secondaryInteraction?.action === "space_screen_share_start" ? "seatScreen" : null;
@@ -507,11 +506,7 @@ export function RoomCanvas({ room, catalogData, signName, selectedId, onSelect, 
           canGreet={!interaction?.pending && (realtime ? realtime.connection.ready() : !interaction?.held)}
           canPlay={Boolean(playAction || interaction?.canPracticeSnowball)} snow={Boolean(interaction?.snowballSelected)}
           onCommand={interactionCommand} />, playToolsTarget.node)}
-      {walkingReady && realtime && (showPresentationButton || interaction?.throwable || !playToolsTarget) && <div className="room-canvas__shared-tools" role="group" aria-label="아지트 행동">
-        {showPresentationButton && <button type="button" className="room-canvas__shared-action" aria-label="공유 중인 화면" title="공유 중인 화면"
-          data-ph-capture-attribute-action="space_projector_open" onClick={onOpenPresentation}>
-          <MonitorPlay size={18} aria-hidden="true" /><span className="room-canvas__desktop-label">공유 중인 화면</span>
-        </button>}
+      {walkingReady && realtime && (interaction?.throwable || !playToolsTarget) && <div className="room-canvas__shared-tools" role="group" aria-label="아지트 행동">
         {!playToolsTarget && <button type="button" className="room-canvas__shared-action room-canvas__desktop-greet" aria-label="인사" aria-keyshortcuts="H" title="인사"
           data-ph-capture-attribute-action="space_member_greet" onClick={() => interactionCommand("greet")}>
           <Hand size={18} aria-hidden="true" /><kbd className="room-canvas__desktop-label" aria-hidden="true">H</kbd>

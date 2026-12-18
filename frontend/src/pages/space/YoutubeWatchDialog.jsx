@@ -217,7 +217,7 @@ export function YoutubeStageWatch({ share, runtime, canControl, canStop, visibil
     {widgetTarget && createPortal(
       <ClubhouseMediaWidget title="영상" expandAction="space_youtube_watch_widget_expand" collapseAction="space_youtube_watch_widget_collapse"
         artwork={artwork}>
-        {open => <>{renderTrack(open, onOpenControls)}{transport()}{autoplayBlocked && !controlsOpen && feedback}</>}
+        {open => <>{renderTrack(open, onOpenControls)}{transport()}{autoplayBlocked && !controlsOpen && <div className="youtube-watch__hud-feedback">{feedback}</div>}</>}
       </ClubhouseMediaWidget>, widgetTarget)}
     <div ref={host} className="youtube-watch__player" aria-label="대형 스크린 유튜브 영상" inert aria-hidden="true" />
     <Modal open={controlsOpen} title="유튜브 같이보기" panelClassName="clubhouse-dialog youtube-watch"
