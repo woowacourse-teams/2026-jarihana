@@ -221,7 +221,7 @@ export function GameWardrobe({
       </div>
       {mode === "presets" && (
         <input
-          className="gw-search"
+          className="gw-search ui-field__control--underline"
           type="search"
           aria-label="추천 아바타 이름 검색"
           aria-controls="gw-presets"

@@ -166,8 +166,11 @@ class RoomRuntimeTest {
         room.publishMovement();
         assertThat(legacyMessages.getLast().path("type").asString()).isEqualTo("MOVEMENT_FRAME");
         assertThat(modernMessages.getLast().path("type").asString()).isEqualTo("MOVEMENT_FRAME");
-        assertThat(legacyMessages.getLast().path("participants").get(0).path("position")).isNotEqualTo(originalApproach);
-        assertThat(modernMessages.getLast().path("participants").get(0).path("position")).isEqualTo(originalApproach);
+        for (JsonNode frame : List.of(legacyMessages.getLast(), modernMessages.getLast())) {
+            assertThat(frame.path("participants").size()).isOne();
+            assertThat(frame.path("participants").get(0).path("memberId").asString()).isEqualTo("2");
+            assertThat(frame.path("participants").get(0).path("position")).isEqualTo(secondPosition);
+        }
 
         move.put("layoutRevision", 0);
         room.message(legacy, wrongLayout(legacyMessages.getFirst()));
@@ -376,6 +379,98 @@ class RoomRuntimeTest {
     }
 
     @Test
+    void eachPublicationCarriesOnlyTheLatestAcceptedMovePerChangedMember() throws Exception {
+        List<JsonNode> own = new ArrayList<>(), observed = new ArrayList<>();
+        Peer first = peer("a", own), second = peer("b", "2", observed);
+        RoomRuntime room = runtime(Runnable::run, () -> {});
+        room.join(first, TestRooms.admission("1"), TestRooms.layout(1, 0));
+        room.join(second, TestRooms.admission("2"), TestRooms.layout(1, 0));
+        var a = context(own.getFirst(), "MOVE");
+        var b = context(observed.getFirst(), "MOVE");
+        for (var move : List.of(a, b)) {
+            var initial = move == a ? own.getFirst() : observed.getFirst();
+            var position = initial.path("participants").get(move == a ? 0 : 1).path("position");
+            move.put("payload", Map.of("x", position.path("x").asDouble(), "y", 0,
+                    "z", position.path("z").asDouble(), "yaw", .1, "locomotion", "walking"));
+            move.put("moveSeq", 1);
+        }
+        room.message(first, a);
+        clock.set(1008);
+        room.message(second, b);
+        clock.set(1012);
+        a.put("moveSeq", 2);
+        room.message(first, a);
+        clock.set(1025);
+        room.publishMovement();
+        var both = observed.getLast().path("participants");
+        assertThat(both.size()).isEqualTo(2);
+        assertThat(both.get(0).path("moveSeq").asLong()).isEqualTo(2);
+        assertThat(both.get(0).path("movedAt").asLong()).isEqualTo(1012);
+        assertThat(both.get(1).path("movedAt").asLong()).isEqualTo(1008);
+        assertThat(own.getLast().path("participants")).isEqualTo(both);
+        assertThat(own.getLast().path("serverTime").asLong()).isEqualTo(1025);
+
+        room.message(first, a); // Duplicate sequence.
+        b.put("moveSeq", 2);
+        room.message(second, b);
+        room.publishMovement();
+        var delta = own.getLast().path("participants");
+        assertThat(delta.size()).isOne();
+        assertThat(delta.get(0).path("memberId").asString()).isEqualTo("2");
+        room.message(first, context(own.getFirst(), "RESYNC"));
+        var full = own.getLast().path("participants");
+        assertThat(full.size()).isEqualTo(2);
+        assertThat(full.get(0).path("movedAt").asLong()).isEqualTo(1012);
+        assertThat(full.get(1).path("moveSeq").asLong()).isEqualTo(2);
+
+        a.put("moveSeq", 3);
+        room.message(first, a);
+        room.leave(first);
+        int count = observed.size();
+        room.publishMovement();
+        assertThat(observed).hasSize(count);
+    }
+
+    @Test
+    void slowReaderOnlyReceivesTheLatestPendingMovementAfterItsOwnAcknowledgement() throws Exception {
+        List<JsonNode> own = new ArrayList<>(), observed = new ArrayList<>();
+        Peer first = peer("a", own), slow = peer("b", "2", observed);
+        slow.beginAuth(true, true, false, true);
+        RoomRuntime room = runtime(Runnable::run, () -> {});
+        room.join(first, TestRooms.admission("1"), TestRooms.layout(1, 0));
+        room.join(slow, TestRooms.admission("2"), TestRooms.layout(1, 0));
+        assertThat(own.getFirst().has("movementAck")).isFalse();
+        assertThat(observed.getFirst().path("movementAck").asBoolean()).isTrue();
+        var position = own.getFirst().path("participants").get(0).path("position");
+        for (int i = 1; i <= 7; i++) {
+            clock.set(1000 + 100L * i);
+            var move = context(own.getFirst(), "MOVE");
+            move.put("moveSeq", i);
+            move.put("payload", Map.of("x", position.path("x").asDouble(), "y", 0,
+                    "z", position.path("z").asDouble(), "yaw", i * .1, "locomotion", "walking"));
+            room.message(first, move);
+            room.publishMovement();
+        }
+        assertThat(own.getLast().path("frameSeq").asLong()).isEqualTo(7);
+        assertThat(observed.getLast().path("frameSeq").asLong()).isEqualTo(4);
+        int count = observed.size();
+        var ack = context(observed.getFirst(), "MOVEMENT_ACK");
+        ack.put("frameSeq", 7); // Queued, never sent.
+        room.message(slow, ack);
+        var wrongSocket = context(own.getFirst(), "MOVEMENT_ACK");
+        wrongSocket.put("frameSeq", 2);
+        room.message(slow, wrongSocket);
+        room.message(slow, context(observed.getFirst(), "RESYNC"));
+        assertThat(observed).hasSize(count);
+        ack.put("frameSeq", 2);
+        room.message(slow, ack);
+        assertThat(observed).hasSize(count + 2);
+        assertThat(observed.get(count).path("frameSeq").asLong()).isEqualTo(7);
+        assertThat(observed.get(count).path("participants").get(0).path("moveSeq").asLong()).isEqualTo(7);
+        assertThat(observed.getLast().path("type").asString()).isEqualTo("ROOM_SNAPSHOT");
+    }
+
+    @Test
     void movementCoalescingStopsAtCommands() throws Exception {
         List<Runnable> scheduled = new ArrayList<>(); List<JsonNode> messages = new ArrayList<>();
         Peer peer = peer("a", messages); RoomRuntime room = runtime(scheduled::add, () -> {});
@@ -424,6 +519,53 @@ class RoomRuntimeTest {
         assertThat(messages.getLast().path("participants").get(0).path("position").path("x").asDouble()).isEqualTo(.4);
         room.publishMovement();
         assertThat(room.queued()).isZero();
+    }
+
+    @Test
+    void youtubeWatchLetsMembersChangeTheTimelineButOnlyThePresenterCanStopIt() throws Exception {
+        RoomLayout layout = screenLayout();
+        List<JsonNode> own = new ArrayList<>(), observed = new ArrayList<>();
+        Peer presenter = peer("first", own), viewer = peer("second", "2", observed);
+        RoomRuntime room = shareRuntime(layout);
+        room.join(presenter, TestRooms.admission("1"), layout);
+        room.join(viewer, TestRooms.admission("2"), layout);
+
+        room.message(presenter, command(own.getFirst(), "invalid-youtube",
+                Map.of("action", "START_YOUTUBE_WATCH", "assetId", "screen", "videoId", "invalid")));
+        assertThat(lastResult(own).path("code").asString()).isEqualTo("INVALID_MESSAGE");
+        room.message(presenter, command(own.getFirst(), "start-youtube",
+                Map.of("action", "START_YOUTUBE_WATCH", "assetId", "screen", "videoId", "dQw4w9WgXcQ")));
+        JsonNode share = observed.getLast().path("screenShare");
+        String shareId = share.path("shareId").asString();
+        assertThat(share.path("status").asString()).isEqualTo("LIVE");
+        assertThat(share.path("youtube").path("videoId").asString()).isEqualTo("dQw4w9WgXcQ");
+        assertThat(share.path("youtube").path("playing").asBoolean()).isTrue();
+
+        room.message(viewer, command(observed.getFirst(), "busy", Map.of("action", "START_SCREEN_SHARE", "assetId", "screen")));
+        assertThat(lastResult(observed).path("code").asString()).isEqualTo("SCREEN_SHARE_BUSY");
+        var pause = Map.<String, Object>of("action", "UPDATE_YOUTUBE_WATCH", "shareId", shareId, "playing", false, "positionSeconds", 15);
+        room.message(viewer, command(observed.getFirst(), "other-pause", pause));
+        assertThat(lastResult(observed).path("success").asBoolean()).isTrue();
+        assertThat(own.getLast().path("screenShare").path("youtube").path("playing").asBoolean()).isFalse();
+        assertThat(own.getLast().path("screenShare").path("youtube").path("positionSeconds").asDouble()).isEqualTo(15);
+        room.message(viewer, command(observed.getFirst(), "not-owner",
+                Map.of("action", "STOP_SCREEN_SHARE", "shareId", shareId)));
+        assertThat(lastResult(observed).path("code").asString()).isEqualTo("SCREEN_SHARE_FORBIDDEN");
+
+        List<JsonNode> late = new ArrayList<>();
+        Peer guest = peer("late", "3", late);
+        room.join(guest, TestRooms.admission("3"), layout);
+        assertThat(late.getFirst().path("screenShare").path("youtube").path("positionSeconds").asDouble()).isEqualTo(15);
+        room.updateRole(guest, "GUEST");
+        room.message(guest, command(late.getLast(), "guest-seek",
+                Map.of("action", "UPDATE_YOUTUBE_WATCH", "shareId", shareId, "playing", true, "positionSeconds", 45)));
+        assertThat(lastResult(late).path("code").asString()).isEqualTo("SCREEN_SHARE_FORBIDDEN");
+        assertThat(own.getLast().path("screenShare").path("youtube").path("positionSeconds").asDouble()).isEqualTo(15);
+        room.updateRole(presenter, "GUEST");
+        assertThat(observed.getLast().path("screenShares").isEmpty()).isTrue();
+        verify(media, never()).grant(RealtimeEnvironment.DEV, "7", shareId, "1", true);
+        verify(media, never()).grant(RealtimeEnvironment.DEV, "7", shareId, "2", false);
+        verify(media, never()).close(RealtimeEnvironment.DEV, "7", shareId);
     }
 
     @Test

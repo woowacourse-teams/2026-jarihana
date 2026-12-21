@@ -19,6 +19,7 @@ export function addWorkspaces({ root, interiors, color, p, box, block, round, ma
   const upholsteredBackGeometry = createRoomBox(0.20, 0.63, 1.66, 3, 0.045);
   function finishedPart(name, geometry, tint, x, y, z, yaw = 0) {
     geometry.name = name;
+    geometry.userData.roomFurnishing = true;
     place(geometry, tint, x, y, z, 1, 1, 1, yaw);
   }
 
@@ -239,6 +240,7 @@ export function addWorkspaces({ root, interiors, color, p, box, block, round, ma
         mesh.position.set(turnX, bottom, z);
         mesh.rotation.y = side < 0 ? Math.PI : 0;
         mesh.name = "cowork-curved-bench";
+        mesh.userData.roomFurnishing = true;
         mesh.castShadow = mesh.receiveShadow = true;
         root.add(mesh);
         for (const offset of [-1, 1]) {

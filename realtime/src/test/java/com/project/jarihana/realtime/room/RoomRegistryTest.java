@@ -24,9 +24,11 @@ import com.project.jarihana.realtime.room.domain.RuleViolation;
 import com.project.jarihana.realtime.room.persistence.RoomReadRepository;
 import com.project.jarihana.realtime.room.presence.RoomPresenceController;
 import com.project.jarihana.realtime.room.runtime.RoomRegistry;
+import com.project.jarihana.realtime.transport.websocket.RoomSocketHandler;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.io.IOException;
 import java.util.Base64;
 import java.util.Date;
 import java.util.Map;
@@ -83,6 +85,40 @@ class RoomRegistryTest {
         registry.message("current", Map.of("type", "AUTH_JOIN", "protocolVersion", 1, "token", token(), "nearbyMediaRoster", true));
         assertThat(current.snapshot.await(5, TimeUnit.SECONDS)).isTrue();
         assertThat(current.joined.get().path("nearbyMedia").asBoolean()).isTrue();
+    }
+
+    @Test
+    void transportFailureAllowsRejoiningAndIsNotAProtocolRejection() throws Exception {
+        var handler = new RoomSocketHandler(registry, mapper);
+        Capture first = socket("first");
+        authenticate(first, token());
+        assertThat(first.snapshot.await(5, TimeUnit.SECONDS)).isTrue();
+
+        handler.handleTransportError(first.socket, new IOException("connection interrupted"));
+        assertThat(first.closed.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(first.status.get().getCode()).isEqualTo(4004);
+        assertThat(first.status.get().getReason()).isEqualTo("TRANSPORT_ERROR");
+        handler.afterConnectionClosed(first.socket, first.status.get());
+        assertThat(registry.connectedRooms()).isEmpty();
+        assertThat(metrics.get("realtime.websocket.rejections").tag("reason", "transport").counter().count()).isEqualTo(1);
+        assertThat(metrics.get("realtime.websocket.rejections").tag("reason", "protocol").counter().count()).isZero();
+
+        Capture next = socket("next");
+        authenticate(next, token());
+        assertThat(next.snapshot.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(next.joined.get().path("connectionGeneration")).isNotEqualTo(first.joined.get().path("connectionGeneration"));
+    }
+
+    @Test
+    void malformedFrameStillEndsTheConnectionWithAProtocolRejection() throws Exception {
+        var handler = new RoomSocketHandler(registry, mapper);
+        Capture invalid = socket("invalid");
+        handler.afterConnectionEstablished(invalid.socket);
+        handler.handleMessage(invalid.socket, new TextMessage("{"));
+        assertThat(invalid.closed.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(invalid.status.get().getCode()).isEqualTo(4001);
+        assertThat(invalid.status.get().getReason()).isEqualTo("INVALID_MESSAGE");
+        assertThat(metrics.get("realtime.websocket.rejections").tag("reason", "protocol").counter().count()).isEqualTo(1);
     }
 
     @Test

@@ -135,7 +135,7 @@ DB의 좌석과 상판 칸 수는 `seat_anchor_count`와 `surface_anchor_count` 
 
 다른 터미널의 `frontend/`에서 `npm ci`, `npm run dev`를 실행한다. 서로 다른 브라우저 프로필로 A와 B가 같은 아지트에 입장한다. A가 스크린의 **화면 공유** 버튼을 누르고 탭 하나를 고른다. B의 3D 스크린에 그 탭이 자동으로 나타난다. A가 공유를 시작한 다음 B가 입장해도 같은 화면이 보인다. A가 브라우저에서 공유를 끝낸 뒤 B가 새 발표를 시작할 수 있는지 확인한다.
 
-공유 전 설정을 확인하려면 로컬 프런트엔드 실행에 `APP_SCREEN_SHARE_SETTINGS_ENABLED=true`를 지정한다. 화면 소리까지 확인하려면 Spring realtime 실행에도 `LIVEKIT_SCREEN_SHARE_AUDIO_ENABLED=true`를 지정한다. 두 설정을 지정하지 않으면 즉시 화면 선택 창을 열고 화면 영상만 송출한다.
+발표 스크린에서 화면 공유나 유튜브 같이보기를 시작한다. 화면 공유는 브라우저에 화면 소리도 요청한다. 탭을 선택할 때 탭 오디오 공유를 켜야 실제 오디오 트랙이 송출된다. 화질·프레임·소리 선택을 표시하려면 프런트엔드 실행에 `APP_SCREEN_SHARE_SETTINGS_ENABLED=true`를 지정한다. 로컬에서 오디오 송출 권한을 끄려면 Spring realtime 실행에 `LIVEKIT_SCREEN_SHARE_AUDIO_ENABLED=false`를 지정한다.
 
 2026-12-07에 PostgreSQL 17, Spring API·realtime, LiveKit 1.13.10을 띄우고 Chromium의 두 계정으로 자동 시청을 검증했다. A가 빨간 탭을 공유한 뒤 입장한 B에게서 빨간 영상 프레임을 읽었다. 이어서 B가 파란 탭을 공유하자 방에 있던 A에게 파란 영상 프레임이 도착했다. 두 시청자 모두 스크린을 조작하지 않았고, 각 발표를 끝내자 수신 영상도 정리됐다.
 

@@ -1,4 +1,6 @@
 import { Group, InstancedBufferAttribute, InstancedMesh, Vector3 } from "three";
+import { createCrewRows } from "./crewRows";
+import { loadSimplifier } from "../loadSimplifier";
 import { createCrewDetail } from "./crewDetail.js";
 import presets from "./presets.json";
 import { createStaticStudioCharacter, createStaticStudioResources } from "../../../../public/sparring-arena/src/walking-characters.js";
@@ -43,6 +45,14 @@ function batchStaticParts(group, parts) {
   if (visible.length < 2) return;
   const count = visible.reduce((total, mesh) => total + mesh.count, 0);
   const [first] = visible;
+  if (first.userData.faceTexture) {
+    // Only pay for a multi-texture program on a sizeable row. One head per
+    // instance, in the same order as the transforms and skin colors below.
+    if (count < 4 || count !== visible.length) return;
+    first.material.userData.exhibitFaces = visible.map(mesh => mesh.userData.faceTexture);
+    first.material.defines = { ...first.material.defines, EXHIBIT_FACES: count };
+    first.material.needsUpdate = true;
+  }
   const batch = new InstancedMesh(first.geometry, first.material, count);
   batch.instanceColor = new InstancedBufferAttribute(new Float32Array(count * 3), 3);
   const bends = first.geometry.hasAttribute("limbBend") ? new InstancedBufferAttribute(new Float32Array(count), 1) : null;
@@ -67,14 +77,21 @@ function batchStaticParts(group, parts) {
 }
 
 export async function populateStartrackCrew(group, positions, textureScale, render) {
+  // The optional optimiser must never delay the first figures on a slow connection.
+  let simplifier;
+  loadSimplifier().then(module => { simplifier = module; });
   await new Promise(requestAnimationFrame);
   if (group.userData.exhibitDisposed) return;
   const resources = createStaticStudioResources();
   const bench = group.parent ?? group;
   const detail = createCrewDetail(resources.shapes, bench);
+  const rows = createCrewRows(group);
+  bench.userData.updateCrewRows = rows.update;
   bench.userData.updateCrewDetail = detail.update;
   group.userData.releaseExhibit = () => {
     delete bench.userData.updateCrewDetail;
+    delete bench.userData.updateCrewRows;
+    rows.dispose();
     detail.dispose();
     resources.dispose();
   };
@@ -82,16 +99,43 @@ export async function populateStartrackCrew(group, positions, textureScale, rend
   // Build one figure per frame, batching neighbours so close-ups still cull off-camera rows.
   const staticParts = new Map();
   const neighbours = [];
+  const programs = new Map();
+  const materials = new Map();
+  // Group opaque draws across figures by shader, retaining transparent depth order.
+  function register(mesh) {
+    detail.add(mesh);
+    const material = mesh.material;
+    if (!material || material.transparent || Array.isArray(material)) return;
+    const key = [material.type, material.customProgramCacheKey(), mesh.isInstancedMesh,
+      material.defines?.EXHIBIT_FACES].join("/");
+    if (!programs.has(key)) programs.set(key, programs.size + 1);
+    // Keep these opaque batches between ordinary geometry and outlines (order 1).
+    mesh.renderOrder = programs.get(key) / 1000;
+  }
   for (const [index, figure] of positions.entries()) {
     await new Promise(requestAnimationFrame);
     if (group.userData.exhibitDisposed) return;
-    neighbours.push(addFigure(group, figure, textureScale, staticParts, resources));
-    if (neighbours.length === 7 || index === positions.length - 1) {
-      for (const parts of staticParts.values()) {
+    const avatar = addFigure(group, figure, textureScale, staticParts, resources);
+    neighbours.push(avatar);
+    detail.prepareShape(simplifier);
+    detail.prepareHair(avatar, simplifier);
+    // Break at steps and gaps so a cached view only covers nearby figures.
+    const next = positions[index + 1];
+    if (neighbours.length === 7 || !next || next.y !== figure.y || Math.abs(next.x - figure.x) > 1.3) {
+      const objects = [...neighbours];
+      for (const [key, parts] of staticParts) {
         const batch = batchStaticParts(group, parts);
-        if (batch) detail.add(batch);
+        if (batch) {
+          if (!batch.material.userData.exhibitFaces) {
+            if (!materials.has(key)) materials.set(key, batch.material);
+            batch.material = materials.get(key);
+          }
+          register(batch);
+          objects.push(batch);
+        }
       }
-      for (const avatar of neighbours) avatar.children.forEach(detail.add);
+      for (const avatar of neighbours) avatar.children.forEach(register);
+      rows.add(objects, neighbours.length, neighbours.length >= 2 && positions.length > 7);
       staticParts.clear();
       neighbours.length = 0;
       render();

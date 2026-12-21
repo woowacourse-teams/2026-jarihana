@@ -68,12 +68,64 @@ test("draws the horizon behind the near scene in the same scene target", () => {
   runtime.dispose();
 });
 
+test("direct rendering skips both postprocessing paths and restores the current size when enabled", () => {
+  const renderer = { autoClear: true, getRenderTarget: () => null, setRenderTarget: jest.fn(),
+    clear: jest.fn(), clearDepth: jest.fn(), render: jest.fn() };
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  const runtime = createRoomRendering(renderer, scene, camera, null, null, { postProcessing: false });
+  const composer = EffectComposer.mock.results.at(-1).value;
+  runtime.resize(1440, 900);
+  for (const moving of [false, true]) runtime.render(camera, { lamps: 100 }, { moving, continuousGlow: true });
+  expect(renderer.render.mock.calls).toEqual([[scene, camera], [scene, camera]]);
+  expect(renderer.setRenderTarget.mock.calls.every(([target]) => target === null)).toBe(true);
+  expect(composer.render).not.toHaveBeenCalled();
+  expect(composer.passes.at(-1).render).not.toHaveBeenCalled();
+  expect(runtime.setPostProcessing(true)).toBe(true);
+  expect(runtime.setPostProcessing(true)).toBe(false);
+  runtime.render(camera, { lamps: 100 });
+  expect(composer.render).toHaveBeenCalledTimes(1);
+  expect(composer.setSize).toHaveBeenLastCalledWith(1440, 900);
+  runtime.setPostProcessing(false);
+  expect(composer.setSize).toHaveBeenLastCalledWith(1, 1);
+  runtime.render(camera, { lamps: 100 }, { moving: true });
+  expect(composer.render).toHaveBeenCalledTimes(1);
+  runtime.dispose();
+});
+
+test("direct rendering still outlines interactive objects and restores the screen scissor", () => {
+  const renderer = {
+    autoClear: true, getRenderTarget: () => null, setRenderTarget: jest.fn(),
+    getClearAlpha: () => 0, getClearColor: color => color.set(0), setClearColor: jest.fn(),
+    getSize: size => size.set(900, 600), getScissor: rect => rect.set(0, 0, 900, 600),
+    getScissorTest: () => false, setScissor: jest.fn(), setScissorTest: jest.fn(),
+    clear: jest.fn(), render: jest.fn()
+  };
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(60, 1.5, 0.1, 100);
+  const object = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  object.position.z = -4;
+  scene.add(object);
+  const runtime = createRoomRendering(renderer, scene, camera, null, null, { postProcessing: false });
+  runtime.render(camera, { lamps: 100 }, { moving: true, walking: true, highlight: { object } });
+  expect(renderer.setScissorTest.mock.calls).toEqual([[true], [false]]);
+  expect(renderer.setScissor).toHaveBeenLastCalledWith(new THREE.Vector4(0, 0, 900, 600));
+  expect(renderer.setRenderTarget).toHaveBeenLastCalledWith(null);
+  expect(renderer.render).toHaveBeenCalledTimes(3);
+  expect(renderer.autoClear).toBe(true);
+  runtime.dispose();
+  object.geometry.dispose();
+  object.material.dispose();
+});
+
 test("moving frames preserve the HDR material path and settled frames restore effects", () => {
   const renderer = { autoClear: true, capabilities: { maxSamples: 4 }, getRenderTarget: () => null,
     setRenderTarget: jest.fn(), clear: jest.fn(), clearDepth: jest.fn(), render: jest.fn(),
     getDrawingBufferSize: (size) => size.set(960, 540) };
   const scene = new THREE.Scene();
   const backdrop = new THREE.Scene();
+  const sky = new THREE.Group();
+  backdrop.add(sky);
   const camera = new THREE.OrthographicCamera();
   const horizon = new THREE.PerspectiveCamera();
   const runtime = createRoomRendering(renderer, scene, camera, backdrop, horizon);
@@ -95,16 +147,31 @@ test("moving frames preserve the HDR material path and settled frames restore ef
   expect(renderer.autoClear).toBe(true);
   expect(composer.render).not.toHaveBeenCalled();
 
+  sky.visible = false;
+  renderer.render.mockClear();
+  runtime.render(camera, atmosphere, { moving: true });
+  expect(renderer.render.mock.calls).toEqual([[scene, camera]]);
+  expect(renderer.clearDepth).toHaveBeenCalledTimes(1);
+  sky.visible = true;
+  runtime.render(camera, atmosphere, { moving: true });
+  expect(renderer.render.mock.calls.slice(-2)).toEqual([[backdrop, horizon], [scene, camera]]);
+
   runtime.render(camera, atmosphere, { moving: true, preview: true });
-  expect(renderer.render).toHaveBeenCalledTimes(2);
+  expect(renderer.render).toHaveBeenCalledTimes(3);
   expect(composer.render).toHaveBeenCalledTimes(1);
   expect(composer.passes.slice(2).map((pass) => pass.enabled)).toEqual([false, true]);
   expect(output.uniforms.roomGlow.value).toBeNull();
 
   runtime.render(camera, atmosphere);
   expect(composer.render).toHaveBeenCalledTimes(2);
+  expect(composer.passes[0].enabled).toBe(true);
+  expect(composer.passes[1]).toMatchObject({ clear: false, clearDepth: true });
   expect(composer.passes.slice(2).map((pass) => pass.enabled)).toEqual([true, true]);
   expect(output.uniforms.roomGlow.value).toBe(composer.passes[2].renderTargetsHorizontal[0].texture);
+  sky.visible = false;
+  runtime.render(camera, atmosphere);
+  expect(composer.passes[0].enabled).toBe(false);
+  expect(composer.passes[1]).toMatchObject({ clear: true, clearDepth: false });
   runtime.render(camera, atmosphere, { moving: true });
   expect(output.uniforms.roomGlow.value).toBeNull();
   runtime.dispose();

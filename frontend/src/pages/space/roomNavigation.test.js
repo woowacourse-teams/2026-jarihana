@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { bindRoomBlueprint, ENTRANCE, facilityBounds, PLAYER, getRoomLayout, roomSpawn, roomZoneAt } from "./roomLayout";
-import { coworkLounge, focusDeskPoint, focusDesks, planPoint, restroomCorridorCenter, restroomEntrances, rooms } from "./startrackFloor/floorPlan";
+import { coworkLounge, focusDeskPoint, focusDesks, galaxyDoor, planPoint, restroomCorridorCenter, restroomEntrances, rooms } from "./startrackFloor/floorPlan";
+import { eventEastWingCollision } from "./startrackFloor/walkBounds";
 import { isWalkablePosition, moveWalker, walkFloorHeight } from "./roomNavigation";
 import * as roomState from "./roomState";
 import { furnitureType, installFurnitureCatalog } from "../../features/group-space/furnitureCatalog";
@@ -231,6 +234,44 @@ describe("walkable clubhouse", () => {
       expect(facilityBounds(room, true).some(area => area.minX < wallX && area.maxX > wallX &&
         area.minZ < edge && area.maxZ > edge)).toBe(true);
     }
+  });
+
+  test("the event east wing uses the visible restroom and meeting-room openings", () => {
+    const source = blueprint("startrack", 19);
+    const migration = readFileSync(resolve(__dirname,
+      "../../../../backend/src/main/resources/db/migration/V81__align_startrack_event_east_wing.sql"), "utf8");
+    const patch = JSON.parse(migration.split("$east_wing$")[1]);
+    expect(patch).toEqual(eventEastWingCollision(source.geometry.facilityPlacement));
+    const apply = areas => [...areas.filter(area => !patch.remove.some(old =>
+      area.level === 1 && !area.walkSurface && ["minX", "maxX", "minZ", "maxZ"].every(key => area[key] === old[key])
+    )), ...patch.add];
+    const { facilityWalk, facilityPlacement } = source.geometry;
+    const event = {
+      ...source, blueprintRef: { templateKey: "startrack-christmas", version: 30 },
+      geometry: { ...source.geometry, facilityWalk: apply(facilityWalk),
+        facilityPlacement: apply(facilityPlacement), galaxyMeetingRoom: true }
+    };
+    const room = bindRoomBlueprint({ ...source.defaultRoom, items: [] }, event);
+
+    const x = planPoint(restroomCorridorCenter, 0).x;
+    for (const [begin, end] of restroomEntrances) {
+      const z = (planPoint(0, begin).z + planPoint(0, end).z) / 2;
+      const start = { x, y: 0, z };
+      const inside = moveWalker(start, { x: 4.6, z: 0 }, room);
+      expect(inside.x).toBeCloseTo(x + 4.6);
+      expect(moveWalker(inside, { x: -4.6, z: 0 }, room).x).toBeCloseTo(x);
+      expect(isWalkablePosition({ ...start, x: rooms.restroom.minX, z: planPoint(0, begin).z }, room)).toBe(false);
+    }
+
+    const wallX = rooms.galaxy.minX;
+    const startZ = planPoint(0, galaxyDoor.start).z, endZ = planPoint(0, galaxyDoor.end).z;
+    const entrance = { x: wallX - 0.65, y: 0, z: (startZ + endZ) / 2 };
+    const inside = moveWalker(entrance, { x: 2.25, z: 0 }, room);
+    expect(inside.x).toBeCloseTo(entrance.x + 2.25);
+    expect(moveWalker(inside, { x: -2.25, z: 0 }, room).x).toBeCloseTo(entrance.x);
+    expect(isWalkablePosition({ x: wallX, y: 0, z: endZ + 0.40 }, room)).toBe(false);
+    expect(isWalkablePosition({ x: wallX + 0.65, y: 0, z: startZ + 0.07 }, room)).toBe(false);
+    expect(isWalkablePosition({ x: (rooms.galaxy.minX + rooms.galaxy.maxX) / 2, y: 0, z: 0 }, room)).toBe(false);
   });
 
   test("the published 13F facade allows walking both ways through the yard door only", () => {

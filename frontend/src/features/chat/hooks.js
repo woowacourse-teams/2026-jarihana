@@ -7,7 +7,7 @@ import { getMe, useAuth } from "../auth";
 import { catchUp, fetchAllRooms, fetchMessages, markRead, postMessage } from "./api";
 import { applyChatMessage, applyChatReadState, mergeRoomSnapshot } from "./cache";
 import { createChatActivityReporter } from "./activity";
-import { chatUuid as messageUuid } from "./uuid";
+import { createUuid as messageUuid } from "../../shared/uuid.js";
 
 export function useChat(roomId) {
   const auth = useAuth();

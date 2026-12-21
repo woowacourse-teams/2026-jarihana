@@ -155,6 +155,8 @@ export function buildLiveDashboard() {
   nodes.push(node('evidence-note', '세부 원은 실행 코드와 현재 배포 ID, 15초 이내 신호로 판정합니다. 실행 계측이 없는 항목은 켜지지 않습니다.', 24, 1016, 1680, 40, 20, colors.warning));
   flow.spec.data = data(stageQueries);
   flow.spec.vizConfig.spec.options.root.elements = nodes;
+  flow.spec.vizConfig.spec.options.panZoom = false;
+  flow.spec.vizConfig.spec.options.infinitePan = false;
   flow.spec.vizConfig.spec.fieldConfig = { defaults: { mappings: [], color: { mode: 'thresholds' }, noValue: '확인 불가' }, overrides };
   add('flow', flow, 0, 4, 24, 28);
   const detailValues = Object.fromEntries(operationNames.map((text, n) => [n, { text, color: n ? colors.blue : colors.muted }]));
@@ -172,6 +174,8 @@ export function buildLiveDashboard() {
   timeline.spec.vizConfig = { group: 'state-timeline', kind: 'VizConfig', version: '13.2.3', spec: { fieldConfig: { defaults: { mappings: [{ type: 'value', options: mappings }], color: { mode: 'fixed', fixedColor: colors.unknown }, custom: { lineWidth: 0, fillOpacity: 80, spanNulls: false }, noValue: '확인 불가' }, overrides: [] }, options: { mergeValues: true, showValue: 'auto', alignValue: 'center', rowHeight: 0.8, legend: { showLegend: false }, tooltip: { mode: 'single', sort: 'none' } } } };
   add('timeline', timeline, 0, 33, 24, 6);
   reuse(105, '05 / 실제 서비스 경로와 서버 증거 / 단계와 별도로 확인', 0, 39, 24, 20);
+  elements['panel-105'].spec.vizConfig.spec.options.panZoom = false;
+  elements['panel-105'].spec.vizConfig.spec.options.infinitePan = false;
   reuse(110, 'Nginx 슬롯별 완료 요청률 / 2분 평균', 0, 59, 12, 8);
   reuse(107, '호스트별 앱 health', 12, 59, 12, 8);
   reuse(114, '배포 식별자 / Actions run_id와 대조', 0, 67, 24, 6);

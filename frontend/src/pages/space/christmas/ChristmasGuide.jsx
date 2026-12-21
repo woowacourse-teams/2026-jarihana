@@ -69,7 +69,7 @@ export function ChristmasGuide({ giftCount, wantedCount, closeButtonText, onClos
   }
 
   return <Modal open title="스타트랙 크리스마스" closeLabel="이벤트 가이드 닫기"
-    closeAction="christmas_guide_close" panelClassName="christmas-guide" onClose={onClose}>
+    closeAction="christmas_guide_close" panelClassName="christmas-guide clubhouse-dialog" onClose={onClose}>
     <nav className="christmas-guide__chapters" aria-label="이벤트 활동">
       {activities.map(({ id, label, action }, index) => (
         <button key={id} type="button" aria-pressed={index === page} data-ph-capture-attribute-action={action}

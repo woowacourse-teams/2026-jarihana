@@ -70,6 +70,7 @@ export function createRoomSilhouette() {
         gl_FragDepth = depth;
         vec3 edge = mix(rim, gold, smoothstep(0.35, 1.0, outer));
         gl_FragColor = vec4(mix(edge, core, inner), opacity);
+        #include <colorspace_fragment>
       }`
   });
   const quad = new FullScreenQuad(stroke);
@@ -207,8 +208,9 @@ export function createRoomSilhouette() {
       const autoClear = renderer.autoClear;
       const clearAlpha = renderer.getClearAlpha();
       renderer.getClearColor(clearColor);
-      previousScissor.copy(target.scissor);
-      const scissorTest = target.scissorTest;
+      if (target) previousScissor.copy(target.scissor);
+      else renderer.getScissor(previousScissor);
+      const scissorTest = target ? target.scissorTest : renderer.getScissorTest();
       try {
         renderer.autoClear = false;
         renderer.setRenderTarget(mask);
@@ -216,13 +218,24 @@ export function createRoomSilhouette() {
         renderer.clear(true, true, false);
         renderer.render(maskScene, camera);
         // One blended outline uses the room depth buffer, including foreground objects.
-        target.scissorTest = true;
-        setScissor(target.scissor, target.width, target.height);
+        if (target) {
+          target.scissorTest = true;
+          setScissor(target.scissor, target.width, target.height);
+        } else {
+          setScissor(rect, size.x, size.y);
+          renderer.setScissor(rect);
+          renderer.setScissorTest(true);
+        }
         renderer.setRenderTarget(target);
         quad.render(renderer);
       } finally {
-        target.scissor.copy(previousScissor);
-        target.scissorTest = scissorTest;
+        if (target) {
+          target.scissor.copy(previousScissor);
+          target.scissorTest = scissorTest;
+        } else {
+          renderer.setScissor(previousScissor);
+          renderer.setScissorTest(scissorTest);
+        }
         renderer.setRenderTarget(target);
         renderer.setClearColor(clearColor, clearAlpha);
         renderer.autoClear = autoClear;

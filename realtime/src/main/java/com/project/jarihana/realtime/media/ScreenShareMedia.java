@@ -49,7 +49,7 @@ public class ScreenShareMedia {
     @Autowired
     public ScreenShareMedia(@Value("${livekit.url}") String url, @Value("${livekit.api-url}") String apiUrl,
             @Value("${livekit.api-key}") String apiKey, @Value("${livekit.api-secret}") String secret,
-            @Value("${livekit.screen-share-audio-enabled:false}") boolean screenShareAudioEnabled,
+            @Value("${livekit.screen-share-audio-enabled:true}") boolean screenShareAudioEnabled,
             @Value("${livekit.nearby-media-enabled:false}") boolean nearbyMediaEnabled) {
         this.url = url;
         this.apiKey = apiKey;
@@ -84,7 +84,8 @@ public class ScreenShareMedia {
         var token = token(roomName(env, roomId, shareId), memberId, presenter, !presenter);
         if (presenter) token.addGrants(new CanPublishSources(screenShareAudioEnabled
                 ? List.of("screen_share", "screen_share_audio") : List.of("screen_share")));
-        return Map.of("shareId", shareId, "livekitUrl", url, "token", token.toJwt());
+        return Map.of("shareId", shareId, "livekitUrl", url, "token", token.toJwt(),
+                "audioEnabled", presenter && screenShareAudioEnabled);
     }
 
     public void close(RealtimeEnvironment env, String roomId, String shareId) {

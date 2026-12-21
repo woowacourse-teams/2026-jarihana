@@ -1194,11 +1194,7 @@
 
 .manage-member-search input {
   inline-size: 100%;
-  min-block-size: var(--touch-target);
-  padding: 0 var(--space-4) 0 var(--space-10);
-  border: var(--border-thin) solid var(--color-line);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  padding-inline-start: var(--space-10);
   color: var(--color-ink);
   font: inherit;
 }

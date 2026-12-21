@@ -1,0 +1,252 @@
+/* The game may rotate inside a portrait browser. Keep the keyboard and composer upright. */
+.room-chat-sheet[open] {
+  position: fixed;
+  inset: 0 auto auto 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  margin: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: 6px max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
+  border: none;
+  background: transparent;
+  pointer-events: auto;
+}
+.room-chat-sheet::backdrop { background: #0a17281f; }
+.room-chat-sheet__backdrop {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  touch-action: manipulation;
+}
+.room-chat-sheet .room-chat.room-chat--open {
+  position: relative;
+  inset: auto;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 540px);
+  max-height: 100%;
+  --clubhouse-inset: var(--clubhouse-comms-inset);
+  --clubhouse-control-radius: calc(min(20px, var(--clubhouse-radius)) - var(--clubhouse-inset));
+  padding: calc(var(--clubhouse-inset) - var(--clubhouse-stroke));
+  border-radius: min(20px, var(--clubhouse-radius));
+}
+.room-chat-sheet .room-chat__log {
+  min-height: 0;
+  max-height: 12rem;
+  font-size: 14px;
+  line-height: 1.5;
+  touch-action: pan-y;
+}
+.room-chat-sheet .room-chat__log:not(:empty) { margin: 0 0 6px; }
+.room-chat-sheet .room-chat form { flex: none; }
+.room-chat-sheet .room-chat form input { font-size: 16px; }
+.room-chat-sheet .room-chat form button { border-radius: var(--clubhouse-control-radius); }
+.room-chat-sheet .room-chat form button[type=submit]:enabled {
+  background: var(--clubhouse-highlight);
+  color: var(--clubhouse-on-highlight);
+}
+.room-chat-sheet .room-chat form button[type=button] svg { width: 19px; height: 19px; }
+
+@media (pointer: coarse) {
+  .clubhouse-play-hud .clubhouse-surface.clubhouse-tool { height: 46px; }
+  .clubhouse-hud-count { display: flex; flex: none; font-size: 11px; gap: 3px; margin-left: 2px; padding-left: 6px; }
+  .clubhouse-hud-count svg { width: 14px; }
+  .group-clubhouse[data-clubhouse-rotated] {
+    --clubhouse-top: max(8px, env(safe-area-inset-right));
+    --clubhouse-base: max(12px, env(safe-area-inset-left));
+    --clubhouse-home-gap: env(safe-area-inset-left);
+    --clubhouse-edge: max(12px, env(safe-area-inset-top), env(safe-area-inset-bottom));
+  }
+
+  /* The left thumb can steer through the passive log. The right thumb has three fixed targets. */
+  .group-clubhouse[data-hud-layout] .space-studio {
+    --stick-size: clamp(80px, var(--clubhouse-view-height) * .23, 100px);
+    --jump-size: 58px;
+    --play-size: 50px;
+  }
+  .group-clubhouse[data-hud-layout] .space-studio__walk-dock .clubhouse-walk-joystick__base {
+    width: var(--stick-size);
+    left: var(--stick-origin-x, calc(var(--clubhouse-edge) + var(--stick-size) / 2 + 6px));
+    top: var(--stick-origin-y, calc(100% - var(--clubhouse-base) - var(--stick-size) / 2 - 6px));
+    background: #172e4252;
+    border: 2px solid #ffffffaa;
+  }
+  [data-hud-layout] .clubhouse-walk-joystick__thumb {
+    width: 44px;
+    background: #ffffffde;
+    box-shadow: var(--clubhouse-shadow);
+  }
+  [data-hud-layout] .room-chat:not(.room-chat--open) {
+    bottom: calc(var(--clubhouse-base) + var(--stick-size) + 24px);
+    width: min(305px, 36%);
+  }
+  [data-hud-layout] .room-chat:not(.room-chat--open) .room-chat__log {
+    display: grid;
+    justify-items: start;
+    gap: 2px;
+    font-size: 12px;
+    line-height: 1.35;
+  }
+  [data-hud-layout] .room-chat:not(.room-chat--open) .room-chat__log p {
+    margin: 0;
+    padding: 3px 7px;
+    -webkit-line-clamp: 1;
+  }
+
+  .group-clubhouse[data-hud-layout] .clubhouse-play-hud__bar {
+    justify-content: center;
+    padding-bottom: calc(var(--clubhouse-base) + 10px);
+  }
+  .group-clubhouse[data-hud-layout] .clubhouse-play-hud__dock {
+    flex-direction: row-reverse;
+  }
+  .clubhouse-play-hud__dock > .clubhouse-visit-anchor { order: -1; }
+  [data-hud-layout] .clubhouse-play-hud__play-target { display: contents; }
+  .clubhouse-play-hud__dock .nearby-media__buttons { gap: 0; }
+  .group-clubhouse[data-hud-layout] .clubhouse-play-hud__dock .clubhouse-tool {
+    min-width: 48px;
+    padding: 0 6px;
+    font-size: 11px;
+    line-height: 1.2;
+    gap: 3px;
+  }
+  .clubhouse-play-hud__dock .nearby-media__device:not([aria-busy=true]) { flex-direction: column; }
+  .clubhouse-play-hud__dock .nearby-media__device-label { font-size: inherit; text-align: center; }
+  .nearby-media__device[aria-pressed=false]:not([aria-busy=true]) .nearby-media__device-state { display: none; }
+  .clubhouse-play-hud__dock .nearby-media__device[aria-pressed=true] { flex-direction: row; }
+  .clubhouse-play-hud__dock .nearby-media__device-state { font-size: 10px; }
+
+  [data-hud-layout] .space-studio--clubhouse .space-studio__walk-dock .clubhouse-walk-jump {
+    right: calc(var(--clubhouse-edge) + 6px);
+    bottom: calc(var(--clubhouse-base) + 6px);
+    width: var(--jump-size);
+    height: var(--jump-size);
+    display: grid;
+    gap: 2px;
+    color: var(--clubhouse-on-highlight);
+    border: var(--clubhouse-outline);
+    background: var(--clubhouse-highlight);
+    box-shadow: var(--clubhouse-shadow);
+  }
+  [data-hud-layout] .clubhouse-walk-jump span { display: block; font: 750 11px/1.1 var(--font-sans); }
+  [data-hud-layout] .clubhouse-walk-jump svg { width: 21px; height: 21px; }
+  .clubhouse-play-tools {
+    position: absolute;
+    right: calc(var(--clubhouse-edge) + 10px);
+    bottom: calc(var(--clubhouse-base) + 10px);
+    width: calc(var(--play-size) + var(--jump-size) + 6px);
+    aspect-ratio: 1;
+    pointer-events: none;
+  }
+  .clubhouse-play-tools .clubhouse-play-tools__choices.clubhouse-surface { display: contents; }
+  .group-clubhouse[data-hud-layout] .clubhouse-play-tools__choices .clubhouse-tool {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: var(--play-size);
+    height: var(--play-size);
+    min-width: 0;
+    padding: 0;
+    border-radius: 50%;
+    box-shadow: var(--clubhouse-shadow);
+    border: var(--clubhouse-outline);
+    background: var(--clubhouse-surface);
+  }
+  .group-clubhouse[data-hud-layout] .clubhouse-play-tools__choices .clubhouse-play-tools__secondary:not(:only-child) {
+    inset: 0 max(0px, var(--clubhouse-cutout-right, 0px) - 10px) auto auto;
+  }
+  .group-clubhouse[data-hud-layout="b"] .clubhouse-play-tools__choices .clubhouse-tool,
+  [data-hud-layout="b"] .space-studio--clubhouse .space-studio__walk-dock .clubhouse-walk-jump {
+    border-radius: var(--clubhouse-control-radius);
+  }
+  .group-clubhouse[data-hud-layout] .room-canvas__shared-tools { bottom: calc(var(--clubhouse-base) + 138px); }
+
+  .space-studio__stage:has(.room-chat-sheet[open]) :is(
+    .clubhouse-play-hud__bar, .clubhouse-play-hud__identity, .clubhouse-music,
+    .space-studio__walk-dock, .christmas-progress, .room-canvas__play-interaction, .clubhouse-media-notices
+  ) { visibility: hidden; }
+}
+
+@media (pointer: coarse) and (max-height: 510px), (pointer: coarse) and (max-width: 510px) {
+  .group-clubhouse[data-hud-layout] .clubhouse-media-notices {
+    max-width: min(420px, 100% - 2 * var(--clubhouse-edge));
+  }
+  body:has(.group-clubhouse--expanded) .christmas-status-dialog {
+    --garland-height: 16px;
+    --board-padding: 12px;
+  }
+  .christmas-status-dialog .christmas-status-wreath { width: 30px; }
+  .christmas-status-dialog .ui-tabs__panel:not([hidden]) { padding-top: 8px; }
+  .christmas-status-dialog .christmas-status-gifts { padding: 10px; }
+  .christmas-status-dialog .christmas-status-board h3 { font-size: 15px; }
+  .christmas-status-dialog .christmas-status-gift-count { font-size: 13px; }
+  .christmas-status-dialog .christmas-status-gift-legend { margin-top: 6px; }
+  .christmas-status-dialog .christmas-status-gift-slots { margin-block: 8px; gap: 4px; }
+  .christmas-status-dialog .christmas-status-gift-slots li { min-height: 44px; }
+  .christmas-status-dialog .christmas-status-gift-slots img { width: 24px; margin: 0; }
+  .christmas-status-dialog .christmas-status-clue-button { min-height: 44px; }
+  .christmas-status-dialog .christmas-status-poster {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 10px 12px;
+    gap: 4px;
+  }
+  .christmas-status-poster :is(.christmas-status-card__header, .christmas-status-wanted-details, .christmas-status-hint) {
+    grid-column: 1 / -1;
+  }
+  .christmas-status-poster .christmas-status-wanted-portrait { width: 64px; }
+  .christmas-status-poster .christmas-status-clues li { padding: 2px 0; }
+  .christmas-status-poster .christmas-status-clue-button { padding-inline: 10px; }
+  .christmas-tree-dialog .christmas-tree-dialog__header { padding: 5px 12px; }
+  .christmas-tree-dialog .christmas-tree-dialog__header h2 { font-size: 15px; }
+  .christmas-tree-dialog .tree-editor .tree-panel { padding: 6px 10px 12px; }
+  .christmas-tree-dialog .tree-editor .tree-panel-tabs { margin-bottom: 6px; }
+  .christmas-tree-dialog .tree-editor[data-mode=edit] :is(.tree-panel-heading, hr) { display: none; }
+  .christmas-tree-dialog .tree-editor #tree-editor-panel-hint { margin: 0; font-size: 12px; }
+  .christmas-tree-dialog .tree-editor .tree-palette-title { margin: 6px 0; font-size: 12px; }
+  .christmas-tree-dialog .tree-editor .tree-stage-top { inset: 6px 8px auto; }
+  .christmas-tree-dialog .tree-editor .tree-stage-bottom { inset: auto 8px 6px; }
+  .christmas-tree-dialog .tree-editor :is(.tree-height-switch button, .tree-rotation button, .tree-find, .tree-save, .tree-action, #edit-note) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .christmas-tree-dialog .tree-editor .tree-height-switch button { padding: 4px; font-size: 11px; }
+}
+
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 510px) {
+  .christmas-status-dialog .christmas-status-gift-slots { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+  .christmas-status-dialog .christmas-status-gift-found { font-size: 11px; }
+  .christmas-status-dialog .christmas-status-gift-finders { font-size: 10px; }
+  .christmas-tree-dialog[open] {
+    width: calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    max-height: calc(100dvh - 16px - env(safe-area-inset-bottom));
+  }
+  .christmas-tree-dialog .tree-editor .tree-studio {
+    grid-template-columns: minmax(0, 1fr) clamp(208px, 36vw, 320px);
+    grid-template-rows: minmax(0, 1fr);
+    height: calc(100dvh - 76px - env(safe-area-inset-bottom));
+  }
+  .christmas-tree-dialog .tree-editor .tree-stage { height: 100%; }
+  .christmas-tree-dialog .tree-editor .tree-panel { overflow-y: auto; overscroll-behavior: contain; }
+  .christmas-tree-dialog .tree-editor .tree-palette { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  .christmas-tree-dialog .tree-editor .tree-swatch { min-height: 56px; padding: 4px 2px; }
+  .christmas-tree-dialog .tree-editor .tree-swatch img { height: 28px; width: 75%; }
+  .christmas-tree-dialog .tree-editor .tree-swatch span { font-size: 11px; }
+}
+
+@media (pointer: coarse) and (orientation: landscape) and (max-width: 660px) {
+  .christmas-tree-dialog .tree-editor .tree-height-switch { flex-direction: column; }
+}
+@media (pointer: coarse) and (max-height: 350px) {
+  body:has(.group-clubhouse--expanded) .christmas-status-dialog { --garland-height: 0px; }
+  .christmas-status-dialog .christmas-status-poster { padding-block: 6px; }
+  .christmas-status-dialog .christmas-status-poster::before { display: none; }
+  .christmas-status-dialog .christmas-status-clues li { padding: 1px 0; }
+}

@@ -426,7 +426,57 @@ test("device rejection leaves the other device active", async () => {
   await controller.toggleMicrophone();
   navigator.mediaDevices.getUserMedia.mockRejectedValue(new DOMException("denied", "NotAllowedError"));
   await controller.toggleCamera();
-  expect(controller.getState()).toMatchObject({ camera: false, cameraPending: false, microphone: true, error: expect.stringContaining("권한") });
+  expect(controller.getState()).toMatchObject({ camera: false, cameraPending: false, microphone: true, error: expect.stringContaining("권한"), errorDevice: "camera", errorPermissionDenied: true });
+  navigator.mediaDevices.getUserMedia.mockImplementationOnce(() => Promise.resolve(new MediaStream([track("video")])));
+  const retry = controller.toggleCamera();
+  expect(controller.getState()).toMatchObject({ error: null, errorDevice: null, errorPermissionDenied: false, cameraPending: true });
+  await retry;
+  expect(controller.getState()).toMatchObject({ camera: true, microphone: true, cameraPending: false });
+});
+
+test("resync immediately blocks both directions until a new roster and preserves only active devices", async () => {
+  const { controller, store, send, room, receive } = setup();
+  await controller.toggleCamera();
+  await controller.toggleMicrophone();
+  const [[camera], [mic]] = room.localParticipant.publishTrack.mock.calls;
+  send([peer]);
+  const { pub } = receive("video", "camera");
+  store.setStatus("syncing");
+  expect(controller.getState().paused).toBe(true);
+  expect(pub.isEnabled).toBe(false);
+  expect(room.localParticipant.setTrackSubscriptionPermissions).toHaveBeenLastCalledWith(false, []);
+  expect(camera.enabled).toBe(false);
+  expect(mic.enabled).toBe(false);
+  await controller.toggleMicrophone();
+  store.apply(snapshot());
+  expect(camera.enabled).toBe(false);
+  expect(send(undefined)).toBe("resync");
+  expect(camera.enabled).toBe(false);
+  send([peer]);
+  expect(camera.enabled).toBe(true);
+  expect(pub.isEnabled).toBe(true);
+  expect(camera.stop).not.toHaveBeenCalled();
+  expect(mic.stop).toHaveBeenCalledTimes(1);
+  expect(room.disconnect).not.toHaveBeenCalled();
+  expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(2);
+  expect(controller.getState()).toMatchObject({ camera: true, microphone: false, paused: false });
+});
+
+test.each(["timeout", "reconnecting", "disabled"])("resync ends capture on %s and never silently reopens devices", async reason => {
+  const { controller, store, send, room } = setup();
+  await controller.toggleCamera();
+  const [[camera]] = room.localParticipant.publishTrack.mock.calls;
+  send([peer]);
+  store.setStatus("syncing");
+  if (reason === "timeout") jest.advanceTimersByTime(6000);
+  if (reason === "reconnecting") store.setStatus("reconnecting");
+  if (reason === "disabled") store.apply(snapshot({ nearbyMedia: false }));
+  expect(camera.stop).toHaveBeenCalledTimes(1);
+  expect(room.disconnect).toHaveBeenCalledTimes(1);
+  store.apply(snapshot());
+  send([peer]);
+  expect(controller.getState().camera).toBe(false);
+  expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(1);
 });
 
 test("a late list blocks both directions at two seconds and resumes only fresh peers on the original devices", async () => {
@@ -620,4 +670,82 @@ test("private lists reject old sequence, epoch, generation, room and layout whil
   expect(send([], { mediaSeq: 11, controlSeq: 2 })).toBe("resync");
   store.clear();
   expect(store.getNearbyMedia()).toBeNull();
+});
+
+test("a failed join offers a retry for the requested device and releases the capture", async () => {
+  const { controller, command } = setup();
+  const camera = track("video");
+  navigator.mediaDevices.getUserMedia.mockResolvedValueOnce(new MediaStream([camera]));
+  command.mockRejectedValueOnce(new Error("offline"));
+  await controller.toggleCamera();
+  expect(camera.stop).toHaveBeenCalledTimes(1);
+  expect(controller.getState()).toMatchObject({ camera: false, cameraPending: false, errorDevice: "camera" });
+  expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(1);
+  await controller.toggleCamera();
+  expect(controller.getState()).toMatchObject({ camera: true, error: null, errorDevice: null });
+});
+
+test("an automatic listener join failure never offers to turn on a device", async () => {
+  const { controller, command, send } = setup();
+  command.mockRejectedValueOnce(new Error("offline"));
+  send([peer]);
+  await flush();
+  expect(controller.getState()).toMatchObject({ error: expect.any(String), errorDevice: null });
+  expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+});
+
+test("conversation volume multiplies distance attenuation, survives movement and is restored", async () => {
+  const { controller, receive, send } = setup({ participants: [actor("1", 0), actor("2", 11.5)] });
+  send([peer]);
+  await flush();
+  receive("audio", "microphone");
+  const audio = HTMLMediaElement.prototype.play.mock.contexts.at(-1);
+  controller.setConversationVolume(40);
+  expect(audio.volume).toBeCloseTo(0.25);
+  controller.onLocalMove({ x: 9, y: 0, z: 0 });
+  expect(audio.volume).toBeCloseTo(0.4);
+  controller.setConversationVolume(0);
+  expect(audio.volume).toBe(0);
+  expect(audio.muted).toBe(true);
+  expect(setup().controller.getState().conversationVolume).toBe(0);
+});
+
+test("microphone volume adjusts the published signal and tears down with the microphone", async () => {
+  const originalContext = window.AudioContext;
+  const output = track("audio");
+  const input = track("audio");
+  const inputNode = { connect: jest.fn(), disconnect: jest.fn() };
+  const gain = { connect: jest.fn(), gain: { value: 1 } };
+  const context = { state: "running", createGain: () => gain, createMediaStreamSource: () => inputNode,
+    createMediaStreamDestination: () => ({ stream: new MediaStream([output]) }), close: jest.fn().mockResolvedValue() };
+  window.AudioContext = jest.fn(() => context);
+  try {
+    const { controller, room } = setup();
+    controller.setMicrophoneVolume(50);
+    expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+    navigator.mediaDevices.getUserMedia.mockResolvedValueOnce(new MediaStream([input]));
+    await controller.toggleMicrophone();
+    expect(room.localParticipant.publishTrack).toHaveBeenCalledWith(output, { source: "microphone" });
+    expect(gain.gain.value).toBe(0.5);
+    controller.setMicrophoneVolume(20);
+    expect(gain.gain.value).toBe(0.2);
+    await controller.toggleMicrophone();
+    expect(input.stop).toHaveBeenCalled();
+    expect(output.stop).toHaveBeenCalled();
+    expect(context.close).toHaveBeenCalledTimes(1);
+  } finally {
+    if (originalContext) window.AudioContext = originalContext;
+    else delete window.AudioContext;
+  }
+});
+
+test("never publishes unattenuated input when the selected microphone gain cannot be applied", async () => {
+  const { controller, room } = setup();
+  const input = track("audio");
+  navigator.mediaDevices.getUserMedia.mockResolvedValueOnce(new MediaStream([input]));
+  controller.setMicrophoneVolume(0);
+  await controller.toggleMicrophone();
+  expect(input.stop).toHaveBeenCalled();
+  expect(room.localParticipant.publishTrack).not.toHaveBeenCalled();
+  expect(controller.getState()).toMatchObject({ microphone: false, errorDevice: "microphone" });
 });

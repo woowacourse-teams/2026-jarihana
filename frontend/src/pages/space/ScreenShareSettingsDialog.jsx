@@ -25,16 +25,17 @@ function SettingChoices({ label, name, values, unit, value, onChange, action }) 
 export function ScreenShareSettingsDialog({ onClose, onShare }) {
   const [height, setHeight] = useState(720);
   const [frameRate, setFrameRate] = useState(30);
-  const [audio, setAudio] = useState(false);
+  const [audio, setAudio] = useState(true);
 
   return (
-    <Modal open title="화면 공유 설정" panelClassName="screen-share-settings" closeAction="space_screen_share_settings_close" onClose={onClose}>
+    <Modal open title="화면 공유 설정" panelClassName="screen-share-settings clubhouse-dialog" closeAction="space_screen_share_settings_close" onClose={onClose}>
       <form className="screen-share-settings__form" data-ph-capture-attribute-action="space_screen_share_settings_submit"
         onSubmit={(event) => { event.preventDefault(); onShare({ height, frameRate, audio }); }}>
         <SettingChoices label="화질" name="resolution" values={[720, 1080]} unit="p" value={height} onChange={setHeight}
           action="space_screen_share_resolution_change" />
         <SettingChoices label="프레임" name="frameRate" values={[15, 30, 60]} unit=" fps" value={frameRate} onChange={setFrameRate}
           action="space_screen_share_frame_rate_change" />
+        <p className="screen-share-settings__hint">실제 화질과 프레임은 공유 대상과 네트워크 상태에 따라 낮아질 수 있어요.</p>
         <label className="screen-share-settings__audio">
           <span className="screen-share-settings__audio-icon"><Volume2 size={19} aria-hidden="true" /></span>
           <span className="screen-share-settings__audio-copy">

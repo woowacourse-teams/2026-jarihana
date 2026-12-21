@@ -44,6 +44,35 @@ class YoutubeMusicClientTest {
         server.verify();
     }
 
+    @Test
+    void readsTitleAndDurationTogetherAndKeepsUnicodeIntact() {
+        // Given
+        String title = "가".repeat(79) + "🎵끝";
+        String response = video("PT3M25S", "true").replace("\"contentDetails\"", "\"snippet\":{\"title\":\"" + title + "\"},\"contentDetails\"");
+        server.expect(queryParam("part", "contentDetails,status,snippet"))
+                .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
+
+        // When
+        var result = client.findPlayableVideo(VIDEO_ID).orElseThrow();
+
+        // Then
+        assertThat(result.title()).isEqualTo("가".repeat(79));
+        assertThat(result.duration()).isEqualTo(Duration.ofSeconds(205));
+        server.verify();
+    }
+
+    @Test
+    void missingTitleDoesNotSaveUnverifiedMetadata() {
+        // Given
+        server.expect(queryParam("id", VIDEO_ID)).andRespond(withSuccess(video("PT3M25S", "true"), MediaType.APPLICATION_JSON));
+
+        // When / Then
+        assertThatThrownBy(() -> client.findPlayableVideo(VIDEO_ID)).isInstanceOf(BusinessException.class)
+                .extracting(exception -> ((BusinessException) exception).getErrorCode())
+                .isEqualTo(ErrorCode.GROUP_MUSIC_VERIFICATION_UNAVAILABLE);
+        server.verify();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
             "{\"items\":[]}",

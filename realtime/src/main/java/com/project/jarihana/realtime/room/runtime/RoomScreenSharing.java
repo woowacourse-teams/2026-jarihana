@@ -29,7 +29,8 @@ final class RoomScreenSharing {
 
     static boolean supports(String action) {
         return switch (action) {
-            case "START_SCREEN_SHARE", "WATCH_SCREEN_SHARE", "STOP_SCREEN_SHARE" -> true;
+            case "START_SCREEN_SHARE", "WATCH_SCREEN_SHARE", "STOP_SCREEN_SHARE",
+                    "START_YOUTUBE_WATCH", "UPDATE_YOUTUBE_WATCH" -> true;
             default -> false;
         };
     }
@@ -40,9 +41,10 @@ final class RoomScreenSharing {
         if (!(watching ? canWatch(actor.role()) : isMember(actor.role()))) {
             throw new RuleViolation("SCREEN_SHARE_FORBIDDEN");
         }
-        if (action.equals("START_SCREEN_SHARE")) {
+        boolean youtube = action.equals("START_YOUTUBE_WATCH");
+        if (action.equals("START_SCREEN_SHARE") || youtube) {
             String assetId = Values.text(payload, "assetId");
-            Integer seatSlot = payload.containsKey("seatSlot") ? Values.slot(payload, "seatSlot") : null;
+            Integer seatSlot = !youtube && payload.containsKey("seatSlot") ? Values.slot(payload, "seatSlot") : null;
             if (seatSlot != null) {
                 if (!room.occupiesSeat(actor.memberId(), assetId, seatSlot)) throw new RuleViolation("SCREEN_SHARE_FORBIDDEN");
             } else if (!room.layout().asset(assetId, "screenShare").reachable(actor.position())) {
@@ -52,6 +54,12 @@ final class RoomScreenSharing {
                 if (active.presenterMemberId().equals(actor.memberId()) || (seatSlot == null && active.seatSlot() == null)) {
                     throw new RuleViolation("SCREEN_SHARE_BUSY");
                 }
+            }
+            if (youtube) {
+                String videoId = Values.text(payload, "videoId");
+                if (!videoId.matches("[A-Za-z0-9_-]{11}")) throw new RuleViolation("INVALID_MESSAGE");
+                room.put(ScreenShare.youtube(assetId, actor.memberId(), videoId, now));
+                return Map.of();
             }
             ScreenShare share = ScreenShare.reserve(assetId, seatSlot, actor.memberId(), now);
             var data = media.grant(environment, room.roomId(), share.shareId(), actor.memberId(), true);
@@ -67,6 +75,16 @@ final class RoomScreenSharing {
             finish(share);
             return Map.of();
         }
+        if (action.equals("UPDATE_YOUTUBE_WATCH")) {
+            if (share.youtube() == null) throw new RuleViolation("SCREEN_SHARE_NOT_FOUND");
+            double position = Values.number(payload, "positionSeconds");
+            if (position < 0 || !(payload.get("playing") instanceof Boolean playing)) {
+                throw new RuleViolation("INVALID_MESSAGE");
+            }
+            room.put(share.withYoutubePlayback(playing, position, now));
+            return Map.of();
+        }
+        if (share.youtube() != null) throw new RuleViolation("SCREEN_SHARE_NOT_FOUND");
         if (!share.live()) throw new RuleViolation("SCREEN_SHARE_NOT_LIVE");
         if (share.presenterMemberId().equals(actor.memberId())) throw new RuleViolation("SCREEN_SHARE_FORBIDDEN");
         var data = media.grant(environment, room.roomId(), share.shareId(), actor.memberId(), false);
@@ -85,7 +103,7 @@ final class RoomScreenSharing {
     boolean mayReplay(Object shareId, ParticipantState actor) {
         if (!(shareId instanceof String id)) return false;
         ScreenShare share = room.screenShare(id);
-        if (share == null) return false;
+        if (share == null || share.youtube() != null) return false;
         return share.presenterMemberId().equals(actor.memberId())
                 ? isMember(actor.role())
                 : canWatch(actor.role()) && viewersByShare.get(id).contains(actor.memberId());
@@ -106,7 +124,7 @@ final class RoomScreenSharing {
             if (share.presenterMemberId().equals(memberId)) {
                 finish(share);
                 changed = true;
-            } else if (!keepViewing && viewersByShare.get(share.shareId()).remove(memberId)) {
+            } else if (share.youtube() == null && !keepViewing && viewersByShare.get(share.shareId()).remove(memberId)) {
                 media.remove(environment, room.roomId(), share.shareId(), memberId);
             }
         }
@@ -138,6 +156,7 @@ final class RoomScreenSharing {
             if ("participant_joined".equals(event)) media.close(environment, room.roomId(), shareId);
             return false;
         }
+        if (share.youtube() != null) return false;
         if (unavailable(share, now) || "room_finished".equals(event)) {
             finish(share);
             return true;
@@ -162,11 +181,13 @@ final class RoomScreenSharing {
     private void finish(ScreenShare share) {
         room.removeScreenShare(share.shareId());
         viewersByShare.remove(share.shareId());
-        media.close(environment, room.roomId(), share.shareId());
+        if (share.youtube() == null) media.close(environment, room.roomId(), share.shareId());
     }
 
     synchronized void shutdown() {
         stopped = true;
-        for (ScreenShare share : room.screenShares()) media.close(environment, room.roomId(), share.shareId());
+        for (ScreenShare share : room.screenShares()) {
+            if (share.youtube() == null) media.close(environment, room.roomId(), share.shareId());
+        }
     }
 }

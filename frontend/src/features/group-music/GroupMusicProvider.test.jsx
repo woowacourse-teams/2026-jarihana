@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useAuth } from "../auth/index.js";
 import { advanceMusicPlayback, enqueueGroupMusic, fetchGroupMusic, saveMusicPlayback, skipGroupMusic } from "./api.js";
 import { loadYoutubeApi } from "./youtubeApi.js";
-import { GroupMusicHeaderSlot, GroupMusicProvider, musicGroupId, useGroupMusic } from "./GroupMusicProvider.jsx";
+import { GroupMusicHeaderSlot, GroupMusicHeroSlot, GroupMusicProvider, musicGroupId, useGroupMusic } from "./GroupMusicProvider.jsx";
 let mockPath = "/groups/41";
 jest.mock("react-router", () => ({ useLocation: () => ({ pathname: mockPath }) }));
 jest.mock("../auth/index.js", () => ({ useAuth: jest.fn() }));
@@ -23,9 +23,9 @@ function Consumer() {
   const { openMusic, muted, toggleMuted } = useGroupMusic();
   return <><button onClick={openMusic}>스피커 열기</button><button onClick={toggleMuted} aria-pressed={muted}>아지트 음소거</button></>;
 }
-function setup() {
+function setup({ hero = false } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const tree = () => <QueryClientProvider client={client}><GroupMusicProvider><header aria-label="사이트 헤더"><GroupMusicHeaderSlot /></header><Consumer /></GroupMusicProvider></QueryClientProvider>;
+  const tree = () => <QueryClientProvider client={client}><GroupMusicProvider><header aria-label="사이트 헤더"><GroupMusicHeaderSlot /></header>{hero && <section aria-label="모임 아지트 미리보기"><GroupMusicHeroSlot /></section>}<Consumer /></GroupMusicProvider></QueryClientProvider>;
   const view = render(tree());
   return { ...view, client, refresh: () => view.rerender(tree()), refetch: () => client.refetchQueries({ queryKey: ["group-music"] }) };
 }
@@ -123,7 +123,8 @@ test("autoplay blocked requires a local listen action that first rejoins the roo
   fetchGroupMusic.mockResolvedValue(snapshot({ serverTime: "2026-11-09T05:00:30Z" }));
   await act(async () => { await view.refetch(); });
   expect(player.playVideo).not.toHaveBeenCalled();
-  fireEvent.click(within(screen.getByRole("banner", { name: "사이트 헤더" })).getByRole("button", { name: "눌러서 함께 듣기" }));
+  const panel = screen.getByRole("complementary", { name: "우리 모임 음악" });
+  fireEvent.click(within(panel).getByRole("button", { name: "눌러서 함께 듣기" }));
   expect(player.actual.time).toBeGreaterThanOrEqual(35); expect(player.playVideo).toHaveBeenCalledTimes(1);
   expect(saveMusicPlayback).not.toHaveBeenCalled();
   act(() => player.options.events.onStateChange({ data: 1, target: player }));
@@ -290,15 +291,15 @@ test("an offscreen video waits to start and resumes from the shared position whe
   }
 });
 
-test("poll errors preserve the same mounted player and dirty settings", async () => {
+test("poll errors preserve the same mounted player and draft link", async () => {
   const view = setup(); await loaded(); openQueue(); const frame = screen.getByTitle("실제 유튜브 플레이어");
   fireEvent.click(screen.getByRole("button", { name: "곡 추가" }));
-  fireEvent.change(screen.getByLabelText("곡 이름"), { target: { value: "미저장 설정 초안" } });
+  fireEvent.change(screen.getByLabelText("유튜브 링크"), { target: { value: "https://youtu.be/draft" } });
   fetchGroupMusic.mockRejectedValue({ status: 503 });
   await act(async () => { await view.refetch(); });
   expect(await screen.findByText(/실시간 연결을 복구/)).toBeInTheDocument();
   expect(screen.getByTitle("실제 유튜브 플레이어")).toBe(frame);
-  expect(screen.getByLabelText("곡 이름")).toHaveValue("미저장 설정 초안");
+  expect(screen.getByLabelText("유튜브 링크")).toHaveValue("https://youtu.be/draft");
 });
 test("stale poll response cannot overwrite a newer playback command", async () => {
   const view = setup(); await loaded(); openQueue();
@@ -319,11 +320,12 @@ test("an ordinary member can append without changing the current track, and sees
   expect(screen.queryByLabelText("유튜브 링크")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "곡 추가" }));
   fireEvent.change(screen.getByLabelText("유튜브 링크"), { target: { value: url } });
-  fireEvent.change(screen.getByLabelText("곡 이름"), { target: { value: track.title } });
-  fireEvent.click(screen.getByRole("button", { name: "대기열에 추가" }));
+  expect(screen.queryByLabelText("곡 이름")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "곡 추가" }));
   const next = screen.getByRole("region", { name: "다음 곡" });
   expect(await within(next).findByText(track.title)).toBeInTheDocument();
-  expect(enqueueGroupMusic).toHaveBeenCalledWith("41", { title: track.title, url });
+  expect(enqueueGroupMusic).toHaveBeenCalledWith("41", url);
+  expect(screen.getByRole("button", { name: "곡 추가" })).toHaveFocus();
   expect(currentPlayer.destroy).not.toHaveBeenCalled();
   server = { ...server, music: { ...music, title: track.title, url, currentQueueId: track.id, queue: [] }, revision: 4,
     playback: { ...server.playback, revision: 4 } };
@@ -333,15 +335,13 @@ test("an ordinary member can append without changing the current track, and sees
   expect(currentPlayer.destroy).toHaveBeenCalledTimes(1);
 });
 
-test("an unsuccessful member append keeps both fields for a retry", async () => {
+test("an unsuccessful member append keeps the link for a retry", async () => {
   enqueueGroupMusic.mockRejectedValueOnce({ status: 503 });
   setup(); await loaded(); openQueue();
   fireEvent.click(screen.getByRole("button", { name: "곡 추가" }));
   fireEvent.change(screen.getByLabelText("유튜브 링크"), { target: { value: "https://youtu.be/abcdefghijk" } });
-  fireEvent.change(screen.getByLabelText("곡 이름"), { target: { value: "다시 추가할 곡" } });
-  fireEvent.click(screen.getByRole("button", { name: "대기열에 추가" }));
+  fireEvent.click(screen.getByRole("button", { name: "곡 추가" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("곡을 추가하지 못했어요.");
-  expect(screen.getByLabelText("곡 이름")).toHaveValue("다시 추가할 곡");
   expect(screen.getByLabelText("유튜브 링크")).toHaveValue("https://youtu.be/abcdefghijk");
 });
 test("visitor explicitly opening unset music sees an empty state with no settings", async () => {
@@ -398,12 +398,11 @@ test.each([5, 153])("local playback error %s never skips the shared queue", asyn
 test("playlist-only enqueue stays in the draft and shows a video-link instruction", async () => {
   setup(); await loaded(); openQueue();
   fireEvent.click(screen.getByRole("button", { name: "곡 추가" }));
-  fireEvent.change(screen.getByLabelText("곡 이름"), { target: { value: "재즈 목록" } });
   fireEvent.change(screen.getByLabelText("유튜브 링크"), { target: { value: music.url } });
-  fireEvent.click(screen.getByRole("button", { name: "대기열에 추가" }));
+  fireEvent.click(screen.getByRole("button", { name: "곡 추가" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("유튜브 영상 링크");
   expect(enqueueGroupMusic).not.toHaveBeenCalled();
-  expect(screen.getByLabelText("곡 이름")).toHaveValue("재즈 목록");
+  expect(screen.getByLabelText("유튜브 링크")).toHaveValue(music.url);
 });
 test("advance CAS conflict refreshes the room instead of displaying an error loop", async () => {
   advanceMusicPlayback.mockRejectedValue({ status: 409 }); setup(); const p = await loaded();
@@ -481,4 +480,77 @@ test("leader can pause the room before the local YouTube iframe becomes ready", 
   await waitFor(() => expect(saveMusicPlayback).toHaveBeenCalledTimes(1));
   expect(saveMusicPlayback.mock.calls[0][1]).toMatchObject({ state: "PAUSED", expectedRevision: 3 });
   expect(await screen.findByRole("button", { name: "모두 재생" })).toBeEnabled();
+});
+
+test("the group hero shows an inert preview of the one player instead of a header control", async () => {
+  fetchGroupMusic.mockResolvedValue(snapshot({ music: { ...music, title: "Playlist" } }));
+  setup({ hero: true });
+  const hero = within(screen.getByRole("region", { name: "모임 아지트 미리보기" }));
+  const frame = await screen.findByTitle("실제 유튜브 플레이어");
+  const toggle = hero.getByRole("button", { name: "모임 음악 · 대기열 열기" });
+  expect(frame.parentElement).toHaveAttribute("inert");
+  expect(toggle.querySelector(".group-music__hero-art")).not.toBeNull();
+  expect(toggle.querySelector("svg.lucide-music")).toBeNull();
+  expect(screen.queryByText("Playlist")).toBeNull();
+  expect(within(screen.getByRole("banner")).queryByRole("button", { name: /대기열/ })).toBeNull();
+  fireEvent.click(toggle);
+  expect(screen.getByRole("complementary", { name: "우리 모임 음악" })).toBeVisible();
+  expect(screen.getByTitle("실제 유튜브 플레이어")).toBe(frame);
+  fireEvent.keyDown(toggle, { key: "Escape" });
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+});
+
+test("a group detail keeps the same song playing when the hero scrolls offscreen", async () => {
+  let notifyVisibility;
+  global.IntersectionObserver = class {
+    constructor(callback) { notifyVisibility = callback; }
+    observe() {}
+    disconnect() {}
+  };
+  setup({ hero: true });
+  const frame = await screen.findByTitle("실제 유튜브 플레이어");
+  await waitFor(() => expect(players).toHaveLength(1));
+  const player = players[0];
+  expect(player.actual.state).toBe(2);
+  act(() => notifyVisibility([{ intersectionRatio: 1 }]));
+  expect(player.actual.state).toBe(1);
+
+  act(() => notifyVisibility([{ intersectionRatio: 0 }]));
+  expect(player.actual.state).toBe(1);
+  expect(player.pauseVideo).not.toHaveBeenCalled();
+  expect(screen.getByTitle("실제 유튜브 플레이어")).toBe(frame);
+  expect(saveMusicPlayback).not.toHaveBeenCalled();
+});
+
+test("the hero keeps queued tracks playing while scrolled away but still pauses a hidden tab", async () => {
+  let notifyVisibility;
+  global.IntersectionObserver = class {
+    constructor(callback) { notifyVisibility = callback; }
+    observe() {}
+    disconnect() {}
+  };
+  const view = setup({ hero: true });
+  await screen.findByTitle("실제 유튜브 플레이어");
+  act(() => notifyVisibility([{ intersectionRatio: 1 }]));
+  act(() => notifyVisibility([{ intersectionRatio: 0 }]));
+  fetchGroupMusic.mockResolvedValue(snapshot({
+    music: { ...music, currentQueueId: "another-track", url: "https://youtu.be/lmnopqrstuv" },
+    playback: { ...snapshot().playback, revision: 4 }
+  }));
+  await act(async () => { await view.refetch(); });
+  await waitFor(() => expect(players).toHaveLength(2));
+  const player = players[1];
+  await waitFor(() => expect(player.actual.state).toBe(1));
+
+  const hidden = jest.spyOn(document, "hidden", "get");
+  try {
+    hidden.mockReturnValue(true);
+    fireEvent(document, new Event("visibilitychange"));
+    expect(player.actual.state).toBe(2);
+    hidden.mockReturnValue(false);
+    fireEvent(document, new Event("visibilitychange"));
+    expect(player.actual.state).toBe(1);
+  } finally {
+    hidden.mockRestore();
+  }
 });

@@ -1,0 +1,284 @@
+.group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction {
+  top: auto;
+  bottom: calc(var(--clubhouse-base) + var(--prompt-clearance, 108px));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(38rem, 100% - 28px);
+  font-size: 15px;
+  letter-spacing: -.025em;
+  word-break: keep-all;
+}
+
+.group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction :is(.space-studio__interaction-prompt, .space-studio__interaction-choices > :where(button)),
+.group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction .clubhouse-visit-anchor[data-hint] > .space-studio__interaction-prompt {
+  border-color: var(--clubhouse-accent);
+}
+
+.group-clubhouse[data-hud-layout] .space-studio .room-canvas__primary-action {
+  position: relative;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 7px 16px 7px 8px;
+  border: var(--clubhouse-outline);
+  border-radius: var(--clubhouse-radius);
+  background: var(--clubhouse-highlight);
+  color: var(--clubhouse-on-highlight);
+  box-shadow: var(--clubhouse-shadow);
+  font: var(--clubhouse-weight) 15px/1.4 "Apple SD Gothic Neo", var(--font-sans);
+  letter-spacing: inherit;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.group-clubhouse[data-hud-layout] .space-studio .room-canvas__primary-action {
+  position: absolute;
+  bottom: calc(var(--clubhouse-base) + 174px);
+  right: var(--clubhouse-edge);
+  padding-inline: 14px;
+}
+
+/* Blank-canvas click and tap handle the default action. Keep a Tab stop for keyboard users. */
+.group-clubhouse[data-hud-layout] .room-canvas__primary-action--desktop:not(:focus-visible) {
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+
+.group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction :is(kbd, .room-canvas__tap) {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--clubhouse-on-highlight);
+  color: var(--clubhouse-highlight);
+  font: 800 15px/30px system-ui;
+}
+
+.group-clubhouse[data-hud-layout] .room-canvas__play-interaction .space-studio__interaction-choices {
+  flex-wrap: wrap;
+  gap: 7px;
+  padding-top: 7px;
+  pointer-events: auto;
+}
+
+.group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction .space-studio__interaction-choices > button {
+  min-height: 44px;
+  padding: 6px 12px 6px 7px;
+  border-radius: var(--clubhouse-control-radius);
+  background: var(--clubhouse-surface);
+  color: var(--clubhouse-ink);
+  gap: 5px;
+  font: 700 14px/1.2 var(--font-sans);
+}
+
+.group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction .space-studio__interaction-choices > button:hover {
+  background: var(--clubhouse-highlight);
+  color: var(--clubhouse-on-highlight);
+}
+
+.group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction .space-studio__interaction-choices kbd {
+  width: 24px;
+  height: 24px;
+  font: inherit;
+}
+
+.group-clubhouse[data-hud-prompt="bubble"] .space-studio .room-canvas__play-interaction[data-anchored] {
+  top: clamp(calc(var(--clubhouse-top) + 110px), var(--interaction-y, 48%), 100% - var(--clubhouse-base) - var(--prompt-clearance, 108px));
+  left: clamp(86px, var(--interaction-x, 50%), 100% - 86px);
+  bottom: auto;
+  max-width: 164px;
+  transform: translate(-50%, -100%);
+}
+
+.group-clubhouse[data-hud-layout] .room-canvas__play-interaction[data-anchored]:has(+ .room-canvas__play-interaction) {
+  --prompt-clearance: 238px;
+}
+
+.group-clubhouse[data-hud-prompt="bubble"] .room-canvas__seat-pin:not([data-offscreen]) {
+  display: none;
+}
+
+.group-clubhouse[data-hud-prompt="bubble"] .room-canvas__play-interaction[data-anchored] .space-studio__interaction-prompt::before {
+  content: "";
+  position: absolute;
+  left: calc(50% - 6px);
+  bottom: -6px;
+  width: 12px;
+  height: 12px;
+  rotate: 45deg;
+  background: var(--clubhouse-highlight);
+}
+
+.group-clubhouse[data-hud-layout="c"] .room-canvas__play-interaction[data-anchored] .space-studio__interaction-prompt::before {
+  bottom: -8px;
+  border-right: var(--clubhouse-outline);
+  border-bottom: var(--clubhouse-outline);
+}
+
+.group-clubhouse[data-hud-layout="b"] .room-canvas__reticle[data-aimed="true"] {
+  left: var(--interaction-x, 50%);
+  top: var(--interaction-y, 50%);
+  width: 13px;
+  height: 13px;
+  background: var(--clubhouse-highlight);
+  border: 3px solid var(--clubhouse-surface);
+  box-shadow: 0 0 0 4px #ffffff59;
+  transform: none;
+}
+
+.group-clubhouse[data-hud-layout="b"] .space-studio .room-canvas__play-interaction :is(kbd, .room-canvas__tap) { border-radius: 9px; }
+.group-clubhouse[data-hud-layout="b"] .space-studio .room-canvas__play-interaction:has([data-anchored]) { bottom: calc(var(--clubhouse-base) + var(--prompt-clearance, 0px)); }
+.group-clubhouse[data-hud-layout="b"] .room-canvas__play-interaction .space-studio__interaction-actions { display: contents; }
+.group-clubhouse[data-hud-layout="b"] .room-canvas__play-interaction [data-anchored] { order: 1; }
+.group-clubhouse[data-hud-layout="b"] .space-studio .room-canvas__play-interaction [data-anchored] .space-studio__interaction-prompt {
+  min-height: 57px;
+  padding: 8px 19px 8px 9px;
+}
+
+.group-clubhouse[data-hud-layout="d"] .space-studio .room-canvas__play-interaction .space-studio__interaction-prompt {
+  min-height: 50px;
+  padding: 7px 18px 7px 9px;
+  gap: 12px;
+  border-radius: 28px;
+  color: var(--clubhouse-ink);
+  font: 800 16px var(--font-sans);
+}
+
+.group-clubhouse[data-hud-layout="d"] .space-studio .room-canvas__play-interaction .space-studio__interaction-prompt kbd {
+  width: 31px;
+  height: 31px;
+  font: inherit;
+  background: var(--clubhouse-ink);
+  color: white;
+}
+
+.group-clubhouse:is([data-hud-layout="c"], [data-hud-layout="d"]) .space-studio .room-canvas__play-interaction .space-studio__interaction-choices > button {
+  border-radius: 21px;
+  box-shadow: 0 3px #895e46;
+}
+
+.group-clubhouse:has(.clubhouse-desktop-play .clubhouse-play-tools__choices) .space-studio .room-canvas__play-interaction {
+  --prompt-clearance: 174px;
+}
+
+@media (max-width: 860px) {
+  .group-clubhouse[data-hud-layout="b"] .space-studio .room-canvas__play-interaction:has([data-anchored]) {
+    bottom: calc(var(--clubhouse-base) + 86px);
+  }
+  .group-clubhouse[data-hud-layout="d"] .space-studio .room-canvas__play-interaction {
+    bottom: calc(var(--clubhouse-base) + 155px);
+  }
+  .group-clubhouse[data-hud-layout="d"] .space-studio .room-canvas__play-interaction:has(.space-studio__interaction-poses) {
+    bottom: calc(var(--clubhouse-base) + 205px);
+  }
+
+  .group-clubhouse[data-hud-layout="d"] .space-studio .room-canvas__play-interaction .space-studio__interaction-prompt { padding: 10px 18px; }
+}
+
+.room-canvas__tap {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  pointer-events: none;
+}
+
+@media (pointer: coarse) {
+  .group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction .room-canvas__tap {
+    width: 26px;
+    height: 26px;
+    margin-left: -4px;
+  }
+  .group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction .space-studio__interaction-prompt:has(.room-canvas__tap) {
+    gap: 6px;
+    min-height: 44px;
+    padding: 5px 12px;
+  }
+  .group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction :is(.space-studio__interaction-prompt, .space-studio__interaction-choices > button),
+  .group-clubhouse[data-hud-layout] .space-studio .room-canvas__primary-action {
+    font-size: 13px;
+  }
+  .group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction .space-studio__interaction-prompt { padding: 6px 12px; }
+  .group-clubhouse[data-hud-layout="b"] .space-studio .room-canvas__play-interaction [data-anchored] .space-studio__interaction-prompt { padding: 8px 14px; }
+  .group-clubhouse[data-hud-layout="d"] .space-studio .room-canvas__play-interaction .space-studio__interaction-prompt {
+    min-height: 44px;
+    padding: 4px 10px;
+  }
+  .group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction .space-studio__interaction-choices > button { padding-inline: 12px; }
+  .group-clubhouse[data-hud-layout] .room-canvas__play-interaction .space-studio__interaction-choices { padding: 7px 4px; }
+}
+@media (max-height: 510px), (max-width: 510px) and (orientation: portrait) and (pointer: coarse) {
+  .group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction,
+  .group-clubhouse[data-hud-layout="d"] .space-studio .room-canvas__play-interaction:has(.space-studio__interaction-poses) {
+    bottom: calc(var(--clubhouse-base) + 82px);
+  }
+  .group-clubhouse[data-hud-layout="b"] .space-studio .room-canvas__play-interaction:has([data-anchored]) {
+    bottom: calc(var(--clubhouse-base) + 77px);
+  }
+
+  /* Keep seated actions below the avatar and above the touch controls. */
+  .group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction:not([data-anchored]) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    max-width: min(38rem, 100% - 190px);
+  }
+  .group-clubhouse[data-hud-layout] .room-canvas__play-interaction .space-studio__interaction-actions {
+    display: contents;
+  }
+  .group-clubhouse[data-hud-layout="b"] .room-canvas__play-interaction [data-anchored] { order: 0; }
+  .group-clubhouse[data-hud-layout] .room-canvas__play-interaction .space-studio__interaction-choices {
+    flex-wrap: nowrap;
+    justify-content: safe center;
+    overflow-x: auto;
+    padding: 4px;
+  }
+  .group-clubhouse[data-hud-layout] .room-canvas__play-interaction .space-studio__interaction-choices > button {
+    flex: none;
+  }
+}
+
+.group-clubhouse[data-hud-layout="d"]:has(.clubhouse-desktop-play .clubhouse-play-tools__choices) .space-studio .room-canvas__play-interaction {
+  bottom: calc(var(--clubhouse-base) + 190px);
+}
+
+.group-clubhouse[data-hud-layout="e"] .space-studio .room-canvas__play-interaction .space-studio__interaction-prompt {
+  background: var(--clubhouse-surface);
+  color: var(--clubhouse-ink);
+  border-color: var(--clubhouse-accent);
+}
+.group-clubhouse[data-hud-layout="e"] .room-canvas__play-interaction[data-anchored] .space-studio__interaction-prompt::before {
+  bottom: -7px;
+  background: #102125;
+  border-right: 1px solid var(--clubhouse-accent);
+  border-bottom: 1px solid var(--clubhouse-accent);
+}
+.group-clubhouse[data-hud-layout="e"] .space-studio .room-canvas__play-interaction :is(kbd, .room-canvas__tap) {
+  background: var(--clubhouse-highlight);
+  color: var(--clubhouse-on-highlight);
+  border-radius: 9px;
+}
+.group-clubhouse[data-hud-layout="e"] .space-studio .room-canvas__play-interaction .space-studio__interaction-feedback {
+  background: var(--clubhouse-surface);
+  color: var(--clubhouse-ink);
+}
+
+/* Match the inset of the keyboard badge on its three visible edges. */
+@media (pointer: fine) {
+  .group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction .space-studio__interaction-prompt:has(> kbd) {
+    --prompt-inset: 5px;
+    --prompt-stroke: 1px;
+    --prompt-radius: min(18px, var(--clubhouse-radius, 12px));
+    min-height: 36px;
+    gap: 7px;
+    padding: var(--prompt-inset) 11px var(--prompt-inset) var(--prompt-inset);
+    border-width: var(--prompt-stroke);
+    border-radius: var(--prompt-radius);
+  }
+
+  .group-clubhouse[data-hud-layout] .space-studio .room-canvas__play-interaction .space-studio__interaction-prompt > kbd {
+    width: 24px;
+    height: 24px;
+    border-radius: max(0px, calc(var(--prompt-radius) - var(--prompt-inset) - var(--prompt-stroke)));
+    font: 800 12px/1 system-ui;
+  }
+}

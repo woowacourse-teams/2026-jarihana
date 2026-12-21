@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { clubhouseViewport } from "./clubhouseViewport.js";
 import { scaleRoomZoom } from "./roomCameraZoom";
 
 export function createRoomCameraControls(defaultCamera, element, { onChange, onZoom, onClick }) {
@@ -8,9 +9,20 @@ export function createRoomCameraControls(defaultCamera, element, { onChange, onZ
   let azimuth;
   let polar;
   let gesture;
+  const touches = new Map();
+  let multiTouch = false;
+
+  function localPoint(event) {
+    return clubhouseViewport(element).toLocal(event.clientX, event.clientY);
+  }
+
+  function touchPair() {
+    const [a, b] = touches.values();
+    return b && { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, distance: Math.hypot(a.x - b.x, a.y - b.y) };
+  }
 
   function panBy(dx, dy) {
-    const bounds = element.getBoundingClientRect();
+    const bounds = clubhouseViewport(element);
     if (!bounds.width || !bounds.height) return;
     const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
     const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
@@ -26,8 +38,8 @@ export function createRoomCameraControls(defaultCamera, element, { onChange, onZ
   }
 
   return {
-    hasGesture() { return gesture !== undefined; },
-    isDragging() { return gesture?.moved === true; },
+    hasGesture() { return multiTouch || gesture !== undefined; },
+    isDragging() { return multiTouch || gesture?.moved === true; },
     frame(center, nextCamera = defaultCamera) {
       camera = nextCamera;
       target.copy(center).add(pan);
@@ -59,26 +71,57 @@ export function createRoomCameraControls(defaultCamera, element, { onChange, onZ
       azimuth = undefined; polar = undefined; pan.set(0, 0, 0);
       const previous = gesture;
       gesture = undefined;
-      if (previous && element.hasPointerCapture(previous.id)) element.releasePointerCapture(previous.id);
+      const captured = new Set([...touches.keys(), ...(previous ? [previous.id] : [])]);
+      touches.clear();
+      multiTouch = false;
+      for (const id of captured) if (element.hasPointerCapture(id)) element.releasePointerCapture(id);
       element.style.cursor = "grab";
+    },
+    onTouchDown(event) {
+      if (event.pointerType !== "touch" || !touches.size && event.isPrimary === false) return false;
+      touches.set(event.pointerId, localPoint(event));
+      if (touches.size < 2 && !multiTouch) return false;
+      event.preventDefault();
+      gesture = undefined;
+      multiTouch = true;
+      for (const id of touches.keys()) element.setPointerCapture(id);
+      return true;
     },
     onDown(event, itemId) {
       if (gesture || ![0, 1, 2].includes(event.button)) return false;
       event.preventDefault();
-      gesture = { id: event.pointerId, x: event.clientX, y: event.clientY,
-        startX: event.clientX, startY: event.clientY, moved: false, itemId,
+      const { x, y } = localPoint(event);
+      gesture = { id: event.pointerId, x, y,
+        startX: x, startY: y, moved: false, itemId,
         pan: event.button !== 0 || event.shiftKey,
         click: event.button === 0 && !event.shiftKey };
       element.setPointerCapture(event.pointerId);
       return true;
     },
-    onMove(event) {
+    onMove(event, zoom) {
+      if (touches.has(event.pointerId)) {
+        const before = touchPair();
+        touches.set(event.pointerId, localPoint(event));
+        if (multiTouch) {
+          event.preventDefault();
+          const after = touchPair();
+          if (before && after) {
+            panBy(after.x - before.x, after.y - before.y);
+            element.setAttribute("data-ph-capture-attribute-action", "space_camera_pan");
+            const nextZoom = before.distance > 0 && after.distance > 0 ? scaleRoomZoom(zoom, after.distance / before.distance) : zoom;
+            if (nextZoom !== zoom) onZoom(nextZoom);
+            else onChange();
+          }
+          return true;
+        }
+      }
       if (!gesture || gesture.id !== event.pointerId) return false;
-      if (!gesture.moved && Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) < 5) return true;
-      const dx = event.clientX - gesture.x;
-      const dy = event.clientY - gesture.y;
+      const { x, y } = localPoint(event);
+      if (!gesture.moved && Math.hypot(x - gesture.startX, y - gesture.startY) < 5) return true;
+      const dx = x - gesture.x;
+      const dy = y - gesture.y;
       gesture.moved = true;
-      gesture.x = event.clientX; gesture.y = event.clientY;
+      gesture.x = x; gesture.y = y;
       if (gesture.pan) {
         panBy(dx, dy);
       } else {
@@ -91,6 +134,12 @@ export function createRoomCameraControls(defaultCamera, element, { onChange, onZ
       return true;
     },
     onUp(event) {
+      if (touches.delete(event.pointerId) && multiTouch) {
+        multiTouch = touches.size > 0;
+        if (element.hasPointerCapture(event.pointerId)) element.releasePointerCapture(event.pointerId);
+        element.style.cursor = "grab";
+        return true;
+      }
       if (!gesture || gesture.id !== event.pointerId) return false;
       const previous = gesture;
       gesture = undefined;

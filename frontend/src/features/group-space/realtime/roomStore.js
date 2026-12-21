@@ -3,6 +3,26 @@ import { screenSharesOf } from "./protocol.js";
 const EMPTY = Object.freeze({ participants: [], items: [], assets: {}, selfId: null, screenShares: screenSharesOf(null) });
 
 const INTERPOLATION_DELAY_MS = 150;
+const MOVE_INTERVAL_MS = 100;
+const MAX_EXTRAPOLATION_MS = 100;
+const MAX_SPEED_MPS = 9;
+
+function sameMotion(a, b) {
+  return a.locomotion === b.locomotion && a.yaw === b.yaw &&
+    a.position.x === b.position.x && a.position.y === b.position.y && a.position.z === b.position.z;
+}
+
+function extrapolate(previous, latest, ahead) {
+  if (!previous || previous.seat || latest.seat || latest.position.y !== previous.position.y ||
+    !["walking", "running"].includes(latest.locomotion) || previous.locomotion !== latest.locomotion) return latest;
+  const elapsed = latest.serverTime - previous.serverTime;
+  const dx = latest.position.x - previous.position.x;
+  const dz = latest.position.z - previous.position.z;
+  // A bunched delivery can imply a velocity much faster than the player actually moved.
+  if (elapsed <= 0 || Math.hypot(dx, dz) > MAX_SPEED_MPS * elapsed / 1000) return latest;
+  const ratio = Math.min(ahead, MAX_EXTRAPOLATION_MS) / elapsed;
+  return { ...latest, position: { x: latest.position.x + dx * ratio, y: latest.position.y, z: latest.position.z + dz * ratio } };
+}
 
 export function createRoomStore({ now = () => performance.now() } = {}) {
   let state = EMPTY;
@@ -45,11 +65,26 @@ export function createRoomStore({ now = () => performance.now() } = {}) {
   }
   function notify() { listeners.forEach((listener) => listener(state)); }
   function sample(actor, serverTime) {
-    const previous = samples.get(actor.memberId) ?? [];
-    const entry = { ...actor, serverTime };
-    if (previous.at(-1)?.serverTime === serverTime) previous[previous.length - 1] = entry;
-    else previous.push(entry);
-    samples.set(actor.memberId, previous.slice(-12));
+    const history = samples.get(actor.memberId) ?? [];
+    const last = history.at(-1);
+    const entry = { ...actor, serverTime: actor.movedAt ?? serverTime };
+    if (!last || actor.seat || last.seat || actor.moveSeq < last.moveSeq || entry.serverTime < last.serverTime) {
+      samples.set(actor.memberId, [entry]);
+      return;
+    }
+    // Full room updates can repeat a move or correct a position without a new MOVE (e.g. respawn).
+    if (actor.moveSeq === last.moveSeq && sameMotion(actor, last) &&
+        (actor.movedAt === undefined || actor.movedAt === last.movedAt)) {
+      history[history.length - 1] = { ...entry, serverTime: last.serverTime };
+      return;
+    }
+    if (actor.moveSeq !== undefined && actor.moveSeq === last.moveSeq) {
+      samples.set(actor.memberId, [entry]);
+      return;
+    }
+    if (entry.serverTime === last.serverTime) history.pop();
+    history.push(entry);
+    if (history.length > 12) history.shift();
   }
   function apply(message) {
     const snapshot = message.type === "ROOM_SNAPSHOT";
@@ -67,8 +102,13 @@ export function createRoomStore({ now = () => performance.now() } = {}) {
       if (message.controlSeq > state.controlSeq || message.layoutRevision !== state.layoutRevision) return "resync";
       const updates = new Map(message.participants.map((actor) => [actor.memberId, actor]));
       state = { ...state, type: message.type, frameSeq: message.frameSeq, serverTime: message.serverTime,
-        participants: state.participants.map((actor) => updates.has(actor.memberId) ? { ...actor, ...updates.get(actor.memberId) } : actor) };
-      state.participants.forEach((actor) => { if (updates.has(actor.memberId)) sample(actor, message.serverTime); });
+        participants: state.participants.map((actor) => {
+          const update = updates.get(actor.memberId);
+          if (!update || (update.moveSeq !== undefined && update.moveSeq <= actor.moveSeq)) return actor;
+          const next = { ...actor, ...update };
+          sample(next, message.serverTime);
+          return next;
+        }) };
     } else {
       if (!snapshot && message.controlSeq < state.controlSeq) return "stale";
       if (snapshot || message.layoutRevision !== state.layoutRevision) samples.clear();
@@ -101,10 +141,14 @@ export function createRoomStore({ now = () => performance.now() } = {}) {
     const history = samples.get(memberId);
     if (!history?.length) return null;
     const target = serverNow(time) - INTERPOLATION_DELAY_MS;
-    const after = history.find((entry) => entry.serverTime >= target) ?? history.at(-1);
+    const latest = history.at(-1);
+    if (target > latest.serverTime) return extrapolate(history.at(-2), latest, target - latest.serverTime);
+    const after = history.find((entry) => entry.serverTime >= target);
     const before = [...history].reverse().find((entry) => entry.serverTime <= target) ?? history[0];
     if (after === before || after.serverTime <= before.serverTime || after.seat || before.seat) return after;
-    const alpha = Math.max(0, Math.min(1, (target - before.serverTime) / (after.serverTime - before.serverTime)));
+    // Limit the first step after a pause without moving the preceding stop in time.
+    const start = before.locomotion === "idle" ? Math.max(before.serverTime, after.serverTime - MOVE_INTERVAL_MS) : before.serverTime;
+    const alpha = Math.max(0, Math.min(1, (target - start) / (after.serverTime - start)));
     const deltaYaw = Math.atan2(Math.sin(after.yaw - before.yaw), Math.cos(after.yaw - before.yaw));
     return { ...after, locomotion: alpha < 1 ? before.locomotion : after.locomotion, yaw: before.yaw + deltaYaw * alpha,
       position: Object.fromEntries(["x", "y", "z"].map((axis) => [axis, before.position[axis] + (after.position[axis] - before.position[axis]) * alpha])) };

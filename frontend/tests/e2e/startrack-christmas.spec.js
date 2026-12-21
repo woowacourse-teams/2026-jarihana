@@ -56,16 +56,22 @@ test("footsteps play on snow and stay silent inside the building", async ({ page
   await page.addInitScript(() => {
     window.footstepDurations = [];
     window.footstepAudioReady = false;
-    const decode = AudioContext.prototype.decodeAudioData;
-    AudioContext.prototype.decodeAudioData = async function (...args) {
-      const buffer = await decode.apply(this, args);
-      window.footstepAudioReady = true;
-      return buffer;
-    };
-    const start = AudioBufferSourceNode.prototype.start;
-    AudioBufferSourceNode.prototype.start = function (...args) {
-      if (this.context.state === "running") window.footstepDurations.push(this.buffer.duration);
-      return start.apply(this, args);
+    const prototype = HTMLMediaElement.prototype;
+    const isFootstep = (source) => source.endsWith("/omgaudio-footstep-snow.wav");
+    const source = Object.getOwnPropertyDescriptor(prototype, "src");
+    Object.defineProperty(prototype, "src", {
+      ...source,
+      set(value) {
+        if (isFootstep(value)) {
+          this.addEventListener("loadeddata", () => { window.footstepAudioReady = true; }, { once: true });
+        }
+        source.set.call(this, value);
+      }
+    });
+    const play = prototype.play;
+    prototype.play = function () {
+      if (isFootstep(this.src)) window.footstepDurations.push(this.duration);
+      return play.call(this);
     };
   });
   const { endpoint, fulfill } = await installChristmasSpace(page, {}, {
@@ -88,8 +94,7 @@ test("footsteps play on snow and stay silent inside the building", async ({ page
   await expect(guide).toBeVisible({ timeout: 75_000 });
   await page.keyboard.press("Escape");
   await expect(guide).toBeHidden();
-  const effects = page.getByRole("button", { name: "효과음 음소거" });
-  await expect(effects).toBeVisible({ timeout: 75_000 });
+  await page.getByRole("dialog", { name: "크리스마스 현황판" }).getByRole("button", { name: "닫기", exact: true }).click();
   const canvas = page.locator(".room-canvas[tabindex]");
   await canvas.focus();
   await canvas.press("Shift");
@@ -123,8 +128,14 @@ test("footsteps play on snow and stay silent inside the building", async ({ page
   } finally {
     await page.keyboard.up("s");
   }
-  await effects.press("Enter");
-  await expect(effects).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "메뉴 펼치기" }).click();
+  await page.getByRole("button", { name: "화면과 소리" }).click();
+  const settings = page.getByRole("dialog", { name: "화면과 소리" });
+  await settings.getByRole("button", { name: "소리와 통화" }).click();
+  const effects = settings.getByRole("switch", { name: "효과음" });
+  await effects.click();
+  await expect(effects).not.toBeChecked();
+  await settings.getByRole("button", { name: "닫기" }).click();
   await canvas.focus();
   const before = await durations();
   await walkFor("s", 650);
@@ -152,11 +163,22 @@ test.describe("mobile Christmas visit", () => {
     await guide.getByRole("button", { name: "현황판 보기" }).tap();
     const board = page.getByRole("dialog", { name: "크리스마스 현황판" });
     await board.getByRole("button", { name: "닫기", exact: true }).tap();
-    const back = page.getByRole("button", { name: "웹 상세로 돌아가기" });
+    const menu = page.getByRole("button", { name: "메뉴 펼치기" });
     const stick = page.getByRole("button", { name: "이동 조이스틱" });
     await expect(stick).toBeVisible({ timeout: 50_000 });
     await expect(header).toBeHidden();
-    await expect(back).toHaveCSS("width", "44px");
+    const progress = page.getByRole("group", { name: "크리스마스 이벤트 현황" });
+    const tree = page.getByRole("button", { name: /트리 꾸미기/ });
+    await expect(tree).toBeVisible();
+    for (const viewport of [{ width: 568, height: 320 }, { width: 844, height: 390 }]) {
+      await page.setViewportSize(viewport);
+      const strip = await progress.boundingBox();
+      expect((await tree.boundingBox()).y).toBeGreaterThan(strip.y + strip.height);
+      await tree.tap({ trial: true });
+    }
+    const menuBounds = await menu.boundingBox();
+    expect(menuBounds.width).toBeGreaterThanOrEqual(44);
+    expect(menuBounds.height).toBeGreaterThanOrEqual(44);
     await expect(page.getByRole("button", { name: "점프", exact: true })).toBeVisible();
     const { x, y, width, height } = await stick.boundingBox();
     const client = await page.context().newCDPSession(page);
@@ -166,8 +188,10 @@ test.describe("mobile Christmas visit", () => {
     const look = { x: x + width * 0.8, y: center.y, id: 2 };
     const touch = (type, touchPoints) => client.send("Input.dispatchTouchEvent", { type, touchPoints });
     const canvas = page.locator(".room-canvas canvas").first();
-    expect(await canvas.evaluate(element => document.elementFromPoint(innerWidth * 0.47, innerHeight / 2) === element))
-      .toBe(true);
+    await expect.poll(() => canvas.evaluate(element => {
+      const bounds = element.getBoundingClientRect();
+      return document.elementFromPoint(bounds.left + bounds.width * 0.7, bounds.top + bounds.height * 0.4) === element;
+    })).toBe(true);
     await canvas.evaluate((element) => {
       let captures = 0;
       element.addEventListener("gotpointercapture", () => { element.dataset.testLookCaptures = String(++captures); });
@@ -182,8 +206,13 @@ test.describe("mobile Christmas visit", () => {
     await expect(stick).toHaveAttribute("data-running", "");
     await touch("touchEnd", [look]);
 
-    const snow = page.getByRole("button", { name: "눈덩이 모드" });
+    const snow = page.getByRole("button", { name: "눈덩이", exact: true });
+    await expect(snow).toBeVisible();
     const box = await snow.boundingBox();
+    const jump = await page.getByRole("button", { name: "점프", exact: true }).boundingBox();
+    expect(box.x).toBeGreaterThan(width * 0.7);
+    expect(box.x + box.width).toBeLessThan(jump.x);
+    expect(box.width).toBeGreaterThanOrEqual(44);
     const finger = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 3 };
     await touch("touchStart", [ahead, finger]);
     await touch("touchMove", [ahead, { ...finger, x: finger.x - 12 }]);
@@ -194,10 +223,15 @@ test.describe("mobile Christmas visit", () => {
     await expect(stick).toHaveAttribute("data-active", "");
     await touch("touchStart", [ahead, finger]);
     await touch("touchEnd", [finger]);
-    await expect(snow).toHaveAttribute("aria-pressed", "true");
+    const throwing = page.getByRole("button", { name: "눈 던지기", exact: true });
+    await expect(throwing).toBeVisible();
+    expect(await throwing.boundingBox()).toEqual(box);
+    await expect(page.getByRole("button", { name: "맨손으로 돌아가기" })).toBeVisible();
     await touch("touchEnd", []);
     await expect(thumb).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
-    await back.tap();
+    await menu.tap();
+    await page.getByRole("button", { name: "아지트 나가기" }).tap();
+    await page.getByRole("button", { name: "나가기", exact: true }).click();
     await expect(header).toBeVisible();
   });
 });
@@ -280,6 +314,17 @@ test("opens the board after the welcome guide and lets crew use the progress but
   await expect(board.getByRole("button", { name: "닫기", exact: true })).toBeFocused();
   await board.getByRole("button", { name: "닫기", exact: true }).click();
   await page.keyboard.press("q");
+  const clubhouse = page.locator(".group-clubhouse--expanded");
+  await expect(clubhouse).toHaveAttribute("data-hud-layout", "e");
+  const header = clubhouse.getByRole("button", { name: "메뉴 펼치기" });
+  const back = await header.boundingBox();
+  const strip = await progress.boundingBox();
+  expect(Math.abs(strip.y + strip.height / 2 - back.y - back.height / 2)).toBeLessThan(2);
+  await page.screenshot({ path: testInfo.outputPath("christmas-default.png") });
+  await page.setViewportSize({ width: 768, height: 820 });
+  const narrowBack = await header.boundingBox();
+  expect((await progress.boundingBox()).y).toBeGreaterThan(narrowBack.y + narrowBack.height);
+  await page.setViewportSize({ width: 1280, height: 820 });
   await progress.screenshot({ path: testInfo.outputPath("christmas-quick-actions.png") });
   await progress.getByRole("button", { name: /선물 상자 현황/ }).click();
   await expect(board.getByRole("tab", { name: "선물 상자", selected: true })).toBeVisible();
@@ -287,7 +332,9 @@ test("opens the board after the welcome guide and lets crew use the progress but
   await progress.getByRole("button", { name: /눈사람 수배 현황/ }).click();
   await expect(board.getByRole("tab", { name: "눈사람 수배", selected: true })).toBeVisible();
   await board.getByRole("button", { name: "닫기", exact: true }).click();
-  await page.getByRole("button", { name: "웹 상세로 돌아가기" }).click();
+  await header.click();
+  await page.getByRole("button", { name: "아지트 나가기" }).click();
+  await page.getByRole("button", { name: "나가기", exact: true }).click();
   await expect(enter).toBeVisible();
   await expect(guide).toBeHidden();
 
@@ -535,6 +582,7 @@ test("reads and edits a letter directly from the tree", async ({ page }) => {
 });
 
 test("opens yard letters directly and through the crosshair", async ({ page }, testInfo) => {
+  await page.addInitScript(() => localStorage.setItem("clubhouse-hud-layout", "d"));
   test.setTimeout(140_000);
   await page.setViewportSize({ width: 1280, height: 820 });
   const startrack = seeds.blueprint("startrack");
@@ -552,16 +600,11 @@ test("opens yard letters directly and through the crosshair", async ({ page }, t
     state.ornaments = [{ ...own, ...action.ornament }, other];
     return fulfill(route, { state, outcome: "ORNAMENT_SAVED" });
   });
-  await page.addInitScript(() => {
-    Object.defineProperty(HTMLElement.prototype, "requestPointerLock", { value: undefined });
-  });
   await page.goto(`/groups/${group.id}`);
   await enterChristmasSpace(page);
   const room = page.locator(".room-canvas");
   const canvas = room.locator("canvas").first();
   await expect(canvas).toBeVisible({ timeout: 55_000 });
-  await expect(room).toHaveAttribute("data-mouse-look", "active");
-  await page.keyboard.press("q");
   await expect(room).not.toHaveAttribute("data-mouse-look", "active");
   const paper = page.locator("#tree-editor-crew-note");
   // The two letters are on the front of the tree, nine meters from the visit spawn in this fixture.
@@ -582,10 +625,11 @@ test("opens yard letters directly and through the crosshair", async ({ page }, t
   await page.keyboard.press("Escape");
   await expect(paper).toBeHidden();
 
-  await room.focus();
-  await page.keyboard.press("Enter");
-  await expect(room).toHaveAttribute("data-mouse-look", "active");
-  await canvas.dispatchEvent("mousemove", { movementX: 11, movementY: -23, bubbles: true });
+  await page.mouse.move(640, 410);
+  await page.mouse.down();
+  await page.mouse.move(651, 387);
+  await page.mouse.up();
+  await expect(room).not.toHaveAttribute("data-mouse-look", "active");
   await expect(page.locator(".room-canvas__reticle")).toHaveAttribute("data-aimed", "true");
   await expect(page.getByRole("button", { name: "하나 님의 편지 읽기" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("yard-letter-crosshair.png") });
@@ -621,9 +665,14 @@ for (const blocked of [false, true]) {
       myGiftIds: [], giftRanking: [], snowmanWinner: null, ornaments: []
     }));
     await page.goto(`/groups/${group.id}/space`);
-    await expect(page.getByRole("button", { name: "이벤트 가이드", exact: true })).toBeVisible({ timeout: 90_000 });
-    await page.keyboard.press("q");
-    await page.getByRole("button", { name: "꾸미기", exact: true }).click();
+    const guide = page.getByRole("dialog", { name: "스타트랙 크리스마스" });
+    await expect(guide).toBeVisible({ timeout: 90_000 });
+    await guide.getByRole("button", { name: "현황판 보기" }).click();
+    const board = page.getByRole("dialog", { name: "크리스마스 현황판" });
+    await board.getByRole("button", { name: "닫기", exact: true }).click();
+    await expect(board).toBeHidden();
+    await page.getByRole("button", { name: "메뉴 펼치기" }).click();
+    await page.getByRole("button", { name: "아지트 꾸미기", exact: true }).click();
     if (!blocked) {
       await page.getByRole("button", { name: "시점 도구 펼치기" }).click();
       const topView = page.getByRole("button", { name: "위에서 보기", exact: true });
@@ -634,10 +683,9 @@ for (const blocked of [false, true]) {
       await expect(topView).toHaveAttribute("aria-pressed", "true");
     }
 
-    await page.getByRole("button", { name: "메뉴 펼치기" }).click();
-    await page.getByRole("navigation", { name: "꾸미기 도구" }).getByRole("button", { name: "가구", exact: true }).click();
-    await page.getByRole("button", { name: "마당에 놓기" }).click();
+    await page.getByRole("navigation", { name: "꾸미기 도구" }).getByRole("button", { name: "가구 추가", exact: true }).click();
     await page.getByRole("textbox", { name: "가구와 시설 검색" }).fill("스타트렉 크루 벤치");
+    await page.getByRole("button", { name: "마당에 놓기" }).click();
     await page.getByRole("button", { name: "스타트렉 크루 벤치 추가" }).click();
     await expect(page.getByRole("textbox", { name: "가구와 시설 검색" })).toBeHidden();
     if (blocked) {
@@ -650,7 +698,7 @@ for (const blocked of [false, true]) {
       await expect(cancel).toBeHidden();
       expect(savedRoom()).toBeUndefined();
 
-      await page.getByRole("navigation", { name: "꾸미기 도구" }).getByRole("button", { name: "가구", exact: true }).click();
+      await page.getByRole("navigation", { name: "꾸미기 도구" }).getByRole("button", { name: "가구 추가", exact: true }).click();
       await page.getByRole("textbox", { name: "가구와 시설 검색" }).fill("스타트렉 크루 벤치");
       await page.getByRole("button", { name: "스타트렉 크루 벤치 추가" }).click();
       await expect(cancel).toBeVisible();

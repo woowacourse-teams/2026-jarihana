@@ -1,27 +1,35 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Aperture, ArrowLeft, DoorOpen, House, Mountain, Users } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, DoorOpen, Mountain, Users } from "lucide-react";
 import { useLocation, useNavigate } from "react-router";
 import { useMyAvatar } from "../../features/avatar/hooks.js";
 import { useChatSession } from "../../features/chat/ChatSessionProvider";
 import { chatLocation } from "../../features/chat/ChatLink";
-import { useGroupMusic } from "../../features/group-music/index.js";
+import { GroupMusicHeroSlot, useGroupMusic } from "../../features/group-music/index.js";
 import { CHRISTMAS_TEMPLATE } from "../../features/group-space/christmasPlacement.js";
-import { lazyNamed } from "../../shared/lazy.js";
+import { lazyNamed, loadWithChunkRetry } from "../../shared/lazy.js";
+import previewImage from "../../shared/assets/landing/landing-clubhouse-inside.webp";
+import { groupImageUrl } from "../../shared/ui/Cards.jsx";
 import { GroupImage, Skeleton, StatusBadge } from "../../shared/ui/index.js";
+import { entrances, EntranceLinks } from "./entrance/EntranceComparison.jsx";
 import { ClubhouseLoading } from "./ClubhouseLoading.jsx";
 import { ClubhouseContentDialog } from "./ClubhouseContentDialog.jsx";
 import { useClubhouseContent } from "./useClubhouseContent.js";
 import { useClubhouseLandscape } from "./useClubhouseLandscape.js";
 import { useClubhousePresence } from "./useClubhousePresence.js";
-import { hasSeenControlGuide } from "../space/clubhouseGuideSeen.js";
+import { clubhouseLayout, readClubhouseLayout, saveClubhouseLayout } from "../space/clubhouseLayouts.js";
 import { RoomSky } from "../space/RoomSky.jsx";
 import { OUTDOOR_PHASES, OUTDOOR_WEATHER } from "../space/roomOutdoors.js";
 import { meetingTypeLabel, typeBadgeTone, typeLabel } from "./pageUtils.js";
 import "../space/studio-hud-theme.css";
 import "./group-clubhouse.css";
 import "../space/christmas/christmas-visit-hud.css";
+import "../space/clubhouse-theme.css";
+import "../space/clubhouseSurfaces.css";
+import "../space/clubhouse-layout.css";
+import "../space/clubhouse-touch.css";
 
-const GroupSpaceLoader = lazyNamed(() => import("../space/GroupSpacePage.jsx"), "GroupSpaceLoader");
+const loadSpaceModule = () => import("../space/GroupSpacePage.jsx");
+const GroupSpaceLoader = lazyNamed(loadSpaceModule, "GroupSpaceLoader");
 const CAMERA_FLIGHT_MS = 720;
 
 function activityIdFromItem(item, groupId) {
@@ -88,35 +96,57 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
   const memberId = auth.member?.id ?? auth.user?.id;
   const canDecorate = Boolean(isMember && memberId === group.leader?.memberId && group.status !== "ENDED");
   const { portrait, iPhoneTop, preferNativeLandscape, fullscreenSupported, lockLandscape, releaseLandscape } = useClubhouseLandscape();
+  const requestedEntrance = new URLSearchParams(location.search).get("entrance");
+  const entrance = Object.hasOwn(entrances, requestedEntrance) ? requestedEntrance : null;
+  const Entrance = entrance ? entrances[entrance].Component : null;
   const startsInSpace = /\/space\/?$/.test(location.pathname);
   const [expanded, setExpanded] = useState(startsInSpace);
+  const [canLoadPreview, setCanLoadPreview] = useState(false);
+  useEffect(() => {
+    if (entrance || expanded || canLoadPreview) return undefined;
+    // Commit and paint the detail controls before downloading or mounting the scene.
+    let idle;
+    let timer;
+    const frame = requestAnimationFrame(() => {
+      if (window.requestIdleCallback) idle = window.requestIdleCallback(() => setCanLoadPreview(true), { timeout: 300 });
+      else timer = setTimeout(() => setCanLoadPreview(true), 32);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      if (idle !== undefined) window.cancelIdleCallback(idle);
+      clearTimeout(timer);
+    };
+  }, [entrance, expanded, canLoadPreview]);
   const avatarEnabled = expanded && auth.status === "authenticated" && !auth.logoutPending;
   const myAvatar = useMyAvatar({ enabled: avatarEnabled });
   const avatarAppearance = avatarEnabled && !myAvatar.isError && myAvatar.data?.customized ? myAvatar.data.appearance : undefined;
   const [cameraFlight, setCameraFlight] = useState(null);
   const [sceneStatus, setSceneStatus] = useState("loading");
+  const [entry, setEntry] = useState("idle");
+  const [entranceWarming, setEntranceWarming] = useState(false);
+  const entranceStarted = useRef(0);
+  const entryRequest = useRef(0);
+  useEffect(() => () => { entryRequest.current += 1; }, []);
   const [previewSeats, setPreviewSeats] = useState(0);
-  const [previewExterior, setPreviewExterior] = useState(true);
   const [previewTemplate, setPreviewTemplate] = useState(null);
-  const [customPreviewWideAngle, setCustomPreviewWideAngle] = useState(null);
-  const previewWideAngle = customPreviewWideAngle ?? (previewTemplate === CHRISTMAS_TEMPLATE ? -10 : 0);
-  const [lensOpen, setLensOpen] = useState(false);
+  const previewWideAngle = previewTemplate === CHRISTMAS_TEMPLATE ? -10 : 0;
   const [backdrop, setBackdrop] = useState(null);
   const [mode, setMode] = useState("use");
-  const [playView, setPlayView] = useState("firstPerson");
+  const [hudLayout, setHudLayout] = useState(readClubhouseLayout);
+  const { initialView, board, prompt, tools } = clubhouseLayout(hudLayout);
+  const [playView, setPlayView] = useState(initialView);
   const [contentDialog, setContentDialog] = useState(null);
   const [pinnedIds, setPinnedIds] = useState([]);
   const [displayRecord, setDisplayRecord] = useState(null);
   const frameRef = useRef(null);
   const frontageRef = useRef(null);
   const sceneRef = useRef(null);
-  const visitPointerLockRef = useRef(null);
   const webScroll = useRef(0);
   const expandButton = useRef(null);
   const wasExpanded = useRef(expanded);
-  const unsavedSpace = useRef({ dirty: false, saving: false });
   const { openMusic, musicOpen, muted, toggleMuted } = useGroupMusic();
   const rotated = portrait && expanded && mode === "use";
+  const coverViewport = expanded && (mode === "use" || Boolean(iPhoneTop));
   const safariVisit = preferNativeLandscape && !fullscreenSupported && expanded && mode === "use";
   const chatSession = useChatSession();
   const chatOpen = new URLSearchParams(location.search).has("chat");
@@ -126,7 +156,6 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
     useClubhousePresence(group, auth, { listen: expanded, isMember, previewSeats });
 
   const updateBackdrop = useCallback((color, style, outdoors) => setBackdrop({ color, style, outdoors }), []);
-  const updateUnsavedSpace = useCallback((dirty, saving) => { unsavedSpace.current = { dirty, saving }; }, []);
   const ackDisplay = useCallback((requestId) => {
     setDisplayRecord((current) => current?.requestId === requestId ? null : current);
   }, []);
@@ -187,20 +216,20 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
     if (!expanded && wasExpanded.current && window.scrollY !== webScroll.current) window.scrollTo(0, webScroll.current);
   }, [expanded]);
   useLayoutEffect(() => {
-    if (!expanded || mode !== "use" || !window.matchMedia?.("(pointer: coarse)")?.matches) return undefined;
+    if (!coverViewport || !window.matchMedia?.("(pointer: coarse)")?.matches) return undefined;
     const viewport = document.querySelector('meta[name="viewport"]');
     if (!viewport) return undefined;
     const previous = viewport.content;
     const directives = previous.split(",").filter((directive) => !/^\s*viewport-fit\s*=/.test(directive));
     viewport.content = [...directives, "viewport-fit=cover"].join(", ");
     return () => { viewport.content = previous; };
-  }, [expanded, mode]);
+  }, [coverViewport]);
   useEffect(() => {
     if (expanded) wasExpanded.current = true;
     if (cameraFlight) return;
     if (!expanded && wasExpanded.current) {
       wasExpanded.current = false;
-      expandButton.current?.focus({ preventScroll: true });
+      (expandButton.current ?? frontageRef.current?.querySelector('[data-ph-capture-attribute-action="group_space_expand"]'))?.focus({ preventScroll: true });
     }
   }, [expanded, cameraFlight]);
   useEffect(() => {
@@ -210,11 +239,10 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
   }, [cameraFlight]);
 
   const switchPresentation = useCallback((next) => {
-    setLensOpen(false);
     setContentDialog(null);
     if (next) {
       setMode("use");
-      setPlayView("firstPerson");
+      setPlayView(initialView);
     } else {
       releaseLandscape();
     }
@@ -231,21 +259,43 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
       setCameraFlight(flight);
     }
     setExpanded(next);
-  }, [portrait, releaseLandscape]);
+  }, [initialView, portrait, releaseLandscape]);
 
   useEffect(() => {
-    function guardNavigation(event) {
-      const { dirty, saving } = unsavedSpace.current;
-      if ((!dirty && !saving) || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      const link = event.target.closest?.("a[href]");
-      if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
-      const destination = new URL(link.href, window.location.href);
-      if (destination.origin === window.location.origin && destination.pathname === window.location.pathname) return;
-      if (saving || !window.confirm("저장하지 않은 공간 변경이 있어요. 저장하지 않고 나갈까요?")) event.preventDefault();
+    if (entry !== "loading" || !entranceWarming || sceneStatus === "loading") return undefined;
+    const failed = sceneStatus === "error";
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    const timeout = setTimeout(() => {
+      setEntranceWarming(false);
+      setEntry(failed ? "error" : "idle");
+      if (failed) releaseLandscape();
+      else switchPresentation(true);
+    }, failed || reduced ? 0 : Math.max(0, 620 - (performance.now() - entranceStarted.current)));
+    return () => clearTimeout(timeout);
+  }, [entry, entranceWarming, sceneStatus, releaseLandscape, switchPresentation]);
+
+  async function visitClubhouse() {
+    if (entry === "loading") return;
+    webScroll.current = window.scrollY;
+    void lockLandscape();
+    if (Entrance || !sceneRef.current?.querySelector('[data-canvas-status="ready"]')) {
+      const request = ++entryRequest.current;
+      entranceStarted.current = performance.now();
+      setEntry("loading");
+      try {
+        await loadWithChunkRetry(loadSpaceModule);
+        if (entryRequest.current !== request) return;
+        if (!sceneRef.current?.querySelector('[data-canvas-status="ready"]')) setSceneStatus("loading");
+        setEntranceWarming(true);
+      } catch {
+        if (entryRequest.current !== request) return;
+        releaseLandscape();
+        setEntry("error");
+      }
+      return;
     }
-    document.addEventListener("click", guardNavigation, true);
-    return () => document.removeEventListener("click", guardNavigation, true);
-  }, []);
+    switchPresentation(true);
+  }
 
   function openWebTab(tab, link) {
     if (link) {
@@ -293,22 +343,35 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
     changeMode("decorate");
   }
 
+  function changeHudLayout(layout) {
+    setHudLayout(layout);
+    saveClubhouseLayout(layout);
+  }
+
   const clubhouse = {
+    name: group.name, hudLayout, onHudLayoutChange: changeHudLayout, onExit: () => switchPresentation(false),
     mode, playView, onPlayViewChange: setPlayView, canDecorate, onModeChange: changeMode, onOpenFeature: openFeature, activityExhibit: exhibit,
     inputBlocked: Boolean(chatOpen || contentDialog || musicOpen), unreadCount, muted, toggleMuted,
     onRequestFullscreen: fullscreenSupported ? lockLandscape : undefined,
     onActivityLinksChange: updateActivityLinks, canChat: isMember, canShareScreen: isMember,
-    presentation: expanded ? "immersive" : "web", previewExterior, previewWideAngle, cameraFlight, visitPointerLockRef, onBackdropChange: updateBackdrop,
-    onDirtyChange: updateUnsavedSpace, onSceneStatus: setSceneStatus,
+    presentation: expanded ? "immersive" : "web", previewExterior: true, previewWideAngle, cameraFlight, onBackdropChange: updateBackdrop,
+    onSceneStatus: setSceneStatus,
     speechMessages, greetingMembers, onPreviewSeats: setPreviewSeats, onPreviewTemplateChange: setPreviewTemplate, avatarAppearance, displayRecord, onRecordDisplayed: ackDisplay,
     announcementText: announcements.records[0]?.title ?? "",
     onOpenAnnouncements: () => openWebTab("announcements")
   };
 
+  const renderScene = expanded || Boolean(cameraFlight || setup || onSavedLayout || entranceWarming || (!Entrance && canLoadPreview));
+  const preparing = entry === "loading" || (sceneStatus === "loading" && (!Entrance || renderScene));
   return <div ref={frameRef} className={`group-clubhouse${expanded ? " group-clubhouse--expanded" : " group-clubhouse--web"}`}
+    data-entrance-comparison={entrance ?? undefined}
+    data-entrance-pending={(Entrance && entry === "loading") || undefined}
+    data-hud-layout={expanded ? hudLayout : undefined}
+    data-hud-prompt={expanded ? prompt : undefined}
+    data-hud-tools={expanded ? tools : undefined}
     data-theme={previewTemplate === CHRISTMAS_TEMPLATE ? "christmas" : undefined}
     data-safari-visit={safariVisit || undefined}
-    data-iphone-top={expanded && mode === "use" ? iPhoneTop : undefined}
+    data-iphone-top={expanded ? iPhoneTop : undefined}
     data-mode={mode} data-clubhouse-rotated={rotated || undefined} data-camera-flight={cameraFlight ? expanded ? "opening" : "closing" : undefined}
     data-background-style={backdrop?.style}
     style={{ "--clubhouse-background": backgroundColor, "--clubhouse-flight-duration": `${CAMERA_FLIGHT_MS}ms`,
@@ -316,60 +379,49 @@ export default function GroupClubhouse({ auth, group, groupId, isMember, onSaved
         "--clubhouse-hero-width": `${cameraFlight.from.width}px`, "--clubhouse-hero-height": `${cameraFlight.from.height}px`,
         "--clubhouse-fade-height": `${cameraFlight.from.bottom}px` } : {}) }}>
     <RoomSky outdoors={outdoors} />
+    {Entrance && !expanded && <EntranceLinks selected={entrance} pending={entry === "loading"} />}
     <div className="group-clubhouse__frontage" ref={frontageRef}>
-      <div className="group-clubhouse__scene" id="group-clubhouse-scene" ref={sceneRef}>
-        <Suspense fallback={<div className="route-loading"><Skeleton aria-label="우리 모임 공간 불러오는 중" /></div>}>
+      <div className="group-clubhouse__scene" id="group-clubhouse-scene" ref={sceneRef} data-preparing={preparing || undefined}>
+        {renderScene && <Suspense fallback={<div className="route-loading"><Skeleton aria-label="우리 모임 공간 불러오는 중" /></div>}>
           <GroupSpaceLoader groupId={groupId} memberId={memberId} isMember={isMember} clubhouse={clubhouse} onSavedLayout={onSavedLayout} setup={setup} />
-        </Suspense>
-        <ClubhouseLoading />
+        </Suspense>}
+        {preparing && <ClubhouseLoading />}
       </div>
       <section className="group-clubhouse__hero" aria-label="모임 아지트 미리보기" hidden={expanded && !cameraFlight} inert={expanded || Boolean(cameraFlight)}>
+        {Entrance && <div className="entrance-comparison__art">
+          <Entrance cover={groupImageUrl(group)} preview={previewImage}
+            entering={entry === "loading" || (expanded && Boolean(cameraFlight))}
+            onEnter={() => void visitClubhouse()} />
+        </div>}
         <GroupHeroIdentity group={group} />
         <div className="group-clubhouse__hero-actions">
           {hasWeatherCredit && <a className="group-clubhouse__weather-credit" href="https://open-meteo.com/" target="_blank" rel="noreferrer"
             data-ph-capture-attribute-action="space_weather_source_open">서울 · {OUTDOOR_PHASES[outdoors.phase]} · {OUTDOOR_WEATHER[outdoors.weather]}
             {outdoors.status === "stale" ? " (마지막 확인)" : ""}<span>Open-Meteo</span></a>}
-          <div className="group-clubhouse__hero-controls">
-            <button type="button" className="group-clubhouse__expand" aria-label="광각 조절" title="광각 조절"
-              aria-expanded={lensOpen} aria-controls="group-clubhouse-lens" data-ph-capture-attribute-action="group_space_lens_toggle" onClick={() => setLensOpen((open) => !open)}>
-              <Aperture size={20} aria-hidden="true" /><span>광각</span>
-            </button>
-            <button type="button" className="group-clubhouse__expand" aria-label="건물 외관" aria-pressed={previewExterior} aria-controls="group-clubhouse-scene"
-              title={previewExterior ? "건물 외관 숨기기" : "건물 외관 보기"} data-ph-capture-attribute-action="group_space_exterior_toggle"
-              onClick={() => setPreviewExterior((visible) => !visible)}>
-              <House size={20} aria-hidden="true" /><span>외관 {previewExterior ? "켜짐" : "꺼짐"}</span>
-            </button>
-          </div>
-          <div className="group-clubhouse__lens" id="group-clubhouse-lens" hidden={!lensOpen}>
-            <label htmlFor="group-clubhouse-wide-angle">광각 시야</label>
-            <span aria-hidden="true">{previewWideAngle ? `${previewWideAngle > 0 ? "+" : ""}${previewWideAngle}%` : "기본"}</span>
-            <input id="group-clubhouse-wide-angle" type="range" min={-25} max={25} step={1} value={previewWideAngle}
-              aria-valuetext={previewWideAngle ? `기본보다 ${Math.abs(previewWideAngle)}% ${previewWideAngle > 0 ? "넓음" : "좁음"}` : "기본"}
-              data-ph-capture-attribute-action="group_space_lens_change" onChange={(event) => setCustomPreviewWideAngle(event.currentTarget.valueAsNumber)} />
-          </div>
+          {!expanded && <GroupMusicHeroSlot />}
         </div>
-        <button ref={expandButton} type="button" aria-controls="group-clubhouse-scene" aria-expanded={expanded}
-          aria-busy={sceneStatus === "loading"} disabled={sceneStatus !== "ready"} className="group-clubhouse__expand group-clubhouse__visit"
-          data-ph-capture-attribute-action="group_space_expand" onClick={(event) => {
-            webScroll.current = window.scrollY;
-            void lockLandscape();
-            if (!portrait && event.nativeEvent.pointerType !== "touch" && hasSeenControlGuide()) {
-              visitPointerLockRef.current?.();
-            }
-            switchPresentation(true);
-          }}>
-          <DoorOpen size={20} aria-hidden="true" />
-          <span>{sceneStatus === "loading" ? "공간 불러오는 중…" : sceneStatus === "error" ? "공간 이용 불가" : "놀러가기"}</span>
-        </button>
+        {!Entrance && <div className="group-clubhouse__visit-block">
+          <button ref={expandButton} type="button" aria-controls="group-clubhouse-scene" aria-expanded={expanded}
+            aria-label="놀러가기" aria-busy={entry === "loading" || undefined} disabled={entry === "loading"}
+            className="group-clubhouse__expand group-clubhouse__visit" data-ph-capture-attribute-action="group_space_expand"
+            onClick={() => void visitClubhouse()}>
+            <span className="group-clubhouse__visit-icon"><DoorOpen size={23} aria-hidden="true" /></span>
+            <span className="group-clubhouse__visit-label"><small>3D 아지트</small><strong>놀러가기</strong></span>
+            <ArrowUpRight className="group-clubhouse__visit-arrow" size={17} aria-hidden="true" />
+          </button>
+          {entry === "error" && <p className="group-clubhouse__visit-error" role="alert">공간을 불러오지 못했어요. 다시 눌러 주세요.</p>}
+        </div>}
+        {Entrance && entry === "loading" && <p className="entrance-comparison__status" role="status">아지트 준비 중…</p>}
+        {Entrance && entry === "error" && <p className="entrance-comparison__status" role="alert">공간을 불러오지 못했어요. 다시 눌러 주세요.</p>}
       </section>
       {expanded && sceneStatus === "ready" && <RotationHint rotated={rotated} />}
-      <button type="button" hidden={!expanded} disabled={Boolean(cameraFlight)} className="group-clubhouse__collapse" aria-label="웹 상세로 돌아가기" title="웹 상세로 돌아가기"
+      <button type="button" hidden={!expanded || sceneStatus === "ready" || mode === "decorate"} disabled={Boolean(cameraFlight)} className="group-clubhouse__collapse" aria-label="웹 상세로 돌아가기" title="웹 상세로 돌아가기"
         data-ph-capture-attribute-action="group_space_collapse" onClick={() => switchPresentation(false)}>
         <ArrowLeft size={19} aria-hidden="true" />
       </button>
     </div>
     <div className="group-clubhouse__web" hidden={expanded} inert={Boolean(cameraFlight)}>{children}</div>
-    <ClubhouseContentDialog selection={expanded && mode === "use" ? contentDialog : null} groupId={groupId} auth={auth}
+    <ClubhouseContentDialog compact={board === "compact"} selection={expanded && mode === "use" ? contentDialog : null} groupId={groupId} auth={auth}
       exhibit={exhibit} announcements={announcements} onRetry={retryExhibit} onRetryAnnouncements={retryAnnouncements}
       onClose={() => setContentDialog(null)} onSelect={openFeature}
       onOpen={(feature, item) => openWebTab(feature, item?.link)} onDisplayRecord={canDecorate ? displayActivity : undefined} />

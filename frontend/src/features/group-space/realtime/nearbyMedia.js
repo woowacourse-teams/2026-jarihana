@@ -7,6 +7,38 @@ const MAX_FLOOR_DIFFERENCE = 0.6;
 const FULL_VOLUME_METERS = 3;
 const MIN_VOLUME = 0.25;
 const DEVICE_NAMES = { camera: "웹캠", microphone: "마이크" };
+const MICROPHONE_VOLUME_KEY = "clubhouse-microphone-volume";
+const CONVERSATION_VOLUME_KEY = "clubhouse-conversation-volume";
+
+function savedVolume(key) {
+  try {
+    const value = window.localStorage.getItem(key);
+    if (value !== null && Number.isFinite(Number(value))) return Math.min(100, Math.max(0, Number(value)));
+  } catch { /* Preferences might not be available. */ }
+  return 100;
+}
+
+function persistVolume(key, value) {
+  try { window.localStorage.setItem(key, String(value)); } catch { /* Keep the preference for this visit. */ }
+}
+
+function openMicrophoneContext() {
+  const AudioContext = window.AudioContext ?? window.webkitAudioContext;
+  if (!AudioContext) return null;
+  try {
+    const context = new AudioContext();
+    if (context.state === "suspended") void context.resume().catch(() => {});
+    return context;
+  } catch { return null; }
+}
+
+function replaceMicrophoneSource(device, track) {
+  const source = device.context.createMediaStreamSource(new MediaStream([track]));
+  source.connect(device.gain);
+  device.source?.disconnect();
+  device.source = source;
+}
+
 const ECHO_KEY = "clubhouse-microphone-echo-cancellation";
 
 function savedEchoCancellation() {
@@ -31,6 +63,8 @@ export function createNearbyMedia(runtime, loadSdk = () => import("livekit-clien
   let observing = false;
   let expiryTimer;
   let audioMuted = false;
+  let microphoneVolume = savedVolume(MICROPHONE_VOLUME_KEY);
+  let conversationVolume = savedVolume(CONVERSATION_VOLUME_KEY);
   let echoCancellation = savedEchoCancellation();
   let echoError = null;
   let localPosition = null;
@@ -44,7 +78,7 @@ export function createNearbyMedia(runtime, loadSdk = () => import("livekit-clien
   }
   function activeRoster() {
     const list = store?.getNearbyMedia();
-    return enabled() && list && (!session || (list.mediaSeq > session.initialMediaSeq &&
+    return enabled() && runtime.connection.ready() && list && (!session || (list.mediaSeq > session.initialMediaSeq &&
       Date.now() - list.receivedAt < MAX_LIST_AGE_MS)) ? list.peers : null;
   }
   function nearby() {
@@ -57,10 +91,14 @@ export function createNearbyMedia(runtime, loadSdk = () => import("livekit-clien
       .map(item => ({ memberId: item.memberId, video: item.element }));
     if (localVideo) videos.push({ memberId: store.getState().selfId, video: localVideo });
     const next = { enabled: enabled(), camera: Boolean(devices.camera?.published), microphone: Boolean(devices.microphone?.published),
+      microphoneVolume, conversationVolume,
+      microphoneGainAvailable: Boolean(window.AudioContext ?? window.webkitAudioContext) &&
+        (!devices.microphone?.published || Boolean(devices.microphone?.output)),
       echoCancellation, echoPending: Boolean(devices.microphone?.changingEcho), echoError,
       cameraPending: Boolean(devices.camera && !devices.camera.published),
       microphonePending: Boolean(devices.microphone && !devices.microphone.published),
-      paused: Boolean(session?.paused), audioBlocked: [...remote.values()].some(item => item.blocked), audioMuted, error, localVideo, videos };
+      paused: Boolean(session?.paused), audioBlocked: [...remote.values()].some(item => item.blocked), audioMuted,
+      error: error?.message ?? null, errorDevice: error?.device ?? null, errorPermissionDenied: Boolean(error?.permissionDenied), localVideo, videos };
     if (state && sameVideos(state.videos, videos)) next.videos = state.videos;
     if (state && Object.keys(next).every(key => state[key] === next[key])) return;
     state = next;
@@ -78,12 +116,20 @@ export function createNearbyMedia(runtime, loadSdk = () => import("livekit-clien
     devices[kind] = null;
     if (!device) return;
     device.track?.stop();
+    device.source?.disconnect();
+    if (device.context) void device.context.close().catch(() => {});
+    device.output?.stop();
     clearMediaElement(device.video);
-    if (device.track && session?.room) void session.room.localParticipant.unpublishTrack(device.localTrack ?? device.track).catch(() => {});
+    const publishedTrack = device.localTrack ?? device.output ?? device.track;
+    if (publishedTrack && session?.room) void session.room.localParticipant.unpublishTrack(publishedTrack).catch(() => {});
   }
   function close(failure = null) {
     clearTimeout(expiryTimer);
     const previous = session;
+    if (failure) {
+      const pending = Object.keys(devices).filter(kind => devices[kind] && !devices[kind].published);
+      error = { message: failure, device: pending.length === 1 ? pending[0] : null };
+    }
     if (previous?.connected) previous.room.localParticipant.setTrackSubscriptionPermissions(false, []);
     stopDevice("camera");
     stopDevice("microphone");
@@ -93,7 +139,7 @@ export function createNearbyMedia(runtime, loadSdk = () => import("livekit-clien
       release(previous.sessionId);
       if (previous.room) void previous.room.disconnect().catch(() => {});
     }
-    if (failure) { error = failure; blockedPeers = signature(); }
+    if (failure) blockedPeers = signature();
     notify();
   }
   function position(memberId) {
@@ -129,13 +175,14 @@ export function createNearbyMedia(runtime, loadSdk = () => import("livekit-clien
     const speaker = position(item.memberId);
     const distance = listener && speaker ? Math.hypot(listener.x - speaker.x, listener.z - speaker.z) : Infinity;
     const proximity = (RANGE_METERS - distance) / (RANGE_METERS - FULL_VOLUME_METERS);
-    const volume = distance <= RANGE_METERS ? MIN_VOLUME + (1 - MIN_VOLUME) * Math.min(1, proximity) : 0;
+    const distanceVolume = distance <= RANGE_METERS ? MIN_VOLUME + (1 - MIN_VOLUME) * Math.min(1, proximity) : 0;
+    const volume = distanceVolume * conversationVolume / 100;
     if (item.element.volume !== volume) item.element.volume = volume;
   }
   async function playAudio(item) {
     if (item.suspended) return;
     updateVolume(item, position(store.getState().selfId));
-    item.element.muted = audioMuted;
+    item.element.muted = audioMuted || conversationVolume === 0;
     try { await item.element.play(); item.blocked = false; } catch { item.blocked = !item.suspended; }
     if (remote.get(item.key) === item) notify();
   }
@@ -201,7 +248,10 @@ export function createNearbyMedia(runtime, loadSdk = () => import("livekit-clien
     remote.set(key, item);
     if (track.kind === "audio") void playAudio(item);
     else void element.play().catch(() => {
-      if (remote.get(key) === item) { removeRemote(key); error = "주변 영상을 재생할 수 없어요. 웹캠을 다시 켜 달라고 요청해 주세요."; notify(); }
+      if (remote.get(key) !== item) return;
+      removeRemote(key);
+      error = { message: "주변 영상을 재생할 수 없어요. 웹캠을 다시 켜 달라고 요청해 주세요." };
+      notify();
     });
     notify();
   }
@@ -258,7 +308,10 @@ export function createNearbyMedia(runtime, loadSdk = () => import("livekit-clien
   }
   function sync() {
     if (!observing) return;
-    if (!enabled() || !runtime.connection.ready()) { close(); return; }
+    const { status, nearbyMedia } = store.getStatus();
+    if (!nearbyMedia || (status !== "connected" && status !== "syncing")) { close(); return; }
+    const syncing = status === "syncing" || !runtime.connection.ready();
+    if (syncing && !session) return;
     if (session) {
       const now = Date.now();
       // A suspended tab may receive queued messages before its timer fires.
@@ -272,13 +325,17 @@ export function createNearbyMedia(runtime, loadSdk = () => import("livekit-clien
       const currentList = list && list.mediaSeq > session.initialMediaSeq;
       if (currentList) session.lastListAt = list.receivedAt;
       const age = now - session.lastListAt;
-      const paused = age >= MAX_LIST_AGE_MS;
+      // A snapshot clears the roster. Keep capture paused until the same connection supplies a fresh list.
+      const paused = syncing || (session.paused && !currentList) || age >= MAX_LIST_AGE_MS;
       clearTimeout(expiryTimer);
       expiryTimer = setTimeout(sync, (paused ? DEVICE_TIMEOUT_MS : MAX_LIST_AGE_MS) - age);
       applyPermissions();
       if (paused !== session.paused) {
         session.paused = paused;
-        for (const device of Object.values(devices)) if (device?.track) device.track.enabled = !paused;
+        for (const device of Object.values(devices)) {
+          if (device?.track) device.track.enabled = !paused;
+          if (device?.output) device.output.enabled = !paused;
+        }
       }
     } else {
       const publishers = signature();
@@ -292,7 +349,7 @@ export function createNearbyMedia(runtime, loadSdk = () => import("livekit-clien
     track.addEventListener("ended", () => {
       if (devices[kind] !== device || device.track !== track) return;
       stopDevice(kind);
-      error = DEVICE_NAMES[kind] + " 연결이 끝났어요. 장치를 확인하고 다시 켜 주세요.";
+      error = { device: kind, message: DEVICE_NAMES[kind] + " 연결이 끝났어요. 장치를 확인하고 다시 켜 주세요." };
       sync();
     }, { once: true });
   }
@@ -308,14 +365,27 @@ export function createNearbyMedia(runtime, loadSdk = () => import("livekit-clien
       try {
         // Restart the same input. Chromium can accept applyConstraints without changing the echo canceller.
         const deviceId = mic.track.getSettings().deviceId;
-        await localTrack.restartTrack({
-          ...microphoneOptions({ exact: next }), deviceId: deviceId ? { exact: deviceId } : { ideal: "default" }
-        });
-        if (devices.microphone !== mic) {
-          localTrack.mediaStreamTrack.stop();
-          return;
+        const options = { ...microphoneOptions({ exact: next }), deviceId: deviceId ? { exact: deviceId } : { ideal: "default" } };
+        if (mic.output) {
+          const stream = await navigator.mediaDevices.getUserMedia({ video: false, audio: options });
+          const input = stream.getAudioTracks()[0];
+          if (devices.microphone !== mic) {
+            input?.stop();
+            return;
+          }
+          if (!input) throw new Error("missing replacement input");
+          input.enabled = !session.paused;
+          try { replaceMicrophoneSource(mic, input); } catch (failure) { input.stop(); throw failure; }
+          mic.track.stop();
+          mic.track = input;
+        } else {
+          await localTrack.restartTrack(options);
+          if (devices.microphone !== mic) {
+            localTrack.mediaStreamTrack.stop();
+            return;
+          }
+          mic.track = localTrack.mediaStreamTrack;
         }
-        mic.track = localTrack.mediaStreamTrack;
         mic.track.enabled = !session.paused;
         if (mic.track.getSettings().echoCancellation !== next) throw new Error("echo setting unavailable");
         watchDevice("microphone", mic);
@@ -338,7 +408,7 @@ export function createNearbyMedia(runtime, loadSdk = () => import("livekit-clien
     if (!observing || session?.paused || !enabled() || !runtime.connection.ready()) return;
     blockedPeers = null;
     error = null;
-    const device = {};
+    const device = { context: kind === "microphone" ? openMicrophoneContext() : null };
     devices[kind] = device;
     notify();
     try {
@@ -353,20 +423,45 @@ export function createNearbyMedia(runtime, loadSdk = () => import("livekit-clien
       }
       watchDevice(kind, device);
       if (kind === "microphone") {
+        if (device.context?.state === "running") {
+          try {
+            const destination = device.context.createMediaStreamDestination();
+            device.output = destination.stream.getAudioTracks()[0];
+            device.gain = device.context.createGain();
+            device.gain.gain.value = microphoneVolume / 100;
+            replaceMicrophoneSource(device, device.track);
+            device.gain.connect(destination);
+          } catch {
+            device.output?.stop();
+            device.output = null;
+          }
+        }
+        if (device.context && !device.output) {
+          void device.context.close().catch(() => {});
+          device.context = null;
+        }
+        if (!device.output && microphoneVolume < 100) {
+          // Do not publish the unattenuated input when the selected gain cannot be applied.
+          stopDevice(kind);
+          error = { device: kind, message: "마이크 음량을 적용할 수 없어 송출하지 않았어요. 음량을 100%로 바꾸고 다시 켜 주세요." };
+          sync();
+          return;
+        }
         const applied = device.track.getSettings?.().echoCancellation;
         echoError = null;
         if (typeof applied === "boolean" && applied !== echoCancellation) {
           echoCancellation = applied;
-          error = "브라우저가 에코 제거 설정을 적용하지 못했어요. 통화 설정을 확인해 주세요.";
+          error = { message: "브라우저가 에코 제거 설정을 적용하지 못했어요. 통화 설정을 확인해 주세요." };
         }
       }
       const current = await join();
       if (!current || devices[kind] !== device || session !== current) return;
-      if (current.paused) device.track.enabled = false;
-      const publication = await current.room.localParticipant.publishTrack(device.track, { source: kind });
+      const outbound = device.output ?? device.track;
+      if (current.paused) device.track.enabled = outbound.enabled = false;
+      const publication = await current.room.localParticipant.publishTrack(outbound, { source: kind });
       device.localTrack = publication?.track;
       if (devices[kind] !== device || session !== current) {
-        await current.room.localParticipant.unpublishTrack(device.track);
+        await current.room.localParticipant.unpublishTrack(publication?.track ?? outbound);
         return;
       }
       device.published = true;
@@ -378,8 +473,10 @@ export function createNearbyMedia(runtime, loadSdk = () => import("livekit-clien
     } catch (failure) {
       if (devices[kind] !== device) return;
       stopDevice(kind);
-      error = failure.name === "NotAllowedError" ? `${DEVICE_NAMES[kind]} 사용 권한을 허용한 뒤 다시 켜 주세요.`
+      const permissionDenied = failure.name === "NotAllowedError";
+      const message = permissionDenied ? `${DEVICE_NAMES[kind]} 사용 권한을 허용한 뒤 다시 켜 주세요.`
         : `${DEVICE_NAMES[kind]} 사용을 시작할 수 없어요. 연결과 다른 앱의 사용 여부를 확인해 주세요.`;
+      error = { device: kind, message, permissionDenied };
       sync();
     }
   }
@@ -418,6 +515,24 @@ export function createNearbyMedia(runtime, loadSdk = () => import("livekit-clien
     toggleCamera: () => toggleDevice("camera"),
     toggleMicrophone: () => toggleDevice("microphone"),
     toggleEchoCancellation,
+    setMicrophoneVolume(value) {
+      if (!Number.isFinite(value)) return;
+      microphoneVolume = Math.min(100, Math.max(0, value));
+      const mic = devices.microphone;
+      if (mic?.output) mic.gain.gain.value = microphoneVolume / 100;
+      persistVolume(MICROPHONE_VOLUME_KEY, microphoneVolume);
+      notify();
+    },
+    setConversationVolume(value) {
+      if (!Number.isFinite(value)) return;
+      conversationVolume = Math.min(100, Math.max(0, value));
+      persistVolume(CONVERSATION_VOLUME_KEY, conversationVolume);
+      updateMovement();
+      for (const item of remote.values()) {
+        if (item.source === "microphone") item.element.muted = item.suspended || audioMuted || conversationVolume === 0;
+      }
+      notify();
+    },
     retryBlockedAudio() {
       if (audioMuted) return;
       for (const item of remote.values()) if (item.blocked) void playAudio(item);

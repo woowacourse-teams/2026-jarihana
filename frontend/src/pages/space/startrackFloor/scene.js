@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { addConcreteFloor } from "./buildingDetails";
 import { bakeFloorLighting } from "./floorOcclusion";
 import { addStageCamera } from "./startrackDetails";
-import { createFloorModel } from "./floorModel";
+import { createFloorModelSteps } from "./floorModel";
 import { createStartrackModel } from "./startrackModel";
 import { obstacles } from "./walkBounds";
 import stagePlan from "./stagePlan.json";
@@ -16,9 +16,17 @@ const asArea = ({ min, max }) => ({ minX: min.x, maxX: max.x, minZ: min.z, maxZ:
 const vector = () => new THREE.Vector3();
 const yardDoorRightX = planPoint(1219, 1253).x;
 
-export function createStartrackFloor(includeBlueprint = false, winterYard = false, compactStage = false) {
+export function createStartrackFloor(...args) {
+  const steps = createStartrackFloorSteps(...args);
+  let result = steps.next();
+  while (!result.done) result = steps.next();
+  return result.value;
+}
+
+export function* createStartrackFloorSteps(includeBlueprint = false, winterYard = false, compactStage = false, galaxyMeetingRoom = false) {
   const ceilingHeight = compactStage ? 6.65 : openCeilingHeight;
-  const { root, interiors, seats, lowerWalkables, floorSurfaces, floorContacts } = createFloorModel(winterYard, ceilingHeight);
+  const { root, interiors, seats, lowerWalkables, floorSurfaces, floorContacts } = yield* createFloorModelSteps(winterYard, ceilingHeight, galaxyMeetingRoom);
+  yield;
   interiors.userData.walkthroughOnly = true;
   const base = createStartrackModel(compactStage);
   const original = centerOf(stagePlan.building);
@@ -42,6 +50,7 @@ export function createStartrackFloor(includeBlueprint = false, winterYard = fals
   base.add(galleryPlanter);
   root.add(base);
   root.updateMatrixWorld(true);
+  yield;
   if (!includeBlueprint) {
     root.userData.startrackLighting = bakeFloorLighting(buildingBounds, floorContacts, root, interiors.userData.lightPoints);
     addConcreteFloor(interiors, floorSurfaces, stage.getObjectByName("screen-plinth"));

@@ -1,0 +1,113 @@
+.clubhouse-door-entrance {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  background: #16241e;
+}
+
+.clubhouse-door-entrance__room,
+.clubhouse-door-entrance__leaf,
+.clubhouse-door-entrance__mist {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.clubhouse-door-entrance :is(.clubhouse-door-entrance__room, .clubhouse-door-entrance__leaf) > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.clubhouse-door-entrance__room > img {
+  object-position: 68% 55%;
+  transform-origin: 70% 54%;
+  transition: transform 720ms cubic-bezier(.2, .75, .23, 1);
+}
+
+.clubhouse-door-entrance__leaf {
+  --door-shape: polygon(0 0, 53% 0, 45% 100%, 0 100%);
+  clip-path: var(--door-shape);
+  background: #a7c3a7;
+  transition: clip-path 600ms cubic-bezier(.21, .68, .27, 1);
+}
+
+.clubhouse-door-entrance__leaf > img {
+  object-position: 27% 50%;
+  clip-path: polygon(0 0, calc(53% - 4px) 0, calc(45% - 4px) 100%, 0 100%);
+  filter: brightness(.72) saturate(.86);
+  transition: clip-path 600ms cubic-bezier(.21, .68, .27, 1);
+}
+
+.clubhouse-door-entrance__mist {
+  background: linear-gradient(180deg, rgb(8 23 19 / 70%), transparent 46%, rgb(8 23 19 / 40%));
+}
+
+.clubhouse-door-entrance__trigger {
+  position: absolute;
+  inset-inline-end: max(18px, calc(var(--clubhouse-side-gap, 0px) + 24px));
+  inset-block-end: 22px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 50px;
+  padding: 6px 12px;
+  border: 1px solid rgb(242 251 238 / 40%);
+  border-radius: 16px;
+  background: #132b20;
+  color: #f4faed;
+  box-shadow: 0 6px 26px #1021197a;
+  text-align: start;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.clubhouse-door-entrance__trigger > span {
+  display: grid;
+  gap: 2px;
+}
+
+.clubhouse-door-entrance__trigger small { font-size: 11px; color: #d1e6c9; }
+.clubhouse-door-entrance__trigger strong { font-size: 16px; line-height: 1.12; }
+.clubhouse-door-entrance__trigger:focus-visible { outline: 2px solid #ecf8d8; outline-offset: 4px; }
+
+@media (hover: hover) {
+  .clubhouse-door-entrance:has(.clubhouse-door-entrance__trigger:is(:hover, :focus-visible)) .clubhouse-door-entrance__leaf {
+    --door-shape: polygon(0 0, 44% 0, 34% 100%, 0 100%);
+  }
+  .clubhouse-door-entrance:has(.clubhouse-door-entrance__trigger:is(:hover, :focus-visible)) .clubhouse-door-entrance__leaf > img {
+    clip-path: polygon(0 0, calc(44% - 4px) 0, calc(34% - 4px) 100%, 0 100%);
+  }
+}
+
+@media (max-width: 767px) {
+  .clubhouse-door-entrance__leaf { --door-shape: polygon(0 0, 46% 0, 36% 100%, 0 100%); }
+  .clubhouse-door-entrance__leaf > img {
+    clip-path: polygon(0 0, calc(46% - 4px) 0, calc(36% - 4px) 100%, 0 100%);
+  }
+  .clubhouse-door-entrance__trigger {
+    inset-inline-end: max(12px, calc(var(--clubhouse-side-gap, 0px) + 12px));
+    inset-block-end: 18px;
+  }
+}
+
+.clubhouse-door-entrance[data-entering] .clubhouse-door-entrance__leaf {
+  --door-shape: polygon(0 0, 0% 0, 0% 100%, 0 100%);
+}
+
+.clubhouse-door-entrance[data-entering] .clubhouse-door-entrance__leaf > img {
+  clip-path: polygon(0 0, 0% 0, 0% 100%, 0 100%);
+}
+
+.clubhouse-door-entrance[data-entering] .clubhouse-door-entrance__room > img { transform: scale(1.24); }
+.clubhouse-door-entrance[data-entering] .clubhouse-door-entrance__trigger { opacity: .7; }
+
+@media (prefers-reduced-motion: reduce) {
+  .clubhouse-door-entrance__leaf,
+  .clubhouse-door-entrance :is(.clubhouse-door-entrance__room, .clubhouse-door-entrance__leaf) > img {
+    transition: none;
+  }
+  .clubhouse-door-entrance[data-entering] .clubhouse-door-entrance__room > img { transform: none; }
+}

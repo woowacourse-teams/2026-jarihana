@@ -95,6 +95,14 @@ test("a broken image leaves the record accessible in the modal", () => {
   expect(screen.getByRole("button", { name: "웹에서 이 기록 보기" })).toBeVisible();
 });
 
+test("the compact bulletin opens the first announcement directly and can collapse it", () => {
+  renderDialog({ compact: true, selection: { feature: "dashboard" } });
+  expect(screen.getByRole("dialog", { name: "모임 소식" })).toBeVisible();
+  expect(screen.getByText("토요일 오후에 만나요.")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /이번 주 일정/ }));
+  expect(screen.queryByText("토요일 오후에 만나요.")).not.toBeInTheDocument();
+});
+
 test("a public announcement opens in the modal and can still be opened on the web", () => {
   const { onOpen } = renderDialog({ selection: { feature: "dashboard" }, onDisplayRecord: undefined });
   expect(screen.getByRole("dialog", { name: "모임 소식·추억" })).toHaveAttribute("aria-modal", "true");

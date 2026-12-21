@@ -28,14 +28,15 @@ function punchPose(elapsed, reducedMotion) {
   const prepare = smooth(elapsed, 0, 55) * (1 - smooth(elapsed, 55, PUNCH_CONTACT_MS));
   const extend = smooth(elapsed, 52, PUNCH_CONTACT_MS) * (1 - smooth(elapsed, PUNCH_CONTACT_MS + 20, PLAY_ACTION_DURATION_MS.PUNCH));
   const strength = reducedMotion ? 0.45 : 1;
+  // The avatars face local +Z, so their anatomical right is the rig's negative-X (left) arm.
   return {
-    rightArm: (0.38 * prepare - 1.72 * extend) * strength,
-    rightElbow: -1.52 * prepare * strength, rightSpread: (0.18 * prepare - 0.2 * extend) * strength,
-    rightGrip: Math.max(prepare, extend), leftArm: -(0.7 * prepare + 0.58 * extend) * strength,
-    leftElbow: -(0.8 * prepare + 0.6 * extend) * strength, leftSpread: -0.22 * extend * strength,
-    torsoTwist: (0.29 * prepare - 0.48 * extend) * strength, forwardLean: (-0.07 * prepare + 0.21 * extend) * strength,
-    lean: (0.08 * prepare - 0.11 * extend) * strength, crouch: (0.44 * prepare + 0.13 * extend) * strength,
-    lunge: 0.6 * extend * strength, head: -0.12 * extend * strength,
+    leftArm: (0.38 * prepare - 1.72 * extend) * strength,
+    leftElbow: -1.52 * prepare * strength, leftSpread: (-0.18 * prepare + 0.2 * extend) * strength,
+    leftGrip: Math.max(prepare, extend), rightArm: -(0.7 * prepare + 0.58 * extend) * strength,
+    rightElbow: -(0.8 * prepare + 0.6 * extend) * strength, rightSpread: 0.22 * extend * strength,
+    torsoTwist: (-0.29 * prepare + 0.48 * extend) * strength, forwardLean: (-0.07 * prepare + 0.21 * extend) * strength,
+    lean: (-0.08 * prepare + 0.11 * extend) * strength, crouch: (0.44 * prepare + 0.13 * extend) * strength,
+    lunge: -0.6 * extend * strength, head: -0.12 * extend * strength,
   };
 }
 

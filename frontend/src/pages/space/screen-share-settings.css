@@ -159,3 +159,10 @@
   background: var(--studio-accent-hover);
   border-color: var(--studio-accent-hover);
 }
+
+.screen-share-settings__hint {
+  margin: -.4rem 0 0;
+  color: var(--studio-muted);
+  font-size: .8rem;
+  line-height: 1.4;
+}
